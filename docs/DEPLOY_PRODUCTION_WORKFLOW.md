@@ -9,8 +9,12 @@ What it does, in order:
 2. Checks out exactly `EXPECTED_SHA` (`945802f899d863129cce437403c91164e8c32538`) and verifies the tree is clean.
 3. Installs Wrangler 4.145.0 into a temporary directory.
 4. Records the current production deployment and versions in the run summary (the rollback target).
-5. Runs `wrangler deploy --env production --keep-vars` (existing variables, bindings, custom domains and assets
-   settings come from `wrangler.jsonc` and the Worker, as in earlier releases).
+5. Runs `wrangler deploy --env production --keep-vars`. `--keep-vars` only keeps the variables and secrets that
+   are managed in the Cloudflare dashboard instead of deleting those not listed in `wrangler.jsonc`. It does not
+   preserve every Worker setting: bindings (`ASSETS`, `COVERS`), routes and custom domains, compatibility date and
+   flags, and the assets configuration are all set from `wrangler.jsonc` at the reviewed commit. Settings changed
+   only in the dashboard and not in `wrangler.jsonc` can therefore be overwritten. The "Rollback target" in the run
+   summary is how to undo that.
 6. Records the new deployment, then compares the live `admin.html`, `admin.js` and `admin-content-reports.js`
    with the reviewed commit byte for byte.
 

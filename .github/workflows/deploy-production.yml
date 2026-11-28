@@ -8,6 +8,10 @@
 # - Records the current production version/deployment first (the rollback target),
 #   then runs `wrangler deploy --env production --keep-vars`, then compares the live
 #   files with the reviewed commit byte for byte.
+# Note: --keep-vars keeps the dashboard-managed plain-text variables and secrets of the Worker.
+# It does NOT preserve every Worker setting. Bindings, routes/custom domains, compatibility settings and
+# assets configuration are taken from wrangler.jsonc at the reviewed commit, so a deploy replaces them
+# with those values. The run summary records the previous deployment so any difference can be rolled back.
 # To deploy a different commit, change EXPECTED_SHA in a reviewed PR.
 name: Deploy production (manual)
 
