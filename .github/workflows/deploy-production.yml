@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (945802f)'
+        description: 'Type the first 7 characters of the commit to deploy (ccf24d5)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 945802f899d863129cce437403c91164e8c32538
+  EXPECTED_SHA: ccf24d56d19c7b20606d4275e5f4290232577672
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 945802f899d863129cce437403c91164e8c32538
+          ref: ccf24d56d19c7b20606d4275e5f4290232577672
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "PR 354 admin content report queue; preserve production settings"
+            --message "PR 353 iOS privacy and account-deletion policy text; preserve production settings"
 
       - name: Record the new production version
         env:
@@ -116,10 +116,21 @@ jobs:
             jq -r 'last | "- deployment `\(.id)` created \(.created_on)\n- versions: \([.versions[] | "`\(.version_id)` \(.percentage)%"] | join(", "))"' "$RUNNER_TEMP/after.json"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Compare the live admin files with the reviewed commit
+      - name: Compare the live pages with the reviewed commit
         run: |
           set -euo pipefail
           fail=0
+          # The pages this deployment changes, served by their public routes (/privacy -> privacy.html, /delete-account -> delete-account.html).
+          for pair in "privacy:privacy.html" "delete-account:delete-account.html"; do
+            route="${pair%%:*}"; f="${pair#*:}"
+            curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$route" -o "$RUNNER_TEMP/live-$f"
+            if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
+              echo "match: /$route"
+            else
+              echo "::error::Live /$route differs from the reviewed $f"; fail=1
+            fi
+          done
+          # Files this deployment does not change must still match the reviewed commit (regression check).
           for f in admin.html admin.js admin-content-reports.js; do
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
             if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
@@ -128,5 +139,5 @@ jobs:
               echo "::error::Live $f differs from the reviewed commit"; fail=1
             fi
           done
-          grep -q 'id="contentReportsCard"' "$RUNNER_TEMP/live-admin.html" || { echo "::error::contentReportsCard missing from live admin.html"; fail=1; }
+          grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
           exit $fail
