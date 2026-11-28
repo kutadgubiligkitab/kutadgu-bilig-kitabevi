@@ -20,6 +20,11 @@
   var ACTION_AUTHOR_GONE = "ئاپتور ھېسابى ئەمدى يوق.";
   var ACTION_FAILED = "مەشغۇلات تاماملانمىدى. قايتا سىناڭ.";
   var RESTRICTION_LIFTED = "چەكلىمە ئېلىۋېتىلدى.";
+  var RESTRICTIONS_EMPTY = "ھازىرچە يېزىش چەكلىمىسى يوق.";
+  var RESTRICTIONS_FAILED = "چەكلىمىلەر يۈكلەنمىدى.";
+  var RETENTION_NOTE = "دوكلات خاتىرىلىرى قۇرۇلغان كۈنىدىن باشلاپ 7 كۈندىن كېيىن ئاپتوماتىك ئۆچۈرۈلىدۇ (ھەر سائەتتە بىر قېتىم تازىلىنىدۇ).";
+  var RETENTION_OVERDUE = "دىققەت: ئاپتوماتىك ئۆچۈرۈش ۋاقتىدا ئىشلىمىدى. 7 كۈندىن ئېشىپ كەتكەن خاتىرىلەر ساقلىنىپ قالغان بولۇشى مۇمكىن؛ سىستېما باشقۇرغۇچىسىغا ئۇقتۇرۇڭ.";
+  var RETENTION_UNKNOWN = "ئاپتوماتىك ئۆچۈرۈش ھالىتى تەكشۈرۈلمىدى.";
 
   var REASON_LABELS = {
     spam: "ئېلان ياكى ئىغۋا",
@@ -135,6 +140,37 @@
     }
   }
 
+  /** Retention job health (counts and times only). Never throws. */
+  async function fetchRetentionStatus(db) {
+    try {
+      var result = await db.rpc("admin_book_content_report_retention_status");
+      if (!result || result.error || !result.data || typeof result.data !== "object") return { ok: false };
+      return { ok: true, overdue: result.data.overdue === true, data: result.data };
+    } catch (error) {
+      return { ok: false };
+    }
+  }
+
+  /** Active posting restrictions: an opaque id and the author's public name. They outlive the report that caused them. */
+  async function fetchRestrictions(db, page) {
+    try {
+      var result = await db.rpc("admin_book_review_restriction_page", { p_page: page });
+      if (!result || result.error || !result.data || !Array.isArray(result.data.rows)) return { ok: false };
+      return { ok: true, data: result.data };
+    } catch (error) {
+      return { ok: false };
+    }
+  }
+
+  async function runLiftRestrictionById(db, restrictionId) {
+    try {
+      var result = await db.rpc("admin_lift_review_author_restriction", { p_restriction_id: restrictionId });
+      return result && !result.error ? { ok: true } : { ok: false, error: result && result.error || { code: "" } };
+    } catch (error) {
+      return { ok: false, error: error || { code: "" } };
+    }
+  }
+
   /** Runs one decision on one report. The author is resolved by the server from the report id. */
   async function runDecision(db, reportId, action) {
     if (!ACTION_LABELS[action]) return { ok: false, error: { code: "22023" } };
@@ -172,6 +208,10 @@
     acting = false;
     var list = node("#contentReportsList");
     if (list) list.replaceChildren();
+    var restrictionList = node("#contentRestrictionsList");
+    if (restrictionList) restrictionList.replaceChildren();
+    var retentionNote = node("#contentReportsRetention");
+    if (retentionNote) retentionNote.textContent = "";
     var pager = node("#contentReportsPager");
     if (pager) {
       pager.hidden = true;
@@ -245,6 +285,56 @@
     }
   }
 
+  function paintAux(retention, restrictions) {
+    var note = node("#contentReportsRetention");
+    if (note) {
+      note.textContent = !retention.ok ? RETENTION_UNKNOWN : retention.overdue ? RETENTION_OVERDUE : RETENTION_NOTE;
+      note.setAttribute("data-overdue", retention.ok && retention.overdue ? "1" : "0");
+    }
+    var list = node("#contentRestrictionsList");
+    var status = node("#contentRestrictionsStatus");
+    if (!list || !root.document) return;
+    list.replaceChildren();
+    if (!restrictions.ok) {
+      if (status) status.textContent = RESTRICTIONS_FAILED;
+      return;
+    }
+    if (status) status.textContent = restrictions.data.rows.length ? "" : RESTRICTIONS_EMPTY;
+    restrictions.data.rows.forEach(function (row) {
+      var item = root.document.createElement("article");
+      item.className = "admin-review-item";
+      item.append(textNode("p", "admin-review-body", String(row.display_name || "")), textNode("p", "admin-help", dateText(row.created_at)));
+      item.append(button("چەكلىمىنى ئېلىۋېتىش", "admin-secondary", function () { liftById(row.id); }));
+      list.appendChild(item);
+    });
+  }
+
+  async function loadAux(db, started, mine) {
+    var retention = await fetchRetentionStatus(db);
+    var restrictions = await fetchRestrictions(db, 0);
+    if (started !== epoch || mine !== gen) return;
+    paintAux(retention, restrictions);
+  }
+
+  async function liftById(restrictionId) {
+    if (acting) return;
+    acting = true;
+    var started = epoch;
+    var db = client();
+    var before = await sessionContext(db);
+    var outcome = before && before.aal === "aal2" ? await runLiftRestrictionById(db, restrictionId) : { ok: false, error: { code: "42501" } };
+    var after = await sessionContext(db);
+    acting = false;
+    if (started !== epoch) return;
+    if (!sameAdmin(before, after)) {
+      clear();
+      setStatus(DENIED_MESSAGE);
+      return;
+    }
+    await load(pageIndex);
+    setStatus(outcome.ok ? RESTRICTION_LIFTED : errorMessage(outcome.error));
+  }
+
   async function load(page) {
     var db = client();
     var started = epoch;
@@ -283,6 +373,7 @@
     pageIndex = view.page;
     committed = { view: view, adminId: after.id };
     paint(view, "");
+    await loadAux(db, started, mine);
   }
 
   async function decide(reportId, action) {
@@ -359,6 +450,9 @@
     fetchPage: fetchPage,
     runDecision: runDecision,
     runLiftRestriction: runLiftRestriction,
+    runLiftRestrictionById: runLiftRestrictionById,
+    fetchRetentionStatus: fetchRetentionStatus,
+    fetchRestrictions: fetchRestrictions,
     pageCount: pageCount,
     dateText: dateText,
     clear: clear,

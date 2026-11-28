@@ -98,5 +98,37 @@ function db(handler) {
     assert.ok(!/innerHTML/.test(source), "report text is only ever inserted as text");
   });
 
+  await test("retention health and restrictions are read through administrator RPCs and failures are not hidden", async () => {
+    const healthy = db(() => ({ data: { overdue: false, retention_days: 7 }, error: null }));
+    assert.deepStrictEqual(await reports.fetchRetentionStatus(healthy), { ok: true, overdue: false, data: { overdue: false, retention_days: 7 } });
+    assert.strictEqual(healthy.calls[0].name, "admin_book_content_report_retention_status");
+    const late = await reports.fetchRetentionStatus(db(() => ({ data: { overdue: true }, error: null })));
+    assert.strictEqual(late.overdue, true);
+    for (const handler of [() => ({ data: null, error: { code: "42501" } }), () => { throw new Error("x"); }, () => ({ data: null, error: null })]) {
+      assert.strictEqual((await reports.fetchRetentionStatus(db(handler))).ok, false, "unknown health is reported as unknown, never as healthy");
+    }
+    const listing = db(() => ({ data: { total: 1, page: 0, rows: [{ id: "x", display_name: "Name", created_at: "t" }] }, error: null }));
+    assert.strictEqual((await reports.fetchRestrictions(listing, 0)).ok, true);
+    assert.deepStrictEqual(listing.calls[0], { name: "admin_book_review_restriction_page", args: { p_page: 0 } });
+    assert.strictEqual((await reports.fetchRestrictions(db(() => ({ data: { total: 0 }, error: null })), 0)).ok, false);
+  });
+
+  await test("a restriction is lifted by its own opaque id, not through the (possibly expired) report", async () => {
+    const d = db(() => ({ data: null, error: null }));
+    assert.strictEqual((await reports.runLiftRestrictionById(d, "restriction-1")).ok, true);
+    assert.deepStrictEqual(d.calls[0], { name: "admin_lift_review_author_restriction", args: { p_restriction_id: "restriction-1" } });
+    const gone = await reports.runLiftRestrictionById(db(() => ({ error: { code: "02000" } })), "r");
+    assert.strictEqual(gone.ok, false);
+    assert.strictEqual(reports.errorMessage(gone.error), reports.errorMessage({ code: "02000" }));
+  });
+
+  await test("the card explains the 7-day retention and lists restrictions", () => {
+    const html = read("admin.html");
+    assert.ok(/id="contentReportsRetention"/.test(html) && /id="contentRestrictionsList"/.test(html));
+    const source = read("admin-content-reports.js");
+    assert.ok(/7 كۈن/.test(source), "the retention period is shown to administrators");
+    assert.ok(!/author_id|user_id|reporter_id/.test(source));
+  });
+
   process.exit(failed ? 1 : 0);
 })();
