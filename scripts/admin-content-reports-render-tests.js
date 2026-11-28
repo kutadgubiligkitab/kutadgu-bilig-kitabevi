@@ -67,7 +67,8 @@ async function open(browser, restrictionCount, reportTotal) {
       rpc: async (name, args) => {
         state.calls.push({ name, args });
         await gate(name);
-        if (state.fail[name]) return { data: null, error: { code: "XX000" } };
+        if (state.throws && state.throws[name]) throw state.throws[name];
+        if (state.fail[name]) return { data: null, error: { code: typeof state.fail[name] === "string" ? state.fail[name] : "XX000" } };
         if (name === "admin_book_review_restriction_page") {
           const page = pageOf(state.restrictions.length, args.p_page);
           return { data: { total: state.restrictions.length, page, rows: state.restrictions.slice(page * 10, page * 10 + 10) }, error: null };
@@ -243,6 +244,70 @@ const settle = (page) => page.evaluate(() => new Promise((resolve) => setTimeout
     assert.strictEqual((await names(page)).length, 0);
     assert.deepStrictEqual(errors, []);
     await page.close();
+  });
+
+  await test("an authorization denial clears the protected view (initial load and after a committed page), while transient failures keep it", async () => {
+    const denied = (page) => page.waitForFunction(() => document.querySelector("#contentReportsStatus").textContent.includes("ئىجازەت يوق"));
+    const cleared = async (page) => {
+      assert.strictEqual((await names(page)).length, 0, "no restriction rows remain");
+      assert.strictEqual(await page.evaluate(() => document.querySelector("#contentRestrictionsPager").hidden), true, "the pager is hidden");
+      assert.strictEqual(await page.evaluate(() => document.querySelector("#contentRestrictionsPager").children.length), 0, "no controls remain");
+      assert.strictEqual(await page.evaluate(() => document.querySelectorAll("#contentReportsList article").length), 0, "the whole protected view is cleared");
+    };
+    // 1. denial on the INITIAL load (same user, same AAL2 session)
+    {
+      const page = await browser.newPage();
+      await page.setContent("<!doctype html><html><body>" + card + "</body></html>");
+      await page.evaluate(({ tokens }) => {
+        window.__state = { calls: [], fail: { admin_book_review_restriction_page: "42501" }, session: { id: "admin-1", aal: "aal2" } };
+        const s = window.__state;
+        window.__kutadguAdminDb = {
+          auth: { getSession: async () => ({ data: { session: { user: { id: "admin-1" }, access_token: tokens.aal2 } }, error: null }), onAuthStateChange: () => ({}) },
+          rpc: async (name) => {
+            s.calls.push(name);
+            if (name === "admin_book_review_restriction_page") return { data: null, error: { code: "42501" } };
+            if (name === "admin_book_content_report_page") return { data: { total: 1, page: 0, rows: [{ id: "r0", content_kind: "review", reason: "abuse", status: "open", created_at: "2026-01-01T00:00:00Z", author_display_name: "A", book_title: "B", content_snapshot: "S", content_status: "approved", reports_for_content: 1 }] }, error: null };
+            return { data: { overdue: false }, error: null };
+          }
+        };
+      }, { tokens: { aal2: jwt("aal2") } });
+      await page.addScriptTag({ content: moduleSource });
+      await page.evaluate(() => window.KutadguAdminContentReports.load());
+      await denied(page);
+      await cleared(page);
+      await page.close();
+    }
+    // 2. denial AFTER a committed page, same user and AAL2; then a transient failure on a fresh session keeps the page
+    {
+      const { page, errors } = await open(browser, 21, 0);
+      await waitNames(page, "R0");
+      await click(page, "#contentRestrictionsPager", NEXT);
+      await waitNames(page, "R10");
+      await page.evaluate(() => { window.__state.fail.admin_book_review_restriction_page = "42501"; });
+      await click(page, "#contentRestrictionsPager", NEXT);
+      await denied(page);
+      await cleared(page);
+      assert.strictEqual(await page.evaluate(() => window.__state.session.aal), "aal2", "the session itself was never downgraded");
+      // thrown structured permission error
+      await page.evaluate(() => { window.__state.fail.admin_book_review_restriction_page = false; return window.KutadguAdminContentReports.load(); });
+      await waitNames(page, "R0");
+      await page.evaluate(() => { window.__state.throws = { admin_book_review_restriction_page: { code: "42501", message: "denied" } }; });
+      await click(page, "#contentRestrictionsPager", NEXT);
+      await denied(page);
+      await cleared(page);
+      // a thrown NETWORK error is transient: the committed page stays and can be retried
+      await page.evaluate(() => { window.__state.throws = {}; return window.KutadguAdminContentReports.load(); });
+      await waitNames(page, "R0");
+      await page.evaluate(() => { window.__state.throws = { admin_book_review_restriction_page: new TypeError("Failed to fetch") }; });
+      await click(page, "#contentRestrictionsPager", NEXT);
+      await page.waitForFunction(() => /يۈكلەنمىدى/.test(document.querySelector("#contentRestrictionsStatus").textContent));
+      assert.strictEqual((await names(page))[0], "R0", "a network failure keeps the previous page");
+      await page.evaluate(() => { window.__state.throws = {}; });
+      await click(page, "#contentRestrictionsPager", "قايتا سىناش");
+      await waitNames(page, "R0");
+      assert.deepStrictEqual(errors, []);
+      await page.close();
+    }
   });
 
   await test("lifting a restriction that is already gone reports it and removes nothing else", async () => {

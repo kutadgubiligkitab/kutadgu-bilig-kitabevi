@@ -130,5 +130,17 @@ function db(handler) {
     assert.ok(!/author_id|user_id|reporter_id/.test(source));
   });
 
+  await test("fetchRestrictions keeps the RPC error code, including a thrown structured error, and transient failures stay distinct", async () => {
+    const denied = await reports.fetchRestrictions(db(() => ({ data: null, error: { code: "42501" } })), 0);
+    assert.deepStrictEqual([denied.ok, denied.error.code], [false, "42501"]);
+    const thrownDenied = await reports.fetchRestrictions(db(() => { throw { code: "42501", message: "denied" }; }), 0);
+    assert.deepStrictEqual([thrownDenied.ok, thrownDenied.error.code], [false, "42501"]);
+    for (const handler of [() => ({ data: null, error: { code: "XX000" } }), () => { throw new TypeError("network"); }, () => ({ data: { total: 0 }, error: null }), () => ({ data: null, error: null })]) {
+      const result = await reports.fetchRestrictions(db(handler), 0);
+      assert.strictEqual(result.ok, false);
+      assert.notStrictEqual(String(result.error && result.error.code || ""), "42501", "a transient failure is never mistaken for a permission error");
+    }
+  });
+
   process.exit(failed ? 1 : 0);
 })();

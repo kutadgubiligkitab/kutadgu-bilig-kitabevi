@@ -159,10 +159,11 @@
   async function fetchRestrictions(db, page) {
     try {
       var result = await db.rpc("admin_book_review_restriction_page", { p_page: page });
-      if (!result || result.error || !result.data || !Array.isArray(result.data.rows)) return { ok: false };
+      // The RPC error is kept: a permission error (42501) must clear the protected view, a transient one must not.
+      if (!result || result.error || !result.data || !Array.isArray(result.data.rows)) return { ok: false, error: result && result.error ? result.error : { code: "" } };
       return { ok: true, data: result.data };
     } catch (error) {
-      return { ok: false };
+      return { ok: false, error: error || { code: "" } };
     }
   }
 
