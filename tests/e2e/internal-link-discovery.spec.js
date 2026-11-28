@@ -80,8 +80,11 @@ test("category anchors and privacy deletion link exist with JavaScript disabled"
   await page.goto("/");
   await expect(page.locator("#bookCategories a.category-nav-leaf")).toHaveCount(4);
   await page.goto("/privacy");
-  await expect(page.locator('a[href="/delete-account"]')).toBeVisible();
-  await page.locator('a[href="/delete-account"]').click();
+  // The policy now links the deletion instructions from each language article, so the locator is scoped per article.
+  await expect(page.locator('article[lang="tr"] a[href="/delete-account"]')).toBeVisible();
+  const deletionLink = page.locator('article[lang="ug"] a[href="/delete-account"]');
+  await expect(deletionLink).toBeVisible();
+  await deletionLink.click();
   await expect(page).toHaveURL(/\/delete-account$/);
   await expect(page.locator('a[href="mailto:info@kutadgubilik.com"]').first()).toBeVisible();
   await context.close();

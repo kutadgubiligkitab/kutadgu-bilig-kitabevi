@@ -1,0 +1,132 @@
+# Manual production deployment of ONE reviewed commit to the Cloudflare Worker
+# `kutadgu-cloudflare-production`, run on a GitHub-hosted runner.
+#
+# - workflow_dispatch only. Nothing here runs on push or pull_request.
+# - Deploys exactly EXPECTED_SHA, never "the latest main".
+# - Needs one repository secret, CLOUDFLARE_API_TOKEN (Settings -> Secrets and
+#   variables -> Actions), entered by the owner. The value is never echoed.
+# - Records the current production version/deployment first (the rollback target),
+#   then runs `wrangler deploy --env production --keep-vars`, then compares the live
+#   files with the reviewed commit byte for byte.
+# Note: --keep-vars keeps the dashboard-managed plain-text variables and secrets of the Worker.
+# It does NOT preserve every Worker setting. Bindings, routes/custom domains, compatibility settings and
+# assets configuration are taken from wrangler.jsonc at the reviewed commit, so a deploy replaces them
+# with those values. The run summary records the previous deployment so any difference can be rolled back.
+# To deploy a different commit, change EXPECTED_SHA in a reviewed PR.
+name: Deploy production (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type the first 7 characters of the commit to deploy (945802f)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  EXPECTED_SHA: 945802f899d863129cce437403c91164e8c32538
+  WRANGLER_VERSION: 4.145.0
+  WORKER_NAME: kutadgu-cloudflare-production
+  SITE_URL: https://www.kutadgubilik.com
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the request
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from main only (got $RUN_REF)."; exit 1
+          fi
+          if [ "$CONFIRM" != "${EXPECTED_SHA:0:7}" ]; then
+            echo "::error::Confirmation must be ${EXPECTED_SHA:0:7}."; exit 1
+          fi
+
+      - name: Check out the reviewed commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 945802f899d863129cce437403c91164e8c32538
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify the checkout is exactly the reviewed commit and clean
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          echo "Deploying $(git rev-parse HEAD)"
+
+      - name: Install the pinned Wrangler
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wr"
+          cd "$RUNNER_TEMP/wr"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "wrangler@${WRANGLER_VERSION}"
+          test "$("$RUNNER_TEMP/wr/node_modules/.bin/wrangler" --version | tail -1)" = "$WRANGLER_VERSION"
+
+      - name: Record the current production version (rollback target)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not set."; exit 1
+          fi
+          W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
+          "$W" deployments list --env production --json > "$RUNNER_TEMP/before.json"
+          jq -r 'last | "BEFORE_DEPLOYMENT=\(.id)\nBEFORE_CREATED=\(.created_on)\nBEFORE_VERSIONS=\([.versions[] | "\(.version_id)@\(.percentage)%"] | join(","))"' \
+            "$RUNNER_TEMP/before.json" | tee -a "$GITHUB_ENV"
+          {
+            echo "### Rollback target (before this run)"
+            jq -r 'last | "- deployment `\(.id)` created \(.created_on)\n- versions: \([.versions[] | "`\(.version_id)` \(.percentage)%"] | join(", "))"' "$RUNNER_TEMP/before.json"
+            echo "- to roll back: \`wrangler rollback <version-id> --env production\` (or redeploy the previous reviewed commit)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
+            --message "PR 354 admin content report queue; preserve production settings"
+
+      - name: Record the new production version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deployments list --env production --json > "$RUNNER_TEMP/after.json"
+          {
+            echo "### Deployed"
+            echo "- commit \`$EXPECTED_SHA\`, Wrangler $WRANGLER_VERSION"
+            jq -r 'last | "- deployment `\(.id)` created \(.created_on)\n- versions: \([.versions[] | "`\(.version_id)` \(.percentage)%"] | join(", "))"' "$RUNNER_TEMP/after.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare the live admin files with the reviewed commit
+        run: |
+          set -euo pipefail
+          fail=0
+          for f in admin.html admin.js admin-content-reports.js; do
+            curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
+            if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
+              echo "match: $f"
+            else
+              echo "::error::Live $f differs from the reviewed commit"; fail=1
+            fi
+          done
+          grep -q 'id="contentReportsCard"' "$RUNNER_TEMP/live-admin.html" || { echo "::error::contentReportsCard missing from live admin.html"; fail=1; }
+          exit $fail
