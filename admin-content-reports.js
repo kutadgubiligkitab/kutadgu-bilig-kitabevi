@@ -62,6 +62,10 @@
   var gen = 0;
   var filter = "open";
   var pageIndex = 0;
+  // The active-restrictions list has its OWN page, generation and committed view: it is independent of the report queue.
+  var restrictionPage = 0;
+  var restrictionGen = 0;
+  var restrictionCommitted = null;
   var committed = null;
   var acting = false;
   var authWatch = false;
@@ -208,8 +212,18 @@
     acting = false;
     var list = node("#contentReportsList");
     if (list) list.replaceChildren();
+    restrictionGen += 1;
+    restrictionPage = 0;
+    restrictionCommitted = null;
     var restrictionList = node("#contentRestrictionsList");
     if (restrictionList) restrictionList.replaceChildren();
+    var restrictionPager = node("#contentRestrictionsPager");
+    if (restrictionPager) {
+      restrictionPager.hidden = true;
+      restrictionPager.replaceChildren();
+    }
+    var restrictionStatus = node("#contentRestrictionsStatus");
+    if (restrictionStatus) restrictionStatus.textContent = "";
     var retentionNote = node("#contentReportsRetention");
     if (retentionNote) retentionNote.textContent = "";
     var pager = node("#contentReportsPager");
@@ -285,35 +299,94 @@
     }
   }
 
-  function paintAux(retention, restrictions) {
+  function paintRetention(retention) {
     var note = node("#contentReportsRetention");
-    if (note) {
-      note.textContent = !retention.ok ? RETENTION_UNKNOWN : retention.overdue ? RETENTION_OVERDUE : RETENTION_NOTE;
-      note.setAttribute("data-overdue", retention.ok && retention.overdue ? "1" : "0");
-    }
+    if (!note) return;
+    note.textContent = !retention.ok ? RETENTION_UNKNOWN : retention.overdue ? RETENTION_OVERDUE : RETENTION_NOTE;
+    note.setAttribute("data-overdue", retention.ok && retention.overdue ? "1" : "0");
+  }
+
+  function setRestrictionStatus(text) {
+    var el = node("#contentRestrictionsStatus");
+    if (el) el.textContent = text || "";
+  }
+
+  /** Renders one page of active restrictions with its own previous/next controls. `problem` is a message shown with a retained list. */
+  function paintRestrictions(view, problem) {
     var list = node("#contentRestrictionsList");
-    var status = node("#contentRestrictionsStatus");
+    var pager = node("#contentRestrictionsPager");
     if (!list || !root.document) return;
     list.replaceChildren();
-    if (!restrictions.ok) {
-      if (status) status.textContent = RESTRICTIONS_FAILED;
-      return;
-    }
-    if (status) status.textContent = restrictions.data.rows.length ? "" : RESTRICTIONS_EMPTY;
-    restrictions.data.rows.forEach(function (row) {
+    (view && view.rows || []).forEach(function (row) {
       var item = root.document.createElement("article");
       item.className = "admin-review-item";
       item.append(textNode("p", "admin-review-body", String(row.display_name || "")), textNode("p", "admin-help", dateText(row.created_at)));
       item.append(button("چەكلىمىنى ئېلىۋېتىش", "admin-secondary", function () { liftById(row.id); }));
       list.appendChild(item);
     });
+    setRestrictionStatus(problem || ((view && view.total) ? "" : RESTRICTIONS_EMPTY));
+    if (!pager) return;
+    pager.replaceChildren();
+    var total = view && view.total ? Number(view.total) : 0;
+    pager.hidden = !total;
+    if (!total) return;
+    var page = view.page || 0;
+    var pages = pageCount(total);
+    var prev = button("ئالدىنقى بەت", "admin-secondary", function () { loadRestrictions(page - 1); });
+    var next = button("كېيىنكى بەت", "admin-secondary", function () { loadRestrictions(page + 1); });
+    prev.disabled = !!problem || page <= 0;
+    next.disabled = !!problem || page >= pages - 1;
+    pager.append(textNode("p", "admin-help", "جەمئىي " + total + " چەكلىمە · بەت " + (page + 1) + " / " + pages), prev, next);
+    if (problem) pager.append(button("قايتا سىناش", "admin-secondary", function () { loadRestrictions(page); }));
+  }
+
+  /**
+   * Loads one page of ACTIVE restrictions. The server clamps a page past the end, so the page that comes back is the one shown (and
+   * remembered). Independent of the report queue: its own generation, its own committed view, its own controls.
+   */
+  async function loadRestrictions(page) {
+    var db = client();
+    var started = epoch;
+    var mine = ++restrictionGen;
+    var wanted = Number.isInteger(page) && page >= 0 ? page : 0;
+    var before = await sessionContext(db);
+    if (started !== epoch || mine !== restrictionGen) return;
+    if (!before || !before.id || before.aal !== "aal2") {
+      clear();
+      setStatus(before && before.id ? AAL2_MESSAGE : DENIED_MESSAGE);
+      return;
+    }
+    var result = await fetchRestrictions(db, wanted);
+    if (started !== epoch || mine !== restrictionGen) return;
+    var after = await sessionContext(db);
+    if (started !== epoch || mine !== restrictionGen) return;
+    if (!sameAdmin(before, after)) {
+      clear();
+      setStatus(after && after.id && after.aal !== "aal2" ? AAL2_MESSAGE : DENIED_MESSAGE);
+      return;
+    }
+    if (!result.ok) {
+      if (String(result.error && result.error.code || "") === "42501") {
+        clear();
+        setStatus(DENIED_MESSAGE);
+        return;
+      }
+      if (restrictionCommitted && restrictionCommitted.adminId === after.id) paintRestrictions(restrictionCommitted.view, RESTRICTIONS_FAILED + RETAINED_NOTE);
+      else paintRestrictions({ total: 0, page: 0, rows: [] }, RESTRICTIONS_FAILED);
+      return;
+    }
+    var data = result.data;
+    var view = { total: Number(data.total) || 0, page: Number.isInteger(data.page) ? data.page : 0, rows: data.rows };
+    restrictionPage = view.page;
+    restrictionCommitted = { view: view, adminId: after.id };
+    paintRestrictions(view, "");
   }
 
   async function loadAux(db, started, mine) {
     var retention = await fetchRetentionStatus(db);
-    var restrictions = await fetchRestrictions(db, 0);
     if (started !== epoch || mine !== gen) return;
-    paintAux(retention, restrictions);
+    paintRetention(retention);
+    await loadRestrictions(0);
   }
 
   async function liftById(restrictionId) {
@@ -331,11 +404,14 @@
       setStatus(DENIED_MESSAGE);
       return;
     }
+    // Re-read the SAME page of restrictions (the server clamps it if that was the last item of the last page), and the report
+    // queue's own current page (its "restricted" markers may have changed). Neither list's page number is reset.
+    await loadRestrictions(restrictionPage);
     await load(pageIndex);
-    setStatus(outcome.ok ? RESTRICTION_LIFTED : errorMessage(outcome.error));
+    setRestrictionStatus(outcome.ok ? RESTRICTION_LIFTED : errorMessage(outcome.error));
   }
 
-  async function load(page) {
+  async function load(page, withAux) {
     var db = client();
     var started = epoch;
     var mine = ++gen;
@@ -373,7 +449,7 @@
     pageIndex = view.page;
     committed = { view: view, adminId: after.id };
     paint(view, "");
-    await loadAux(db, started, mine);
+    if (withAux) await loadAux(db, started, mine);
   }
 
   async function decide(reportId, action) {
@@ -393,6 +469,7 @@
       return;
     }
     await load(pageIndex);
+    if (outcome.ok) await loadRestrictions(restrictionPage); // a decision can add a restriction
     // The message is shown AFTER the reload so the refreshed queue cannot overwrite it.
     setStatus(outcome.ok ? ACTION_DONE : errorMessage(outcome.error));
   }
@@ -413,6 +490,7 @@
       return;
     }
     await load(pageIndex);
+    if (outcome.ok) await loadRestrictions(restrictionPage);
     setStatus(outcome.ok ? RESTRICTION_LIFTED : errorMessage(outcome.error));
   }
 
@@ -456,7 +534,8 @@
     pageCount: pageCount,
     dateText: dateText,
     clear: clear,
-    load: function () { return load(0); }
+    load: function () { return load(0, true); },
+    loadRestrictions: loadRestrictions
   };
 
   if (typeof module === "object" && module.exports) module.exports = api;
