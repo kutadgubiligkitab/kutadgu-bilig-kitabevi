@@ -1120,7 +1120,7 @@ test("a zero approval count keeps the closed dropdown hidden", async ({ page }) 
   await expectReadableApprovalText(panel.getByRole("button", { name: "ئىنكاسلار 0" }));
   await expectReadableApprovalText(panel.getByRole("button", { name: "جاۋابلار 0" }));
   await panel.getByRole("button", { name: "جاۋابلار 0" }).click();
-  await expect(page.locator("[data-admin-section-panel='reviews']")).toBeVisible();
+  await expect(page.locator("#bookReviewsCard[data-admin-section-panel='reviews']")).toBeVisible();
   await expectClosedApprovalPanel(panel);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.evaluate(() => document.body.classList.add("dark-mode"));
