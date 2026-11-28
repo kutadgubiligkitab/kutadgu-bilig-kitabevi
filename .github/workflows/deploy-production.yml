@@ -120,12 +120,29 @@ jobs:
         run: |
           set -euo pipefail
           fail=0
+          # The production Worker injects this exact snippet right after <head> into every public HTML page it serves
+          # (observed 2026-11-28 on /privacy, /delete-account and /returns; 152 bytes). It is removed (once, exact match)
+          # before comparing, so any other difference still fails.
+          SNIPPET='<meta name="kutadgu-r2-read" content="production"><script src="/kutadgu-image-storage.js"></script><script src="/kutadgu-preview-r2-images.js"></script>'
+          export SNIPPET
+          strip_injected() {
+            python3 - "$1" <<'PY'
+          import os, sys
+          path = sys.argv[1]
+          data = open(path, "rb").read()
+          snippet = os.environ["SNIPPET"].encode()
+          if snippet in data:
+              data = data.replace(snippet, b"", 1)
+          open(path, "wb").write(data)
+          PY
+          }
           # The pages this deployment changes, served by their public routes (/privacy -> privacy.html, /delete-account -> delete-account.html).
           for pair in "privacy:privacy.html" "delete-account:delete-account.html"; do
             route="${pair%%:*}"; f="${pair#*:}"
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$route" -o "$RUNNER_TEMP/live-$f"
+            strip_injected "$RUNNER_TEMP/live-$f"
             if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
-              echo "match: /$route"
+              echo "match: /$route (after removing the Worker's injected <head> snippet)"
             else
               echo "::error::Live /$route differs from the reviewed $f"; fail=1
             fi
@@ -133,6 +150,7 @@ jobs:
           # Files this deployment does not change must still match the reviewed commit (regression check).
           for f in admin.html admin.js admin-content-reports.js; do
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
+            strip_injected "$RUNNER_TEMP/live-$f"
             if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
               echo "match: $f"
             else

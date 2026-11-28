@@ -16,7 +16,7 @@ What it does, in order:
    only in the dashboard and not in `wrangler.jsonc` can therefore be overwritten. The "Rollback target" in the run
    summary is how to undo that.
 6. Records the new deployment, then compares the live `/privacy` and `/delete-account` pages (the pages this deployment changes) and, as a regression check, `admin.html`, `admin.js` and `admin-content-reports.js`
-   with the reviewed commit byte for byte.
+   with the reviewed commit byte for byte. The production Worker injects a fixed 152-byte snippet after `<head>` into the public HTML pages it serves; the comparison removes that exact snippet once before comparing, so any other difference still fails.
 
 Concurrent runs queue behind each other (`concurrency: production-deploy`, no cancellation).
 
@@ -27,7 +27,7 @@ Concurrent runs queue behind each other (`concurrency: production-deploy`, no ca
    two custom-domain routes for the account and zone. Enter it only there, never in chat or in a file.
 3. Actions, "Deploy production (manual)", Run workflow, branch `main`, confirmation `ccf24d5`.
 4. Open the run summary. It lists the rollback target and the new deployment. The last step must be green.
-5. After the deploy and checks are finished, delete the secret or rotate the token.
+5. Owner decision 2026-11-28: the secret stays in GitHub because the site is updated regularly. Keep the token limited to Workers scripts and the two routes, rotate it from time to time, and revoke it at once if it may have been exposed.
 
 To deploy a different commit, change `EXPECTED_SHA` (both occurrences) in a reviewed PR first.
 
