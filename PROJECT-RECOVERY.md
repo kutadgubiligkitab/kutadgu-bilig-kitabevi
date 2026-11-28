@@ -6,6 +6,12 @@ The runtime baseline below is the last verified application commit. It is not au
 
 The last verified runtime baseline is `a0d90eeb2326576942b55b8bd6e38dfed6b9ce93`, the PR #344 internal-link discovery merge. Read-only inspection on 2026-11-02 confirmed Worker `kutadgu-cloudflare-production` at 100% on version `acfce033-d55c-4d36-ac3e-c3ec14ce70d0`, created 2026-11-02T16:26:34.640Z. Existing ASSETS/COVERS bindings, production variables and encrypted secret names were preserved. Stage 138 is not yet applied. This reconciles the older PR #341 baseline against current origin/main and the actual Worker; it does not claim the candidate below is deployed.
 
+## Reported-content administrator queue — candidate, not merged, not deployed (depends on UNAPPLIED SQL)
+
+Branch `claude/mobile-app-parity-audit-a6juyo` (isolated from the policy-text PR #353), based on `origin/main` `13012628238b0f57364fd65df3148e575e4dc2fb`. Adds `admin-content-reports.js`, one card in `admin.html` (`#contentReportsCard`, shown with the Reviews section) and two lines in `admin.js` (load on opening Reviews, clear on lock/sign-out). It lists reports about public reviews and replies and lets an AAL2 administrator dismiss a report, hide the content, or hide it and bar the author from posting; it never shows or handles an author account id. It calls only the RPCs defined in the mobile repository file `supabase/sql/ugc-report-block.sql` (PR #35, `kutadgubilig-mobile-app`). **That SQL is prepared and has NOT been applied to any database;** until it is, the card shows a read failure. Apply order, rollback and the verification that was and was not done are in the mobile repo's `docs/UGC_SAFEGUARDS.md`. The runtime baseline above does not move: nothing here is merged or deployed.
+
+Tests (Node only): `scripts/admin-content-reports-tests.js` passes (RPC contract, failure handling, wiring, no account id, no innerHTML). `book-reviews-tests.js`, `website-feedback-tests.js` and `admin-member-cart-tests.js` fail identically on `origin/main` (stale `admin.css?v=` / `admin.js?v=` assertions) and are unchanged by this branch; `stage7-seo-tests`, `internal-link-discovery-tests` and `spelling-copy-tests` pass. No browser run.
+
 ## Admin idle lock and MFA inspection — candidate, not deployed
 
 Branch `cursor/admin-idle-mfa-fail-closed-ed5b`. Draft PR #352. Tested implementation commit `5e068235019095b9ec5ec3edbdf2371075292c4b`. This candidate is not merged and is not deployed. `origin/main` and production stay on the previous tree. The runtime baseline above does not move.

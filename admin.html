@@ -561,6 +561,18 @@
         <div id="bookReviewReplyList"></div>
       </section>
 
+      <section class="admin-card" id="contentReportsCard" data-admin-section-panel="reviews" hidden>
+        <h2>🚩 دوكلات قىلىنغان مەزمۇنلار</h2>
+        <p class="admin-help">ئەزالار دوكلات قىلغان ئىنكاس ۋە جاۋابلار. «مەزمۇننى يوشۇرۇش» مەزمۇننى ئاممىغا كۆرسەتمەيدۇ؛ ئىنكاس ۋە ئەزا ھېسابى ئۆچمەيدۇ. بۇ تىزىملىك پەقەت 2-باسقۇچلۇق دەلىللەنگەن باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
+        <div class="admin-review-filters" role="group" aria-label="دوكلات ھالىتى">
+          <button type="button" data-report-status="open" aria-pressed="true">ئېچىق</button>
+          <button type="button" data-report-status="resolved" aria-pressed="false">بىر تەرەپ قىلىنغان</button>
+        </div>
+        <div id="contentReportsStatus" class="admin-status" role="status"></div>
+        <div id="contentReportsList"></div>
+        <div id="contentReportsPager" class="admin-review-pager" hidden></div>
+      </section>
+
       <section class="admin-card" id="websiteFeedbackCard" data-admin-section-panel="feedback" hidden>
         <h2>💬 پىكىرلەر</h2>
         <p class="admin-help">ئەزالار يوللىغان توربەت پىكرى. بۇ تىزىملىك پەقەت باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
@@ -1309,6 +1321,7 @@
 <script defer src="kutadgu-cover-availability.js?v=1"></script><script defer src="kutadgu-cover-variants.js?v=5"></script><script defer src="kutadgu-cover-image.js?v=5"></script>
   <script defer src="admin-book-reviews.js?v=7"></script>
   <script defer src="admin-feedback.js?v=2"></script>
+  <script defer src="admin-content-reports.js?v=1"></script>
   <script defer src="kutadgu-book-categories.js?v=1"></script>
   <script defer src="admin-book-categories.js?v=8"></script>
   <script defer src="admin-volume-groups.js?v=17"></script>
