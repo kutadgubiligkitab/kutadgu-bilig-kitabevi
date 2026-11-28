@@ -8,12 +8,12 @@
   "use strict";
 
   var DENIED_MESSAGE = "بۇ مەشغۇلاتقا ئىجازەت يوق.";
-  var AAL2_MESSAGE = "بۇ مەشغۇلات ئۈچۈن 2-باسقۇچلۇق دەلىللەش (AAL2) كېرەك. قايتا كىرىپ قايتا سىناڭ.";
+  var AAL2_MESSAGE = "2-باسقۇچلۇق دەلىللەش كېرەك. قايتا كىرىپ سىناڭ.";
   var LOADING_MESSAGE = "دوكلاتلار يۈكلىنىۋاتىدۇ.";
   var EMPTY_OPEN = "بىر تەرەپ قىلىنمىغان دوكلات يوق.";
   var EMPTY_RESOLVED = "بىر تەرەپ قىلىنغان دوكلات يوق.";
   var READ_FAILED = "دوكلاتلار يۈكلەنمىدى.";
-  var RETAINED_NOTE = " كۆرۈنۈپ تۇرغان تىزىملىك ئالدىنقى نەتىجە.";
+  var RETAINED_NOTE = " كۆرۈنگىنى ئالدىنقى نەتىجە.";
   var ACTION_DONE = "دوكلات بىر تەرەپ قىلىندى.";
   var ACTION_STALE = "بۇ دوكلات ئىلگىرى بىر تەرەپ قىلىنغان. تىزىملىك يېڭىلاندى.";
   var ACTION_PROTECTED = "باشقۇرغۇچى ياكى خىزمەتچى ھېساب ئىگىسىنىڭ يېزىشىنى چەكلىگىلى بولمايدۇ.";
@@ -22,9 +22,9 @@
   var RESTRICTION_LIFTED = "چەكلىمە ئېلىۋېتىلدى.";
   var RESTRICTIONS_EMPTY = "ھازىرچە يېزىش چەكلىمىسى يوق.";
   var RESTRICTIONS_FAILED = "چەكلىمىلەر يۈكلەنمىدى.";
-  var RETENTION_NOTE = "دوكلات خاتىرىلىرى قۇرۇلغان كۈنىدىن باشلاپ 7 كۈندىن كېيىن ئاپتوماتىك ئۆچۈرۈلىدۇ (ھەر سائەتتە بىر قېتىم تازىلىنىدۇ).";
-  var RETENTION_OVERDUE = "دىققەت: ئاپتوماتىك ئۆچۈرۈش ۋاقتىدا ئىشلىمىدى. 7 كۈندىن ئېشىپ كەتكەن خاتىرىلەر ساقلىنىپ قالغان بولۇشى مۇمكىن؛ سىستېما باشقۇرغۇچىسىغا ئۇقتۇرۇڭ.";
-  var RETENTION_UNKNOWN = "ئاپتوماتىك ئۆچۈرۈش ھالىتى تەكشۈرۈلمىدى.";
+  var RETENTION_NOTE = "شىكايەت خاتىرىلىرى 7 كۈندىن كېيىن ئۆچۈرۈلىدۇ.";
+  var RETENTION_OVERDUE = "دىققەت: ئاپتوماتىك ئۆچۈرۈش كېچىكتى. سىستېما باشقۇرغۇچىسىغا ئۇقتۇرۇڭ.";
+  var RETENTION_UNKNOWN = "ئۆچۈرۈش ھالىتى تەكشۈرۈلمىدى.";
 
   var REASON_LABELS = {
     spam: "ئېلان ياكى ئىغۋا",
@@ -37,25 +37,19 @@
   };
   var STATUS_LABELS = {
     open: "ئېچىق",
-    dismissed: "رەت قىلىنغان (مەزمۇن قالدى)",
-    content_removed: "مەزمۇن يوشۇرۇلدى",
-    author_restricted: "مەزمۇن يوشۇرۇلدى، ئاپتور چەكلەندى"
-  };
-  var CONTENT_STATUS_LABELS = {
-    approved: "كۆرۈنىدۇ",
-    pending: "كۈتۈۋاتىدۇ",
-    rejected: "يوشۇرۇلغان",
-    deleted: "ئۆچۈرۈلگەن"
+    dismissed: "مەسىلە يوق",
+    content_removed: "يوشۇرۇلدى",
+    author_restricted: "يوشۇرۇلدى، ئاپتور چەكلەندى"
   };
   var ACTION_LABELS = {
-    dismiss: "مەسىلە يوق (دوكلاتنى تاقاش)",
-    remove_content: "مەزمۇننى يوشۇرۇش",
-    remove_and_restrict_author: "مەزمۇننى يوشۇرۇش ۋە ئاپتورنىڭ يېزىشىنى چەكلەش"
+    dismiss: "مەسىلە يوق",
+    remove_content: "يوشۇرۇش",
+    remove_and_restrict_author: "يوشۇرۇش ۋە چەكلەش"
   };
   var ACTION_CONFIRM = {
-    dismiss: "بۇ دوكلاتنى «مەسىلە يوق» دەپ تاقامسىز؟ مەزمۇن كۆرۈنۈشىنى داۋاملاشتۇرىدۇ.",
-    remove_content: "مەزمۇننى يوشۇرامسىز؟ ئۇ ئاممىغا ۋە ئۇقتۇرۇشلاردا كۆرۈنمەيدۇ، شۇ مەزمۇنغا قىلىنغان بارلىق دوكلات تاقىلىدۇ.",
-    remove_and_restrict_author: "مەزمۇننى يوشۇرۇپ، ئاپتورنىڭ يېڭى ئىنكاس ۋە جاۋاب يېزىشىنى چەكلەمسىز؟ بۇ ھېسابنى ئۆچۈرمەيدۇ."
+    dismiss: "«مەسىلە يوق» دەپ تاقامسىز؟ مەزمۇن كۆرۈنۈشىنى داۋاملاشتۇرىدۇ.",
+    remove_content: "مەزمۇن ئاممىغا ۋە ئۇقتۇرۇشلاردا كۆرۈنمەيدۇ، ئۇنىڭ بارلىق دوكلاتلىرى تاقىلىدۇ. داۋاملاشتۇرامسىز؟",
+    remove_and_restrict_author: "مەزمۇن يوشۇرۇلىدۇ، ئاپتور يېڭى ئىنكاس ۋە جاۋاب يېزىشتىن چەكلىنىدۇ. ھېساب ئۆچمەيدۇ. داۋاملاشتۇرامسىز؟"
   };
 
   var epoch = 0;
@@ -261,14 +255,11 @@
       var kind = row.content_kind === "reply" ? "جاۋاب" : "ئىنكاس";
       item.append(
         textNode("p", "admin-help", kind + " · " + (REASON_LABELS[row.reason] || "—") + " · " + dateText(row.created_at)),
-        textNode("p", "admin-help", (row.book_title ? String(row.book_title) : "") + " — " + String(row.author_display_name || "")),
-        textNode("p", "admin-review-body", String(row.content_snapshot || "")),
-        textNode("p", "admin-help", "مەزمۇن ھالىتى: " + (CONTENT_STATUS_LABELS[row.content_status] || "—") +
-          " · بۇ مەزمۇنغا دوكلات: " + String(Number(row.reports_for_content) || 1) +
-          " · دوكلات ھالىتى: " + (STATUS_LABELS[row.status] || "—") +
-          (row.author_restricted ? " · ئاپتورنىڭ يېزىشى چەكلەنگەن" : ""))
+        textNode("p", "admin-help", (row.book_title ? String(row.book_title) + " — " : "") + String(row.author_display_name || "")),
+        textNode("p", "admin-review-body", String(row.content_snapshot || ""))
       );
-      if (row.details) item.append(textNode("p", "admin-help", "ئىزاھات: " + String(row.details)));
+      if (row.details) item.append(textNode("p", "admin-help", String(row.details)));
+      item.append(textNode("p", "admin-help admin-report-status", (STATUS_LABELS[row.status] || "—") + (row.author_restricted && row.status !== "author_restricted" ? " · ئاپتور چەكلەنگەن" : "")));
       var actions = root.document.createElement("div");
       actions.className = "admin-review-actions";
       if (row.status === "open") {
@@ -277,7 +268,7 @@
           actions.append(button(ACTION_LABELS[action], danger ? "admin-danger" : "admin-secondary", function () { decide(row.id, action); }));
         });
       } else if (row.author_restricted) {
-        actions.append(button("ئاپتورنىڭ يېزىش چەكلىمىسىنى ئېلىۋېتىش", "admin-secondary", function () { lift(row.id); }));
+        actions.append(button("چەكلىمىنى ئېلىۋېتىش", "admin-secondary", function () { lift(row.id); }));
       }
       item.append(actions);
       list.appendChild(item);
@@ -295,7 +286,7 @@
         var next = button("كېيىنكى بەت", "admin-secondary", function () { load(page + 1); });
         prev.disabled = page <= 0;
         next.disabled = page >= pages - 1;
-        pager.append(textNode("p", "admin-help", "جەمئىي " + total + " دوكلات · بەت " + (page + 1) + " / " + pages), prev, next);
+        pager.append(textNode("p", "admin-help", "جەمئىي " + total + " · بەت " + (page + 1) + " / " + pages), prev, next);
       }
     }
   }
@@ -337,7 +328,7 @@
     var next = button("كېيىنكى بەت", "admin-secondary", function () { loadRestrictions(page + 1); });
     prev.disabled = !!problem || page <= 0;
     next.disabled = !!problem || page >= pages - 1;
-    pager.append(textNode("p", "admin-help", "جەمئىي " + total + " چەكلىمە · بەت " + (page + 1) + " / " + pages), prev, next);
+    pager.append(textNode("p", "admin-help", "جەمئىي " + total + " · بەت " + (page + 1) + " / " + pages), prev, next);
     if (problem) pager.append(button("قايتا سىناش", "admin-secondary", function () { loadRestrictions(page); }));
   }
 

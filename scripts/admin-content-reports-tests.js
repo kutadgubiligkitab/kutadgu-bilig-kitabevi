@@ -89,7 +89,7 @@ function db(handler) {
   await test("the page is wired into the administrator section, and no author id is handled", () => {
     const html = read("admin.html");
     assert.ok(/id="contentReportsCard" data-admin-section-panel="reviews" hidden/.test(html));
-    assert.ok(/admin-content-reports\.js\?v=1/.test(html));
+    assert.ok(/admin-content-reports\.js\?v=2/.test(html));
     const adminJs = read("admin.js");
     assert.ok(/id==="reviews"&&window\.KutadguAdminContentReports/.test(adminJs), "loads when the reviews section opens");
     assert.ok(/KutadguAdminContentReports\.clear/.test(adminJs), "cleared on lock / sign-out");
@@ -128,6 +128,44 @@ function db(handler) {
     const source = read("admin-content-reports.js");
     assert.ok(/7 كۈن/.test(source), "the retention period is shown to administrators");
     assert.ok(!/author_id|user_id|reporter_id/.test(source));
+  });
+
+  await test("the card is short: fixed heading, one retention note, no long explanatory paragraphs", () => {
+    const html = read("admin.html");
+    const card = /<section class="admin-card" id="contentReportsCard"[\s\S]*?<\/section>/.exec(html)[0];
+    assert.ok(card.includes("<h3>يېزىشى چەكلەنگەنلەر</h3>"), "short restrictions heading");
+    assert.strictEqual((card.match(/<p\b/g) || []).length, 1, "the only static paragraph is the retention note");
+    assert.ok(/<p id="contentReportsRetention"[^>]*><\/p>/.test(card));
+    const source = read("admin-content-reports.js");
+    assert.ok(source.includes('var RETENTION_NOTE = "شىكايەت خاتىرىلىرى 7 كۈندىن كېيىن ئۆچۈرۈلىدۇ.";'), "exact retention note");
+    for (const label of Object.values(reports.ACTION_LABELS)) assert.ok(label.length <= 22, "short button label: " + label);
+    const copy = [...source.matchAll(/^  var [A-Z_0-9]+ = "([^"]*)";/gm)].map((m) => m[1]).join("\n");
+    assert.ok(copy.length > 200, "the user-facing constants were found");
+    assert.ok(!/AAL|RPC|SQL|SECURITY|pg_cron|cron|snapshot|aal2/i.test(copy), "no internal technical terms in user-facing copy");
+  });
+
+  await test("destructive buttons are white on dark red with readable hover, focus and disabled states", () => {
+    const css = read("admin.css");
+    const rule = (selector) => {
+      const at = css.lastIndexOf(selector + "{");
+      assert.ok(at >= 0, "missing rule " + selector);
+      return css.slice(at, css.indexOf("}", at));
+    };
+    const lum = (hex) => {
+      const channel = (i) => { const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+    };
+    const contrast = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const colour = (text, property) => new RegExp("(?:^|[{;])" + property + ":(#[0-9a-fA-F]{6})").exec(text)[1];
+    const base = rule("#contentReportsCard button.admin-danger");
+    assert.ok(/color:#fff!important/.test(base), "white text beats the global red-text rule");
+    for (const selector of ["#contentReportsCard button.admin-danger", "#contentReportsCard button.admin-danger:hover", "#contentReportsCard button:disabled,#contentReportsCard button.admin-danger:disabled"]) {
+      const text = rule(selector);
+      assert.ok(contrast("#ffffff", colour(text, "background")) >= 7, selector + " contrast");
+    }
+    assert.ok(/#contentReportsCard button:focus-visible\{outline:3px solid/.test(css), "visible keyboard focus");
+    assert.ok(/#contentReportsCard button\{[^}]*white-space:normal[^}]*overflow-wrap:anywhere/.test(css), "labels wrap instead of clipping");
+    assert.ok(/@media\(max-width:520px\)\{\s*#contentReportsCard \.admin-review-actions\{flex-direction:column/.test(css), "stacked actions on narrow screens");
   });
 
   await test("fetchRestrictions keeps the RPC error code, including a thrown structured error, and transient failures stay distinct", async () => {

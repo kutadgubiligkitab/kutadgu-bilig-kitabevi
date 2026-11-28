@@ -224,7 +224,7 @@ const settle = (page) => page.evaluate(() => new Promise((resolve) => setTimeout
     await click(page, "#contentRestrictionsPager", NEXT);
     await page.waitForFunction(() => document.querySelectorAll("#contentRestrictionsList article").length === 0);
     assert.strictEqual((await calls(page, "admin_book_review_restriction_page")).length, requested, "no restriction request without AAL2");
-    assert.ok((await page.evaluate(() => document.querySelector("#contentReportsStatus").textContent)).includes("AAL2"));
+    assert.ok((await page.evaluate(() => document.querySelector("#contentReportsStatus").textContent)).includes("2-باسقۇچلۇق دەلىللەش"));
     assert.strictEqual(await page.evaluate(() => document.querySelector("#contentRestrictionsPager").hidden), true);
     // a different administrator signing in mid-request: the answer is discarded and the list stays empty
     await page.evaluate(() => { window.__state.session = { id: "admin-1", aal: "aal2" }; return window.KutadguAdminContentReports.load(); });

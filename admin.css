@@ -1099,3 +1099,27 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 
 
 
+
+/* Reported-content card: short copy, readable destructive buttons, no clipped labels (RTL, narrow screens). */
+#contentReportsCard h3{margin:22px 0 8px;font-size:18px}
+#contentReportsCard .admin-help{color:#5f5046;font-size:13px;line-height:1.7}
+#contentReportsCard .admin-review-item{padding:12px 0;border-top:1px solid var(--admin-line,#e4d3c1)}
+#contentReportsCard .admin-review-body{color:#2b211b;font-size:15px;line-height:1.8}
+#contentReportsCard .admin-report-status{font-weight:700;color:#2b211b}
+#contentReportsCard button{min-height:44px;min-width:44px;padding:8px 14px;border:1px solid transparent;font:inherit;font-weight:800;line-height:1.5;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer}
+#contentReportsCard .admin-review-actions>button{flex:1 1 8em}
+#contentReportsCard .admin-review-filters button{border-color:var(--admin-line,#e4d3c1)}
+#contentReportsCard .admin-review-filters button[aria-pressed="true"]{background:#44352d;color:#fff;border-color:#44352d}
+#contentReportsCard button.admin-secondary{background:#eee4d7;color:#2b211b;border-color:#cdb89f}
+#contentReportsCard button.admin-secondary:hover{background:#e2d3c0}
+#contentReportsCard button.admin-danger{background:#7f1d1d!important;color:#fff!important;border-color:#7f1d1d!important}
+#contentReportsCard button.admin-danger:hover{background:#5f1414!important;border-color:#5f1414!important}
+#contentReportsCard button:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+#contentReportsCard button:disabled,#contentReportsCard button.admin-danger:disabled{background:#57504a!important;color:#fff!important;border-color:#57504a!important;opacity:1;cursor:not-allowed}
+#contentReportsCard .admin-review-pager{justify-content:flex-start}
+#contentReportsCard .admin-status:empty{display:none}
+@media(max-width:520px){
+  #contentReportsCard .admin-review-actions{flex-direction:column;align-items:stretch}
+  #contentReportsCard .admin-review-actions>button{flex:0 0 auto}
+  #contentReportsCard .admin-review-actions>button,#contentReportsCard .admin-review-item>button{width:100%}
+}
