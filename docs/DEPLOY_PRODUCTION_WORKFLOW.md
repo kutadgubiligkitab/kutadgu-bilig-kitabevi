@@ -39,7 +39,7 @@ data must be kept.
 
 
 ## This pin (PR #353)
-The pin is the reviewed content commit `209afafe648ce162a91b1496512dd20f54427c6f` (the head of PR #353 before this workflow edit). **Merge PR #353 with a merge commit, not a squash**, so that commit stays in `main`'s history; the workflow checks it out by SHA. If the policy text changes again, repin `EXPECTED_SHA` (both occurrences) and the confirmation text in a new reviewed commit.
+The pin was the reviewed content commit `ccf24d56d19c7b20606d4275e5f4290232577672` (the head of PR #353 before this workflow edit). **Merge PR #353 with a merge commit, not a squash**, so that commit stays in `main`'s history; the workflow checks it out by SHA. If the policy text changes again, repin `EXPECTED_SHA` (both occurrences) and the confirmation text in a new reviewed commit.
 
 ## Current pin (PR #360)
 The pin is `209afafe648ce162a91b1496512dd20f54427c6f`, the squash-merge of PR #360 (cover upload JPEG/PNG fallback for browsers that cannot encode WebP, such as iOS Safari). Since the previous pin `ccf24d5` only `.github/workflows/deploy-production.yml`, this document, `kutadgu-cover-image.js` and its test script changed. The post-deploy comparison also checks `kutadgu-cover-image.js` on the live site. Actual iPhone uploads have not been tested.
