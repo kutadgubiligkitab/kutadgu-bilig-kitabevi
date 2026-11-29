@@ -11,13 +11,20 @@
   readable. GIF is left untouched so animation is not flattened.
   When the picture is already within 1600px, the WebP is used only if it
   is smaller than the original file. Oversized pictures keep the resized
-  WebP because the dimension cap is required.
+  encoded image because the dimension cap is required.
+  Safari on iOS cannot encode WebP from a canvas: toBlob("image/webp") hands
+  back a PNG instead. When that happens the resized picture is encoded as
+  JPEG (opaque) or PNG (transparent) so the cap still applies. The R2 upload
+  Worker accepts WebP, JPEG and PNG and checks that the key extension matches
+  the Content-Type, so bytes, MIME type and extension are always kept in step.
 */
 const R2_UPLOAD_PATH="/api/r2-cover-upload";
 const CANONICAL_COVER_ORIGIN="https://www.kutadgubilik.com";
 const R2_IMAGE_TYPES={"image/webp":true,"image/jpeg":true,"image/png":true};
 const MAX_EDGE=1600;
 const WEBP_QUALITY=0.92;
+const JPEG_QUALITY=0.92;
+const MIME_EXT={"image/webp":"webp","image/jpeg":"jpg","image/png":"png"};
 const CACHE_CONTROL="public, max-age=31536000, immutable";
 const CONVERTIBLE={"image/jpeg":true,"image/png":true,"image/webp":true};
 /*
@@ -47,11 +54,21 @@ function uniqueStorageStamp(){
   return Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
 }
 
-function outputName(file){
+function outputName(file,mime){
   const raw=String(file&&file.name||"cover");
   const base=raw.replace(/\.[^.\\/]+$/,"")||"cover";
   const clean=base.replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||"cover";
-  return clean+".webp";
+  return clean+"."+(MIME_EXT[mime]||"webp");
+}
+
+/* Keeps the File name extension in step with its MIME type (callers read the extension). */
+function withMatchingName(file,mime){
+  const ext=MIME_EXT[mime];
+  const name=String(file&&file.name||"");
+  const have=(name.match(/\.([^.\\/]+)$/)||[])[1];
+  const ok=have&&(have.toLowerCase()===ext||(ext==="jpg"&&have.toLowerCase()==="jpeg"));
+  if(ok||typeof File!=="function")return file;
+  return new File([file],outputName(file,mime),{type:mime});
 }
 
 function canvasToBlob(canvas,type,quality){
@@ -88,11 +105,34 @@ function canvasHasTransparency(ctx,width,height){
   return false;
 }
 
-async function isUsableWebpBlob(blob){
+/* True only when the blob reports `mime` AND its leading bytes match that format. */
+async function isUsableImageBlob(blob,mime){
   if(!blob||blob.size<12)return false;
-  if(blob.type&&blob.type!=="image/webp")return false;
-  const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
-  return bytes[0]===0x52&&bytes[1]===0x49&&bytes[2]===0x46&&bytes[3]===0x46&&bytes[8]===0x57&&bytes[9]===0x45&&bytes[10]===0x42&&bytes[11]===0x50;
+  if(blob.type!==mime)return false;
+  const b=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  if(mime==="image/webp")return b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50;
+  if(mime==="image/jpeg")return b[0]===0xFF&&b[1]===0xD8&&b[2]===0xFF;
+  if(mime==="image/png")return b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47;
+  return false;
+}
+function isUsableWebpBlob(blob){return isUsableImageBlob(blob,"image/webp");}
+
+/* Safari ignores "image/webp" in toBlob and returns PNG, so a JPEG/PNG encode is the supported fallback. */
+async function encodeFallback(canvas,fit,transparent){
+  if(transparent){
+    const png=await canvasToBlob(canvas,"image/png");
+    return (await isUsableImageBlob(png,"image/png"))?png:null;
+  }
+  const flat=document.createElement("canvas");
+  flat.width=fit.width;
+  flat.height=fit.height;
+  const fctx=flat.getContext("2d",{alpha:false});
+  if(!fctx)return null;
+  fctx.fillStyle="#fff";
+  fctx.fillRect(0,0,fit.width,fit.height);
+  fctx.drawImage(canvas,0,0);
+  const jpeg=await canvasToBlob(flat,"image/jpeg",JPEG_QUALITY);
+  return (await isUsableImageBlob(jpeg,"image/jpeg"))?jpeg:null;
 }
 
 async function webpKeepsTransparency(blob){
@@ -112,12 +152,12 @@ async function webpKeepsTransparency(blob){
 
 function fallbackOriginal(file,mime,fit,transparent){
   if(fit.capped){
-    throw new Error(transparent?"سۈزۈك رەسىمنى سۈزۈكلۈكىنى يوقاتماي كىچىكلىتەلمىدى. يوللانمىدى.":"رەسىم WebP قىلىپ ئايلاندۇرۇلمىدى. يوللانمىدى.");
+    throw new Error(transparent?"سۈزۈك رەسىمنى سۈزۈكلۈكىنى يوقاتماي كىچىكلىتەلمىدى. يوللانمىدى.":"رەسىمنى كىچىكلىتىپ ئايلاندۇرغىلى بولمىدى (WebP، JPEG ۋە PNG ھەممىسى مەغلۇپ بولدى). باشقا رەسىم تاللاپ قايتا سىناڭ. كىرگۈزگەن ئۇچۇرلار ساقلانغان.");
   }
   if(transparent&&mime!=="image/png"&&mime!=="image/webp"){
     throw new Error("سۈزۈك رەسىمنى سۈزۈكلۈكىنى يوقاتماي ساقلىغىلى بولمىدى.");
   }
-  return file;
+  return withMatchingName(file,mime);
 }
 
 async function optimizeUploadImage(file,opts){
@@ -157,15 +197,24 @@ async function optimizeUploadImage(file,opts){
       if(error&&error.code==="encode-timeout")throw error;
       blob=null;
     }
-    if(!(await isUsableWebpBlob(blob)))return fallbackOriginal(file,mime,fit,transparent);
-    if(transparent){
+    let outMime="image/webp";
+    if(!(await isUsableWebpBlob(blob))){
+      /* WebP encoding unsupported (e.g. iOS Safari returns image/png). */
+      blob=null;
+      try{blob=await encodeFallback(canvas,fit,transparent);}catch(error){
+        if(error&&error.code==="encode-timeout")throw error;
+        blob=null;
+      }
+      if(!blob)return fallbackOriginal(file,mime,fit,transparent);
+      outMime=blob.type;
+    }else if(transparent){
       let kept=false;
       try{kept=await webpKeepsTransparency(blob);}catch(error){kept=false;}
       if(!kept)return fallbackOriginal(file,mime,fit,true);
     }
     const originalSize=Number(file&&file.size);
-    if(!fit.capped&&Number.isFinite(originalSize)&&blob.size>=originalSize)return file;
-    return new File([blob],outputName(file),{type:"image/webp"});
+    if(!fit.capped&&Number.isFinite(originalSize)&&blob.size>=originalSize)return withMatchingName(file,mime);
+    return new File([blob],outputName(file,outMime),{type:outMime});
   }finally{
     if(!externalBitmap&&bitmap&&bitmap.close)bitmap.close();
   }
@@ -300,6 +349,7 @@ function cacheControlStoredBySupabase(body,options){
 const api={
   MAX_EDGE:MAX_EDGE,
   WEBP_QUALITY:WEBP_QUALITY,
+  JPEG_QUALITY:JPEG_QUALITY,
   MAX_COVER_BYTES:MAX_COVER_BYTES,
   ENCODE_TIMEOUT_MS:ENCODE_TIMEOUT_MS,
   COVER_TOO_LARGE:COVER_TOO_LARGE,

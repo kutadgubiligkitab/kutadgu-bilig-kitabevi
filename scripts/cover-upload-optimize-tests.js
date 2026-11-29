@@ -296,7 +296,7 @@ test("staff cover and gallery uploads keep authorization and use a new private R
 });
 
 test("browser converts JPEG and PNG to capped high-quality WebP and rejects broken files", async () => {
-  const { chromium } = require("@playwright/test");
+  const { chromium } = require(process.env.PW_MODULE || "@playwright/test");
   const browser = await chromium.launch();
   const page = await browser.newPage();
   try {
@@ -533,6 +533,55 @@ test("browser converts JPEG and PNG to capped high-quality WebP and rejects brok
     console.log("EXAMPLE png 1800x2600", report.png.before, "->", report.png.after);
     console.log("EXAMPLE noisy png 1400x1800", report.noise.before, "->", report.noise.after);
     fs.writeFileSync("/tmp/cover-upload-sizes.json", JSON.stringify({ jpeg: report.jpeg, png: report.png, noise: report.noise, low: report.low, high: report.high }, null, 2));
+  } finally {
+    await browser.close();
+  }
+});
+
+test("browser without WebP canvas encoding (iOS Safari) falls back to JPEG/PNG with matching bytes, type and extension", async () => {
+  const { chromium } = require(process.env.PW_MODULE || "@playwright/test");
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  try {
+    await page.setContent("<!doctype html><meta charset=utf-8><title>cover</title>");
+    await page.addScriptTag({ path: path.join(root, "kutadgu-cover-image.js") });
+    const r = await page.evaluate(async () => {
+      // Safari ignores "image/webp" in toBlob and returns a PNG.
+      const orig = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (cb, t, q) { return orig.call(this, cb, t === "image/webp" ? "image/png" : t, q); };
+      const make = async (w, h, type, name, clear) => {
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const x = c.getContext("2d");
+        const g = x.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#c33"); g.addColorStop(1, "#36c");
+        x.fillStyle = g; x.fillRect(0, 0, w, h);
+        if (clear) x.clearRect(0, 0, 200, 200);
+        return new File([await new Promise((res) => c.toBlob(res, type, 0.8))], name, { type });
+      };
+      const sum = async (f) => {
+        const o = await window.KutadguCoverImage.optimizeUploadImage(f);
+        const bm = await createImageBitmap(o);
+        const head = Array.from(new Uint8Array(await o.slice(0, 4).arrayBuffer()));
+        return { name: o.name, type: o.type, head, w: bm.width, h: bm.height };
+      };
+      return {
+        jpeg: await sum(await make(1320, 1846, "image/jpeg", "IMG_0001.JPG")),
+        png: await sum(await make(1320, 1846, "image/png", "t.png", true)),
+        small: await sum(await make(800, 1000, "image/jpeg", "small.jpg"))
+      };
+    });
+    assert.strictEqual(r.jpeg.type, "image/jpeg");
+    assert.strictEqual(r.jpeg.name, "IMG_0001.jpg");
+    assert.deepStrictEqual(r.jpeg.head.slice(0, 3), [0xFF, 0xD8, 0xFF]);
+    assert.strictEqual(Math.max(r.jpeg.w, r.jpeg.h), 1600);
+    assert.strictEqual(r.png.type, "image/png");
+    assert.strictEqual(r.png.name, "t.png");
+    assert.deepStrictEqual(r.png.head, [0x89, 0x50, 0x4E, 0x47]);
+    assert.strictEqual(Math.max(r.png.w, r.png.h), 1600);
+    assert.strictEqual(r.small.type, "image/jpeg");
+    assert.match(r.small.name, /\.jpg$/);
+    assert.strictEqual(r.small.h, 1000);
   } finally {
     await browser.close();
   }
