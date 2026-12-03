@@ -47,7 +47,9 @@
 <link rel="stylesheet" href="stage4b-public-cards.css?v=1" data-kutadgu-stage4b-public-cards="1">
 <link rel="stylesheet" href="home-featured-book-text-rtl.css?v=1" data-kutadgu-home-featured-book-text-rtl="1">
 <link rel="stylesheet" href="premium-discovery-groups-wrap.css?v=1" data-kutadgu-premium-discovery-groups-wrap="1">
+<link rel="stylesheet" href="app-promo.css?v=1" data-kutadgu-app-promo="1">
 <script src="recovery-bounce.js?v=1"></script>
+<script src="app-promo.js?v=1"></script>
 <script defer src="theme.js?v=5"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="catalog.js?v=1"></script>
@@ -110,6 +112,19 @@
 </nav>
 
 </header>
+
+<!-- =========================
+     APP PROMO — iPhone banner (normal flow, dismissible, 30 days). Shown by app-promo.js only on iPhone; hidden by CSS otherwise.
+========================= -->
+<aside class="app-promo-banner" id="appPromoBanner" aria-label="قۇتادغۇبىلىك ئەپى">
+    <picture class="app-promo-icon"><source type="image/webp" srcset="/kutadgu-logo-128.webp"><img src="/kutadgu-logo-128.png" alt="" width="38" height="38" decoding="async"></picture>
+    <div class="app-promo-copy">
+        <strong class="app-promo-title">قۇتادغۇبىلىك ئەپى ئېلان قىلىندى</strong>
+        <p class="app-promo-text">كىتابلارنى ئىزدەڭ، ياقتۇرغانلىرىڭىزنى ساقلاڭ ۋە ئاسان زاكاز قىلىڭ.</p>
+    </div>
+    <a class="app-promo-cta" href="https://apps.apple.com/app/id6836555580" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">App Store</bdi> دىن چۈشۈرۈش</a>
+    <button type="button" class="app-promo-close" id="appPromoClose" aria-label="ئېلاننى يېپىش"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+</aside>
 
 
 <!-- =========================
@@ -283,6 +298,32 @@
             </div>
         </div>
     </section>
+</section>
+
+
+<!-- =========================
+     APP PROMO — desktop / tablet section (hidden on iPhone and Android by app-promo.css). QR is a self-hosted SVG of the App Store URL.
+========================= -->
+<section class="app-promo-section" id="appPromo" aria-labelledby="appPromoTitle">
+    <div class="app-promo-card">
+        <div class="app-promo-body">
+            <div class="app-promo-head">
+                <picture class="app-promo-icon"><source type="image/webp" srcset="/kutadgu-logo-128.webp"><img src="/kutadgu-logo-128.png" alt="" width="52" height="52" loading="lazy" decoding="async"></picture>
+                <h2 id="appPromoTitle">قۇتادغۇبىلىك ئەپى ئېلان قىلىندى</h2>
+            </div>
+            <p class="app-promo-text">كىتابلارنى ئىزدەڭ، ياقتۇرغانلىرىڭىزنى ساقلاڭ ۋە ئاسان زاكاز قىلىڭ.</p>
+            <div class="app-promo-actions">
+                <a class="app-promo-cta" href="https://apps.apple.com/app/id6836555580" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">App Store</bdi> دىن چۈشۈرۈش</a>
+                <figure class="app-promo-qr">
+                    <img src="/assets/app/app-store-qr.svg" width="132" height="132" loading="lazy" decoding="async" alt="قۇتادغۇبىلىك ئەپىنى App Store دىن چۈشۈرۈش ئۈچۈن QR كود">
+                    <figcaption>iPhone كامېراسى بىلەن سىكانېرلاڭ</figcaption>
+                </figure>
+            </div>
+        </div>
+        <figure class="app-promo-shot">
+            <img src="/assets/app/kutadgu-app-home.webp" width="707" height="1536" loading="lazy" decoding="async" alt="قۇتادغۇبىلىك ئەپىنىڭ باش بەت كۆرۈنۈشى: تەۋسىيە قىلىنغان كىتابلار">
+        </figure>
+    </div>
 </section>
 
 
