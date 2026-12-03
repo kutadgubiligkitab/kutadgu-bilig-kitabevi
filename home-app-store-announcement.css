@@ -1,0 +1,75 @@
+/* Homepage App Store announcement: slim block under the header, above the hero. Uses the site's cream/brown theme variables. */
+.home-app-announce {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(1100px, calc(100% - 24px));
+  margin: 10px auto 0;
+  padding: 8px 16px;
+  border: 1px solid var(--site-border, #e8dccb);
+  border-radius: 12px;
+  background: var(--site-bg-soft, #fbf8f2);
+  color: var(--site-text, #44352d);
+}
+.home-app-announce-text {
+  min-width: 0;
+  text-align: start;
+}
+.home-app-announce p {
+  margin: 0;
+}
+.home-app-announce-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--site-brown-dark, #4b3327);
+}
+.home-app-announce-sub {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--site-text-soft, #806f62);
+}
+.home-app-announce [dir="ltr"] {
+  unicode-bidi: isolate;
+}
+.home-app-announce-badge {
+  flex: 0 0 auto;
+  display: inline-block;
+  line-height: 0;
+  border-radius: 8px;
+}
+.home-app-announce-badge img {
+  display: block;
+  width: 120px;
+  height: 40px;
+}
+.home-app-announce-badge:focus-visible {
+  outline: 3px solid var(--site-gold, #e2c98d);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .home-app-announce {
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .home-app-announce-text {
+    text-align: center;
+  }
+  .home-app-announce-title {
+    font-size: 14px;
+  }
+  .home-app-announce-sub {
+    font-size: 12.5px;
+  }
+}
+@media print {
+  .home-app-announce {
+    display: none;
+  }
+}
