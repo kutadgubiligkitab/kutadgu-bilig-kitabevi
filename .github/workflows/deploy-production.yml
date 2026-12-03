@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (89d4a8b)'
+        description: 'Type the first 7 characters of the commit to deploy (a4d4b58)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 89d4a8b707693fb195060195244fb4e25a34b398
+  EXPECTED_SHA: a4d4b58e66a7d56c2258cb43e178d36e279f89d7
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 89d4a8b707693fb195060195244fb4e25a34b398
+          ref: a4d4b58e66a7d56c2258cb43e178d36e279f89d7
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Homepage App Store announcement block; preserve production settings"
+            --message "Homepage App Store announcement spelling قولىڭىزدا; preserve production settings"
 
       - name: Record the new production version
         env:
@@ -157,5 +157,9 @@ jobs:
               echo "::error::Live $f differs from the reviewed commit"; fail=1
             fi
           done
+          # Homepage announcement spelling this deployment changes (index.html is not compared byte-for-byte; the Worker injects extra markup on /).
+          curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/" -o "$RUNNER_TEMP/live-index.html"
+          grep -q 'قولىڭىزدا' "$RUNNER_TEMP/live-index.html" || { echo "::error::corrected spelling missing from live homepage"; fail=1; }
+          if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
           grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
           exit $fail

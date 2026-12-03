@@ -6,7 +6,7 @@ deploys on push or merge.
 
 What it does, in order:
 1. Refuses to run unless it is started from `main` and the confirmation input matches the reviewed commit.
-2. Checks out exactly `EXPECTED_SHA` (`89d4a8b707693fb195060195244fb4e25a34b398`) and verifies the tree is clean.
+2. Checks out exactly `EXPECTED_SHA` (`a4d4b58e66a7d56c2258cb43e178d36e279f89d7`) and verifies the tree is clean.
 3. Installs Wrangler 4.145.0 into a temporary directory.
 4. Records the current production deployment and versions in the run summary (the rollback target).
 5. Runs `wrangler deploy --env production --keep-vars`. `--keep-vars` only keeps the variables and secrets that
@@ -25,7 +25,7 @@ Concurrent runs queue behind each other (`concurrency: production-deploy`, no ca
 1. GitHub repository, Settings, Secrets and variables, Actions, New repository secret.
 2. Name: `CLOUDFLARE_API_TOKEN`. Paste a Cloudflare API token that can edit Workers scripts and the
    two custom-domain routes for the account and zone. Enter it only there, never in chat or in a file.
-3. Actions, "Deploy production (manual)", Run workflow, branch `main`, confirmation `89d4a8b`.
+3. Actions, "Deploy production (manual)", Run workflow, branch `main`, confirmation `a4d4b58`.
 4. Open the run summary. It lists the rollback target and the new deployment. The last step must be green.
 5. Owner decision 2026-11-28: the secret stays in GitHub because the site is updated regularly. Keep the token limited to Workers scripts and the two routes, rotate it from time to time, and revoke it at once if it may have been exposed.
 
@@ -41,5 +41,5 @@ data must be kept.
 ## This pin (PR #353)
 The pin was the reviewed content commit `ccf24d56d19c7b20606d4275e5f4290232577672` (the head of PR #353 before this workflow edit). **Merge PR #353 with a merge commit, not a squash**, so that commit stays in `main`'s history; the workflow checks it out by SHA. If the policy text changes again, repin `EXPECTED_SHA` (both occurrences) and the confirmation text in a new reviewed commit.
 
-## Current pin (PR #360)
-The pin is `89d4a8b707693fb195060195244fb4e25a34b398`, the homepage App Store announcement block (`index.html`, `home-app-store-announcement.css`, `assets/app/app-store-badge.svg`). The previous pin was `209afaf` (PR #360, cover upload fallback). The post-deploy comparison also checks `home-app-store-announcement.css` on the live site.
+## Current pin
+The pin is `a4d4b58e66a7d56c2258cb43e178d36e279f89d7`, the homepage App Store announcement with the standard spelling قولىڭىزدا (`index.html`). The previous pin was `89d4a8b` (announcement block; production main tip at last deploy was `0ed8e6be`). The post-deploy comparison still checks `home-app-store-announcement.css`, and also checks that the live homepage contains قولىڭىزدا and not قولۇڭىزدا.
