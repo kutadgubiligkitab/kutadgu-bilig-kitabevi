@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (209afaf)'
+        description: 'Type the first 7 characters of the commit to deploy (89d4a8b)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 209afafe648ce162a91b1496512dd20f54427c6f
+  EXPECTED_SHA: 89d4a8b707693fb195060195244fb4e25a34b398
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 209afafe648ce162a91b1496512dd20f54427c6f
+          ref: 89d4a8b707693fb195060195244fb4e25a34b398
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "PR 360 cover upload JPEG/PNG fallback when canvas cannot encode WebP; preserve production settings"
+            --message "Homepage App Store announcement block; preserve production settings"
 
       - name: Record the new production version
         env:
@@ -148,7 +148,7 @@ jobs:
             fi
           done
           # Files this deployment does not change must still match the reviewed commit (regression check).
-          for f in admin.html admin.js admin-content-reports.js kutadgu-cover-image.js; do
+          for f in admin.html admin.js admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css; do
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
             strip_injected "$RUNNER_TEMP/live-$f"
             if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
