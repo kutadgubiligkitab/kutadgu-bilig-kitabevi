@@ -174,6 +174,47 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "a too-short key is ignored");
   assert.ok(!JSON.stringify(await (await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl })).text()).includes(PKEY), "the key never appears in a response");
 
+  // automatic preparation dispatch: off without the secret, admin-only, no-op without queued jobs, throttled, one commit of the trigger file
+  {
+    const gh = []; let pendingJobs = 2;
+    const mk = () => async (url, init) => {
+      if (String(url).includes("/rpc/")) {
+        const staff = init.headers.Authorization === "Bearer STAFF";
+        return { ok: staff, status: staff ? 200 : 403, json: async () => (staff ? pendingJobs : { code: "42501" }) };
+      }
+      gh.push({ url: String(url), method: (init && init.method) || "GET", auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null });
+      if (!init.method) return { ok: true, status: 200, json: async () => ({ sha: "abc123" }) };
+      return { ok: true, status: 201, json: async () => ({}) };
+    };
+    const call = (env, token) => api.handleReading(req("/api/reading/prepare", { method: "POST", headers: token ? { authorization: "Bearer " + token } : {} }), env, { fetchImpl: mk() });
+    api.__resetGateMemo();
+    r = await call({ READING: bucket }, "STAFF");
+    assert.strictEqual(r.status, 501); assert.deepStrictEqual(await r.json(), { error: "dispatch_unconfigured" });
+    assert.strictEqual(gh.length, 0, "no secret: nothing is sent to GitHub");
+    const denv = { READING: bucket, READING_DISPATCH_TOKEN: "ghp_test_secret_value", READING_DISPATCH_API: "https://gh.test" };
+    r = await call(denv, "");
+    assert.strictEqual(r.status, 401);
+    r = await call(denv, "USER");
+    assert.strictEqual(r.status, 403, "a non-admin cannot trigger preparation"); assert.strictEqual(gh.length, 0);
+    pendingJobs = 0;
+    r = await call(denv, "STAFF");
+    assert.deepStrictEqual(await r.json(), { dispatched: false, pending: 0 }); assert.strictEqual(gh.length, 0, "nothing queued: no commit");
+    pendingJobs = 2;
+    r = await call(denv, "STAFF");
+    assert.deepStrictEqual(await r.json(), { dispatched: true, pending: 2 });
+    assert.strictEqual(gh.length, 2);
+    assert.match(gh[0].url, /^https:\/\/gh\.test\/repos\/kutadgubiligkitab\/kutadgu-bilig-kitabevi\/contents\/\.github\/reading-preview\/prepare\.trigger\?ref=claude%2Ffree-reading-backend$/);
+    assert.strictEqual(gh[1].method, "PUT"); assert.strictEqual(gh[1].body.branch, "claude/free-reading-backend"); assert.strictEqual(gh[1].body.sha, "abc123");
+    assert.ok(gh.every((g) => g.auth === "Bearer ghp_test_secret_value"));
+    assert.ok(!JSON.stringify(await (await call(denv, "STAFF")).text()).includes("ghp_test_secret_value"), "the token never appears in a response");
+    r = await call(denv, "STAFF");
+    assert.strictEqual((await r.json()).throttled, true, "a second dispatch within the gap is skipped"); assert.strictEqual(gh.length, 2);
+    r = await api.handleReading(req("/api/reading/prepare"), denv, { fetchImpl: mk() });
+    assert.strictEqual(r.status, 401);
+    r = await api.handleReading(req("/api/reading/prepare", { method: "GET", headers: { authorization: "Bearer STAFF" } }), denv, { fetchImpl: mk() });
+    assert.strictEqual(r.status, 405);
+  }
+
   // dispatch wiring: the route exists and is not shadowed
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
   assert.strictEqual(res.status, 200);

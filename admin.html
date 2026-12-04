@@ -10,7 +10,7 @@
 <meta name="description" content="باشقۇرۇش تاختىسى — ئىزدەش نەتىجىسىگە چىقمىسۇن.">
 <meta name="robots" content="noindex, follow">
 
-  <link rel="stylesheet" href="admin.css?v=77">
+  <link rel="stylesheet" href="admin.css?v=78">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
 </head>
 <body>
@@ -548,18 +548,12 @@
 
       <section class="admin-card" id="readingCard" data-admin-section-panel="reading" hidden>
         <h2>📖 ھەقسىز ئوقۇش</h2>
-        <p class="admin-help">دۇكاندىكى كىتابقا PDF ئۇلاپ، ئەپ ئىچىدە ھەقسىز ئوقۇتقىلى بولىدۇ. ئېلان قىلىش كىتابنىڭ سېتىلىشى ۋە ئامبىرىدىن مۇستەقىل.</p>
-        <div id="readingList"></div>
-        <div id="readingEditor" class="reading-editor" hidden></div>
-        <details class="reading-digital">
-          <summary>رەقەملىك ئەسەر قوشۇش (دۇكاندا يوق كىتاب)</summary>
-          <form id="readingDigitalForm" class="admin-form">
-            <label><span>ئىسمى *</span><input name="title" required maxlength="300"></label>
-            <label><span>ئاپتورى</span><input name="author" maxlength="200"></label>
-            <label><span>مۇقاۋا ئادىرېسى (https)</span><input name="cover" type="url" dir="ltr" placeholder="https://"></label>
-            <button class="admin-primary" type="submit">قوشۇش</button>
-            <p id="readingDigitalStatus" class="admin-status warn" hidden></p>
-          </form>
+        <div id="readingFlow" class="reading-flow"></div>
+        <div id="readingQueue" class="reading-queue"></div>
+        <details class="reading-all">
+          <summary>ھەممە ئەسەرلەر</summary>
+          <div id="readingList"></div>
+          <div id="readingEditor" class="reading-editor" hidden></div>
         </details>
       </section>
 
@@ -1356,8 +1350,10 @@
   <script defer src="admin-book-categories.js?v=8"></script>
   <script defer src="admin-volume-groups.js?v=17"></script>
   <script defer src="kutadgu-member-page-label.js?v=1"></script>
-  <script defer src="kutadgu-reading-admin-core.js?v=3"></script>
-  <script defer src="admin-reading.js?v=3"></script>
+  <script defer src="kutadgu-reading-admin-core.js?v=4"></script>
+  <script defer src="kutadgu-search-rank.js?v=1"></script>
+  <script defer src="admin-reading-flow.js?v=1"></script>
+  <script defer src="admin-reading.js?v=4"></script>
   <script defer src="admin.js?v=132"></script>
   <script defer src="admin-member-cart.js?v=3"></script>
 </body>

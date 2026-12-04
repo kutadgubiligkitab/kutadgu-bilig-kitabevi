@@ -65,6 +65,7 @@ Environment `reading-preview` (GitHub, restricted to branch `claude/free-reading
 | `READING_BUCKET` = `kutadgu-reading-preview` | hard-coded in workflow `env:` | prepare, retention | Configured; bucket exists and is private |
 | Worker `READING` binding | `wrangler.jsonc` (preview block) | Worker | Configured |
 | Worker secret `READING_PREVIEW_KEY` | Worker secret on `kutadgu-reading-preview` | Worker (preview path) | Set by Claude via the Cloudflare API after the Worker exists; hash row in `reading_preview_keys`; never printed |
+| Worker secret `READING_DISPATCH_TOKEN` | Worker secret on `kutadgu-reading-preview` only | Worker (`POST /api/reading/prepare`) | **Owner creates and types it** in the Cloudflare UI. A fine-grained GitHub token limited to the single repository `kutadgu-bilig-kitabevi`, permission *Contents: Read and write*, short expiry. The Worker uses it only to commit `.github/reading-preview/prepare.trigger` on the feature branch, which starts the preparation workflow. Without it, uploads still work but preparation does not start by itself. Never put it in chat, a repo or a log. |
 | GitHub Environment `reading-preview` itself | GitHub setting | all | **Owner input** (create it and restrict deployment branches) |
 
 The older `reading-prepare.yml` / `reading-retention.yml` secrets (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `READING_BUCKET`, ...) are not used for preview.
@@ -86,3 +87,11 @@ store book, book page, search result or cart line can reference it.
 * Residual exposure, stated plainly: the Supabase function `reading_public_editions()` is project-wide, so anyone who calls it with the public
   key could see the test edition's title/cover while it is published. Page images are served only by the isolated Worker. The edition is hidden at
   the end of the test and has a neutral title.
+
+
+## Owner workflow (Stage 144)
+
+Admin -> free reading: choose the PDF, type the title and author (the store catalog is searched as you type; choose a match explicitly or leave it for a
+digital-only edition), tick the rights box, press **يوللاش**. The server stores the intent to publish, so closing the browser is safe: preparation starts
+automatically (needs `READING_DISPATCH_TOKEN`) and the edition is published to the **preview** audience as soon as verification succeeds. Failure or
+cancellation leaves it unpublished; **قايتا سىناش** retries the same version. Nothing here makes an edition public (audience is unchanged).

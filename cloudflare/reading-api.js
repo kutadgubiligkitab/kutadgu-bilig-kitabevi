@@ -23,6 +23,45 @@ const PAGE_CACHE_SECONDS = 300;
 
 const gateMemo = new Map();
 
+// Automatic preparation dispatch (preview Worker only). The preparation runner is a GitHub Actions workflow that starts on a push of its
+// trigger file to the feature branch. This Worker holds the credential for that push as the secret READING_DISPATCH_TOKEN (a fine-grained
+// GitHub token, never sent to a browser). Without the secret the feature is off, so the production Worker can never dispatch.
+const DISPATCH_REPO = "kutadgubiligkitab/kutadgu-bilig-kitabevi";
+const DISPATCH_BRANCH = "claude/free-reading-backend";
+const DISPATCH_PATH = ".github/reading-preview/prepare.trigger";
+const DISPATCH_MIN_GAP_MS = 15 * 1000;
+let lastDispatchAt = 0;
+
+async function dispatchPrepare(env, fetchImpl, userToken) {
+  const secret = env && env.READING_DISPATCH_TOKEN;
+  if (!secret) return { status: 501, body: { error: "dispatch_unconfigured" } };
+  // Only a signed-in AAL2 admin may ask; the RPC refuses everyone else. It also tells us whether any job is waiting.
+  const pending = await rpc(fetchImpl, "reading_admin_pending_jobs", {}, userToken);
+  if (!pending.ok) return { status: pending.status === 401 || pending.status === 403 ? 403 : 502, body: { error: pending.status === 401 || pending.status === 403 ? "forbidden" : "backend_error" } };
+  const waiting = Number(pending.body) || 0;
+  if (waiting === 0) return { status: 200, body: { dispatched: false, pending: 0 } };
+  const now = Date.now();
+  if (now - lastDispatchAt < DISPATCH_MIN_GAP_MS) return { status: 200, body: { dispatched: false, pending: waiting, throttled: true } };
+  const base = String((env && env.READING_DISPATCH_API) || "https://api.github.com").replace(/\/+$/, "");
+  const url = base + "/repos/" + DISPATCH_REPO + "/contents/" + DISPATCH_PATH;
+  const headers = { Authorization: "Bearer " + secret, Accept: "application/vnd.github+json", "User-Agent": "kutadgu-reading-preview", "X-GitHub-Api-Version": "2022-11-28" };
+  try {
+    const cur = await fetchImpl(url + "?ref=" + encodeURIComponent(DISPATCH_BRANCH), { headers });
+    let sha;
+    if (cur.ok) { const info = await cur.json(); sha = info && info.sha; } else if (cur.status !== 404) return { status: 502, body: { error: "dispatch_failed" } };
+    const put = await fetchImpl(url, {
+      method: "PUT",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      body: JSON.stringify({ message: "chore: start reading preparation", content: btoa(new Date().toISOString() + "\n"), branch: DISPATCH_BRANCH, sha })
+    });
+    if (!put.ok) return { status: 502, body: { error: "dispatch_failed" } };
+  } catch (err) {
+    return { status: 502, body: { error: "dispatch_failed" } };
+  }
+  lastDispatchAt = now;
+  return { status: 200, body: { dispatched: true, pending: waiting } };
+}
+
 function json(status, payload, extra) {
   const headers = new Headers(extra || {});
   headers.set("Content-Type", "application/json; charset=utf-8");
@@ -214,6 +253,13 @@ async function handleStaff(request, env, deps, parts, method) {
     return objectResponse(object, request, "private, no-store");
   }
 
+  // POST /api/reading/prepare -> asks the preparation runner to start (no-op when nothing is queued)
+  if (parts[0] === "prepare" && parts.length === 1) {
+    if (method !== "POST") return fail(405, "method_not_allowed");
+    const d = await dispatchPrepare(env, fetchImpl, token);
+    return json(d.status, d.body);
+  }
+
   if (parts[0] !== "upload" || parts.length < 3 || !UUID_RE.test(parts[1])) return fail(404, "not_found");
   const uploadId = parts[1];
   const action = parts[2];
@@ -294,7 +340,10 @@ async function handleStaff(request, env, deps, parts, method) {
     }
     const done = await rpc(fetchImpl, "reading_admin_complete_upload", { p_upload_id: uploadId, p_actual_bytes: object.size }, token);
     if (!done.ok) return rpcFailure(done);
-    return json(200, done.body);
+    // Start preparation on the server: a browser that closes right now does not strand the upload.
+    let dispatched = false;
+    try { const d = await dispatchPrepare(env, fetchImpl, token); dispatched = !!(d.body && d.body.dispatched); } catch (err) { /* the queue is durable; the next dispatch picks it up */ }
+    return json(200, Object.assign({}, done.body, { dispatched }));
   }
 
   // POST /upload/:id/abort
@@ -320,11 +369,11 @@ async function handleReading(request, env, deps) {
   if (decoded.some(function (p) { return p.indexOf("/") !== -1 || p.indexOf("..") !== -1; })) return fail(404, "not_found");
   try {
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
-    if (decoded[0] === "upload" || decoded[0] === "preview") return await handleStaff(request, env, deps, decoded, method);
+    if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
     return fail(404, "not_found");
   } catch (err) {
     return fail(500, "internal_error");
   }
 }
 
-module.exports = { handleReading, __resetGateMemo: function () { gateMemo.clear(); }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

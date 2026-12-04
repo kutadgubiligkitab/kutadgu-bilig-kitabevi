@@ -382,3 +382,16 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 - Run 47336754869 succeeded: version v1 `prepared`, verified, 330 pages (1 blank), no problems; fit 22,096,186 B + zoom 27,047,924 B = 49,144,110 B (1.72x the source); lossy PSNR min 38.59.
 - Isolation before publishing (anon key): `reading_public_editions` `[]`, `reading_public_edition` null, wrong preview key `[]`, admin RPC 401, `reading_preview_keys` and `reading_editions` tables 401; preview Worker list `[]`, manifest/edition 404.
 - AAL simulation (SQL claims, rolled back): admin AAL1 refused (AAL2 required); non-admin AAL2 refused (Admin permission required); admin AAL2 allowed.
+
+## 15. Stage 143 and 144 (2026-12-04)
+
+- Stage 143 (applied): `reading_admin_publish_confirmed` - confirm the rights and publish in one transaction; only the confirming admin and time are recorded.
+- Stage 144 (`STAGE144_READING_SUBMIT_FLOW.sql`, rollback `..._ROLLBACK.sql`; applied live as migration `stage144_reading_submit_flow`): `publish_intent_at/_by`
+  and an idempotent `client_key` on `reading_editions`; `reading_admin_submit` (AAL2 admin: finds or creates the edition, links an existing book by id or creates a
+  digital-only one, records the confirmation, stores the intent; `p_publish_ready` completes an already prepared version without re-upload);
+  `reading_runner_complete` publishes the newest version after a *verified* preparation when the intent is set (any refusal is logged and leaves it unpublished);
+  `reading_admin_progress/queue/pending_jobs/cancel_publish`; a digital-only edition without a cover uses page 1 of its published version. Non-reading objects
+  unchanged (function hash equal before/after); `anon` has no execute on any new function; audience untouched (all editions `preview`).
+- Worker `POST /api/reading/prepare` (AAL2 admin only, throttled, no-op when no job is queued) commits the trigger file using `READING_DISPATCH_TOKEN`.
+- Admin: `admin-reading-flow.js` (form, explicit matching, one submit, status, queue with a secondary menu). The old per-edition panel remains as maintenance.
+- Tests: `scripts/reading-e2e-submit.js` (11 checks), `scripts/reading-e2e.js` (16), `scripts/stage144-isolated-assertions.sql`, `scripts/reading-api-tests.js`.

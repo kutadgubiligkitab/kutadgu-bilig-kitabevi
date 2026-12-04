@@ -131,10 +131,43 @@ const noSleep = { sleep: async () => {} };
     assert.match(core.failureText("pdfinfo failed: Couldn't read xref table"), /بۇزۇلغان/);
     assert.ok(core.failureText("something odd").length > 10);
   });
+  await test("describe: one-line state, and which single action is offered", () => {
+    const base = { published: false, intent: true, version: null };
+    assert.strictEqual(core.describe(null).state, "empty");
+    const w = core.describe({ ...base, version: { status: "queued" } });
+    assert.deepStrictEqual([w.state, w.canCancel, w.canRetry, w.canFinish], ["working", true, false, false]);
+    const f = core.describe({ ...base, version: { status: "failed" } });
+    assert.deepStrictEqual([f.state, f.tone, f.canRetry, f.canCancel], ["failed", "warn", true, true]);
+    const pub = core.describe({ ...base, published: true, version: { status: "prepared", isPublished: true, verified: true } });
+    assert.deepStrictEqual([pub.state, pub.label], ["published", "ئوقۇشقا قوشۇلدى"]);
+    const r = core.describe({ ...base, intent: false, version: { status: "prepared", verified: true } });
+    assert.deepStrictEqual([r.state, r.canFinish], ["ready", true]);
+    assert.strictEqual(core.describe({ ...base, intent: false, version: { status: "prepared", verified: false } }).canFinish, false, "an unverified version can never be finished");
+  });
+  await test("fingerprint: same submission => same key; any difference => different key", () => {
+    const a = core.fingerprint(["b1", "x.pdf", 10]);
+    assert.strictEqual(a, core.fingerprint(["b1", "x.pdf", 10]));
+    assert.strictEqual(a, core.fingerprint([" B1 ", "X.pdf", "10"]));
+    assert.notStrictEqual(a, core.fingerprint(["b2", "x.pdf", 10]));
+    assert.notStrictEqual(a, core.fingerprint(["b1", "x.pdf", 11]));
+  });
+  await test("catalog matching uses the storefront's own normalisation and ranking; short input finds nothing", () => {
+    const rank = require("../kutadgu-search-rank.js");
+    assert.strictEqual(core.matchFilter(rank, "a"), null);
+    assert.strictEqual(core.matchFilter(rank, "   "), null);
+    assert.strictEqual(core.matchFilter(null, "abc"), null);
+    const f = core.matchFilter(rank, "100 QUESTIONS");
+    assert.ok(f && f.or.includes("title.ilike.") && f.or.includes("author.ilike.") && f.pattern === rank.postgrestPattern("100 QUESTIONS"));
+    assert.ok(!/[(),]/.test(f.pattern.replace(/^\*|\*$/g, "")), "pattern must not break the PostgREST or() syntax");
+    const rows = [{ id: 1, title: "Other", author: "x" }, { id: 2, title: "100 Questions", author: "y" }, { id: null, title: "bad" }];
+    const out = core.rankMatches(rank, rows, "100 questions", 5);
+    assert.ok(out.length <= 2 && out.every((r) => r.id != null));
+    assert.strictEqual(core.rankMatches(rank, [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: "t" + id })), "t", 3).length, 3);
+  });
   await test("wiring: nav item, section panel, book-editor panel, scripts and hooks exist; reading is not in public pages", () => {
     const html = read("admin.html"), js = read("admin.js");
     assert.match(html, /data-admin-section="reading"/); assert.match(html, /id="readingCard"[^>]*data-admin-section-panel="reading"/);
-    assert.match(html, /id="bookReadingSection"/); assert.match(html, /kutadgu-reading-admin-core\.js/); assert.match(html, /admin-reading\.js/);
+    assert.match(html, /id="bookReadingSection"/); assert.match(html, /kutadgu-reading-admin-core\.js/); assert.match(html, /admin-reading\.js/); assert.match(html, /admin-reading-flow\.js/); assert.match(html, /id="readingFlow"/); assert.match(html, /id="readingQueue"/);
     assert.ok(html.indexOf("kutadgu-reading-admin-core.js") < html.indexOf("admin-reading.js") && html.indexOf("admin-reading.js") < html.indexOf("admin.js?v="));
     assert.match(js, /const ADMIN_SECTIONS=\[[^\]]*"reading"/); assert.match(js, /KutadguAdminReading\.load\(\)/); assert.match(js, /KutadguAdminReading\.mountBook\(isPendingSubmissionRow\(b\)\?null:b\)/);
     assert.match(js, /setSaveMode\("create"\);\s*if\(window\.KutadguAdminReading[^\n]*mountBook\(null\)/);

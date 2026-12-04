@@ -94,6 +94,47 @@
     return {kind:"upload",versionId:null};
   }
 
+  // One-line state of a submission, from reading_admin_progress / reading_admin_queue.
+  // state: published | working | publishing | failed | ready | empty | cancelled. tone: ok | busy | warn | idle.
+  function describe(p){
+    if(!p)return {state:"empty",tone:"idle",label:"",canRetry:false,canCancel:false,canFinish:false};
+    const v=p.version||null,st=v?v.status:"";
+    const working=["uploading","uploaded","queued","preparing"].includes(st);
+    let state;
+    if(p.published&&v&&v.isPublished)state="published";
+    else if(working)state="working";
+    else if(st==="failed"||st==="purged")state="failed";
+    else if(st==="prepared"&&p.intent)state="publishing";
+    else if(st==="prepared")state="ready";
+    else state="empty";
+    const labels={published:"ئوقۇشقا قوشۇلدى",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — ئېلان قىلىنمىغان",empty:"PDF يوق"};
+    const tones={published:"ok",working:"busy",publishing:"busy",failed:"warn",ready:"idle",empty:"idle"};
+    return {state,tone:tones[state],label:labels[state],
+      canRetry:state==="failed"&&st==="failed",
+      canCancel:!!p.intent&&(state==="working"||state==="publishing"||state==="failed"),
+      canFinish:state==="ready"&&!p.intent&&!!(v&&v.verified)};
+  }
+
+  // Stable key for "the same submission again" (a retry or a reload): same book/title+author and same file => same client key.
+  function fingerprint(parts){
+    const text=parts.map(x=>String(x==null?"":x).trim().toLowerCase()).join("|");
+    let h1=5381,h2=52711;
+    for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=((h1<<5)+h1+c)>>>0;h2=((h2<<5)^h2^c)>>>0}
+    return "rf"+h1.toString(16)+h2.toString(16);
+  }
+
+  // Likely store matches for what staff typed. Uses the storefront's own normalisation and ranking (KutadguSearchRank).
+  function matchFilter(rank,query){
+    const pattern=rank&&rank.postgrestPattern?rank.postgrestPattern(query):"";
+    if(!pattern||String(query||"").trim().length<2)return null;
+    return {pattern,or:"title.ilike."+pattern+",author.ilike."+pattern};
+  }
+  function rankMatches(rank,rows,query,limit){
+    const list=(rows||[]).filter(r=>r&&r.id!=null);
+    const ranked=rank&&rank.rankHits?rank.rankHits(list,query):list;
+    return ranked.slice(0,limit||5);
+  }
+
   function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 
   async function withRetry(fn,opts){
@@ -164,5 +205,5 @@
     return {versionId:session.versionId,uploadId:session.uploadId,resumed:session.done.size>0};
   }
 
-  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,withRetry,uploadPdf};
+  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf};
 });

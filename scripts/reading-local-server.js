@@ -63,11 +63,13 @@ function harnessPage() {
   return `<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>reading admin harness</title>
 <link rel="stylesheet" href="/admin.css"></head><body><main style="max-width:980px;margin:16px auto;padding:0 16px">${card.replace(' hidden>', '>')}
 <form class="admin-form"><div class="admin-book-form-scroll">${sec}</div></form></main>
-<script src="/kutadgu-safe-url.js"></script><script src="/kutadgu-reading-admin-core.js"></script><script src="/admin-reading.js"></script>
+<script src="/kutadgu-safe-url.js"></script><script src="/kutadgu-reading-admin-core.js"></script><script src="/kutadgu-search-rank.js"></script><script src="/admin-reading-flow.js"></script><script src="/admin-reading.js"></script>
 <script>
 const params=new URLSearchParams(location.search);const tok=params.get("token")||"";
 const db={rpc:async(name,args)=>{const r=await fetch("/__pgrst/rpc/"+name,{method:"POST",headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify(args||{})});
  let b=null;try{b=await r.json()}catch(e){} return r.ok?{data:b,error:null}:{data:null,error:{message:b&&b.message,code:b&&b.code}}},
+ from:(table)=>{const q=new URLSearchParams();const b={select(c){q.set("select",c);return b},eq(k,v){q.set(k,"eq."+v);return b},or(e){q.set("or","("+e+")");return b},limit(n){q.set("limit",String(n));return b},
+  then(res,rej){return fetch("/__pgrst/"+table+"?"+q.toString(),{headers:{Authorization:"Bearer "+tok}}).then(async r=>{let d=null;try{d=await r.json()}catch(e){}return r.ok?{data:d,error:null}:{data:null,error:{message:d&&d.message,code:d&&d.code}}}).then(res,rej)}};return b},
  auth:{getSession:async()=>({data:{session:{access_token:tok}}})}};
 KutadguAdminReading.init({db});window.__db=db;
 if(params.get("book"))KutadguAdminReading.mountBook({id:Number(params.get("book")),submission_status:"approved"});
@@ -75,7 +77,7 @@ if(params.get("list")!==null)KutadguAdminReading.load();
 </script></body></html>`;
 }
 
-function start({ port, pgrst, bucketDir, previewKey }) {
+function start({ port, pgrst, bucketDir, previewKey, dispatchEnv }) {
   const bucket = fsBucket(bucketDir);
   const fetchImpl = (url, init) => {
     const u = String(url);
@@ -86,6 +88,7 @@ function start({ port, pgrst, bucketDir, previewKey }) {
       init = Object.assign({}, init, { headers });
     }
     if (u.startsWith(images.SUPABASE_ORIGIN + "/rest/v1/")) return fetch(pgrst + u.slice((images.SUPABASE_ORIGIN + "/rest/v1").length), init);
+    if (dispatchEnv && u.startsWith(dispatchEnv.api)) return fetch(url, init);
     throw new Error("unexpected outbound fetch: " + u.split("?")[0]);
   };
   const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png" };
@@ -107,10 +110,11 @@ function start({ port, pgrst, bucketDir, previewKey }) {
         const init = { method: req.method, headers };
         if (req.method !== "GET" && req.method !== "HEAD") { init.body = Readable.toWeb(req); init.duplex = "half"; }
         const request = new Request("https://www.kutadgubilik.com" + req.url, init);
-        const response = await dispatch.dispatch(request, Object.assign({ KUTADGU_HOST_MODE: "production", READING: bucket }, previewKey ? { READING_PREVIEW_KEY: previewKey } : {}), { fetchImpl });
+        const response = await dispatch.dispatch(request, Object.assign({ KUTADGU_HOST_MODE: "production", READING: bucket }, previewKey ? { READING_PREVIEW_KEY: previewKey } : {}, dispatchEnv ? { READING_DISPATCH_TOKEN: dispatchEnv.token, READING_DISPATCH_API: dispatchEnv.api } : {}), { fetchImpl });
         const out = {}; response.headers.forEach((v, k) => { out[k] = v; });
         res.writeHead(response.status, out); return res.end(Buffer.from(await response.arrayBuffer()));
       }
+      if (url.pathname.startsWith("/covers/")) { res.writeHead(200, { "content-type": "image/svg+xml" }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="84"><rect width="60" height="84" fill="#c9b79c"/><rect x="8" y="10" width="44" height="6" fill="#6f4e37"/><rect x="8" y="22" width="30" height="4" fill="#6f4e37"/></svg>'); }
       const rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
       const file = path.join(ROOT, rel);
       if (rel && file.startsWith(ROOT + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() && /\.(js|css|png)$/.test(file)) {

@@ -20,6 +20,10 @@ q -f "$ROOT/scripts/stage142-isolated-assertions.sql" 2>&1 | grep -E "PASS|resul
 q -f "$ROOT/STAGE143_READING_CONFIRM_PUBLISH.sql" >/dev/null
 if q -f "$ROOT/STAGE143_READING_CONFIRM_PUBLISH.sql" >/dev/null 2>&1; then echo "stage 143 re-apply should be refused" >&2; exit 1; fi
 q -f "$ROOT/scripts/stage143-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE143"
+# Stage 144 (one-submit flow: intent, idempotent submit, auto-publish after verified preparation).
+q -f "$ROOT/STAGE144_READING_SUBMIT_FLOW.sql" >/dev/null
+if q -f "$ROOT/STAGE144_READING_SUBMIT_FLOW.sql" >/dev/null 2>&1; then echo "stage 144 re-apply should be refused" >&2; exit 1; fi
+q -f "$ROOT/scripts/stage144-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE144"
 # Concurrency: several runners claim at the same instant (released together by an advisory-lock barrier).
 TK="runner-token-0123456789abcdef0123456789abcdef"
 q -c "
@@ -54,6 +58,11 @@ dups="$(q -tA -c "SELECT count(*) FROM (SELECT version_id FROM public.reading_jo
 att="$(q -tA -c "SELECT string_agg(DISTINCT attempt::text, ',') FROM public.reading_jobs WHERE status='running'")"
 [[ "$dups" == 0 && "$att" == 2 ]] || { echo "after dead-runner recovery: duplicate active jobs=$dups attempts=$att" >&2; exit 1; }
 echo "PASS concurrent claims: 8 racing runners -> 3 distinct jobs, none twice; after 3 dead runners -> 3 attempt-2 jobs, none duplicated"
+q -f "$ROOT/STAGE144_READING_SUBMIT_FLOW_ROLLBACK.sql" >/dev/null
+[[ "$(q -tA -c "SELECT count(*) FROM pg_proc WHERE proname IN ('reading_admin_submit','_reading_publish_core','reading_admin_queue')")" == 0 ]] || { echo "stage 144 functions left behind" >&2; exit 1; }
+[[ "$(q -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_name='reading_editions' AND column_name IN ('publish_intent_at','client_key')")" == 0 ]] || { echo "stage 144 columns left behind" >&2; exit 1; }
+q -f "$ROOT/STAGE144_READING_SUBMIT_FLOW.sql" >/dev/null   # re-applies
+q -f "$ROOT/STAGE144_READING_SUBMIT_FLOW_ROLLBACK.sql" >/dev/null
 q -f "$ROOT/STAGE143_READING_CONFIRM_PUBLISH_ROLLBACK.sql" >/dev/null
 [[ "$(q -tA -c "SELECT count(*) FROM pg_proc WHERE proname='reading_admin_publish_confirmed'")" == 0 ]] || { echo "stage 143 function left behind" >&2; exit 1; }
 [[ "$(q -tA -c "SELECT count(*) FROM public.reading_permissions WHERE confirmed_at IS NOT NULL AND (basis IS NULL OR rights_holder IS NULL)")" == 0 ]] || { echo "stage 143 rollback left an invalid confirmation" >&2; exit 1; }

@@ -281,7 +281,15 @@
   }
 
   // ---- management section ------------------------------------------------------------------------------------------
+  function mountFlow(){
+    const Flow=root.KutadguReadingFlow,fhost=$("#readingFlow"),qhost=$("#readingQueue");
+    if(!Flow||!fhost)return;
+    if(!state.queue&&qhost){state.queue=Flow.createQueue(qhost)}
+    if(!fhost.__flow){fhost.__flow=Flow.createFlow(fhost,{})}
+    if(state.queue)state.queue.load();
+  }
   async function load(){
+    mountFlow();
     const host=$("#readingList");
     if(!host)return;
     host.innerHTML='<p class="admin-help">يۈكلىنىۋاتىدۇ…</p>';
@@ -323,5 +331,11 @@
     const form=$("#readingDigitalForm");
     if(form&&!form.__bound){form.__bound=true;form.addEventListener("submit",createDigital)}
   }
-  root.KutadguAdminReading={init,load,mountBook,openEditionPanel,_state:state};
+  function afterChange(){if(state.queue)state.queue.load()}
+  function openMaintenance(editionId){
+    const det=document.querySelector(".reading-all");if(det)det.open=true;
+    return openEditionPanel(editionId);
+  }
+  root.KutadguAdminReading={init,load,mountBook,openEditionPanel,_state:state,
+    _api:{get db(){return state.db},rpc,http,preview:openPreview,openEditionPanel:openMaintenance,afterChange}};
 })(typeof self!=="undefined"?self:this);

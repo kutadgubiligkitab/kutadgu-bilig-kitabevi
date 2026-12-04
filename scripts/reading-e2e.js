@@ -238,10 +238,9 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     pass("hide", "catalog/manifest/pages (both versions) 404 after the 10s gate memo; staff preview still works; no rows deleted");
 
     // ---- J. digital-only title + partial/failed preparation ---------------------------------------------------------------
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector("#readingDigitalForm", { state: "attached" });
-    await page.click(".reading-digital summary");
-    await page.fill('#readingDigitalForm [name=title]', "Digital Only Title"); await page.fill('#readingDigitalForm [name=author]', "A. Writer");
-    await page.fill('#readingDigitalForm [name=cover]', "https://example.com/cover.webp"); await page.click('#readingDigitalForm button[type=submit]');
+    // (the owner's form is covered by reading-e2e-submit.js; this section exercises the maintenance panel, so the edition is created by RPC)
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector("#readingFlow form", { state: "attached" });
+    await page.evaluate(async () => { const r = await window.__db.rpc("reading_admin_create_digital", { p_title: "Digital Only Title", p_author: "A. Writer", p_cover_url: "https://example.com/cover.webp" }); if (r.error) throw new Error(r.error.message); await KutadguAdminReading._api.openEditionPanel(r.data.edition.id); });
     await page.waitForSelector('#readingEditor input[data-rd-f="file"]', { state: "attached" });
     assert.strictEqual(sql("select count(*) from reading_editions where kind='digital' and book_id is null"), "1");
     // a corrupt PDF: truncated copy
@@ -272,7 +271,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "digital live");
     const dig = (await get("/api/reading/editions")).body[0];
     assert.strictEqual(dig.title, "Digital Only Title"); assert.strictEqual(dig.bookId, null); assert.strictEqual(dig.cover.uri, "https://example.com/cover.webp");
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector(".reading-table"); await shot(page, "12-management-list");
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector(".reading-table", { state: "attached" }); await page.evaluate(() => { document.querySelector(".reading-all").open = true; }); await shot(page, "12-management-list");
     pass("digital-only title", "created without a store book, own metadata, prepared and published independently");
 
     // ---- K. retention: dry run first, then a reviewed apply -------------------------------------------------------------------
