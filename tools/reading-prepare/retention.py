@@ -239,7 +239,7 @@ def main(argv=None, rpc=None, storage=None, log=print):
             override[name] = getattr(a, k)
     if rpc is None or storage is None:
         import runner
-        env = os.environ
+        env = {k: v.strip() for k, v in os.environ.items()}
         for name in ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "READING_BUCKET"):
             if not env.get(name):
                 print("missing required setting: %s" % name, file=sys.stderr)

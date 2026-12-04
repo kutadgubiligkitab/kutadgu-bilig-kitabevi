@@ -9,6 +9,7 @@ Exit code 0 also when the queue is empty, so a scheduled workflow stays green.
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -135,11 +136,16 @@ def run_once(rpc, storage, workdir=None, log=print):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _scrub(message):
+    """Removes credential material (an AWS SigV4 header value) from an error before it is stored or logged."""
+    return re.sub(r"AWS4-HMAC-SHA256[^']*", "AWS4-HMAC-SHA256 [redacted]", message)
+
+
 def _report_failure(rpc, job_id, message, retryable, log):
     """Tells the database the job failed. A runner whose lease already expired (the job was handed to another attempt) is refused: that is
     expected, not an error, so it is logged and swallowed instead of crashing the workflow."""
     try:
-        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": message, "p_retryable": retryable})
+        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": _scrub(message), "p_retryable": retryable})
     except Exception as e:  # noqa: BLE001
         log("could not report the failure (the job may have been reassigned): %s" % type(e).__name__)
 
@@ -153,7 +159,7 @@ def _discard(storage, keys):
 
 
 def main():
-    env = os.environ
+    env = {k: v.strip() for k, v in os.environ.items()}   # a pasted secret often carries a trailing newline, which breaks request signing
     for name in ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "READING_BUCKET"):
         if not env.get(name):
             print("missing required setting: %s" % name, file=sys.stderr)
