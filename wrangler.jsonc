@@ -76,6 +76,10 @@
       "binding": "COVERS",
       "bucket_name": "kutadgu-covers-preview",
       "preview_bucket_name": "kutadgu-covers-preview"
+    },
+    {
+      "binding": "READING",
+      "bucket_name": "kutadgu-reading-preview"
     }
   ],
   "env": {

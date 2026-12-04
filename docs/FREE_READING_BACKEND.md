@@ -337,3 +337,21 @@ above were deliberately **not** repaired.
 * Not verified on a device: the native app reading real editions over the network (iOS/Android), background flush on a real OS
   lifecycle (verified in the react-native-web harness via visibility events), image cache behaviour on device. No EAS/native build was started.
 * Product decisions left open: whether book staff (not only admins) may manage reading; the retention periods in 5.2 (proposed, not yet approved); wording of the permission/rights record; no combined size budget is imposed (the 49.1 MB full-book set is the measured baseline).
+
+## 11. Preview provisioning log (2026-12-04)
+
+Applied (target: Supabase project `fxlojnqwyojqjskfggmh`, Cloudflare account `2659a7f4…`):
+
+* Migration `stage141_free_reading` applied (9 tables, 36 functions). The applied text equals `STAGE141_FREE_READING.sql` except for SQL comments;
+  the 36 function bodies were compared with a local application of the file (comments and whitespace ignored): identical. File SHA-256 at review:
+  `4ba78d13…304e4a`; rollback `34359d93…bb27be`.
+* Existing-object fingerprint before and after (policies 106, triggers 20, public non-reading functions 177, table/function grants, columns 323,
+  tables 45): all hashes identical. Row counts unchanged (books 709, orders 9).
+* Private R2 bucket `kutadgu-reading-preview` (r2.dev disabled, no custom domain), lifecycle rule `abort-incomplete-multipart-7d`.
+* `READING` binding added to the top-level (preview) block of `wrangler.jsonc` only. Worker version `866897f8-9483-4185-b7b4-db0ae459dfe7` of
+  `kutadgu-cloudflare-preview` was uploaded **without being deployed**: the shared preview's active deployment `28a872c7` is unchanged. Static
+  assets of that version are the ones already deployed (`keep_assets`): the new admin UI files are not part of it.
+* Isolation: published editions are returned by `reading_public_editions()` of the shared database, but nothing links to them. The production
+  Worker has no `/api/reading` route (404 before and after) and no `READING` binding, so neither the website nor production serves a page image;
+  the preview test edition is a digital-only edition (no `books` row, so no storefront book page, search result or cart line can reference it) and
+  is hidden again at the end of each test.
