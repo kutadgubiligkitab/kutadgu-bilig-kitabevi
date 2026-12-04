@@ -18,10 +18,11 @@
     preparing:"تەييارلىنىۋاتىدۇ",
     prepared:"تەييار",
     failed:"مەغلۇپ بولدى",
-    discarded:"تاشلانغان"
+    discarded:"تاشلانغان",
+    purged:"ساقلاش مۇددىتى ئۆتۈپ تازىلانغان"
   };
   const EDITION_STATUS={draft:"لايىھە",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان"};
-  const BASIS={owned:"ئۆزىمىزنىڭ ھوقۇقى",licensed:"ئىجازەتلىك",permission_letter:"يازما رۇخسەت",public_domain:"ئاممىۋى مۈلۈك"};
+  const BASIS={owned:"ئۆزىمىزنىڭ ھوقۇقى",licensed:"ئىجازەتلىك",permission_letter:"يازما رۇخسەت",oral_permission:"ئاغزاكى رۇخسەت",supplied_by_author:"ئاپتور تەمىنلىگەن",supplied_by_publisher:"نەشرىيات تەمىنلىگەن",public_domain:"ئاممىۋى مۈلۈك"};
   const ERRORS={
     forbidden:"بۇ مەشغۇلات ئۈچۈن باشقۇرغۇچى ھوقۇقى ۋە ئىككى باسقۇچلۇق دەلىللەش لازىم.",
     unauthorized:"قايتا كىرىڭ.",
@@ -63,7 +64,8 @@
   function publishBlockers(state,version){
     const out=[];
     if(!version)return ["نەشرى تاللانمىدى."];
-    if(version.status!=="prepared")out.push("تەييارلىق تېخى تاماملانمىدى.");
+    if(version.status==="purged")out.push("بۇ نەشرىنىڭ بەت رەسىملىرى ساقلاش مۇددىتى ئۆتكەنلىكى ئۈچۈن ئۆچۈرۈلگەن.");
+    else if(version.status!=="prepared")out.push("تەييارلىق تېخى تاماملانمىدى.");
     else if(!version.verifiedAt)out.push("تەييارلىق تەكشۈرۈلمىدى.");
     if(!state.permission||!state.permission.confirmed)out.push("ئىجازەت جەزملەشتۈرۈلمىدى.");
     const meta=state.edition&&state.edition.meta;

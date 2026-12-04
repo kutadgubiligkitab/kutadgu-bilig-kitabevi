@@ -13,3 +13,5 @@ blob-report/
 .tmp/
 backups/local/
 *.dump
+__pycache__/
+*.pyc

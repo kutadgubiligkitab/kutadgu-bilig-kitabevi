@@ -167,13 +167,24 @@ def lossless(img):
     return buf.getvalue()
 
 
+TONE_LIMIT = 32     # a page with at most this many distinct grey levels came from a bilevel / few-tone scan
+
+
+def tone_count(arr):
+    return int(np.count_nonzero(np.bincount(arr.ravel(), minlength=256)))
+
+
 def encode(img, gray, params):
-    """Returns (bytes, mode, psnr, ink_loss). Falls back to lossless when the lossy result is not readable enough."""
+    """Returns (bytes, mode, psnr, ink_loss). Falls back to lossless when the lossy result is not readable enough.
+
+    Measured on the 330-page reference scan (1-bit CCITT source): poppler's render at the target width has 5-7 grey levels and lossless
+    WebP is both exact and 2-3x SMALLER than any lossy quality (q60 .. q92), so few-tone greyscale pages are encoded losslessly without
+    even trying lossy. Lossy is only attempted for pages with many tones (photographs, halftones, JPEG covers)."""
     work = img.convert("L") if gray else img
     ref = np.asarray(work)
-    ref_gray = ref if gray else np.asarray(work.convert("L"))
-    if gray and params["grayMode"] == "lossless":
+    if gray and (params["grayMode"] == "lossless" or (params["grayMode"] == "auto" and tone_count(ref) <= TONE_LIMIT)):
         return lossless(work), "lossless", 99.0, 0.0
+    ref_gray = ref if gray else np.asarray(work.convert("L"))
     q = params["grayQuality"] if gray else params["colorQuality"]
     buf = io.BytesIO(); work.save(buf, "WEBP", quality=q, method=4)
     data = buf.getvalue()
@@ -185,7 +196,6 @@ def encode(img, gray, params):
     loss = 0.0 if ink_before == 0 else max(0.0, (ink_before - ink_after) / ink_before)
     readable = p >= params["minPsnr"] and loss <= params["maxInkLoss"]
     if gray and params["grayMode"] == "auto":
-        # A 1-bit scan rendered near its native size is often SMALLER and exactly clean as lossless; pick the smaller readable one.
         exact = lossless(work)
         if not readable or len(exact) <= len(data):
             return exact, "lossless" if readable else "lossless-fallback", 99.0, 0.0
@@ -206,7 +216,9 @@ def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     ink = ink_ratio(np.asarray(gimg))
     blank = bool(ink < params["blankInk"] and gray)
     fp = dhash(gimg)
-    fit = big if big.size[0] == fit_w else big.resize((fit_w, max(1, round(big.size[1] * fit_w / big.size[0]))), Image.LANCZOS)
+    # The fit image is rendered by poppler at the fit width, NOT resampled from the zoom image: a Lanczos downscale of a 1-bit scan
+    # produces 256 grey levels with ringing that compresses ~3.8x worse (measured) than poppler's own 5-7 level reduction.
+    fit = big if big.size[0] == fit_w else render(pdf, n, fit_w, tmp, (pw, ph))
     entry = {"ord": n, "blank": blank, "fp": fp, "ink": round(ink, 6), "gray": gray, "_files": {}}
     for variant, im in (("fit", fit),) + ((("zoom", big),) if (zoom_w > fit_w * 1.15 and not blank) else ()):
         data, mode, p, loss = encode(im, gray, params)
@@ -260,7 +272,7 @@ def assign_ids(entries, previous, used_ids, max_dist):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
-def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", params=None, progress=None):
+def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", params=None, progress=None, key_namespace=""):
     params = dict(DEFAULTS, **(params or {}))
     info = inspect(pdf)
     os.makedirs(out_dir, exist_ok=True)
@@ -280,7 +292,9 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ids, matched = assign_ids(entries, previous or [], used_ids or [], params["matchDistance"])
-    prefix = "reading-pages/%s/" % version_id
+    # Each job attempt writes under its own namespace (reading-pages/<version>/a<attempt>/): a runner that outlived its lease can then only
+    # ever delete or overwrite its OWN objects, never those of the attempt that replaced it.
+    prefix = "reading-pages/%s/%s" % (version_id, (key_namespace.strip("/") + "/") if key_namespace else "")
     pages = []
     for e, pid in zip(entries, ids):
         page = {"id": pid, "ord": e["ord"], "blank": e["blank"], "fp": e["fp"], "gray": e["gray"], "ink": e["ink"]}

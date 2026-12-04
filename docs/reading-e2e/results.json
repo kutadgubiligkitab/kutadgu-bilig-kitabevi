@@ -17,7 +17,7 @@
  },
  {
   "name": "preparation",
-  "detail": "72 pages in 37s, blank=1, total 15.6 MB, verified=true"
+  "detail": "72 pages in 23s, blank=1, total 9.9 MB, verified=true"
  },
  {
   "name": "preview + publish",
@@ -54,5 +54,9 @@
  {
   "name": "digital-only title",
   "detail": "created without a store book, own metadata, prepared and published independently"
+ },
+ {
+  "name": "retention",
+  "detail": "dry run deleted nothing; wrong hash refused; reviewed apply removed only the 45-day-old superseded version's 2 objects and the 30-day orphan; published + rollback pages and a 1-day-old orphan untouched"
  }
 ]

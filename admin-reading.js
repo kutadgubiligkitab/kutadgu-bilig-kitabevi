@@ -54,9 +54,10 @@
     const acts=[];
     if(v.status==="prepared")acts.push('<button type="button" class="admin-secondary" data-rd="preview" data-v="'+esc(v.id)+'">ئالدىن كۆرۈش</button>');
     if(v.status==="prepared")acts.push('<button type="button" class="admin-primary" data-rd="publish" data-v="'+esc(v.id)+'"'+(canPublish?"":" disabled")+'>'+label+'</button>');
+    if(v.status==="purged"&&v.sourceAvailable!==false)acts.push('<button type="button" class="admin-secondary" data-rd="retry" data-v="'+esc(v.id)+'">قايتا تەييارلاش</button>');
     if(v.status==="failed")acts.push('<button type="button" class="admin-secondary" data-rd="retry" data-v="'+esc(v.id)+'">قايتا سىناش</button>');
     if(!v.isPublished&&!v.isPrevious&&v.status!=="uploading"&&v.status!=="preparing"&&v.status!=="discarded")acts.push('<button type="button" class="admin-secondary" data-rd="discard" data-v="'+esc(v.id)+'">تاشلىۋېتىش</button>');
-    const why=v.status==="prepared"&&blockers.length?'<p class="admin-help reading-why">'+blockers.map(esc).join(" · ")+'</p>':"";
+    const why=(v.status==="prepared"||v.status==="purged")&&blockers.length?'<p class="admin-help reading-why">'+blockers.map(esc).join(" · ")+'</p>':"";
     const err=v.status==="failed"&&v.error?'<div class="admin-status warn reading-err"><p>'+esc(Core.failureText(v.error))+'</p><details><summary>تېخنىكىلىق ئۇچۇر</summary><code dir="ltr">'+esc(v.error)+'</code></details></div>':"";
     const rep=v.report&&v.status==="prepared"?'<p class="admin-help">'+esc(v.pageCount)+' بەت · '+fmtBytes(v.report.totalBytes)+(v.report.blankPages?" · قۇرۇق بەت: "+esc(v.report.blankPages):"")+'</p>':"";
     return '<li class="reading-version" data-status="'+esc(v.status)+'"><div class="reading-version-head"><strong>'+esc(v.version)+'</strong> <span class="reading-tag">'+esc(Core.VERSION_STATUS[v.status]||v.status)+'</span> '+tags.join(" ")+

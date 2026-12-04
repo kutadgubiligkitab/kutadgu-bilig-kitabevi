@@ -71,7 +71,7 @@ CREATE TABLE public.reading_versions (
   seq integer NOT NULL CHECK (seq >= 1),
   -- Public version string (ReadingEditionSummary.version). Changes whenever the prepared pages change.
   version text NOT NULL CHECK (version ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'),
-  status text NOT NULL DEFAULT 'uploading' CHECK (status IN ('uploading', 'uploaded', 'queued', 'preparing', 'prepared', 'failed', 'discarded')),
+  status text NOT NULL DEFAULT 'uploading' CHECK (status IN ('uploading', 'uploaded', 'queued', 'preparing', 'prepared', 'failed', 'discarded', 'purged')),
   -- PRIVATE. Never returned by a public function.
   source_key text NOT NULL,
   source_filename text,
@@ -86,6 +86,9 @@ CREATE TABLE public.reading_versions (
   -- Set only by the runner after it re-read every object it wrote. Publishing requires it.
   verified_at timestamptz,
   superseded_at timestamptz,
+  -- Retention (see reading_runner_retention_purge): page images removed (status becomes 'purged'), original PDF removed.
+  pages_purged_at timestamptz,
+  source_purged_at timestamptz,
   created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -146,7 +149,9 @@ CREATE TABLE public.reading_upload_parts (
 CREATE TABLE public.reading_permissions (
   edition_id uuid PRIMARY KEY REFERENCES public.reading_editions(id) ON DELETE CASCADE,
   rights_holder text CHECK (rights_holder IS NULL OR char_length(rights_holder) <= 300),
-  basis text CHECK (basis IS NULL OR basis IN ('owned', 'licensed', 'permission_letter', 'public_domain')),
+  -- 'oral_permission' / 'supplied_by_author' / 'supplied_by_publisher' are documented with the free-text note; a signed document
+  -- (evidence_key) is OPTIONAL for every basis. Confirmation needs only a rights holder and a basis.
+  basis text CHECK (basis IS NULL OR basis IN ('owned', 'licensed', 'permission_letter', 'oral_permission', 'supplied_by_author', 'supplied_by_publisher', 'public_domain')),
   evidence_note text CHECK (evidence_note IS NULL OR char_length(evidence_note) <= 2000),
   evidence_key text CHECK (evidence_key IS NULL OR char_length(evidence_key) <= 512),
   confirmed_by uuid,
@@ -258,6 +263,7 @@ AS $$
     'filename', v.source_filename, 'bytes', v.source_bytes, 'sourcePages', v.source_page_count, 'pageCount', v.page_count,
     'error', v.prep_error, 'report', v.prep_report,
     'preparedAt', v.prepared_at, 'verifiedAt', v.verified_at, 'supersededAt', v.superseded_at, 'createdAt', v.created_at,
+    'pagesPurgedAt', v.pages_purged_at, 'sourcePurgedAt', v.source_purged_at, 'sourceAvailable', v.source_purged_at IS NULL,
     'isPublished', p_edition.published_version_id = v.id, 'isPrevious', p_edition.previous_version_id = v.id,
     'publishable', (v.status = 'prepared' AND v.verified_at IS NOT NULL AND v.page_count IS NOT NULL)
   )
@@ -515,7 +521,8 @@ BEGIN
   PERFORM public._reading_require_admin();
   SELECT * INTO v FROM public.reading_versions WHERE id = p_version_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Version not found' USING errcode = 'P0002'; END IF;
-  IF v.status NOT IN ('failed', 'uploaded') THEN RAISE EXCEPTION 'Only a failed version can be prepared again' USING errcode = '55006'; END IF;
+  IF v.status NOT IN ('failed', 'uploaded', 'purged') THEN RAISE EXCEPTION 'Only a failed version can be prepared again' USING errcode = '55006'; END IF;
+  IF v.source_purged_at IS NOT NULL THEN RAISE EXCEPTION 'The original PDF of this version was removed by the retention policy; upload it again' USING errcode = '55006'; END IF;
   v_job := public._reading_enqueue(v.id);
   PERFORM public._reading_event(v.edition_id, v.id, 'preparation_retried', NULL);
   RETURN jsonb_build_object('versionId', v.id, 'jobId', v_job, 'status', 'queued');
@@ -636,8 +643,8 @@ BEGIN
         'title', coalesce(public._reading_meta(e)->>'title', e.title, (SELECT b.title FROM public.books b WHERE b.id = e.book_id)),
         'author', coalesce(public._reading_meta(e)->>'author', e.author, (SELECT b.author FROM public.books b WHERE b.id = e.book_id)),
         'publishedVersion', (SELECT v.version FROM public.reading_versions v WHERE v.id = e.published_version_id),
-        'latestStatus', (SELECT v.status FROM public.reading_versions v WHERE v.edition_id = e.id AND v.status <> 'discarded' ORDER BY v.seq DESC LIMIT 1),
-        'versions', (SELECT count(*) FROM public.reading_versions v WHERE v.edition_id = e.id AND v.status <> 'discarded'),
+        'latestStatus', (SELECT v.status FROM public.reading_versions v WHERE v.edition_id = e.id AND v.status NOT IN ('discarded', 'purged') ORDER BY v.seq DESC LIMIT 1),
+        'versions', (SELECT count(*) FROM public.reading_versions v WHERE v.edition_id = e.id AND v.status NOT IN ('discarded', 'purged')),
         'permissionConfirmed', coalesce((SELECT p.confirmed_at IS NOT NULL FROM public.reading_permissions p WHERE p.edition_id = e.id), false)
       ) AS row
       FROM public.reading_editions e ORDER BY e.updated_at DESC LIMIT greatest(1, least(coalesce(p_limit, 100), 500)) OFFSET greatest(0, coalesce(p_offset, 0))
@@ -733,6 +740,8 @@ BEGIN
   END LOOP;
   UPDATE public.reading_versions SET status = 'prepared', page_count = n, source_page_count = n, source_sha256 = nullif(p_result->>'sourceSha256', ''),
     prep_report = p_result->'report', prep_error = NULL, prepared_at = now(),
+    superseded_at = CASE WHEN pages_purged_at IS NOT NULL THEN NULL ELSE superseded_at END,   -- re-preparing a purged version restarts its retention clock
+    pages_purged_at = NULL,
     verified_at = CASE WHEN coalesce((p_result->'report'->>'verified')::boolean, false) THEN now() END, updated_at = now() WHERE id = v.id;
   UPDATE public.reading_jobs SET status = 'succeeded', finished_at = now() WHERE id = j.id;
   PERFORM public._reading_event(v.edition_id, v.id, 'prepared', jsonb_build_object('pages', n));
@@ -759,6 +768,85 @@ BEGIN
     UPDATE public.reading_versions SET status = 'failed', prep_error = left(p_error, 2000), updated_at = now() WHERE id = j.version_id RETURNING * INTO v;
     PERFORM public._reading_event(v.edition_id, v.id, 'preparation_failed', jsonb_build_object('error', left(p_error, 500)));
   END IF;
+END
+$$;
+
+-- Cheap idle check for the scheduled workflow: how many jobs could be claimed right now (queued, or running with an expired lease).
+-- Read-only, so a tick with nothing to do can stop before installing anything.
+CREATE FUNCTION public.reading_runner_pending(p_token text)
+RETURNS integer LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF NOT public._reading_runner_ok(p_token) THEN RAISE EXCEPTION 'Runner not authorised' USING errcode = '42501'; END IF;
+  RETURN (SELECT count(*)::integer FROM public.reading_jobs WHERE status = 'queued' OR (status = 'running' AND lease_until < now()));
+END
+$$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------
+-- Retention (runner-token gated; nothing here is reachable by an API role). The dry run only calls the snapshot; deletion calls the
+-- purge function per version, which re-checks every protection inside one transaction before it reports which objects may go.
+-- ---------------------------------------------------------------------------------------------------------------------------
+CREATE FUNCTION public.reading_runner_retention_snapshot(p_token text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF NOT public._reading_runner_ok(p_token) THEN RAISE EXCEPTION 'Runner not authorised' USING errcode = '42501'; END IF;
+  RETURN jsonb_build_object('now', now(), 'versions', coalesce((
+    SELECT jsonb_agg(jsonb_build_object(
+      'id', v.id, 'editionId', v.edition_id, 'seq', v.seq, 'status', v.status, 'editionStatus', e.status,
+      'createdAt', v.created_at, 'updatedAt', v.updated_at, 'preparedAt', v.prepared_at, 'supersededAt', v.superseded_at,
+      'sourceKey', v.source_key, 'sourceBytes', v.source_bytes, 'sourcePurgedAt', v.source_purged_at, 'pagesPurgedAt', v.pages_purged_at,
+      'isPublished', e.published_version_id = v.id, 'isPrevious', e.previous_version_id = v.id,
+      'activeJob', EXISTS (SELECT 1 FROM public.reading_jobs j WHERE j.version_id = v.id AND j.status IN ('queued', 'running')),
+      'pageBytes', coalesce((SELECT sum(coalesce(p.fit_bytes, 0) + coalesce(p.zoom_bytes, 0)) FROM public.reading_pages p WHERE p.version_id = v.id), 0),
+      'keys', coalesce((SELECT jsonb_agg(k) FROM (
+                 SELECT p.fit_key AS k FROM public.reading_pages p WHERE p.version_id = v.id
+                 UNION ALL SELECT p.zoom_key FROM public.reading_pages p WHERE p.version_id = v.id AND p.zoom_key IS NOT NULL) x), '[]'::jsonb)
+    ) ORDER BY v.edition_id, v.seq)
+    FROM public.reading_versions v JOIN public.reading_editions e ON e.id = v.edition_id), '[]'::jsonb));
+END
+$$;
+
+-- p_kind = 'pages': delete the page list of a superseded/unpublished PREPARED version (status becomes 'purged') and return the object keys
+--                   that no other version still references. p_kind = 'source': mark the original PDF removed and return its key.
+-- Refused (55006) for: the published version, the rollback version, any version with an active upload/job, and anything touched within
+-- p_min_age (never below 24 h: the delivery grace for CDN and device caches).
+CREATE FUNCTION public.reading_runner_retention_purge(p_token text, p_version_id uuid, p_kind text, p_min_age interval DEFAULT interval '24 hours')
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+DECLARE e public.reading_editions; v public.reading_versions; v_keys text[]; v_floor interval := greatest(coalesce(p_min_age, interval '24 hours'), interval '24 hours');
+BEGIN
+  IF NOT public._reading_runner_ok(p_token) THEN RAISE EXCEPTION 'Runner not authorised' USING errcode = '42501'; END IF;
+  IF p_kind IS NULL OR p_kind NOT IN ('pages', 'source') THEN RAISE EXCEPTION 'Unknown purge kind' USING errcode = '22023'; END IF;
+  SELECT * INTO e FROM public.reading_editions WHERE id = (SELECT edition_id FROM public.reading_versions WHERE id = p_version_id) FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Version not found' USING errcode = 'P0002'; END IF;
+  SELECT * INTO v FROM public.reading_versions WHERE id = p_version_id FOR UPDATE;
+  IF e.published_version_id = v.id OR e.previous_version_id = v.id THEN RAISE EXCEPTION 'Protected: published or rollback version' USING errcode = '55006'; END IF;
+  IF v.status IN ('uploading', 'uploaded', 'queued', 'preparing')
+     OR EXISTS (SELECT 1 FROM public.reading_jobs j WHERE j.version_id = v.id AND j.status IN ('queued', 'running')) THEN
+    RAISE EXCEPTION 'Protected: upload or preparation in progress' USING errcode = '55006';
+  END IF;
+  -- Repeating a purge that already happened is harmless, so it is answered before the age check (the first purge refreshed updated_at).
+  IF p_kind = 'pages' AND v.status = 'purged' THEN RETURN jsonb_build_object('versionId', v.id, 'kind', 'pages', 'keys', '[]'::jsonb, 'already', true); END IF;
+  IF p_kind = 'source' AND v.source_purged_at IS NOT NULL THEN RETURN jsonb_build_object('versionId', v.id, 'kind', 'source', 'sourceKey', NULL, 'already', true); END IF;
+  IF greatest(v.updated_at, coalesce(v.superseded_at, v.updated_at)) > now() - v_floor THEN
+    RAISE EXCEPTION 'Protected: within the delivery grace period' USING errcode = '55006';
+  END IF;
+  IF p_kind = 'pages' THEN
+    IF v.status <> 'prepared' THEN RAISE EXCEPTION 'Only a prepared version has page images to purge' USING errcode = '55006'; END IF;
+    SELECT coalesce(array_agg(DISTINCT k), ARRAY[]::text[]) INTO v_keys FROM (
+      SELECT p.fit_key AS k FROM public.reading_pages p WHERE p.version_id = v.id
+      UNION SELECT p.zoom_key FROM public.reading_pages p WHERE p.version_id = v.id AND p.zoom_key IS NOT NULL) x
+     WHERE k NOT IN (SELECT o.fit_key FROM public.reading_pages o WHERE o.version_id <> v.id
+                     UNION SELECT o.zoom_key FROM public.reading_pages o WHERE o.version_id <> v.id AND o.zoom_key IS NOT NULL);
+    DELETE FROM public.reading_pages WHERE version_id = v.id;
+    UPDATE public.reading_versions SET status = 'purged', pages_purged_at = now() WHERE id = v.id;   -- updated_at is left alone: it is the age basis of the next purge
+    PERFORM public._reading_event(v.edition_id, v.id, 'pages_purged', jsonb_build_object('objects', coalesce(array_length(v_keys, 1), 0)));
+    RETURN jsonb_build_object('versionId', v.id, 'kind', 'pages', 'keys', to_jsonb(v_keys));
+  END IF;
+  UPDATE public.reading_versions SET source_purged_at = now() WHERE id = v.id;
+  PERFORM public._reading_event(v.edition_id, v.id, 'source_purged', NULL);
+  RETURN jsonb_build_object('versionId', v.id, 'kind', 'source', 'sourceKey', v.source_key);
 END
 $$;
 
@@ -840,6 +928,9 @@ REVOKE ALL ON FUNCTION public.reading_runner_claim(text, text) FROM PUBLIC, anon
 REVOKE ALL ON FUNCTION public.reading_runner_heartbeat(text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.reading_runner_complete(text, uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.reading_runner_fail(text, uuid, text, boolean) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.reading_runner_pending(text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.reading_runner_retention_snapshot(text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.reading_runner_retention_purge(text, uuid, text, interval) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.reading_public_editions() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.reading_public_edition(text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.reading_public_asset(text, text, text, text) FROM PUBLIC, anon, authenticated, service_role;
@@ -854,7 +945,8 @@ GRANT EXECUTE ON FUNCTION
   public.reading_admin_preview_asset(uuid, text, text), public.reading_admin_publish(uuid, uuid), public.reading_admin_hide(uuid), public.reading_admin_list(integer, integer)
   TO authenticated;
 GRANT EXECUTE ON FUNCTION
-  public.reading_runner_claim(text, text), public.reading_runner_heartbeat(text, uuid), public.reading_runner_complete(text, uuid, jsonb), public.reading_runner_fail(text, uuid, text, boolean)
+  public.reading_runner_claim(text, text), public.reading_runner_heartbeat(text, uuid), public.reading_runner_complete(text, uuid, jsonb), public.reading_runner_fail(text, uuid, text, boolean),
+  public.reading_runner_pending(text), public.reading_runner_retention_snapshot(text), public.reading_runner_retention_purge(text, uuid, text, interval)
   TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION
   public.reading_public_editions(), public.reading_public_edition(text), public.reading_public_asset(text, text, text, text)

@@ -1,0 +1,47 @@
+# Retention for the private reading bucket. MANUAL ONLY (never scheduled). The default is a dry run that deletes nothing; deleting needs
+# the plan hash printed by a dry run (the run recomputes the plan and refuses if it differs). Log output is aggregate counts only: this
+# repository is public, so object keys and ids are not printed (run tools/reading-prepare/retention.py --verbose locally for the full list).
+name: reading-retention
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete (default: dry run)"
+        type: boolean
+        default: false
+      plan_sha:
+        description: "Plan hash from a reviewed dry run (required when apply is checked)"
+        type: string
+        default: ""
+concurrency:
+  group: reading-bucket
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  retention:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/reading-prepare
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python packages
+        run: pip install "boto3>=1.34,<2"
+      - name: Plan or apply retention
+        working-directory: tools/reading-prepare
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          READING_RUNNER_TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          READING_BUCKET: ${{ secrets.READING_BUCKET }}
+          APPLY: ${{ inputs.apply }}
+          PLAN_SHA: ${{ inputs.plan_sha }}
+        run: |
+          if [ "$APPLY" = "true" ]; then python3 retention.py --apply --plan-sha "$PLAN_SHA"; else python3 retention.py; fi

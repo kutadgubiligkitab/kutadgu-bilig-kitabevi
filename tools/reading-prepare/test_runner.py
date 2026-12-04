@@ -89,6 +89,77 @@ class Runner(unittest.TestCase):
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
         self.assertTrue(rpc.calls[1][1]["p_retryable"])
 
+    def test_lost_completion_reply_never_deletes_what_the_database_may_reference(self):
+        class LostReply(FakeRpc):
+            def call(self, name, args):
+                r = super().call(name, args)
+                if name == "reading_runner_complete":
+                    raise RuntimeError("connection reset after the commit")
+                return r
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = LostReply(self.job); logs = []
+        self.assertEqual(runner.run_once(rpc, st, log=logs.append), "failed")
+        self.assertEqual(st.deleted, [], "objects must stay when the completion may have been committed")
+        self.assertTrue([k for k in st.o if k.startswith("reading-pages/")])
+
+    def test_zombie_runner_is_refused_quietly_and_only_touches_its_own_attempt(self):
+        class Refusing(FakeRpc):
+            def call(self, name, args):
+                super().call(name, args)
+                if name in ("reading_runner_complete", "reading_runner_fail"):
+                    raise RuntimeError("rpc %s failed with HTTP 400" % name)
+                return self.job if name == "reading_runner_claim" else None
+        st = FakeStorage({self.job["sourceKey"]: self.data, "reading-pages/VER/a2/p0001.fit.webp": b"replacement attempt's object"})
+        rpc = Refusing(dict(self.job, attempt=1)); logs = []
+        self.assertEqual(runner.run_once(rpc, st, log=logs.append), "failed")          # no exception escapes
+        self.assertIn("reading-pages/VER/a2/p0001.fit.webp", st.o, "the replacement attempt's objects are untouched")
+        sent = [k for k, _ in runner.page_keys(rpc.calls[1][1]["p_result"])]
+        self.assertTrue(sent and all(k.startswith("reading-pages/VER/a1/") for k in sent), "the zombie wrote only under its own attempt")
+
+    def test_each_attempt_writes_under_its_own_namespace(self):
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, attempt=3))
+        runner.run_once(rpc, st, log=lambda *_: None)
+        keys = [k for k, _ in runner.page_keys(rpc.calls[1][1]["p_result"])]
+        self.assertTrue(keys and all(k.startswith("reading-pages/VER/a3/") for k in keys))
+
+    def test_logs_and_errors_never_contain_the_token_or_keys(self):
+        secret = "runner-token-0123456789abcdef0123456789abcdef"
+        rpc = runner.Rpc("http://127.0.0.1:1", "pubkey", secret)
+        try:
+            rpc.call("reading_runner_claim", {})
+        except Exception as e:  # noqa: BLE001 - connection refused: a URLError, not the RuntimeError path
+            self.assertNotIn(secret, str(e))
+        import urllib.error
+        class H(runner.Rpc):
+            def call(self, name, args):
+                raise RuntimeError("rpc %s failed with HTTP %d" % (name, 401))
+        logs = []
+        st = FakeStorage({}); job_rpc = H("http://x", "k", secret)
+        with self.assertRaises(RuntimeError) as cm:
+            job_rpc.call("reading_runner_claim", {})
+        self.assertNotIn(secret, str(cm.exception))
+        # the real error path of Rpc.call
+        import io, unittest.mock as m
+        err = urllib.error.HTTPError("http://x/rpc/y?token=" + secret, 401, "no", {}, io.BytesIO(b"{}"))
+        with m.patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(RuntimeError) as cm2:
+                runner.Rpc("http://x", "k", secret).call("reading_runner_claim", {})
+        self.assertNotIn(secret, str(cm2.exception))
+        self.assertEqual(str(cm2.exception), "rpc reading_runner_claim failed with HTTP 401")
+
+    def test_main_names_only_the_missing_settings(self):
+        import contextlib, io as _io
+        err = _io.StringIO()
+        old = dict(os.environ)
+        try:
+            for k in ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "READING_BUCKET"):
+                os.environ.pop(k, None)
+            os.environ["READING_RUNNER_TOKEN"] = "do-not-print-this-token-0123456789abcdef"
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(runner.main(), 2)
+        finally:
+            os.environ.clear(); os.environ.update(old)
+        self.assertIn("SUPABASE_URL", err.getvalue()); self.assertNotIn("do-not-print", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

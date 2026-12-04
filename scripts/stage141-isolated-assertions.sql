@@ -315,4 +315,174 @@ BEGIN
   IF (SELECT status FROM public.reading_versions WHERE id = vid) <> 'failed' THEN RAISE EXCEPTION 'version state after 3 dead runners: %', (SELECT status FROM public.reading_versions WHERE id = vid); END IF;
   RAISE NOTICE 'PASS dead runner: lease expiry re-queues up to 3 attempts, then stops (version status=%)', (SELECT status FROM public.reading_versions WHERE id = vid);
 END $$;
+
+-- 12. Admin-only access (an active book-staff member is not an admin) and permission records without any mandatory document.
+CREATE TABLE public.book_staff_users (user_id uuid PRIMARY KEY, active boolean NOT NULL DEFAULT true);
+INSERT INTO public.book_staff_users VALUES ('11111111-1111-4111-8111-111111111111', true);
+CREATE FUNCTION public.is_kutadgu_book_staff() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$ SELECT EXISTS (SELECT 1 FROM public.book_staff_users WHERE user_id = auth.uid() AND active) $$;
+GRANT EXECUTE ON FUNCTION public.is_kutadgu_book_staff() TO authenticated;
+DO $$
+DECLARE ed uuid; r jsonb; b text;
+BEGIN
+  PERFORM public.t_as_user('11111111-1111-4111-8111-111111111111','aal2');
+  IF NOT public.is_kutadgu_book_staff() OR public.is_kutadgu_admin() THEN RAISE EXCEPTION 'fixture: user must be staff and not admin'; END IF;
+  PERFORM public.t_expect_fail('SELECT public.reading_admin_list()', 'Admin permission required');
+  PERFORM public.t_expect_fail('SELECT public.reading_admin_ensure_edition_for_book(1)', 'Admin permission required');
+  PERFORM public.t_expect_fail($q$SELECT public.reading_admin_set_permission(gen_random_uuid(), 'x', 'owned', NULL, NULL, true)$q$, 'Admin permission required');
+  RESET ROLE;
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  ed := (public.reading_admin_create_digital('Permission Bases', NULL, NULL)->'edition'->>'id')::uuid;
+  FOREACH b IN ARRAY ARRAY['oral_permission','supplied_by_author','supplied_by_publisher','owned','licensed','permission_letter','public_domain'] LOOP
+    -- no note and no evidence document: confirmation must still work
+    r := public.reading_admin_set_permission(ed, 'Holder', b, NULL, NULL, true);
+    IF NOT (r->'permission'->>'confirmed')::boolean OR r->'permission'->>'basis' <> b OR r->'permission'->>'evidenceKey' IS NOT NULL THEN RAISE EXCEPTION 'basis % not confirmable without a document: %', b, r->'permission'; END IF;
+  END LOOP;
+  r := public.reading_admin_set_permission(ed, 'Author Y', 'oral_permission', 'Agreed by phone on 2026-12-01; message kept by the shop.', NULL, true);
+  IF r->'permission'->>'note' NOT LIKE 'Agreed by phone%' THEN RAISE EXCEPTION 'note not kept'; END IF;
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_set_permission(%L, ''x'', ''whatever'', NULL, NULL, false)', ed), 'check constraint');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_set_permission(%L, '''', ''oral_permission'', ''note'', NULL, true)', ed), 'rights holder');
+  RESET ROLE;
+  RAISE NOTICE 'PASS admin-only (book staff refused) and permission bases without a mandatory document';
+END $$;
+
+-- 13. Idle check, token handling, and a late ("zombie") runner can neither complete nor disturb the replacement attempt.
+DO $$
+DECLARE ed uuid; vid uuid; job1 jsonb; job2 jsonb; res jsonb; pages jsonb; tk text := 'runner-token-0123456789abcdef0123456789abcdef';
+BEGIN
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  ed := (public.reading_admin_create_digital('Zombie Test', NULL, NULL)->'edition'->>'id')::uuid;
+  RESET ROLE;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  PERFORM public.t_expect_fail($q$SELECT public.reading_runner_pending('short')$q$, 'not authorised');
+  PERFORM public.t_expect_fail($q$SELECT public.reading_runner_pending('x123456789012345678901234567890123456789')$q$, 'not authorised');
+  IF public.reading_runner_pending(tk) <> 0 THEN RAISE EXCEPTION 'idle check must be 0 with an empty queue'; END IF;
+  RESET ROLE;
+  vid := gen_random_uuid();
+  INSERT INTO public.reading_versions (id, edition_id, seq, version, status, source_key, source_bytes) VALUES (vid, ed, 1, 'v1', 'queued', 'reading-source/z/' || vid || '.pdf', 100);
+  INSERT INTO public.reading_jobs (version_id, attempt, status) VALUES (vid, 1, 'queued');
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  IF public.reading_runner_pending(tk) <> 1 THEN RAISE EXCEPTION 'idle check must see the queued job'; END IF;
+  job1 := public.reading_runner_claim(tk, 'zombie');
+  IF public.reading_runner_pending(tk) <> 0 THEN RAISE EXCEPTION 'a running job with a live lease is not pending'; END IF;
+  RESET ROLE;
+  UPDATE public.reading_jobs SET lease_until = now() - interval '1 minute' WHERE id = (job1->>'jobId')::uuid;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  IF public.reading_runner_pending(tk) <> 1 THEN RAISE EXCEPTION 'an expired lease must count as pending'; END IF;
+  job2 := public.reading_runner_claim(tk, 'replacement');
+  IF (job2->>'attempt')::int <> 2 OR job2->>'versionId' <> job1->>'versionId' THEN RAISE EXCEPTION 'replacement attempt not offered: %', job2; END IF;
+  pages := jsonb_build_array(jsonb_build_object('id','p1','ord',1,'blank',false,'fp','0000000000000001',
+    'fit', jsonb_build_object('key','reading-pages/'||vid||'/a2/p1.fit.webp','w',10,'h',10,'bytes',1)));
+  -- the zombie finishes late: refused, and it cannot report failure on the job that was already failed for it either
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_complete(%L, %L, %L::jsonb)', tk, job1->>'jobId',
+    jsonb_build_object('sourcePages',1,'pages',pages,'report',jsonb_build_object('verified',true))::text), 'not running');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_fail(%L, %L, ''late'', true)', tk, job1->>'jobId'), 'not running');
+  -- keys outside the version prefix are refused even from a valid runner
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_complete(%L, %L, %L::jsonb)', tk, job2->>'jobId',
+    jsonb_build_object('sourcePages',1,'pages',jsonb_build_array(jsonb_build_object('id','p1','ord',1,'blank',false,'fp','0000000000000001',
+      'fit', jsonb_build_object('key','reading-pages/other/p1.fit.webp','w',10,'h',10,'bytes',1))),'report',jsonb_build_object('verified',true))::text), 'outside the version prefix');
+  res := public.reading_runner_complete(tk, (job2->>'jobId')::uuid, jsonb_build_object('sourcePages',1,'pages',pages,'report',jsonb_build_object('verified',true)));
+  RESET ROLE;
+  IF (SELECT status FROM public.reading_versions WHERE id = vid) <> 'prepared' THEN RAISE EXCEPTION 'replacement attempt did not complete'; END IF;
+  -- a deactivated token is refused everywhere
+  UPDATE public.reading_runner_tokens SET active = false;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_claim(%L, ''x'')', tk), 'not authorised');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_snapshot(%L)', tk), 'not authorised');
+  RESET ROLE;
+  UPDATE public.reading_runner_tokens SET active = true;
+  RAISE NOTICE 'PASS idle check, zombie runner refused, foreign prefix refused, deactivated token refused';
+END $$;
+
+-- 14. Retention: protections are enforced by the database, not only by the planner.
+DO $$
+DECLARE ed uuid; v1 uuid := gen_random_uuid(); v2 uuid := gen_random_uuid(); v3 uuid := gen_random_uuid(); v5 uuid := gen_random_uuid(); v6 uuid := gen_random_uuid(); v7 uuid := gen_random_uuid(); v8 uuid := gen_random_uuid();
+        r jsonb; tk text := 'runner-token-0123456789abcdef0123456789abcdef'; snap jsonb; keys text;
+BEGIN
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  ed := (public.reading_admin_create_digital('Retention Test', NULL, NULL)->'edition'->>'id')::uuid;
+  RESET ROLE;
+  INSERT INTO public.reading_versions (id, edition_id, seq, version, status, source_key, source_bytes, page_count, verified_at, prepared_at, superseded_at, updated_at, created_at) VALUES
+    (v1, ed, 1, 'v1', 'prepared', 'reading-source/r/'||v1||'.pdf', 100, 2, now()-interval '60 days', now()-interval '60 days', now()-interval '40 days', now()-interval '40 days', now()-interval '60 days'),
+    (v2, ed, 2, 'v2', 'prepared', 'reading-source/r/'||v2||'.pdf', 100, 1, now()-interval '30 days', now()-interval '30 days', now()-interval '20 days', now()-interval '20 days', now()-interval '30 days'),
+    (v3, ed, 3, 'v3', 'prepared', 'reading-source/r/'||v3||'.pdf', 100, 2, now()-interval '10 days', now()-interval '10 days', NULL, now()-interval '10 days', now()-interval '10 days'),
+    (v5, ed, 4, 'v5', 'queued',   'reading-source/r/'||v5||'.pdf', 100, NULL, NULL, NULL, NULL, now()-interval '40 days', now()-interval '40 days'),
+    (v6, ed, 5, 'v6', 'prepared', 'reading-source/r/'||v6||'.pdf', 100, 1, now()-interval '5 days', now()-interval '5 days', now()-interval '2 hours', now()-interval '2 hours', now()-interval '5 days'),
+    (v7, ed, 6, 'v7', 'failed',   'reading-source/r/'||v7||'.pdf', 100, NULL, NULL, NULL, NULL, now()-interval '50 days', now()-interval '50 days');
+  INSERT INTO public.reading_jobs (version_id, attempt, status) VALUES (v5, 1, 'queued');
+  INSERT INTO public.reading_pages (version_id, page_id, ord, number, fit_key, fit_width, fit_height, fingerprint, fit_bytes) VALUES
+    (v1, 'a', 1, 1, 'reading-pages/'||v1||'/a1/a.fit.webp', 10, 10, '000000000000000a', 10),
+    (v1, 'b', 2, 2, 'reading-pages/'||v3||'/a1/SHARED.fit.webp', 10, 10, '000000000000000b', 20),
+    (v2, 'a', 1, 1, 'reading-pages/'||v2||'/a1/a.fit.webp', 10, 10, '000000000000000a', 10),
+    (v3, 'a', 1, 1, 'reading-pages/'||v3||'/a1/a.fit.webp', 10, 10, '000000000000000a', 10),
+    (v3, 'b', 2, 2, 'reading-pages/'||v3||'/a1/SHARED.fit.webp', 10, 10, '000000000000000b', 20),
+    (v6, 'a', 1, 1, 'reading-pages/'||v6||'/a1/a.fit.webp', 10, 10, '000000000000000a', 10);
+  UPDATE public.reading_editions SET status = 'published', published_version_id = v3, previous_version_id = v2, published_at = now() WHERE id = ed;
+
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''pages'')', 'short', v1), 'not authorised');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''pages'')', tk, v3), 'published or rollback');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''source'')', tk, v3), 'published or rollback');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''pages'')', tk, v2), 'published or rollback');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''source'')', tk, v5), 'in progress');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''pages'', interval ''0 seconds'')', tk, v6), 'grace');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''pages'')', tk, v7), 'prepared version');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_runner_retention_purge(%L, %L, ''bogus'')', tk, v1), 'Unknown purge kind');
+  snap := public.reading_runner_retention_snapshot(tk);
+  RESET ROLE;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(snap->'versions') x WHERE x->>'id' = v3::text AND (x->>'isPublished')::boolean AND jsonb_array_length(x->'keys') = 2) THEN RAISE EXCEPTION 'snapshot: published flag/keys wrong'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(snap->'versions') x WHERE x->>'id' = v2::text AND (x->>'isPrevious')::boolean) THEN RAISE EXCEPTION 'snapshot: previous flag wrong'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(snap->'versions') x WHERE x->>'id' = v5::text AND (x->>'activeJob')::boolean) THEN RAISE EXCEPTION 'snapshot: activeJob flag wrong'; END IF;
+  IF (SELECT count(*) FROM public.reading_versions WHERE edition_id = ed AND status = 'purged') <> 0 THEN RAISE EXCEPTION 'a refused purge changed state'; END IF;
+
+  -- the allowed purge: shared object kept, own object returned, pages gone, version no longer publishable
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  r := public.reading_runner_retention_purge(tk, v1, 'pages');
+  RESET ROLE;
+  keys := r->>'keys';
+  IF keys NOT LIKE '%'||v1||'/a1/a.fit.webp%' OR keys LIKE '%SHARED%' THEN RAISE EXCEPTION 'purge keys wrong (shared object must be kept): %', keys; END IF;
+  IF (SELECT status FROM public.reading_versions WHERE id = v1) <> 'purged' OR (SELECT count(*) FROM public.reading_pages WHERE version_id = v1) <> 0 THEN RAISE EXCEPTION 'v1 not purged'; END IF;
+  IF (SELECT count(*) FROM public.reading_pages WHERE version_id = v3) <> 2 THEN RAISE EXCEPTION 'retained version lost pages'; END IF;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  IF NOT coalesce((public.reading_runner_retention_purge(tk, v1, 'pages')->>'already')::boolean, false) THEN RAISE EXCEPTION 'purge must be idempotent'; END IF;
+  RESET ROLE;
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_publish(%L, %L)', ed, v1), 'completely prepared');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_preview_manifest(%L)', v1), 'prepared version');
+  r := public.reading_admin_get(ed);
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'versions') x WHERE x->>'id' = v1::text AND x->>'status' = 'purged' AND (x->>'publishable')::boolean IS NOT TRUE) THEN RAISE EXCEPTION 'admin view of a purged version wrong'; END IF;
+  RESET ROLE;
+  -- source purge, after which a version cannot be re-prepared
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  r := public.reading_runner_retention_purge(tk, v1, 'source');
+  IF r->>'sourceKey' <> 'reading-source/r/'||v1||'.pdf' THEN RAISE EXCEPTION 'source key wrong'; END IF;
+  r := public.reading_runner_retention_purge(tk, v7, 'source');
+  RESET ROLE;
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_retry_preparation(%L)', v1), 'removed by the retention policy');
+  PERFORM public.t_expect_fail(format('SELECT public.reading_admin_retry_preparation(%L)', v7), 'removed by the retention policy');
+  RESET ROLE;
+  -- the published edition is still served in full
+  SELECT edition_key INTO keys FROM public.reading_editions WHERE id = ed;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  IF public.reading_public_edition(keys) IS NULL THEN RAISE EXCEPTION 'published edition must survive retention'; END IF;
+  RESET ROLE;
+  DELETE FROM public.reading_jobs WHERE version_id = v5;
+  -- a purged version whose PDF is still there can be prepared again; that restarts its retention clock
+  INSERT INTO public.reading_versions (id, edition_id, seq, version, status, source_key, source_bytes, page_count, superseded_at, pages_purged_at, updated_at)
+    VALUES (v8, ed, 7, 'v8', 'purged', 'reading-source/r/'||v8||'.pdf', 100, 1, now()-interval '90 days', now()-interval '60 days', now()-interval '60 days');
+  PERFORM public.t_as_user('22222222-2222-4222-8222-222222222222','aal2');
+  PERFORM public.reading_admin_retry_preparation(v8);
+  RESET ROLE;
+  PERFORM public.t_as_user(NULL, NULL, 'anon');
+  r := public.reading_runner_claim(tk, 'again');
+  IF r->>'versionId' <> v8::text THEN RAISE EXCEPTION 'purged version not re-queued: %', r; END IF;
+  PERFORM public.reading_runner_complete(tk, (r->>'jobId')::uuid, jsonb_build_object('sourcePages',1,'report',jsonb_build_object('verified',true),
+    'pages', jsonb_build_array(jsonb_build_object('id','p1','ord',1,'blank',false,'fp','0000000000000001','fit', jsonb_build_object('key','reading-pages/'||v8||'/a1/p1.fit.webp','w',10,'h',10,'bytes',1)))));
+  RESET ROLE;
+  IF (SELECT (status, superseded_at IS NULL, pages_purged_at IS NULL)::text FROM public.reading_versions WHERE id = v8) <> '(prepared,t,t)' THEN
+    RAISE EXCEPTION 're-prepared purged version state wrong: %', (SELECT (status, superseded_at IS NULL, pages_purged_at IS NULL)::text FROM public.reading_versions WHERE id = v8);
+  END IF;
+  RAISE NOTICE 'PASS retention guards: published, rollback, active, grace-period protected; shared object kept; purged version unpublishable; source purge blocks re-preparation';
+END $$;
 SELECT 'STAGE141 assertions complete' AS result;

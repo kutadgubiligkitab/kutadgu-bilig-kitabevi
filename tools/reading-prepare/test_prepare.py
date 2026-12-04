@@ -171,6 +171,46 @@ class Readability(Base):
 
 
 class Failures(Base):
+    def test_bilevel_scan_fit_is_rendered_directly_and_stays_small(self):
+        """Size regression guard. A 1-bit scan must not be resampled to the fit width from the zoom image: a Lanczos downscale makes
+        256 grey levels with ringing and a lossless file ~3x larger (the earlier 77.7 MB vs 49.1 MB full-book result)."""
+        rng = np.random.default_rng(7)
+        scan = np.full((2200, 1600), 255, dtype=np.uint8)
+        for r in range(100, 2100, 70):                     # text-like lines of short strokes and small dots
+            for c in range(120, 1480, 23):
+                if rng.random() < 0.8:
+                    scan[r:r + rng.integers(3, 30), c:c + rng.integers(2, 12)] = 0
+                if rng.random() < 0.5:
+                    scan[r - 10:r - 7, c + 3:c + 6] = 0   # a dot above the letter
+        pdf = os.path.join(self.d, "scan.pdf")
+        c = canvas.Canvas(pdf, pagesize=(W, H))
+        c.drawImage(__import__("reportlab.lib.utils", fromlist=["ImageReader"]).ImageReader(Image.fromarray(scan).convert("1")), 0, 0, W, H)
+        c.showPage(); c.save()
+        res = P.prepare(pdf, os.path.join(self.d, "scan_out"), params=FAST)
+        page = res["pages"][0]
+        fit_path = os.path.join(self.d, "scan_out", page["fit"]["key"])
+        fit = Image.open(fit_path).convert("L")
+        tones = P.tone_count(np.asarray(fit))
+        self.assertLessEqual(tones, P.TONE_LIMIT, "fit image of a bilevel scan has %d tones: it was resampled instead of rendered" % tones)
+        self.assertEqual(res["report"]["encodeModes"].get("lossy", 0), 0, "a bilevel scan page must be encoded losslessly")
+        zoom = Image.open(os.path.join(self.d, "scan_out", page["zoom"]["key"])).convert("L")
+        resampled = zoom.resize(fit.size, Image.LANCZOS)
+        self.assertLess(page["fit"]["bytes"] * 1.5, len(P.lossless(resampled)), "direct fit render must be much smaller than a resampled one")
+        self.assertLess(page["fit"]["bytes"], page["zoom"]["bytes"] * 2.5, "fit must stay in the same size class as zoom (it was 4x larger before the fix)")
+
+    def test_many_tone_pages_may_use_lossy_but_never_below_the_floor(self):
+        rng = np.random.default_rng(3)
+        photo = Image.fromarray((rng.normal(128, 40, (800, 600)).clip(0, 255)).astype(np.uint8)).convert("RGB")
+        data, mode, psnr, loss = P.encode(photo, True, dict(P.DEFAULTS))
+        self.assertIn(mode, ("lossy", "lossless-fallback", "lossless"))
+        if mode == "lossy":
+            self.assertGreaterEqual(psnr, P.DEFAULTS["minPsnr"])
+            self.assertLessEqual(loss, P.DEFAULTS["maxInkLoss"])
+
+    def test_attempt_namespace_separates_object_keys(self):
+        res, out = self.prep("ns", [("bars", 2)], version_id="VER", key_namespace="a2")
+        self.assertTrue(all(p["fit"]["key"].startswith("reading-pages/VER/a2/") for p in res["pages"]))
+
     def test_not_a_pdf(self):
         p = os.path.join(self.d, "x.pdf")
         with open(p, "wb") as f:

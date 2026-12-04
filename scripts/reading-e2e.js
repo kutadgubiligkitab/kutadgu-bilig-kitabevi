@@ -230,6 +230,47 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector(".reading-table"); await shot(page, "12-management-list");
     pass("digital-only title", "created without a store book, own metadata, prepared and published independently");
 
+    // ---- K. retention: dry run first, then a reviewed apply -------------------------------------------------------------------
+    {
+      const retention = (extra) => { try { return { code: 0, out: execFileSync("python3", [path.join(ROOT, "tools/reading-prepare/local_retention.py"), PGRST, BUCKET, RUNNER_TOKEN, ...extra], { cwd: path.join(ROOT, "tools/reading-prepare") }).toString() }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
+      const listAll = () => { const out = []; const walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, n.name); n.isDirectory() ? walk(f) : out.push(path.relative(BUCKET, f)); } }; walk(BUCKET); return out.sort(); };
+      const ed = sql("select id from reading_editions where kind='book'");
+      const live = sql("select string_agg(page_id||'|'||fit_key||'|'||coalesce(zoom_key,''), E'\\n') from reading_pages p join reading_versions v on v.id=p.version_id where v.edition_id='" + ed + "'");
+      const v0 = sql("select gen_random_uuid()");
+      const keys = ["reading-pages/" + v0 + "/a1/old1.fit.webp", "reading-pages/" + v0 + "/a1/old1.zoom.webp"];
+      for (const k of keys) { fs.mkdirSync(path.dirname(path.join(BUCKET, k)), { recursive: true }); fs.writeFileSync(path.join(BUCKET, k), "x".repeat(2000)); }
+      sql("insert into reading_versions (id, edition_id, seq, version, status, source_key, source_bytes, page_count, verified_at, prepared_at, superseded_at, updated_at, created_at) values ('" + v0 + "','" + ed + "', 90, 'v90', 'prepared', 'reading-source/" + ed + "/" + v0 + ".pdf', 100, 1, now()-interval '60 days', now()-interval '60 days', now()-interval '45 days', now()-interval '45 days', now()-interval '60 days')");
+      sql("insert into reading_pages (version_id, page_id, ord, number, fit_key, fit_width, fit_height, zoom_key, zoom_width, zoom_height, fingerprint, fit_bytes, zoom_bytes) values ('" + v0 + "','old1',1,1,'" + keys[0] + "',10,10,'" + keys[1] + "',20,20,'00000000000000aa',2000,2000)");
+      const orphanOld = "reading-pages/" + sql("select gen_random_uuid()") + "/a1/leftover.webp", orphanNew = "reading-pages/" + sql("select gen_random_uuid()") + "/a1/fresh.webp";
+      for (const k of [orphanOld, orphanNew]) { fs.mkdirSync(path.dirname(path.join(BUCKET, k)), { recursive: true }); fs.writeFileSync(path.join(BUCKET, k), "y".repeat(500)); }
+      const t30 = new Date(Date.now() - 30 * 86400e3); fs.utimesSync(path.join(BUCKET, orphanOld), t30, t30);
+      const before = listAll();
+      const dry = retention(["--report", "/tmp/e2e-retention-report.json"]);
+      assert.strictEqual(dry.code, 0, dry.out);
+      const sha = (dry.out.match(/Retention plan ([0-9a-f]{64})/) || [])[1]; assert.ok(sha, dry.out);
+      const rep = JSON.parse(fs.readFileSync("/tmp/e2e-retention-report.json"));
+      assert.deepStrictEqual(rep.candidates.map((c) => c.versionId + ":" + c.kind), [v0 + ":pages"]);
+      assert.deepStrictEqual(rep.orphans.map((o) => o.key), [orphanOld]);
+      assert.deepStrictEqual(listAll(), before, "a dry run must delete nothing");
+      assert.strictEqual(sql("select status from reading_versions where id='" + v0 + "'"), "prepared");
+      assert.strictEqual(retention(["--apply", "--plan-sha", "0".repeat(64)]).code, 4);
+      assert.deepStrictEqual(listAll(), before, "a wrong hash must delete nothing");
+      const applied = retention(["--apply", "--plan-sha", sha]);
+      assert.strictEqual(applied.code, 0, applied.out);
+      const after = listAll();
+      assert.deepStrictEqual(before.filter((k) => !after.includes(k)).sort(), [...keys, orphanOld].sort());
+      assert.ok(after.includes(orphanNew), "an unreferenced object younger than 7 days stays");
+      assert.strictEqual(sql("select status from reading_versions where id='" + v0 + "'"), "purged");
+      assert.strictEqual(sql("select count(*) from reading_pages where version_id='" + v0 + "'"), "0");
+      assert.strictEqual(sql("select string_agg(page_id||'|'||fit_key||'|'||coalesce(zoom_key,''), E'\\n') from reading_pages p join reading_versions v on v.id=p.version_id where v.edition_id='" + ed + "'"), live, "published and rollback page lists are untouched");
+      for (const l of live.split("\n")) { const [, f, z] = l.split("|"); assert.ok(after.includes(f)); if (z) assert.ok(after.includes(z)); }
+      await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector(".reading-version");
+      assert.strictEqual(await page.locator('.reading-version[data-status="purged"]').count(), 1);
+      assert.strictEqual(await page.locator('.reading-version[data-status="purged"] [data-rd="publish"]').count(), 0, "a purged version offers no publish");
+      await shot(page, "13-retention-purged-version");
+      pass("retention", "dry run deleted nothing; wrong hash refused; reviewed apply removed only the 45-day-old superseded version's 2 objects and the 30-day orphan; published + rollback pages and a 1-day-old orphan untouched");
+    }
+
     assert.deepStrictEqual(consoleErrors, [], "page errors: " + consoleErrors.join("; "));
     fs.writeFileSync(path.join(SHOTS, "results.json"), JSON.stringify(results, null, 1));
     console.log("\nE2E: " + results.length + " checks passed");

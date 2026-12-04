@@ -31,6 +31,15 @@ class FsStorage:
         except FileNotFoundError:
             pass
 
+    def list(self, prefix):
+        import datetime
+        base = self._p(prefix.rstrip("/")) if prefix.rstrip("/") else self.root
+        for d, _, files in os.walk(base):
+            for f in files:
+                full = os.path.join(d, f)
+                st = os.stat(full)
+                yield os.path.relpath(full, self.root), st.st_size, datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).isoformat()
+
 
 if __name__ == "__main__":
     url, bucket, token = sys.argv[1:4]

@@ -102,6 +102,8 @@ const noSleep = { sleep: async () => {} };
     assert.strictEqual(core.publishBlockers({ ...ok, permission: null }, v).length, 1);
     assert.strictEqual(core.publishBlockers({ edition: { meta: null }, permission: { confirmed: true } }, v).length, 1);
     assert.ok(core.publishBlockers(ok, null).length);
+    assert.ok(core.publishBlockers(ok, { status: "purged", verifiedAt: "x" }).length, "a purged version is never publishable");
+    assert.ok(core.VERSION_STATUS.purged);
   });
   await test("failure messages: known causes get a Uyghur explanation, unknown ones a generic one", () => {
     assert.match(core.failureText("The file is not a PDF"), /PDF/);

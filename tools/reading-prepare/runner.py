@@ -60,6 +60,12 @@ class R2Storage:
     def delete(self, key):
         self.s3.delete_object(Bucket=self.bucket, Key=key)
 
+    def list(self, prefix):
+        """Yields (key, size, last_modified_iso) for every object under prefix."""
+        for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix):
+            for o in page.get("Contents", []):
+                yield o["Key"], o["Size"], o["LastModified"].isoformat()
+
 
 def page_keys(result):
     for p in result["pages"]:
@@ -86,6 +92,7 @@ def run_once(rpc, storage, workdir=None, log=print):
                 pass
     threading.Thread(target=beat, daemon=True).start()
     uploaded = []
+    completing = False          # once the completion call has been sent, the database may already reference these objects: never delete them
     try:
         src = os.path.join(work, "source.pdf")
         if shutil.disk_usage(work).free < MIN_FREE_BYTES + 10 * int(job.get("sourceBytes") or 0):
@@ -95,7 +102,7 @@ def run_once(rpc, storage, workdir=None, log=print):
             raise P.PrepareError("Downloaded size differs from the recorded size", retryable=True)
         out = os.path.join(work, "out")
         result = P.prepare(src, out, job.get("previous"), job.get("usedIds"), version_id, job.get("params") or None,
-                           progress=lambda d, t: log("prepared %d/%d" % (d, t)))
+                           progress=lambda d, t: log("prepared %d/%d" % (d, t)), key_namespace="a%d" % int(job["attempt"]))
         problems = list(result["report"]["problems"])
         for key, nbytes in page_keys(result):
             storage.upload(key, os.path.join(out, key), "image/webp")
@@ -107,22 +114,34 @@ def run_once(rpc, storage, workdir=None, log=print):
         result["report"]["verified"] = not problems
         if problems:
             raise P.PrepareError("Verification failed: %s" % problems[0], retryable=True)
+        completing = True
         rpc.call("reading_runner_complete", {"p_job_id": job_id, "p_result": result})
         log("completed: %d pages, %d bytes" % (result["sourcePages"], result["report"]["totalBytes"]))
         return "done"
     except P.PrepareError as e:
-        _discard(storage, uploaded)
-        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": str(e)[:1000], "p_retryable": e.retryable})
+        if not completing:
+            _discard(storage, uploaded)
+        _report_failure(rpc, job_id, str(e)[:1000], e.retryable, log)
         log("failed: %s" % e)
         return "failed"
     except Exception as e:  # noqa: BLE001
-        _discard(storage, uploaded)
-        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": ("%s: %s" % (type(e).__name__, e))[:1000], "p_retryable": True})
+        if not completing:
+            _discard(storage, uploaded)
+        _report_failure(rpc, job_id, ("%s: %s" % (type(e).__name__, e))[:1000], True, log)
         log("failed: %s" % type(e).__name__)
         return "failed"
     finally:
         stop.set()
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _report_failure(rpc, job_id, message, retryable, log):
+    """Tells the database the job failed. A runner whose lease already expired (the job was handed to another attempt) is refused: that is
+    expected, not an error, so it is logged and swallowed instead of crashing the workflow."""
+    try:
+        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": message, "p_retryable": retryable})
+    except Exception as e:  # noqa: BLE001
+        log("could not report the failure (the job may have been reassigned): %s" % type(e).__name__)
 
 
 def _discard(storage, keys):
