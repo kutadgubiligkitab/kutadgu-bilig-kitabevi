@@ -374,3 +374,11 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 - Workflow `reading-preview-deploy` (run 47334958815, commit `7d501a9`) deployed Worker `kutadgu-reading-preview`; all steps succeeded.
 - `READING_PREVIEW_KEY` generated locally, set as a Worker secret via the Cloudflare API (HTTP 201), SHA-256 stored in `reading_preview_keys` (label `preview-worker`). The key value was never printed or committed.
 - Worker checks: `/api/reading/editions` returns `[]` (no editions exist), unknown edition 404, admin assets served including the audience control.
+
+## 14. First live preparation (2026-12-04)
+
+- Edition `dg-e3714900e5` (digital, audience `preview`, unpublished). Source 28,531,382 bytes, 330 pages.
+- Run 1 failed: the `R2_ACCESS_KEY_ID` secret carried a trailing newline, so the signed header was invalid. Runner now trims credentials and scrubs SigV4 headers from stored errors (`8d05522`); the stored error text (versions, jobs, events) was redacted.
+- Run 47336754869 succeeded: version v1 `prepared`, verified, 330 pages (1 blank), no problems; fit 22,096,186 B + zoom 27,047,924 B = 49,144,110 B (1.72x the source); lossy PSNR min 38.59.
+- Isolation before publishing (anon key): `reading_public_editions` `[]`, `reading_public_edition` null, wrong preview key `[]`, admin RPC 401, `reading_preview_keys` and `reading_editions` tables 401; preview Worker list `[]`, manifest/edition 404.
+- AAL simulation (SQL claims, rolled back): admin AAL1 refused (AAL2 required); non-admin AAL2 refused (Admin permission required); admin AAL2 allowed.
