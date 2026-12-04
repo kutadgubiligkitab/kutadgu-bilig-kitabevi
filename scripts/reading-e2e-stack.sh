@@ -18,6 +18,7 @@ SQL
 q() { sudo -u postgres psql -d "$DB" -v ON_ERROR_STOP=1 -q "$@"; }
 q -f "$ROOT/scripts/stage127-isolated-fixture.sql" >/dev/null
 q -f "$ROOT/STAGE141_FREE_READING.sql" >/dev/null
+q -f "$ROOT/STAGE142_READING_AUDIENCE.sql" >/dev/null
 q <<SQL
 GRANT anon, authenticated TO authenticator;
 GRANT CONNECT ON DATABASE "${DB}" TO authenticator;

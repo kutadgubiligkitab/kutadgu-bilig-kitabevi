@@ -17,6 +17,7 @@ const BASE = "http://127.0.0.1:3042";
 const DB = "kutadgu_reading_e2e";
 const RUNNER_TOKEN = "e2e-runner-token-0123456789abcdef0123456789";
 const ADMIN = "22222222-2222-4222-8222-222222222222", USER = "11111111-1111-4111-8111-111111111111";
+const PREVIEW_KEY = "e2e-preview-key-0123456789abcdef0123456789";
 const results = [];
 const pass = (name, detail) => { results.push({ name, detail: detail || "" }); console.log("PASS " + name + (detail ? " — " + detail : "")); };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();
@@ -115,6 +116,33 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await shot(page, "07-published");
     pass("preview + publish", "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route");
 
+    // ---- E2. preview isolation: a published PREVIEW edition is invisible to the ordinary public path ------------------------------
+    assert.strictEqual(sql("select audience from reading_editions"), "preview", "a new edition defaults to the preview audience");
+    assert.strictEqual(await page.locator('.reading-audience').getAttribute("data-audience"), "preview");
+    assert.ok(await page.locator('[data-rd="audience"]').isDisabled(), "the audience cannot change while published");
+    assert.deepStrictEqual((await get("/api/reading/editions")).body, [], "public catalog must exclude a published preview edition");
+    assert.strictEqual((await get("/api/reading/editions/bk-1")).status, 404);
+    const pvManifestProbe = await get("/api/reading/asset/bk-1/v1/p0001/fit.webp"); assert.strictEqual(pvManifestProbe.status, 404);
+    sql("insert into reading_preview_keys (label, key_sha256) values ('e2e', '" + require("crypto").createHash("sha256").update(PREVIEW_KEY).digest("hex") + "')");
+    const pv = await start({ port: 3043, pgrst: PGRST, bucketDir: BUCKET, previewKey: PREVIEW_KEY });
+    try {
+      const pvGet = async (p) => { const r = await fetch("http://127.0.0.1:3043" + p); let b = null; const t = Buffer.from(await r.arrayBuffer()); try { b = JSON.parse(t.toString()); } catch (e) { b = t; } return { status: r.status, body: b, headers: r.headers }; };
+      const pvCat = (await pvGet("/api/reading/editions")).body;
+      assert.strictEqual(pvCat.length, 1); assert.strictEqual(pvCat[0].editionId, "bk-1");
+      const pvMan = (await pvGet("/api/reading/editions/bk-1")).body; assert.strictEqual(pvMan.pages.length, 72);
+      const pvImg = await pvGet(new URL(pvMan.pages[0].fit.source.uri).pathname);
+      assert.strictEqual(pvImg.status, 200); assert.match(pvImg.headers.get("cache-control"), /^private/);
+      assert.strictEqual((await get(new URL(pvMan.pages[0].fit.source.uri).pathname)).status, 404, "the same image path is refused on the public path");
+    } finally { pv.server.close(); }
+    pass("preview isolation", "published preview edition: public catalog [], manifest 404, image 404; the key-gated preview Worker lists it, serves manifest and images (private); audience locked while published");
+    // promote deliberately: hide, switch the audience, publish again
+    await page.click('[data-rd="hide"]'); await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden for audience change");
+    await page.click('[data-rd="audience"]'); await until(() => sql("select audience from reading_editions") === "public", 10000, "audience public");
+    await until(async () => !(await page.locator('[data-rd="publish"]').first().isDisabled()), 10000, "republish enabled");
+    await page.click('[data-rd="publish"]');
+    await until(() => sql("select status from reading_editions") === "published", 10000, "published public");
+    await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "public catalog lists it");
+
     // ---- F. public catalog / manifest / pages ---------------------------------------------------------------------------
     const cat = (await get("/api/reading/editions")).body;
     assert.strictEqual(cat.length, 1);
@@ -127,6 +155,8 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     fs.writeFileSync("/tmp/e2e-manifest-v1.json", JSON.stringify(man));
     const txt = JSON.stringify(man) + JSON.stringify(cat);
     assert.ok(!/reading-source|reading-pages\/|\.pdf|rights|evidence|fingerprint|sha256|runner|created_by/i.test(txt), "private data in public response");
+    // the public gate memoises an answer for 10 s (a refusal included), so wait for the promotion above to take effect
+    await until(async () => (await get(new URL(man.pages[0].fit.source.uri).pathname)).status === 200, 20000, "public image after promotion");
     const a1 = await get(new URL(man.pages[0].fit.source.uri).pathname);
     assert.strictEqual(a1.status, 200); assert.strictEqual(a1.headers.get("content-type"), "image/webp");
     assert.strictEqual(a1.headers.get("cache-control"), "private, max-age=300");
@@ -222,6 +252,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await until(async () => (await page.locator('#readingEditor .reading-version[data-status="prepared"]').count()) === 1, 20000, "digital prepared");
     await page.fill('#readingEditor [data-rd-f="holder"]', "Publisher X"); await page.selectOption('#readingEditor [data-rd-f="basis"]', "licensed");
     await page.check('#readingEditor [data-rd-f="confirm"]'); await page.click('#readingEditor [data-rd="perm"]');
+    await page.click('#readingEditor [data-rd="audience"]'); await until(() => sql("select audience from reading_editions where kind='digital'") === "public", 10000, "digital audience public");
     await until(async () => !(await page.locator('#readingEditor [data-rd="publish"]').isDisabled()), 10000, "digital publish enabled");
     await page.click('#readingEditor [data-rd="publish"]');
     await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "digital live");

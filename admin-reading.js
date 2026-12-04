@@ -83,13 +83,15 @@
     const head='<div class="reading-head"><strong>'+esc(meta?meta.title:(e.digital&&e.digital.title)||"")+'</strong> '+
       '<span class="reading-tag '+esc(e.status)+'">'+esc(Core.EDITION_STATUS[e.status]||e.status)+'</span> <code dir="ltr">'+esc(e.editionKey)+'</code></div>'+
       (e.kind==="book"?'<p class="admin-help">ئىسىم، ئاپتور ۋە مۇقاۋا كىتاب ئۇچۇرىدىن ئاپتوماتىك ئېلىنىدۇ. ئوقۇش ئېلان قىلىنىشى كىتاب سېتىلىشىدىن ۋە ئامباردىن مۇستەقىل.</p>':"");
+    const aud=e.audience==="public"?"public":"preview";
+    const audRow='<p class="admin-help reading-audience" data-audience="'+aud+'">'+esc(Core.AUDIENCE[aud])+' <button type="button" class="admin-secondary" data-rd="audience" data-to="'+(aud==="public"?"preview":"public")+'"'+(e.status==="published"?" disabled":"")+'>'+(aud==="public"?"سىناق نۇسخىسىغا ئۆزگەرتىش":"ئاممىۋى قىلىش")+'</button>'+(e.status==="published"?' <span>(ئالدى بىلەن يوشۇرۇڭ)</span>':"")+'</p>';
     const live=e.status==="published"?'<button type="button" class="admin-secondary" data-rd="hide">يوشۇرۇش</button>':"";
     const upload=(unfinished&&!busy)?'<p class="admin-status warn">تاماملانمىغان نەشرى بار. ئەگەر يۈكلەش ئۈزۈلۈپ قالغان بولسا، ئوخشاش PDF نى قايتا تاللاپ داۋاملاشتۇرالايسىز.</p>':"";
     const picker='<div class="reading-upload"><label class="admin-secondary reading-file"><input type="file" accept="application/pdf,.pdf" data-rd-f="file" hidden><span>'+(e.publishedVersionId?"PDF ئالماشتۇرۇش":"PDF يۈكلەش")+'</span></label>'+
       '<div class="reading-progress" hidden><progress max="100" value="0"></progress><span class="reading-progress-text"></span><button type="button" class="admin-secondary" data-rd="cancel-upload">توختىتىش</button></div></div>';
     const list=st.versions.filter(v=>v.status!=="discarded");
     const hist=(st.history||[]).slice(0,12).map(h=>'<li><span dir="ltr">'+esc(fmtDate(h.at))+'</span> · '+esc(h.action)+'</li>').join("");
-    host.innerHTML=head+'<div class="admin-toolbar-group">'+picker+live+'</div>'+upload+'<p class="reading-msg admin-help" role="status" aria-live="polite" hidden></p>'+
+    host.innerHTML=head+audRow+'<div class="admin-toolbar-group">'+picker+live+'</div>'+upload+'<p class="reading-msg admin-help" role="status" aria-live="polite" hidden></p>'+
       permissionForm(st)+
       '<h4>نەشرىلەر</h4>'+(list.length?'<ul class="reading-versions">'+list.map(v=>versionRow(v,st)).join("")+'</ul>':'<p class="admin-help">تېخى PDF يۈكلەنمىگەن.</p>')+
       (hist?'<details class="reading-history"><summary>تارىخ</summary><ul>'+hist+'</ul></details>':"");
@@ -157,6 +159,11 @@
         else if(act==="perm"){
           const f=n=>host.querySelector('[data-rd-f="'+n+'"]');
           res=await rpc("reading_admin_set_permission",{p_edition_id:editionId,p_rights_holder:f("holder").value,p_basis:f("basis").value||null,p_note:f("note").value,p_evidence_key:null,p_confirm:f("confirm").checked});
+        }
+        else if(act==="audience"){
+          const to=btn.getAttribute("data-to");
+          if(to==="public"&&!confirm("بۇ نەشرى ئاممىۋى كاتالوگتا كۆرۈنىدۇ. داۋاملاشتۇرامسىز؟"))return;
+          res=await rpc("reading_admin_set_audience",{p_edition_id:editionId,p_audience:to});
         }
         else if(act==="preview"){openPreview(vid);return}
         if(res&&res.error){say(host,res.error.message||Core.errorText("invalid_state"),true);return}

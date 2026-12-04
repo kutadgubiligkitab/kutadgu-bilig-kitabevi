@@ -21,6 +21,7 @@
     discarded:"تاشلانغان",
     purged:"ساقلاش مۇددىتى ئۆتۈپ تازىلانغان"
   };
+  const AUDIENCE={preview:"سىناق نۇسخىسى — ئاممىۋى كاتالوگتا كۆرۈنمەيدۇ",public:"ئاممىۋى — ھەممەيلەن ئوقۇيالايدۇ"};
   const EDITION_STATUS={draft:"لايىھە",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان"};
   const BASIS={owned:"ئۆزىمىزنىڭ ھوقۇقى",licensed:"ئىجازەتلىك",permission_letter:"يازما رۇخسەت",oral_permission:"ئاغزاكى رۇخسەت",supplied_by_author:"ئاپتور تەمىنلىگەن",supplied_by_publisher:"نەشرىيات تەمىنلىگەن",public_domain:"ئاممىۋى مۈلۈك"};
   const ERRORS={
@@ -143,5 +144,5 @@
     return {versionId:session.versionId,uploadId:session.uploadId,resumed:session.done.size>0};
   }
 
-  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,BASIS,errorText,failureText,validatePdfFile,publishBlockers,withRetry,uploadPdf};
+  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,withRetry,uploadPdf};
 });

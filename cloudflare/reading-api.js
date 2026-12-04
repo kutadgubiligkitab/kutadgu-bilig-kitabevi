@@ -128,13 +128,20 @@ function objectResponse(object, request, cacheControl) {
   return new Response(String(request.method).toUpperCase() === "HEAD" ? null : object.body, { status: 200, headers });
 }
 
-async function publicAssetKey(fetchImpl, params, now) {
-  const memoKey = params.join("/");
+// A Worker that holds the secret READING_PREVIEW_KEY reads the PREVIEW audience through the key-gated reading_preview_* RPCs; every other
+// Worker (production included) reads only the public audience through reading_public_*. The key never reaches a client.
+function previewKeyOf(env) {
+  const k = env && env.READING_PREVIEW_KEY;
+  return typeof k === "string" && k.length >= 32 ? k : "";
+}
+
+async function publicAssetKey(fetchImpl, params, now, previewKey) {
+  const memoKey = (previewKey ? "pv:" : "") + params.join("/");
   const hit = gateMemo.get(memoKey);
   if (hit && now - hit.at < GATE_MEMO_MS) return hit.key;
-  const r = await rpc(fetchImpl, "reading_public_asset", {
-    p_edition_key: params[0], p_version: params[1], p_page_id: params[2], p_variant: params[3]
-  });
+  const args = { p_edition_key: params[0], p_version: params[1], p_page_id: params[2], p_variant: params[3] };
+  if (previewKey) args.p_key = previewKey;
+  const r = await rpc(fetchImpl, previewKey ? "reading_preview_asset" : "reading_public_asset", args);
   if (!r.ok) return undefined;
   const key = typeof r.body === "string" && r.body ? r.body : null;
   if (gateMemo.size > 2000) gateMemo.clear();
@@ -146,20 +153,22 @@ async function handlePublic(request, env, deps, parts, method) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const now = (deps && deps.now) ? deps.now() : Date.now();
   const base = origin(request);
+  const pk = previewKeyOf(env);
+  const shared = pk ? "private, no-store" : "public, max-age=60";
   if (method !== "GET" && method !== "HEAD") return fail(405, "method_not_allowed");
 
   if (parts[0] === "editions" && parts.length === 1) {
-    const r = await rpc(fetchImpl, "reading_public_editions", {});
+    const r = await rpc(fetchImpl, pk ? "reading_preview_editions" : "reading_public_editions", pk ? { p_key: pk } : {});
     if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
     const list = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); }).map(function (i) { return summaryOf(i, base); });
-    return json(200, list, { "Cache-Control": "public, max-age=60" });
+    return json(200, list, { "Cache-Control": shared });
   }
   if (parts[0] === "editions" && parts.length === 2) {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
-    const r = await rpc(fetchImpl, "reading_public_edition", { p_edition_key: parts[1] });
+    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
-    return json(200, manifestOf(r.body, base), { "Cache-Control": "public, max-age=60" });
+    return json(200, manifestOf(r.body, base), { "Cache-Control": shared });
   }
   if (parts[0] === "asset" && parts.length === 5) {
     const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : "";
@@ -167,7 +176,7 @@ async function handlePublic(request, env, deps, parts, method) {
     if (!variant || !ids.every(function (v) { return ID_RE.test(v); })) return fail(404, "not_found");
     const bucket = readingBucket(env);
     if (!bucket) return fail(503, "reading_storage_unconfigured");
-    const key = await publicAssetKey(fetchImpl, ids.concat([variant]), now);
+    const key = await publicAssetKey(fetchImpl, ids.concat([variant]), now, pk);
     if (key === undefined) return fail(502, "backend_error");
     if (!key) return fail(404, "not_found");
     const object = String(method) === "HEAD" && typeof bucket.head === "function" ? await bucket.head(key) : await bucket.get(key);

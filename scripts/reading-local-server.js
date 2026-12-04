@@ -75,7 +75,7 @@ if(params.get("list")!==null)KutadguAdminReading.load();
 </script></body></html>`;
 }
 
-function start({ port, pgrst, bucketDir }) {
+function start({ port, pgrst, bucketDir, previewKey }) {
   const bucket = fsBucket(bucketDir);
   const fetchImpl = (url, init) => {
     const u = String(url);
@@ -107,7 +107,7 @@ function start({ port, pgrst, bucketDir }) {
         const init = { method: req.method, headers };
         if (req.method !== "GET" && req.method !== "HEAD") { init.body = Readable.toWeb(req); init.duplex = "half"; }
         const request = new Request("https://www.kutadgubilik.com" + req.url, init);
-        const response = await dispatch.dispatch(request, { KUTADGU_HOST_MODE: "production", READING: bucket }, { fetchImpl });
+        const response = await dispatch.dispatch(request, Object.assign({ KUTADGU_HOST_MODE: "production", READING: bucket }, previewKey ? { READING_PREVIEW_KEY: previewKey } : {}), { fetchImpl });
         const out = {}; response.headers.forEach((v, k) => { out[k] = v; });
         res.writeHead(response.status, out); return res.end(Buffer.from(await response.arrayBuffer()));
       }

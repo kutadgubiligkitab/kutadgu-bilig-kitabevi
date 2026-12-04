@@ -29,6 +29,7 @@ function fakeBucket(seed) {
   };
 }
 
+const PKEY = "preview-key-0123456789abcdef0123456789abcdef";
 function backend(state) {
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -43,6 +44,9 @@ function backend(state) {
       case "reading_public_editions": return reply(state.editions);
       case "reading_public_edition": return reply(state.manifest[args.p_edition_key] || null);
       case "reading_public_asset": return reply(state.assets[[args.p_edition_key, args.p_version, args.p_page_id, args.p_variant].join("/")] || null);
+      case "reading_preview_editions": return reply(args.p_key === PKEY ? state.previewEditions : []);
+      case "reading_preview_edition": return reply(args.p_key === PKEY ? (state.previewManifest[args.p_edition_key] || null) : null);
+      case "reading_preview_asset": return reply(args.p_key === PKEY ? (state.previewAssets[[args.p_edition_key, args.p_version, args.p_page_id, args.p_variant].join("/")] || null) : null);
       case "reading_admin_upload_state": return reply(state.upload);
       case "reading_admin_attach_r2_upload": state.upload.r2UploadId = args.p_r2_upload_id; return reply(null, 204);
       case "reading_admin_record_part": state.upload.parts.push({ partNumber: args.p_part_number, etag: args.p_etag, bytes: args.p_bytes }); return reply(null, 204);
@@ -140,6 +144,35 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   assert.strictEqual(r.status, 403);
   r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
+
+
+  // --- preview/public separation: a Worker without the preview key never reads the preview audience; one with the key never reads the public one
+  const pv = { ...PUB, editionId: "dg-prev1", title: "Preview Only" };
+  const stp = { editions: [PUB], assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, manifest: { "bk-1": st.manifest["bk-1"] },
+    previewEditions: [pv], previewManifest: { "dg-prev1": { ...st.manifest["bk-1"], editionId: "dg-prev1", title: "Preview Only" } }, previewAssets: { "dg-prev1/v1/p1/fit": "reading-pages/PV/p1.fit.webp" } };
+  b = backend(stp); bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG", "reading-pages/PV/p1.fit.webp": "PIMG" }); api.__resetGateMemo();
+  r = await api.handleReading(req("/api/reading/editions"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "no key: public audience only");
+  r = await api.handleReading(req("/api/reading/editions/dg-prev1"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 404, "no key: a preview manifest is not served");
+  r = await api.handleReading(req("/api/reading/asset/dg-prev1/v1/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 404, "no key: a preview image is not served");
+  assert.ok(b.calls.every((c) => !c.name.startsWith("reading_preview_") && !("p_key" in c.args)), "no key: the preview RPCs are never called");
+  b = backend(stp); api.__resetGateMemo();
+  const env = { READING: bucket, READING_PREVIEW_KEY: PKEY };
+  r = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl });
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["dg-prev1"], "with key: preview audience only");
+  assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
+  r = await api.handleReading(req("/api/reading/editions/dg-prev1"), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200);
+  r = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 404, "with key: a public edition is not served by the preview path");
+  r = await api.handleReading(req("/api/reading/asset/dg-prev1/v1/p1/fit.webp"), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200); assert.match(r.headers.get("cache-control"), /^private/);
+  assert.ok(b.calls.every((c) => !c.name.startsWith("reading_public_")), "with key: the public RPCs are never called");
+  r = await api.handleReading(req("/api/reading/editions"), { READING: bucket, READING_PREVIEW_KEY: "short" }, { fetchImpl: b.fetchImpl });
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "a too-short key is ignored");
+  assert.ok(!JSON.stringify(await (await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl })).text()).includes(PKEY), "the key never appears in a response");
 
   // dispatch wiring: the route exists and is not shadowed
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });

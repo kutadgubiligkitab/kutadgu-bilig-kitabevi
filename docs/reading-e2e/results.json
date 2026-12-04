@@ -17,11 +17,15 @@
  },
  {
   "name": "preparation",
-  "detail": "72 pages in 23s, blank=1, total 9.9 MB, verified=true"
+  "detail": "72 pages in 24s, blank=1, total 9.9 MB, verified=true"
  },
  {
   "name": "preview + publish",
   "detail": "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route"
+ },
+ {
+  "name": "preview isolation",
+  "detail": "published preview edition: public catalog [], manifest 404, image 404; the key-gated preview Worker lists it, serves manifest and images (private); audience locked while published"
  },
  {
   "name": "stock independence",
