@@ -355,3 +355,15 @@ Applied (target: Supabase project `fxlojnqwyojqjskfggmh`, Cloudflare account `26
   Worker has no `/api/reading` route (404 before and after) and no `READING` binding, so neither the website nor production serves a page image;
   the preview test edition is a digital-only edition (no `books` row, so no storefront book page, search result or cart line can reference it) and
   is hidden again at the end of each test.
+
+## 12. Stage 142: preview/public audience separation (applied 2026-12-04)
+
+Problem: all Workers share one Supabase project, so a published edition was visible to anonymous production reads regardless of Worker or title.
+
+Design (`STAGE142_READING_AUDIENCE.sql`, rollback `STAGE142_READING_AUDIENCE_ROLLBACK.sql`):
+- `reading_editions.audience text NOT NULL DEFAULT 'preview' CHECK (audience IN ('preview','public'))`. Fail-safe default; the Stage 141 tables held no rows, so no existing data changed.
+- `reading_public_editions/_edition/_asset` return only `audience = 'public'`.
+- `reading_preview_editions/_edition/_asset(p_key, ...)` return only `audience = 'preview'` and only when `_reading_preview_ok(p_key)` matches a SHA-256 in `reading_preview_keys` (RLS forced, no API grants). The Worker holding `READING_PREVIEW_KEY` uses this path; the production Worker has no key and cannot reach it.
+- `reading_admin_set_audience` (AAL2 admin) refuses changes while an edition is published; promotion is unpublish, set audience, publish.
+
+Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged (policy/trigger/function/grant hashes equal to baseline; books 709, orders 9). Live anonymous probe in a rolled-back transaction: public list/manifest/asset for a published preview edition returned `[]`/null; a wrong preview key returned `[]`/null; the correct key returned the edition and asset.

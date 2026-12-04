@@ -50,6 +50,25 @@ credential. It is inserted into `reading_runner_tokens` (label `github-preview`)
 After the deploy workflow has run (I trigger it), open `https://kutadgu-reading-preview.kutadgu-preview.workers.dev/admin.html`. Sign in with
 the existing owner admin account; the page asks for the authenticator code (AAL2). Typing happens only in that page.
 
+## Complete configuration table (validated against the workflow files)
+
+Environment `reading-preview` (GitHub, restricted to branch `claude/free-reading-backend`). The three preview workflows read exactly these four secrets and no Environment variables (`vars.*`).
+
+| Name | Kind | Used by | Status |
+|---|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | Environment secret | preview-deploy | **Owner input** (Workers Scripts: Edit) |
+| `READING_RUNNER_TOKEN` | Environment secret | prepare, retention dry run | **Owner input** (owner generates it; only its SHA-256 goes to the DB) |
+| `R2_ACCESS_KEY_ID` | Environment secret | prepare, retention dry run | **Owner input** (R2 token scoped to `kutadgu-reading-preview`) |
+| `R2_SECRET_ACCESS_KEY` | Environment secret | prepare, retention dry run | **Owner input** (same token) |
+| `SUPABASE_URL`, publishable key | hard-coded in workflow `env:` | prepare, retention | Configured (no action) |
+| `R2_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` | hard-coded in workflow `env:` | all | Configured (no action) |
+| `READING_BUCKET` = `kutadgu-reading-preview` | hard-coded in workflow `env:` | prepare, retention | Configured; bucket exists and is private |
+| Worker `READING` binding | `wrangler.jsonc` (preview block) | Worker | Configured |
+| Worker secret `READING_PREVIEW_KEY` | Worker secret on `kutadgu-reading-preview` | Worker (preview path) | Set by Claude via the Cloudflare API after the Worker exists; hash row in `reading_preview_keys`; never printed |
+| GitHub Environment `reading-preview` itself | GitHub setting | all | **Owner input** (create it and restrict deployment branches) |
+
+The older `reading-prepare.yml` / `reading-retention.yml` secrets (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `READING_BUCKET`, ...) are not used for preview.
+
 ## Guided live test (one book)
 Test book: the 330-page scan used for the local measurements (28.5 MB). Create it as a **digital-only edition** titled `[Preview test]` so that no
 store book, book page, search result or cart line can reference it.
