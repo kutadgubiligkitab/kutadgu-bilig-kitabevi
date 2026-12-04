@@ -1,0 +1,149 @@
+"use strict";
+// Worker reading API: public delivery, hidden/unpublished refusal, staff auth forwarding, streaming multipart upload.
+const assert = require("assert");
+const api = require("../cloudflare/reading-api.js");
+const dispatch = require("../cloudflare/preview-dispatch.js");
+
+function fakeBucket(seed) {
+  const objects = new Map(Object.entries(seed || {}));
+  const uploads = new Map();
+  return {
+    objects, uploads,
+    async get(key, opts) {
+      const v = objects.get(key); if (v == null) return null;
+      const buf = Buffer.isBuffer(v) ? v : Buffer.from(v);
+      const slice = opts && opts.range ? buf.subarray(opts.range.offset, opts.range.offset + opts.range.length) : buf;
+      return { body: slice, size: buf.length, etag: "e", httpEtag: '"e"', arrayBuffer: async () => slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.length) };
+    },
+    async head(key) { const v = objects.get(key); return v == null ? null : { size: Buffer.from(v).length, body: null }; },
+    async delete(key) { objects.delete(key); },
+    async createMultipartUpload(key) { const id = "mp" + uploads.size; uploads.set(id, { key, parts: new Map() }); return { uploadId: id, abort: async () => uploads.delete(id) }; },
+    resumeMultipartUpload(key, id) {
+      const u = uploads.get(id);
+      return {
+        async uploadPart(n, body) { const chunks = []; for await (const c of body) chunks.push(Buffer.from(c)); const b = Buffer.concat(chunks); u.parts.set(n, b); return { partNumber: n, etag: "etag" + n }; },
+        async complete(list) { const b = Buffer.concat(list.map((p) => u.parts.get(p.partNumber))); objects.set(key, b); return { size: b.length }; },
+        async abort() { uploads.delete(id); }
+      };
+    }
+  };
+}
+
+function backend(state) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const name = String(url).split("/rpc/")[1];
+    const args = JSON.parse(init.body || "{}");
+    const auth = init.headers.Authorization;
+    calls.push({ name, args, auth });
+    const staff = auth === "Bearer STAFF";
+    const reply = (body, status = 200, code) => ({ ok: status < 400, status, json: async () => (code ? { code } : body) });
+    if (name.startsWith("reading_admin_") && !staff) return reply(null, 403, "42501");
+    switch (name) {
+      case "reading_public_editions": return reply(state.editions);
+      case "reading_public_edition": return reply(state.manifest[args.p_edition_key] || null);
+      case "reading_public_asset": return reply(state.assets[[args.p_edition_key, args.p_version, args.p_page_id, args.p_variant].join("/")] || null);
+      case "reading_admin_upload_state": return reply(state.upload);
+      case "reading_admin_attach_r2_upload": state.upload.r2UploadId = args.p_r2_upload_id; return reply(null, 204);
+      case "reading_admin_record_part": state.upload.parts.push({ partNumber: args.p_part_number, etag: args.p_etag, bytes: args.p_bytes }); return reply(null, 204);
+      case "reading_admin_complete_upload": state.upload.status = "completed"; return reply({ status: "queued" });
+      case "reading_admin_abort_upload": state.aborted = true; return reply({ r2UploadId: state.upload.r2UploadId, sourceKey: state.upload.sourceKey });
+      case "reading_admin_preview_asset": return reply(state.previewKey);
+      default: return reply(null, 404);
+    }
+  };
+  return { fetchImpl, calls };
+}
+
+const UP = "11111111-2222-4333-8444-555555555555";
+const VER = "99999999-2222-4333-8444-555555555555";
+const req = (path, init) => new Request("https://www.kutadgubilik.com" + path, init);
+const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "/covers/1.webp", bookId: 1, pageCount: 2, publishedAt: "x" };
+
+(async () => {
+  // --- public catalog + manifest: shape is the mobile contract, with absolute https URLs and no private keys
+  let st = { editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 2,
+      pages: [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: { w: 1945, h: 2660 } }, { id: "p2", number: 2, blank: true, fit: { w: 1170, h: 1600 }, zoom: null }] } },
+    assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, upload: null };
+  let b = backend(st); let bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG" });
+  api.__resetGateMemo();
+  let r = await api.handleReading(req("/api/reading/editions"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  let j = await r.json();
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2 });
+  assert.ok(b.calls.every((c) => c.auth.includes("sb_publishable")), "public routes must not use a user token");
+  r = await api.handleReading(req("/api/reading/editions/bk-1"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  j = await r.json();
+  assert.strictEqual(j.direction, "rtl");
+  assert.strictEqual(j.pages[0].fit.source.uri, "https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/p1/fit.webp");
+  assert.strictEqual(j.pages[1].zoom, null);
+  assert.ok(!/reading-pages|reading-source|\.pdf|rights|evidence|fingerprint/i.test(JSON.stringify(j).replace(/api\/reading\/asset/g, "")), "private key leaked");
+  r = await api.handleReading(req("/api/reading/editions/nope"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 404);
+
+  // --- asset delivery: authorised per request; cache is private; hidden => 404 even for a known url
+  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("content-type"), "image/webp");
+  assert.match(r.headers.get("cache-control"), /^private, max-age=300$/);
+  delete st.assets["bk-1/v3/p1/fit"]; // edition hidden
+  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 + api.GATE_MEMO_MS - 1 });
+  assert.strictEqual(r.status, 200, "inside the memo window the previous decision may still be used (<=10s)");
+  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 + api.GATE_MEMO_MS + 1 });
+  assert.strictEqual(r.status, 404, "after the memo window a hidden edition serves nothing");
+  for (const bad of ["/api/reading/asset/bk-1/v3/p1/orig.webp", "/api/reading/asset/bk-1/v3/..%2Fp1/fit.webp", "/api/reading/asset/bk-1/v3/p1/fit.pdf", "/api/reading/asset/bk-1/v3"]) {
+    r = await api.handleReading(req(bad), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 5e6 });
+    assert.strictEqual(r.status, 404, bad);
+  }
+  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), {}, { fetchImpl: b.fetchImpl, now: () => 9e6 });
+  assert.strictEqual(r.status, 503);
+
+  // --- staff routes need a Bearer, forward it, and a non-staff token is refused by the RPC
+  st.upload = { status: "open", r2UploadId: null, sourceKey: "reading-source/E/V.pdf", declaredBytes: 5242880 + 100, partSize: 5242880, parts: [] };
+  b = backend(st); bucket = fakeBucket();
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 401);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer USER" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 403);
+  assert.strictEqual(bucket.uploads.size, 0, "unauthorised caller must not open an upload");
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer STAFF" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200);
+  const staff = { authorization: "Bearer STAFF" };
+  // wrong part length refused before any bytes are stored
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": "10" }, body: Buffer.alloc(10), duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 400);
+  const p1 = Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(5242880 - 5)]);
+  const p2 = Buffer.alloc(100, 1);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": String(p1.length) }, body: p1, duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200);
+  // complete with a missing part is refused (interrupted upload)
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 409);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/state", { headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.deepStrictEqual((await r.json()).parts.map((p) => p.partNumber), [1], "resume state lists the stored part");
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/2", { method: "PUT", headers: { ...staff, "content-length": "100" }, body: p2, duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(bucket.objects.get("reading-source/E/V.pdf").length, p1.length + 100);
+
+  // not a PDF: object is deleted and the upload aborted
+  st.upload = { status: "open", r2UploadId: "mp0", sourceKey: "reading-source/E/X.pdf", declaredBytes: 6, partSize: 5242880, parts: [{ partNumber: 1, etag: "etag1", bytes: 6 }] };
+  b = backend(st); bucket = fakeBucket();
+  await bucket.createMultipartUpload("reading-source/E/X.pdf");
+  await bucket.resumeMultipartUpload("reading-source/E/X.pdf", "mp0").uploadPart(1, [Buffer.from("GIF89a")]);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 422); assert.ok(!bucket.objects.has("reading-source/E/X.pdf")); assert.ok(st.aborted);
+
+  // staff preview serves any prepared version only to staff
+  st.previewKey = "reading-pages/V2/p1.fit.webp"; bucket = fakeBucket({ "reading-pages/V2/p1.fit.webp": "IMG2" }); b = backend(st);
+  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: { authorization: "Bearer USER" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 403);
+  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
+
+  // dispatch wiring: the route exists and is not shadowed
+  const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(await res.json(), []);
+  console.log("reading api tests: PASS");
+})().catch((e) => { console.error(e); process.exit(1); });

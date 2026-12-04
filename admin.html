@@ -10,7 +10,7 @@
 <meta name="description" content="باشقۇرۇش تاختىسى — ئىزدەش نەتىجىسىگە چىقمىسۇن.">
 <meta name="robots" content="noindex, follow">
 
-  <link rel="stylesheet" href="admin.css?v=74">
+  <link rel="stylesheet" href="admin.css?v=76">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
 </head>
 <body>
@@ -73,6 +73,7 @@
           <button type="button" class="admin-nav-item" data-admin-section="categories">🗂️ كىتاب تۈرلىرى</button>
           <button type="button" class="admin-nav-item" data-admin-section="volume-groups">📚 قىسىملىق كىتابلار</button>
           <button type="button" class="admin-nav-item" data-admin-section="submissions">📥 تەستىق ساقلاۋاتقان كىتابلار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="reading">📖 ھەقسىز ئوقۇش</button>
           <button type="button" class="admin-nav-item" data-admin-section="reviews">📝 كىتاب ئىنكاسلىرى</button>
           <button type="button" class="admin-nav-item" data-admin-section="feedback">💬 پىكىرلەر</button>
           <button type="button" class="admin-nav-item" data-admin-section="overview">📊 ئومۇمىي كۆرۈنۈش</button>
@@ -91,6 +92,7 @@
               <option value="categories">🗂️ كىتاب تۈرلىرى</option>
               <option value="volume-groups">📚 قىسىملىق كىتابلار</option>
               <option value="submissions">📥 تەستىق ساقلاۋاتقان كىتابلار</option>
+              <option value="reading">📖 ھەقسىز ئوقۇش</option>
               <option value="reviews">📝 كىتاب ئىنكاسلىرى</option>
               <option value="feedback">💬 پىكىرلەر</option>
               <option value="overview">📊 ئومۇمىي كۆرۈنۈش</option>
@@ -544,6 +546,23 @@
         <div id="pendingSubmissionPager" class="admin-pager" hidden></div>
       </section>
 
+      <section class="admin-card" id="readingCard" data-admin-section-panel="reading" hidden>
+        <h2>📖 ھەقسىز ئوقۇش</h2>
+        <p class="admin-help">دۇكاندىكى كىتابقا PDF ئۇلاپ، ئەپ ئىچىدە ھەقسىز ئوقۇتقىلى بولىدۇ. ئېلان قىلىش كىتابنىڭ سېتىلىشى ۋە ئامبىرىدىن مۇستەقىل.</p>
+        <div id="readingList"></div>
+        <div id="readingEditor" class="reading-editor" hidden></div>
+        <details class="reading-digital">
+          <summary>رەقەملىك ئەسەر قوشۇش (دۇكاندا يوق كىتاب)</summary>
+          <form id="readingDigitalForm" class="admin-form">
+            <label><span>ئىسمى *</span><input name="title" required maxlength="300"></label>
+            <label><span>ئاپتورى</span><input name="author" maxlength="200"></label>
+            <label><span>مۇقاۋا ئادىرېسى (https)</span><input name="cover" type="url" dir="ltr" placeholder="https://"></label>
+            <button class="admin-primary" type="submit">قوشۇش</button>
+            <p id="readingDigitalStatus" class="admin-status warn" hidden></p>
+          </form>
+        </details>
+      </section>
+
       <section class="admin-card" id="bookReviewsCard" data-admin-section-panel="reviews" hidden>
         <h2>📝 كىتاب ئىنكاسلىرى</h2>
         <p class="admin-help">كۈتۈۋاتقان ئىنكاس تەستىقلانغاندىن كېيىن كىتاب بېتىدە كۆرۈنىدۇ. رەت قىلىنغان ئىنكاس كۆرۈنمەيدۇ.</p>
@@ -946,6 +965,11 @@
         </div>
       </section>
 
+      <section class="admin-book-section" data-book-section="reading" id="bookReadingSection" hidden>
+        <h3 class="admin-book-section-title">ھەقسىز ئوقۇش</h3>
+        <div id="bookReadingHost" class="reading-editor"></div>
+      </section>
+
       <section class="admin-book-section" data-book-section="visibility">
         <h3 class="admin-book-section-title">كۆرۈنۈش تەڭشەكلىرى</h3>
         <div class="admin-book-section-grid admin-book-visibility-grid">
@@ -1332,7 +1356,9 @@
   <script defer src="admin-book-categories.js?v=8"></script>
   <script defer src="admin-volume-groups.js?v=17"></script>
   <script defer src="kutadgu-member-page-label.js?v=1"></script>
-  <script defer src="admin.js?v=131"></script>
+  <script defer src="kutadgu-reading-admin-core.js?v=2"></script>
+  <script defer src="admin-reading.js?v=2"></script>
+  <script defer src="admin.js?v=132"></script>
   <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

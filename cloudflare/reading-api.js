@@ -1,0 +1,321 @@
+"use strict";
+
+// Free-reading API: public catalog/manifest/page delivery and staff-only upload + preview bytes.
+//
+// Authorisation model
+//   * Staff routes forward the caller's own Supabase JWT to the Stage 141 RPCs. Those RPCs require is_kutadgu_admin() and an AAL2
+//     session, so this file never decides who is staff and cannot be talked into skipping the check.
+//   * Public routes use only the publishable key and the reading_public_* RPCs, which return published editions and approved
+//     public fields. Every page image is authorised per request (reading_public_asset), so a guessed or leaked URL stops working
+//     the moment the edition is hidden or the version is no longer served. Nothing here reads books.is_active or stock.
+//   * The original PDFs and page images live in a PRIVATE bucket bound as READING. It is never routed by /__r2/.
+
+const images = require("../kutadgu-image-storage.js");
+
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_PDF_BYTES = 1024 * 1024 * 1024;
+const MIN_PART_BYTES = 5 * 1024 * 1024;
+const MAX_PART_BYTES = 100 * 1024 * 1024;
+// Short isolate memo for the public asset gate. It bounds the time a hide takes to reach an isolate that just served the page.
+const GATE_MEMO_MS = 10 * 1000;
+const PAGE_CACHE_SECONDS = 300;
+
+const gateMemo = new Map();
+
+function json(status, payload, extra) {
+  const headers = new Headers(extra || {});
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function fail(status, code) {
+  return json(status, { error: code });
+}
+
+function bearer(request) {
+  const m = String(request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
+  return m ? m[1] : "";
+}
+
+async function rpc(fetchImpl, name, args, token) {
+  const response = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: {
+      apikey: images.SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + (token || images.SUPABASE_PUBLISHABLE_KEY),
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify(args || {})
+  });
+  let body = null;
+  try { body = await response.json(); } catch (err) { body = null; }
+  return { ok: !!response.ok, status: response.status, body };
+}
+
+function rpcFailure(result) {
+  if (result.status === 401 || result.status === 403) return fail(result.status, "forbidden");
+  const code = result.body && result.body.code;
+  if (code === "42501") return fail(403, "forbidden");
+  if (code === "P0002") return fail(404, "not_found");
+  if (code === "55006") return fail(409, "invalid_state");
+  if (code === "22023") return fail(400, "invalid_request");
+  return fail(502, "backend_error");
+}
+
+function origin(request) {
+  return new URL(request.url).origin;
+}
+
+function absoluteCover(value, base) {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (raw.charAt(0) === "/" && raw.charAt(1) !== "/") return base + raw;
+  return null;
+}
+
+function assetUrl(base, editionId, version, pageId, variant) {
+  return base + "/api/reading/asset/" + encodeURIComponent(editionId) + "/" + encodeURIComponent(version) + "/" +
+    encodeURIComponent(pageId) + "/" + variant + ".webp";
+}
+
+function summaryOf(item, base) {
+  const author = String(item.author || "").trim();
+  return {
+    editionId: item.editionId,
+    version: item.version,
+    title: item.title,
+    authors: author ? [author] : [],
+    cover: absoluteCover(item.cover, base) ? { uri: absoluteCover(item.cover, base) } : null,
+    bookId: item.bookId == null ? null : item.bookId,
+    pageCount: item.pageCount
+  };
+}
+
+function manifestOf(m, base) {
+  const out = summaryOf(m, base);
+  out.direction = "rtl";
+  out.pages = (m.pages || []).map(function (p) {
+    return {
+      id: p.id,
+      number: p.number,
+      blank: !!p.blank,
+      fit: { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") }, width: p.fit.w, height: p.fit.h },
+      zoom: p.zoom ? { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") }, width: p.zoom.w, height: p.zoom.h } : null
+    };
+  });
+  return out;
+}
+
+function readingBucket(env) {
+  const b = env && env.READING;
+  return b && typeof b.get === "function" ? b : null;
+}
+
+function objectResponse(object, request, cacheControl) {
+  const headers = new Headers();
+  headers.set("Content-Type", "image/webp");
+  headers.set("Cache-Control", cacheControl);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Disposition", "inline");
+  const etag = object.httpEtag || object.etag;
+  if (etag) headers.set("ETag", etag);
+  if (object.size != null) headers.set("Content-Length", String(object.size));
+  return new Response(String(request.method).toUpperCase() === "HEAD" ? null : object.body, { status: 200, headers });
+}
+
+async function publicAssetKey(fetchImpl, params, now) {
+  const memoKey = params.join("/");
+  const hit = gateMemo.get(memoKey);
+  if (hit && now - hit.at < GATE_MEMO_MS) return hit.key;
+  const r = await rpc(fetchImpl, "reading_public_asset", {
+    p_edition_key: params[0], p_version: params[1], p_page_id: params[2], p_variant: params[3]
+  });
+  if (!r.ok) return undefined;
+  const key = typeof r.body === "string" && r.body ? r.body : null;
+  if (gateMemo.size > 2000) gateMemo.clear();
+  gateMemo.set(memoKey, { at: now, key });
+  return key;
+}
+
+async function handlePublic(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const now = (deps && deps.now) ? deps.now() : Date.now();
+  const base = origin(request);
+  if (method !== "GET" && method !== "HEAD") return fail(405, "method_not_allowed");
+
+  if (parts[0] === "editions" && parts.length === 1) {
+    const r = await rpc(fetchImpl, "reading_public_editions", {});
+    if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
+    const list = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); }).map(function (i) { return summaryOf(i, base); });
+    return json(200, list, { "Cache-Control": "public, max-age=60" });
+  }
+  if (parts[0] === "editions" && parts.length === 2) {
+    if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+    const r = await rpc(fetchImpl, "reading_public_edition", { p_edition_key: parts[1] });
+    if (!r.ok) return fail(502, "backend_error");
+    if (!r.body) return fail(404, "not_found");
+    return json(200, manifestOf(r.body, base), { "Cache-Control": "public, max-age=60" });
+  }
+  if (parts[0] === "asset" && parts.length === 5) {
+    const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : "";
+    const ids = [parts[1], parts[2], parts[3]];
+    if (!variant || !ids.every(function (v) { return ID_RE.test(v); })) return fail(404, "not_found");
+    const bucket = readingBucket(env);
+    if (!bucket) return fail(503, "reading_storage_unconfigured");
+    const key = await publicAssetKey(fetchImpl, ids.concat([variant]), now);
+    if (key === undefined) return fail(502, "backend_error");
+    if (!key) return fail(404, "not_found");
+    const object = String(method) === "HEAD" && typeof bucket.head === "function" ? await bucket.head(key) : await bucket.get(key);
+    if (!object) return fail(404, "not_found");
+    // private: browsers/the app may keep a copy briefly, shared caches (CDN) may not, so a hide cannot be undone by an edge cache.
+    return objectResponse(object, request, "private, max-age=" + PAGE_CACHE_SECONDS);
+  }
+  return fail(404, "not_found");
+}
+
+// ---- staff: resumable multipart upload ---------------------------------------------------------------------------------
+
+async function uploadState(fetchImpl, uploadId, token) {
+  const r = await rpc(fetchImpl, "reading_admin_upload_state", { p_upload_id: uploadId }, token);
+  return r;
+}
+
+async function handleStaff(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const token = bearer(request);
+  if (!token) return fail(401, "unauthorized");
+  const bucket = readingBucket(env);
+
+  // GET /api/reading/preview/:versionId/:pageId/:fit|zoom.webp  (staff preview of any prepared version)
+  if (parts[0] === "preview" && parts.length === 4) {
+    if (method !== "GET") return fail(405, "method_not_allowed");
+    const variant = parts[3] === "fit.webp" ? "fit" : parts[3] === "zoom.webp" ? "zoom" : "";
+    if (!UUID_RE.test(parts[1]) || !ID_RE.test(parts[2]) || !variant) return fail(404, "not_found");
+    const r = await rpc(fetchImpl, "reading_admin_preview_asset", { p_version_id: parts[1], p_page_id: parts[2], p_variant: variant }, token);
+    if (!r.ok) return rpcFailure(r);
+    if (!r.body) return fail(404, "not_found");
+    if (!bucket) return fail(503, "reading_storage_unconfigured");
+    const object = await bucket.get(r.body);
+    if (!object) return fail(404, "not_found");
+    return objectResponse(object, request, "private, no-store");
+  }
+
+  if (parts[0] !== "upload" || parts.length < 3 || !UUID_RE.test(parts[1])) return fail(404, "not_found");
+  const uploadId = parts[1];
+  const action = parts[2];
+  if (!bucket || typeof bucket.createMultipartUpload !== "function") return fail(503, "reading_storage_unconfigured");
+
+  // POST /upload/:id/init  -> opens the R2 multipart upload (idempotent: returns the existing upload for a resume)
+  if (action === "init" && method === "POST") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    if (st.body.status !== "open") return fail(409, "invalid_state");
+    if (!st.body.r2UploadId) {
+      const mp = await bucket.createMultipartUpload(st.body.sourceKey, { httpMetadata: { contentType: "application/pdf" } });
+      const att = await rpc(fetchImpl, "reading_admin_attach_r2_upload", { p_upload_id: uploadId, p_r2_upload_id: mp.uploadId }, token);
+      if (!att.ok) {
+        try { await mp.abort(); } catch (err) { /* nothing to clean */ }
+        return rpcFailure(att);
+      }
+      st.body.r2UploadId = mp.uploadId;
+      st.body.parts = [];
+    }
+    return json(200, { uploadId, partSize: st.body.partSize, declaredBytes: st.body.declaredBytes, parts: st.body.parts });
+  }
+
+  // GET /upload/:id  -> state, used by the page to resume after a reload or lost connection
+  if (action === "state" && method === "GET") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    return json(200, { uploadId, status: st.body.status, partSize: st.body.partSize, declaredBytes: st.body.declaredBytes, parts: st.body.parts });
+  }
+
+  // PUT /upload/:id/part/:n  -> streams the body straight to R2; nothing is buffered here.
+  if (action === "part" && parts.length === 4 && method === "PUT") {
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 1 || n > 10000) return fail(400, "invalid_request");
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    const u = st.body;
+    if (u.status !== "open" || !u.r2UploadId) return fail(409, "invalid_state");
+    const total = Math.ceil(u.declaredBytes / u.partSize);
+    if (n > total) return fail(400, "invalid_request");
+    const expected = n < total ? u.partSize : u.declaredBytes - (total - 1) * u.partSize;
+    const length = Number(request.headers.get("content-length"));
+    if (!Number.isInteger(length) || length !== expected || !request.body) return fail(400, "invalid_part_size");
+    const mp = bucket.resumeMultipartUpload(u.sourceKey, u.r2UploadId);
+    let uploaded;
+    try {
+      uploaded = await mp.uploadPart(n, request.body);
+    } catch (err) {
+      return fail(502, "storage_error");
+    }
+    const rec = await rpc(fetchImpl, "reading_admin_record_part", { p_upload_id: uploadId, p_part_number: n, p_etag: uploaded.etag, p_bytes: expected }, token);
+    if (!rec.ok) return rpcFailure(rec);
+    return json(200, { partNumber: n, bytes: expected });
+  }
+
+  // POST /upload/:id/complete -> assembles, checks size and the %PDF- signature, then queues preparation
+  if (action === "complete" && method === "POST") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    const u = st.body;
+    if (u.status !== "open" || !u.r2UploadId) return fail(409, "invalid_state");
+    const total = Math.ceil(u.declaredBytes / u.partSize);
+    if (!Array.isArray(u.parts) || u.parts.length !== total) return fail(409, "upload_incomplete");
+    const mp = bucket.resumeMultipartUpload(u.sourceKey, u.r2UploadId);
+    let object;
+    try {
+      object = await mp.complete(u.parts.map(function (p) { return { partNumber: p.partNumber, etag: p.etag }; }));
+    } catch (err) {
+      return fail(502, "storage_error");
+    }
+    const head = await bucket.get(u.sourceKey, { range: { offset: 0, length: 5 } });
+    const sig = head ? new TextDecoder().decode(await head.arrayBuffer()) : "";
+    if (!object || object.size !== u.declaredBytes || sig !== "%PDF-") {
+      // Not a PDF or a truncated object: discard it and the version, so nothing unusable stays queued.
+      try { await bucket.delete(u.sourceKey); } catch (err) { /* best effort */ }
+      await rpc(fetchImpl, "reading_admin_abort_upload", { p_upload_id: uploadId }, token);
+      return fail(422, object && object.size === u.declaredBytes ? "not_a_pdf" : "size_mismatch");
+    }
+    const done = await rpc(fetchImpl, "reading_admin_complete_upload", { p_upload_id: uploadId, p_actual_bytes: object.size }, token);
+    if (!done.ok) return rpcFailure(done);
+    return json(200, done.body);
+  }
+
+  // POST /upload/:id/abort
+  if (action === "abort" && method === "POST") {
+    const ab = await rpc(fetchImpl, "reading_admin_abort_upload", { p_upload_id: uploadId }, token);
+    if (!ab.ok) return rpcFailure(ab);
+    try {
+      if (ab.body && ab.body.r2UploadId) await bucket.resumeMultipartUpload(ab.body.sourceKey, ab.body.r2UploadId).abort();
+    } catch (err) { /* already gone */ }
+    return json(200, { aborted: true });
+  }
+
+  return fail(404, "not_found");
+}
+
+async function handleReading(request, env, deps) {
+  const url = new URL(request.url);
+  const method = String(request.method || "GET").toUpperCase();
+  const parts = url.pathname.replace(/^\/api\/reading\/?/, "").split("/").filter(Boolean);
+  if (!parts.length) return fail(404, "not_found");
+  let decoded;
+  try { decoded = parts.map(decodeURIComponent); } catch (err) { return fail(404, "not_found"); }
+  if (decoded.some(function (p) { return p.indexOf("/") !== -1 || p.indexOf("..") !== -1; })) return fail(404, "not_found");
+  try {
+    if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
+    if (decoded[0] === "upload" || decoded[0] === "preview") return await handleStaff(request, env, deps, decoded, method);
+    return fail(404, "not_found");
+  } catch (err) {
+    return fail(500, "internal_error");
+  }
+}
+
+module.exports = { handleReading, __resetGateMemo: function () { gateMemo.clear(); }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

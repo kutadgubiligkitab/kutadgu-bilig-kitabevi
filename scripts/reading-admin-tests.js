@@ -1,0 +1,130 @@
+"use strict";
+// Admin reading UI: upload orchestration (resume, retry, fatal errors), publish gating mirror, wiring into admin.html/admin.js.
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const core = require("../kutadgu-reading-admin-core.js");
+const root = path.join(__dirname, "..");
+const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+let failed = 0;
+async function test(name, fn) { try { await fn(); console.log("PASS " + name); } catch (e) { failed++; console.error("FAIL " + name + "\n", e && e.stack || e); } }
+
+const file = (size, name = "book.pdf") => ({ name, size, type: "application/pdf", slice: (a, b) => ({ start: a, end: b, size: b - a }) });
+const MiB = 1024 * 1024;
+function deps(over) {
+  const log = { rpc: [], http: [], parts: [] };
+  const state = { open: null, failPart: {} };
+  return {
+    log, state,
+    deps: Object.assign({
+      rpc: async (name, args) => {
+        log.rpc.push(name);
+        if (name === "reading_admin_open_upload") return { data: state.open, error: null };
+        if (name === "reading_admin_abort_upload") { state.open = null; return { data: {}, error: null }; }
+        if (name === "reading_admin_begin_version") return { data: { uploadId: "U", versionId: "V", partSize: args.p_part_size }, error: null };
+        return { data: null, error: { message: "unexpected " + name } };
+      },
+      http: {
+        post: async (p) => { log.http.push("POST " + p); return { status: 200, body: {} }; },
+        putPart: async (p, blob, onBytes) => {
+          const n = Number(p.split("/").pop()); log.parts.push(n);
+          const f = state.failPart[n];
+          if (f && f.times-- > 0) { if (f.throws) throw new Error("network"); return { status: f.status, body: { error: f.code } }; }
+          onBytes(blob.size); return { status: 200, body: {} };
+        }
+      }
+    }, over || {})
+  };
+}
+const noSleep = { sleep: async () => {} };
+
+(async () => {
+  await test("fresh upload: begin, init, every part in order, complete; progress reaches 100%", async () => {
+    const { deps: d, log } = deps(); const prog = [];
+    const res = await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, onProgress: (p) => prog.push(p), ...noSleep });
+    assert.deepStrictEqual(log.parts, [1, 2, 3]);
+    assert.deepStrictEqual(log.http, ["POST /api/reading/upload/U/init", "POST /api/reading/upload/U/complete"]);
+    assert.strictEqual(prog[prog.length - 1].sent, 20 * MiB);
+    assert.strictEqual(res.versionId, "V");
+  });
+  await test("resume: an open upload for the same file skips stored parts and sends only the rest", async () => {
+    const { deps: d, log, state } = deps();
+    state.open = { uploadId: "U0", versionId: "V0", status: "open", declaredBytes: 20 * MiB, partSize: 8 * MiB, parts: [{ partNumber: 1, bytes: 8 * MiB }, { partNumber: 2, bytes: 8 * MiB }] };
+    const res = await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep });
+    assert.deepStrictEqual(log.parts, [3]); assert.strictEqual(res.resumed, true); assert.ok(!log.rpc.includes("reading_admin_begin_version"));
+  });
+  await test("a different file than the one being uploaded discards the old upload and starts over", async () => {
+    const { deps: d, log, state } = deps();
+    state.open = { uploadId: "U0", status: "open", declaredBytes: 5 * MiB, partSize: 8 * MiB, parts: [{ partNumber: 1, bytes: 5 * MiB }] };
+    await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep });
+    assert.ok(log.rpc.includes("reading_admin_abort_upload") && log.rpc.includes("reading_admin_begin_version"));
+    assert.deepStrictEqual(log.parts, [1, 2, 3]);
+  });
+  await test("transient part failures (network, 502) are retried; the upload still completes", async () => {
+    const { deps: d, log, state } = deps(); state.failPart[2] = { times: 2, throws: true }; state.failPart[1] = { times: 1, status: 502, code: "storage_error" };
+    await core.uploadPdf({ editionId: "E", file: file(12 * MiB), deps: d, ...noSleep });
+    assert.deepStrictEqual(log.parts, [1, 1, 2, 2, 2]);
+  });
+  await test("persistent failure stops after the retry budget and reports; the stored parts remain for a resume", async () => {
+    const { deps: d, log, state } = deps(); state.failPart[2] = { times: 99, throws: true };
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep }), (e) => e.message === "network");
+    assert.strictEqual(log.parts.filter((n) => n === 2).length, 4);
+    assert.ok(!log.http.some((h) => h.endsWith("/complete")), "never completes with a missing part");
+  });
+  await test("a 4xx (not 408/429) from the Worker is fatal and not retried; messages are Uyghur", async () => {
+    const { deps: d, log, state } = deps(); state.failPart[1] = { times: 99, status: 403, code: "forbidden" };
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: file(10 * MiB), deps: d, ...noSleep }), (e) => e.fatal && /ھوقۇق/.test(e.userMessage));
+    assert.strictEqual(log.parts.length, 1);
+  });
+  await test("a non-PDF / empty / oversize file is refused before any request", async () => {
+    for (const f of [{ name: "a.png", size: 10, type: "image/png" }, { name: "a.pdf", size: 0, type: "application/pdf" }, file(core.MAX_PDF_BYTES + 1)]) {
+      const { deps: d, log } = deps();
+      await assert.rejects(core.uploadPdf({ editionId: "E", file: f, deps: d, ...noSleep }), (e) => e.fatal);
+      assert.strictEqual(log.rpc.length, 0);
+    }
+  });
+  await test("complete rejection (not a PDF) surfaces the server reason", async () => {
+    const { deps: d } = deps({ http: { post: async (p) => (p.endsWith("/complete") ? { status: 422, body: { error: "not_a_pdf" } } : { status: 200, body: {} }), putPart: async (p, b, on) => { on(b.size); return { status: 200, body: {} }; } } });
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: file(10 * MiB), deps: d, ...noSleep }), (e) => /PDF/.test(e.userMessage));
+  });
+  await test("abort signal stops between parts", async () => {
+    const { deps: d, log } = deps(); const ctl = new AbortController();
+    const ps = core.uploadPdf({ editionId: "E", file: file(40 * MiB), deps: Object.assign(d, { http: Object.assign({}, d.http, { putPart: async (p, b, on) => { log.parts.push(Number(p.split("/").pop())); ctl.abort(); on(b.size); return { status: 200, body: {} }; } }) }), signal: ctl.signal, ...noSleep });
+    await assert.rejects(ps, (e) => e.aborted === true);
+    assert.deepStrictEqual(log.parts, [1]);
+  });
+  await test("publish blockers mirror the server rules", () => {
+    const ok = { edition: { meta: { title: "t" } }, permission: { confirmed: true } };
+    const v = { status: "prepared", verifiedAt: "x" };
+    assert.deepStrictEqual(core.publishBlockers(ok, v), []);
+    assert.strictEqual(core.publishBlockers(ok, { status: "preparing" }).length, 1);
+    assert.strictEqual(core.publishBlockers(ok, { status: "prepared" }).length, 1);
+    assert.strictEqual(core.publishBlockers({ ...ok, permission: null }, v).length, 1);
+    assert.strictEqual(core.publishBlockers({ edition: { meta: null }, permission: { confirmed: true } }, v).length, 1);
+    assert.ok(core.publishBlockers(ok, null).length);
+  });
+  await test("failure messages: known causes get a Uyghur explanation, unknown ones a generic one", () => {
+    assert.match(core.failureText("The file is not a PDF"), /PDF/);
+    assert.match(core.failureText("pdfinfo failed: Couldn't read xref table"), /بۇزۇلغان/);
+    assert.ok(core.failureText("something odd").length > 10);
+  });
+  await test("wiring: nav item, section panel, book-editor panel, scripts and hooks exist; reading is not in public pages", () => {
+    const html = read("admin.html"), js = read("admin.js");
+    assert.match(html, /data-admin-section="reading"/); assert.match(html, /id="readingCard"[^>]*data-admin-section-panel="reading"/);
+    assert.match(html, /id="bookReadingSection"/); assert.match(html, /kutadgu-reading-admin-core\.js/); assert.match(html, /admin-reading\.js/);
+    assert.ok(html.indexOf("kutadgu-reading-admin-core.js") < html.indexOf("admin-reading.js") && html.indexOf("admin-reading.js") < html.indexOf("admin.js?v="));
+    assert.match(js, /const ADMIN_SECTIONS=\[[^\]]*"reading"/); assert.match(js, /KutadguAdminReading\.load\(\)/); assert.match(js, /KutadguAdminReading\.mountBook\(isPendingSubmissionRow\(b\)\?null:b\)/);
+    assert.match(js, /setSaveMode\("create"\);\s*if\(window\.KutadguAdminReading[^\n]*mountBook\(null\)/);
+    for (const f of ["index.html", "cart.html"].filter((x) => fs.existsSync(path.join(root, x)))) assert.ok(!/admin-reading|api\/reading/.test(read(f)), f);
+  });
+  await test("the UI never writes private data into the DOM and never uses innerHTML with unescaped record text", () => {
+    const ui = read("admin-reading.js");
+    assert.ok(!/source_key|sourceKey|evidenceKey/.test(ui));
+    for (const m of ui.matchAll(/\+(?:v|e|r|h|p|data\.meta|st\.edition)\.(?:filename|error|title|author|version|action|editionKey|rightsHolder|note)\b(?!\s*\))/g)) {
+      const around = ui.slice(Math.max(0, m.index - 12), m.index + m[0].length + 1);
+      assert.ok(/esc\(/.test(around), "unescaped: " + around);
+    }
+  });
+  if (failed) process.exit(1);
+  console.log("reading admin tests: PASS");
+})();

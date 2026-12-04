@@ -1,0 +1,50 @@
+# Prepares uploaded reading PDFs (page images, blank detection, stable page ids). Runs only when a job is queued.
+# Needs repository secrets (see docs/FREE_READING_BACKEND.md): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, READING_RUNNER_TOKEN,
+# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_BUCKET. Without them it stops before doing anything.
+name: reading-prepare
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: reading-prepare
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check configuration
+        id: cfg
+        env:
+          TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+          BUCKET: ${{ secrets.READING_BUCKET }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$BUCKET" ]; then echo "configured=false" >> "$GITHUB_OUTPUT"; echo "Reading preparation is not configured; nothing to do."; else echo "configured=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          sparse-checkout: tools/reading-prepare
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install poppler and Python packages
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          pip install -r tools/reading-prepare/requirements.txt
+      - name: Prepare queued jobs
+        if: steps.cfg.outputs.configured == 'true'
+        working-directory: tools/reading-prepare
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          READING_RUNNER_TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          READING_BUCKET: ${{ secrets.READING_BUCKET }}
+        run: python3 runner.py

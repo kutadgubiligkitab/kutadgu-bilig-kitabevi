@@ -3,6 +3,7 @@
 const headers = require("./security-headers.js");
 const upload = require("./r2-cover-upload.js");
 const coverRead = require("./r2-cover-read.js");
+const reading = require("./reading-api.js");
 const images = require("../kutadgu-image-storage.js");
 const sitemap = require("../kutadgu-sitemap.js");
 const categoryNav = require("../kutadgu-category-nav.js");
@@ -104,6 +105,7 @@ function classifyPath(pathname, search) {
   const posthog = posthogUpstream(path, query);
   if (posthog) return { kind: "posthog", upstream: posthog };
   if (path === "/api/ai-search") return { kind: "ai-search" };
+  if (path === "/api/reading" || path.startsWith("/api/reading/")) return { kind: "reading" };
   if (path === "/api/r2-cover-upload") return { kind: "r2-upload" };
   if (path === "/api/r2-hero-delete") return { kind: "r2-hero-delete" };
   if (path === "/api/r2-series-cover-delete") return { kind: "r2-series-cover-delete" };
@@ -674,6 +676,7 @@ function methodAllowed(kind, method) {
     return method === "POST";
   }
   if (kind === "visit-config") return method === "GET" || method === "HEAD";
+  if (kind === "reading") return method === "GET" || method === "HEAD" || method === "POST" || method === "PUT";
   if (kind === "shared-cart-read" || kind === "shared-cart-page" || kind === "app-link") return method === "GET" || method === "HEAD";
   if (kind === "redirect" || kind === "legacy-redirect" || kind === "ai-search" || kind === "r2-upload" || kind === "r2-hero-delete" || kind === "r2-series-cover-delete") {
     return true;
@@ -731,6 +734,10 @@ async function dispatch(request, env, deps) {
         : await upload.handleR2CoverUpload(request, env, source);
     const out = applyHeaders(result.headers, env, "", hostOf(request));
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: out });
+  }
+  if (route.kind === "reading") {
+    const result = await reading.handleReading(request, env, source);
+    return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
   if (route.kind === "r2-read") {
     const result = await coverRead.handleR2CoverRead(request, env);

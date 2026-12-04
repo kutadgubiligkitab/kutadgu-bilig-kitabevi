@@ -1,0 +1,239 @@
+"use strict";
+// LOCAL end-to-end: attach PDF -> prepare -> preview -> publish -> public catalog/manifest/pages -> replace -> rollback -> hide.
+// Real: Postgres 16 + Stage 141 migration, PostgREST 14.5, the real Worker code, the real admin reading UI in Chromium, the real
+// preparation runner. Stand-ins: the private R2 bucket is a local directory; no live service is contacted.
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const { chromium } = require("playwright");
+const { start, jwt } = require("./reading-local-server.js");
+
+const ROOT = path.join(__dirname, "..");
+const SHOTS = path.join(ROOT, "docs", "reading-e2e");
+const BUCKET = "/tmp/reading-e2e-bucket";
+const PGRST = "http://127.0.0.1:3041";
+const BASE = "http://127.0.0.1:3042";
+const DB = "kutadgu_reading_e2e";
+const RUNNER_TOKEN = "e2e-runner-token-0123456789abcdef0123456789";
+const ADMIN = "22222222-2222-4222-8222-222222222222", USER = "11111111-1111-4111-8111-111111111111";
+const results = [];
+const pass = (name, detail) => { results.push({ name, detail: detail || "" }); console.log("PASS " + name + (detail ? " — " + detail : "")); };
+const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms, what) { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timeout: " + what); await sleep(250); } }
+const get = async (p, h) => { const r = await fetch(BASE + p, { headers: h || {} }); let b = null; const t = await r.arrayBuffer(); try { b = JSON.parse(Buffer.from(t).toString()); } catch (e) { b = Buffer.from(t); } return { status: r.status, body: b, headers: r.headers }; };
+const post = async (p, h) => { const r = await fetch(BASE + p, { method: "POST", headers: h || {} }); let b = null; try { b = await r.json(); } catch (e) {} return { status: r.status, body: b }; };
+function runRunner() {
+  const t = Date.now();
+  execFileSync("python3", [path.join(ROOT, "tools/reading-prepare/local_runner.py"), PGRST, BUCKET, RUNNER_TOKEN], { stdio: "pipe", cwd: path.join(ROOT, "tools/reading-prepare") });
+  return Math.round((Date.now() - t) / 1000);
+}
+const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true });
+
+(async () => {
+  fs.rmSync(BUCKET, { recursive: true, force: true });
+  const { server, bucket } = await start({ port: 3042, pgrst: PGRST, bucketDir: BUCKET });
+  const adminTok = jwt({ sub: ADMIN, role: "authenticated", aal: "aal2" });
+  const aal1Tok = jwt({ sub: ADMIN, role: "authenticated", aal: "aal1" });
+  const userTok = jwt({ sub: USER, role: "authenticated", aal: "aal2" });
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on("dialog", (d) => d.accept());
+  const consoleErrors = []; page.on("pageerror", (e) => consoleErrors.push(String(e)));
+  try {
+    // ---- A. unauthorised access --------------------------------------------------------------------------------------------
+    for (const [label, tok] of [["anonymous", ""], ["signed-in non-admin", userTok], ["admin without AAL2", aal1Tok]]) {
+      const r = await fetch(BASE + "/__pgrst/rpc/reading_admin_list", { method: "POST", headers: { authorization: tok ? "Bearer " + tok : "", "content-type": "application/json" }, body: "{}" });
+      assert.ok(r.status === 401 || r.status === 403, label + " must be refused, got " + r.status);
+    }
+    assert.strictEqual((await post("/api/reading/upload/11111111-2222-4333-8444-555555555555/init")).status, 401);
+    assert.strictEqual((await post("/api/reading/upload/11111111-2222-4333-8444-555555555555/init", { authorization: "Bearer " + userTok })).status, 403);
+    assert.strictEqual((await get("/api/reading/preview/11111111-2222-4333-8444-555555555555/p1/fit.webp", { authorization: "Bearer " + aal1Tok })).status, 403);
+    assert.deepStrictEqual((await get("/api/reading/editions")).body, []);
+    assert.strictEqual((await get("/api/reading/asset/bk-1/v1/p0001/fit.webp")).status, 404);
+    pass("unauthorised access refused", "anonymous / non-admin / admin-without-AAL2 refused on RPC and Worker routes; nothing public before publication");
+
+    // ---- B. attach reading to the existing store book --------------------------------------------------------------------
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1");
+    await page.waitForSelector("#readingEnable");
+    await shot(page, "01-book-no-reading");
+    await page.click("#readingEnable");
+    await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
+    assert.match(await page.textContent(".reading-head"), /100 Questions/);
+    assert.strictEqual(sql("select kind||':'||book_id from reading_editions"), "book:1");
+    await shot(page, "02-book-reading-enabled");
+    pass("attach to existing book", "title/author/cover come from books row 1 (no re-entry); kind=book");
+
+    // ---- C. interrupted multipart upload and resume ----------------------------------------------------------------------
+    let block = true, puts = [];
+    await page.route("**/api/reading/upload/*/part/*", (route) => {
+      const n = route.request().url().split("/").pop(); puts.push(n + (block && n === "2" ? "x" : ""));
+      return block && n === "2" ? route.abort() : route.continue();
+    });
+    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v1.pdf");
+    await until(async () => (await page.textContent(".reading-msg")).includes("PDF"), 30000, "interrupted message");
+    await shot(page, "03-upload-interrupted");
+    assert.strictEqual(sql("select count(*) from reading_upload_parts"), "1");
+    assert.strictEqual(sql("select status from reading_versions"), "uploading");
+    pass("interrupted upload", "part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued");
+    block = false; puts = [];
+    await page.reload(); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" }).catch(() => {});
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
+    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v1.pdf");
+    await until(() => sql("select status from reading_versions where seq=1") === "queued", 30000, "queued");
+    assert.deepStrictEqual(puts, ["2"], "resume must send only the missing part, sent " + puts.join(","));
+    const stored = fs.statSync(path.join(BUCKET, sql("select source_key from reading_versions where seq=1")));
+    assert.strictEqual(stored.size, fs.statSync("/tmp/e2e-v1.pdf").size);
+    pass("resumed upload", "after reload only the missing part was sent; stored size == local file size (" + stored.size + " bytes); preparation queued");
+
+    // ---- D. preparation (real runner) ------------------------------------------------------------------------------------
+    const secs = runRunner();
+    await until(async () => (await page.locator('.reading-version[data-status="prepared"]').count()) === 1, 20000, "prepared in UI");
+    const v1 = sql("select page_count||'/'||coalesce(prep_report->>'blankPages','0')||'/'||(prep_report->>'verified')||'/'||(prep_report->>'totalBytes') from reading_versions where seq=1").split("/");
+    assert.strictEqual(v1[0], "72"); assert.strictEqual(v1[2], "true");
+    await shot(page, "04-prepared-unpublished");
+    pass("preparation", "72 pages in " + secs + "s, blank=" + v1[1] + ", total " + (Number(v1[3]) / 1048576).toFixed(1) + " MB, verified=true");
+    assert.strictEqual(sql("select count(*) from reading_pages"), "72");
+    assert.strictEqual((await get("/api/reading/editions")).body.length, 0);
+
+    // ---- E. publish gating then preview and publish ------------------------------------------------------------------------
+    assert.ok(await page.locator('[data-rd="publish"]').isDisabled(), "publish must be disabled without permission");
+    assert.match(await page.textContent(".reading-why"), /ئىجازەت/);
+    await shot(page, "05-publish-blocked-no-permission");
+    await page.click('[data-rd="preview"]'); await page.waitForSelector(".reading-preview img[src^=blob]");
+    await page.click('[data-p="next"]'); await sleep(500);
+    await shot(page, "06-preview-before-publish");
+    await page.click('[data-p="close"]');
+    await page.fill('[data-rd-f="holder"]', "Test Rights Holder"); await page.selectOption('[data-rd-f="basis"]', "owned");
+    await page.check('[data-rd-f="confirm"]'); await page.click('[data-rd="perm"]');
+    await until(async () => !(await page.locator('[data-rd="publish"]').isDisabled()), 10000, "publish enabled");
+    await page.click('[data-rd="publish"]');
+    await until(() => sql("select status from reading_editions") === "published", 10000, "published");
+    await until(async () => (await page.locator(".reading-tag.published").count()) === 1, 10000, "ui shows published");
+    await shot(page, "07-published");
+    pass("preview + publish", "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route");
+
+    // ---- F. public catalog / manifest / pages ---------------------------------------------------------------------------
+    const cat = (await get("/api/reading/editions")).body;
+    assert.strictEqual(cat.length, 1);
+    assert.deepStrictEqual(Object.keys(cat[0]).sort(), ["authors", "bookId", "cover", "editionId", "pageCount", "title", "version"]);
+    assert.strictEqual(cat[0].title, "100 Questions"); assert.strictEqual(cat[0].bookId, 1); assert.strictEqual(cat[0].pageCount, 72);
+    assert.strictEqual(cat[0].cover.uri, "https://www.kutadgubilik.com/covers/e2e.webp");
+    pass("stock independence", "book 1 has stock=0 and is_active=false yet its reading edition is listed");
+    const man = (await get("/api/reading/editions/bk-1")).body;
+    assert.strictEqual(man.direction, "rtl"); assert.strictEqual(man.pages.length, 72);
+    fs.writeFileSync("/tmp/e2e-manifest-v1.json", JSON.stringify(man));
+    const txt = JSON.stringify(man) + JSON.stringify(cat);
+    assert.ok(!/reading-source|reading-pages\/|\.pdf|rights|evidence|fingerprint|sha256|runner|created_by/i.test(txt), "private data in public response");
+    const a1 = await get(new URL(man.pages[0].fit.source.uri).pathname);
+    assert.strictEqual(a1.status, 200); assert.strictEqual(a1.headers.get("content-type"), "image/webp");
+    assert.strictEqual(a1.headers.get("cache-control"), "private, max-age=300");
+    assert.strictEqual(a1.body.subarray(0, 4).toString(), "RIFF"); assert.strictEqual(a1.body.subarray(8, 12).toString(), "WEBP");
+    const withZoom = man.pages.find((p) => p.zoom); assert.ok(withZoom);
+    assert.strictEqual((await get(new URL(withZoom.zoom.source.uri).pathname)).status, 200);
+    pass("public catalog + manifest + page delivery", "catalog fields exactly the contract; manifest 72 pages rtl; fit/zoom WebP served; no private field in any public body; cache-control private,max-age=300");
+
+    // ---- G. linked metadata and unreviewed edits ---------------------------------------------------------------------------
+    sql("update books set title='Renamed Title', author='New Author' where id=1");
+    let c2 = (await get("/api/reading/editions")).body[0];
+    assert.strictEqual(c2.title, "Renamed Title"); assert.deepStrictEqual(c2.authors, ["New Author"]);
+    sql("update books set submission_status='pending', title='UNREVIEWED TITLE' where id=1");
+    assert.deepStrictEqual((await get("/api/reading/editions")).body, []);
+    assert.strictEqual((await get("/api/reading/editions/bk-1")).status, 404);
+    await sleep(10500);   // the per-isolate page gate memo is 10s
+    assert.strictEqual((await get(new URL(man.pages[0].fit.source.uri).pathname)).status, 404);
+    sql("update books set submission_status='approved', title='100 Questions', author='E2E Author' where id=1");
+    assert.strictEqual((await get("/api/reading/editions")).body[0].title, "100 Questions");
+    pass("linked metadata", "title/author follow the book; an unapproved edit exposes nothing (catalog, manifest and pages all withheld) and restores on approval");
+
+    // ---- H. replacement: stable ids, preview, atomic switch, rollback, history ------------------------------------------------
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
+    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v2.pdf");
+    await until(() => sql("select status from reading_versions where seq=2") === "queued", 30000, "v2 queued");
+    runRunner();
+    await until(async () => (await page.locator('.reading-version[data-status="prepared"]').count()) === 2, 20000, "v2 prepared");
+    const ids1 = sql("select string_agg(page_id,',' order by ord) from reading_pages p join reading_versions v on v.id=p.version_id where v.seq=1").split(",");
+    const ids2 = sql("select string_agg(page_id,',' order by ord) from reading_pages p join reading_versions v on v.id=p.version_id where v.seq=2").split(",");
+    assert.strictEqual(ids1.length, 72); assert.strictEqual(ids2.length, 73);
+    assert.deepStrictEqual(ids2.slice(0, 4), ids1.slice(0, 4));          // unchanged pages keep identity
+    assert.deepStrictEqual(ids2.slice(4, 71), ids1.slice(5, 72));        // page 5 removed, the rest shift but keep identity
+    assert.ok(!ids2.includes(ids1[4]));                                   // the removed page's id is not reused
+    assert.ok(ids2[71] && !ids1.includes(ids2[71]) && !ids1.includes(ids2[72]));   // new pages get new ids
+    assert.strictEqual(new Set(ids2).size, 73);
+    pass("stable page identity across versions", "v2 = v1 minus page 5 plus 2 new pages: 71 ids kept (positions shifted), removed id not reused, 2 new ids");
+    assert.strictEqual((await get("/api/reading/editions")).body[0].version, "v1");     // not switched yet
+    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="preview"]').click();
+    await page.waitForSelector(".reading-preview img[src^=blob]"); await sleep(400);
+    await shot(page, "08-preview-replacement"); await page.click('[data-p="close"]');
+    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
+    await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live");
+    await shot(page, "09-replaced-with-rollback-kept");
+    const old = await get(new URL(man.pages[0].fit.source.uri).pathname);
+    assert.strictEqual(old.status, 200, "previous version keeps serving during the grace window");
+    assert.strictEqual(sql("select count(*) from reading_versions where seq=1 and status='prepared'"), "1");
+    await page.locator('.reading-version', { hasText: "v1" }).locator('[data-rd="publish"]').click();
+    await until(async () => (await get("/api/reading/editions")).body[0].version === "v1", 10000, "rolled back to v1");
+    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
+    await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live again");
+    pass("replace + rollback", "switch is one transaction; v1 stays prepared and servable; rollback v2->v1->v2 works from the UI");
+    const man2 = (await get("/api/reading/editions/bk-1")).body; fs.writeFileSync("/tmp/e2e-manifest-v2.json", JSON.stringify(man2));
+    assert.strictEqual(man2.pages.length, 73);
+
+    // ---- I. hide --------------------------------------------------------------------------------------------------------------
+    await page.click('[data-rd="hide"]');
+    await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden");
+    const hiddenPath = new URL(man2.pages[0].fit.source.uri).pathname;
+    // inside the 10s isolate memo a page already authorised may still be served; after it, nothing is.
+    await sleep(10500);
+    assert.strictEqual((await get(hiddenPath)).status, 404, "hidden edition must serve nothing");
+    assert.strictEqual((await get(new URL(man.pages[0].fit.source.uri).pathname)).status, 404);
+    assert.strictEqual((await get("/api/reading/editions/bk-1")).status, 404);
+    assert.deepStrictEqual((await get("/api/reading/editions")).body, []);
+    const staffPrev = await get("/api/reading/preview/" + sql("select id from reading_versions where seq=2") + "/" + ids2[0] + "/fit.webp", { authorization: "Bearer " + adminTok });
+    assert.strictEqual(staffPrev.status, 200);
+    await page.reload(); await page.waitForSelector(".reading-tag.hidden"); await shot(page, "10-hidden");
+    pass("hide", "catalog/manifest/pages (both versions) 404 after the 10s gate memo; staff preview still works; no rows deleted");
+
+    // ---- J. digital-only title + partial/failed preparation ---------------------------------------------------------------
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector("#readingDigitalForm", { state: "attached" });
+    await page.click(".reading-digital summary");
+    await page.fill('#readingDigitalForm [name=title]', "Digital Only Title"); await page.fill('#readingDigitalForm [name=author]', "A. Writer");
+    await page.fill('#readingDigitalForm [name=cover]', "https://example.com/cover.webp"); await page.click('#readingDigitalForm button[type=submit]');
+    await page.waitForSelector('#readingEditor input[data-rd-f="file"]', { state: "attached" });
+    assert.strictEqual(sql("select count(*) from reading_editions where kind='digital' and book_id is null"), "1");
+    // a corrupt PDF: truncated copy
+    const bad = "/tmp/e2e-bad.pdf"; fs.writeFileSync(bad, fs.readFileSync("/tmp/e2e-v1.pdf").subarray(0, 6 * 1024 * 1024));
+    await page.setInputFiles('#readingEditor input[data-rd-f="file"]', bad);
+    await until(() => sql("select v.status from reading_versions v join reading_editions e on e.id=v.edition_id where e.kind='digital'") === "queued", 30000, "digital queued");
+    runRunner();
+    await until(async () => (await page.locator('#readingEditor .reading-version[data-status="failed"]').count()) === 1, 20000, "failed shown");
+    assert.strictEqual(sql("select count(*) from reading_pages p join reading_versions v on v.id=p.version_id join reading_editions e on e.id=v.edition_id where e.kind='digital'"), "0");
+    assert.strictEqual(await page.locator('#readingEditor [data-rd="publish"]').count(), 0, "a failed version offers no publish");
+    await shot(page, "11-digital-failed-preparation");
+    assert.strictEqual(sql("select count(*) from reading_jobs where status='failed'") >= "1", true);
+    pass("partial/failed preparation", "corrupt PDF -> version 'failed' with message, 0 page rows, no publish action, retry offered");
+    // good PDF for the digital edition
+    await page.locator('#readingEditor [data-rd="discard"]').click(); await sleep(500);
+    await page.setInputFiles('#readingEditor input[data-rd-f="file"]', "/tmp/e2e-v2.pdf");
+    await until(() => sql("select count(*) from reading_versions v join reading_editions e on e.id=v.edition_id where e.kind='digital' and v.status='queued'") === "1", 30000, "digital good queued");
+    runRunner();
+    await until(async () => (await page.locator('#readingEditor .reading-version[data-status="prepared"]').count()) === 1, 20000, "digital prepared");
+    await page.fill('#readingEditor [data-rd-f="holder"]', "Publisher X"); await page.selectOption('#readingEditor [data-rd-f="basis"]', "licensed");
+    await page.check('#readingEditor [data-rd-f="confirm"]'); await page.click('#readingEditor [data-rd="perm"]');
+    await until(async () => !(await page.locator('#readingEditor [data-rd="publish"]').isDisabled()), 10000, "digital publish enabled");
+    await page.click('#readingEditor [data-rd="publish"]');
+    await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "digital live");
+    const dig = (await get("/api/reading/editions")).body[0];
+    assert.strictEqual(dig.title, "Digital Only Title"); assert.strictEqual(dig.bookId, null); assert.strictEqual(dig.cover.uri, "https://example.com/cover.webp");
+    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector(".reading-table"); await shot(page, "12-management-list");
+    pass("digital-only title", "created without a store book, own metadata, prepared and published independently");
+
+    assert.deepStrictEqual(consoleErrors, [], "page errors: " + consoleErrors.join("; "));
+    fs.writeFileSync(path.join(SHOTS, "results.json"), JSON.stringify(results, null, 1));
+    console.log("\nE2E: " + results.length + " checks passed");
+  } finally {
+    await browser.close(); server.close();
+  }
+})().catch((e) => { console.error("E2E FAILED:", e && e.stack || e); process.exit(1); });

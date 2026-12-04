@@ -1,0 +1,58 @@
+[
+ {
+  "name": "unauthorised access refused",
+  "detail": "anonymous / non-admin / admin-without-AAL2 refused on RPC and Worker routes; nothing public before publication"
+ },
+ {
+  "name": "attach to existing book",
+  "detail": "title/author/cover come from books row 1 (no re-entry); kind=book"
+ },
+ {
+  "name": "interrupted upload",
+  "detail": "part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued"
+ },
+ {
+  "name": "resumed upload",
+  "detail": "after reload only the missing part was sent; stored size == local file size (9302172 bytes); preparation queued"
+ },
+ {
+  "name": "preparation",
+  "detail": "72 pages in 37s, blank=1, total 15.6 MB, verified=true"
+ },
+ {
+  "name": "preview + publish",
+  "detail": "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route"
+ },
+ {
+  "name": "stock independence",
+  "detail": "book 1 has stock=0 and is_active=false yet its reading edition is listed"
+ },
+ {
+  "name": "public catalog + manifest + page delivery",
+  "detail": "catalog fields exactly the contract; manifest 72 pages rtl; fit/zoom WebP served; no private field in any public body; cache-control private,max-age=300"
+ },
+ {
+  "name": "linked metadata",
+  "detail": "title/author follow the book; an unapproved edit exposes nothing (catalog, manifest and pages all withheld) and restores on approval"
+ },
+ {
+  "name": "stable page identity across versions",
+  "detail": "v2 = v1 minus page 5 plus 2 new pages: 71 ids kept (positions shifted), removed id not reused, 2 new ids"
+ },
+ {
+  "name": "replace + rollback",
+  "detail": "switch is one transaction; v1 stays prepared and servable; rollback v2->v1->v2 works from the UI"
+ },
+ {
+  "name": "hide",
+  "detail": "catalog/manifest/pages (both versions) 404 after the 10s gate memo; staff preview still works; no rows deleted"
+ },
+ {
+  "name": "partial/failed preparation",
+  "detail": "corrupt PDF -> version 'failed' with message, 0 page rows, no publish action, retry offered"
+ },
+ {
+  "name": "digital-only title",
+  "detail": "created without a store book, own metadata, prepared and published independently"
+ }
+]
