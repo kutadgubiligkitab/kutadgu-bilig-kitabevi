@@ -367,3 +367,10 @@ Design (`STAGE142_READING_AUDIENCE.sql`, rollback `STAGE142_READING_AUDIENCE_ROL
 - `reading_admin_set_audience` (AAL2 admin) refuses changes while an edition is published; promotion is unpublish, set audience, publish.
 
 Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged (policy/trigger/function/grant hashes equal to baseline; books 709, orders 9). Live anonymous probe in a rolled-back transaction: public list/manifest/asset for a published preview edition returned `[]`/null; a wrong preview key returned `[]`/null; the correct key returned the edition and asset.
+
+## 13. Isolated preview Worker provisioning (2026-12-04)
+
+- Runner token hash stored in `reading_runner_tokens` (label `github-preview`, active). Raw token never seen by Claude.
+- Workflow `reading-preview-deploy` (run 47334958815, commit `7d501a9`) deployed Worker `kutadgu-reading-preview`; all steps succeeded.
+- `READING_PREVIEW_KEY` generated locally, set as a Worker secret via the Cloudflare API (HTTP 201), SHA-256 stored in `reading_preview_keys` (label `preview-worker`). The key value was never printed or committed.
+- Worker checks: `/api/reading/editions` returns `[]` (no editions exist), unknown edition 404, admin assets served including the audience control.
