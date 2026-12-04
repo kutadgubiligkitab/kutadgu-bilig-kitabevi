@@ -61,5 +61,37 @@ test("retention: dry run is the default and deleting needs a plan hash", () => {
 test("actions are pinned to a major version tag", () => {
   for (const src of [prep, ret]) for (const m of src.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@v\d+$/, m[1]);
 });
+
+const pdeploy = read("reading-preview-deploy.yml"), pprep = read("reading-prepare-preview.yml"), pret = read("reading-retention-preview.yml");
+test("preview workflows: feature-branch push on one trigger file only, never scheduled, never production", () => {
+  for (const [src, file] of [[pdeploy, "deploy"], [pprep, "prepare"], [pret, "retention-dryrun"]]) {
+    const on = src.match(/^on:\n((?:  .*\n)+)/m)[1];
+    assert.match(on, /branches: \[claude\/free-reading-backend\]/);
+    assert.match(on, new RegExp('paths: \\["\\.github/reading-preview/' + file + '\\.trigger"\\]'));
+    assert.doesNotMatch(on, /schedule|pull_request|workflow_run/);
+    assert.match(src, /refs\/heads\/claude\/free-reading-backend/);
+    assert.match(src, /permissions:\n  contents: read/);
+    assert.doesNotMatch(src, /--env production|kutadgu-cloudflare-production|secrets: inherit|pull_request_target|set -x|upload-artifact/);
+    assert.match(src, /environment: reading-preview/);
+  }
+  assert.match(pdeploy, /WORKER_NAME: kutadgu-reading-preview/);
+  assert.doesNotMatch(pdeploy, /kutadgu-cloudflare-preview/, "the shared preview Worker is never a deploy target");
+  assert.match(pret, /python3 retention\.py\n?$/m);
+  assert.doesNotMatch(pret, /--apply|plan-sha|--verbose|--report/, "preview retention is a dry run only");
+  assert.match(pprep, /READING_BUCKET: kutadgu-reading-preview/);
+});
+test("preview workflows: secrets only in env blocks, named exactly", () => {
+  for (const src of [pdeploy, pprep, pret]) {
+    let inRun = false, ind = 0;
+    src.split("\n").forEach((line, i) => {
+      const run = line.match(/^(\s*)run:\s*(\|?)/);
+      if (run) { inRun = !!run[2]; ind = run[1].length; if (!run[2]) assert.doesNotMatch(line, /secrets\./); return; }
+      if (inRun) { if (line.trim() && line.match(/^(\s*)/)[1].length <= ind) inRun = false; else assert.doesNotMatch(line, /\$\{\{\s*secrets\./, "line " + (i + 1)); }
+    });
+    for (const m of src.matchAll(/secrets\.([A-Z0-9_]+)/g)) assert.ok(["CLOUDFLARE_API_TOKEN", "READING_RUNNER_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"].includes(m[1]), m[1]);
+  }
+  assert.match(pprep, /--data @-/);
+  assert.doesNotMatch(pprep + pret + pdeploy, /sb_secret|service_role/);
+});
 if (failed) { console.log(failed + " reading workflow test(s) failed"); process.exit(1); }
 console.log("reading workflow tests: PASS");
