@@ -64,38 +64,85 @@
       '</div><p class="admin-help">'+esc(v.filename||"")+(v.bytes?" · "+fmtBytes(v.bytes):"")+" · "+esc(fmtDate(v.createdAt))+'</p>'+rep+err+why+'<div class="admin-toolbar-group">'+acts.join("")+'</div></li>';
   }
 
-  function permissionForm(st){
+  // One confirmation, saved as part of publishing. Holder / basis / note are optional and never invented.
+  function confirmBlock(st){
     const p=st.permission||{};
     const basis=Object.keys(Core.BASIS).map(k=>'<option value="'+k+'"'+(p.basis===k?" selected":"")+'>'+Core.BASIS[k]+'</option>').join("");
-    return '<fieldset class="reading-permission"><legend>ئوقۇش ئىجازىتى (ئىچكى ئۇچۇر)</legend>'+
+    const already=!!p.confirmed;
+    const box=already
+      ?'<p class="admin-help reading-confirmed" data-confirmed="1">✓ ئوقۇتۇش رۇخسىتى جەزملەشتۈرۈلگەن'+(p.confirmedAt?" · "+esc(fmtDate(p.confirmedAt)):"")+'</p>'
+      :'<label class="admin-check reading-confirm"><input type="checkbox" data-rd-f="confirm"><span>بۇ كىتابنى ئەپتە ھەقسىز ئوقۇتۇشقا رۇخسەت بار.</span></label>';
+    return box+'<details class="reading-extra"><summary>قوشۇمچە ئۇچۇر</summary>'+
       '<label><span>ھوقۇق ئىگىسى</span><input data-rd-f="holder" value="'+esc(p.rightsHolder||"")+'" maxlength="300"></label>'+
       '<label><span>ئاساسى</span><select data-rd-f="basis"><option value="">—</option>'+basis+'</select></label>'+
-      '<label class="admin-wide"><span>ئىسپات ئىزاھاتى</span><textarea data-rd-f="note" rows="2" maxlength="2000">'+esc(p.note||"")+'</textarea></label>'+
-      '<label class="admin-check"><input type="checkbox" data-rd-f="confirm"'+(p.confirmed?" checked":"")+'><span>ئوقۇش ئۈچۈن ئېلان قىلىشقا ھوقۇق بارلىقىنى جەزملەشتۈرىمەن</span></label>'+
-      '<button type="button" class="admin-secondary" data-rd="perm">ساقلاش</button></fieldset>';
+      '<label class="admin-wide"><span>ئىزاھات</span><textarea data-rd-f="note" rows="2" maxlength="2000">'+esc(p.note||"")+'</textarea></label></details>';
+  }
+
+  function stepBlock(st,step,busy){
+    const e=st.edition,vs=st.versions;
+    const ver=vs.find(v=>v.id===step.versionId);
+    const live=e.status==="published";
+    const label=ver?esc(ver.version)+" · "+esc(ver.pageCount||"")+" بەت":"";
+    const uploadBtn=(text,cls)=>'<label class="'+cls+' reading-file"><input type="file" accept="application/pdf,.pdf" data-rd-f="file" hidden><span>'+text+'</span></label>';
+    const progress='<div class="reading-progress" hidden><progress max="100" value="0"></progress><span class="reading-progress-text"></span><button type="button" class="admin-secondary" data-rd="cancel-upload">توختىتىش</button></div>';
+    let status,body="";
+    if(step.kind==="upload"){
+      status='<p class="reading-step-status" data-step="upload">① PDF يۈكلەڭ</p>';
+      body=uploadBtn("PDF يۈكلەش","admin-primary")+progress;
+    }else if(step.kind==="working"){
+      status='<p class="reading-step-status" data-step="working">⏳ تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ۋاقىت ئالىدۇ، بەت ئاپتوماتىك يېڭىلىنىدۇ.</p>';
+      body=progress+(busy?"":'<p class="admin-help">يۈكلەش ئۈزۈلۈپ قالغان بولسا، ئوخشاش PDF نى قايتا تاللاپ داۋاملاشتۇرالايسىز.</p>'+uploadBtn("PDF نى داۋاملاشتۇرۇش","admin-secondary"));
+    }else if(step.kind==="failed"){
+      status='<p class="reading-step-status warn" data-step="failed">تەييارلاش مەغلۇپ بولدى.</p>';
+      body='<button type="button" class="admin-primary" data-rd="retry" data-v="'+esc(step.versionId)+'">قايتا سىناش</button>'+progress;
+    }else if(step.kind==="live"){
+      status='<p class="reading-step-status ok" data-step="live">✓ ئېلان قىلىنغان'+(label?" · "+label:"")+'</p>';
+      body='<button type="button" class="admin-secondary" data-rd="preview" data-v="'+esc(step.versionId)+'">ئالدىن كۆرۈش</button> <button type="button" class="admin-secondary" data-rd="hide">يوشۇرۇش</button>'+progress;
+    }else{ // ready | hidden
+      const blockers=Core.publishBlockers(st,ver,{confirming:true});
+      status='<p class="reading-step-status ready" data-step="'+step.kind+'">'+(step.kind==="hidden"?"يوشۇرۇلغان — قايتا ئېلان قىلالايسىز":"② ئالدىن كۆرۈڭ، ئاندىن ③ ئېلان قىلىڭ")+(label?" · "+label:"")+'</p>';
+      body='<div class="reading-primary"><button type="button" class="admin-secondary reading-big" data-rd="preview" data-v="'+esc(step.versionId)+'">ئالدىن كۆرۈش</button>'+
+        '<button type="button" class="admin-primary reading-big" data-rd="publish-confirmed" data-v="'+esc(step.versionId)+'"'+(blockers.length?" disabled":"")+'>ئېلان قىلىش</button></div>'+
+        confirmBlock(st)+(blockers.length?'<p class="admin-help reading-why">'+blockers.map(esc).join(" · ")+'</p>':"")+progress;
+    }
+    return '<div class="reading-step" data-kind="'+step.kind+'">'+status+body+'</div>';
+  }
+
+  function advancedBlock(st,list,hist,step){
+    const e=st.edition;
+    const replace=(step.kind==="live"||step.kind==="ready"||step.kind==="hidden")
+      ?'<label class="admin-secondary reading-file"><input type="file" accept="application/pdf,.pdf" data-rd-f="file" hidden><span>PDF ئالماشتۇرۇش</span></label>':"";
+    const diag=list.map(v=>v.report?'<li><code dir="ltr">'+esc(v.version)+'</code> · '+esc(v.pageCount||"")+' بەت · '+fmtBytes(v.report.totalBytes)+' · PSNR '+esc(v.report.minLossyPsnr==null?"—":v.report.minLossyPsnr)+(v.report.problems&&v.report.problems.length?' · '+esc(v.report.problems.length)+' مەسىلە':"")+'</li>':"").join("");
+    return '<details class="reading-advanced"><summary>قوشۇمچە تەڭشەكلەر</summary>'+
+      '<p class="admin-help">ID: <code dir="ltr">'+esc(e.editionKey)+'</code></p>'+replace+
+      '<h4>نەشرىلەر</h4>'+(list.length?'<ul class="reading-versions">'+list.map(v=>versionRow(v,st)).join("")+'</ul>':'<p class="admin-help">تېخى PDF يۈكلەنمىگەن.</p>')+
+      (diag?'<details class="reading-diag"><summary>دىئاگنوستىكا</summary><ul>'+diag+'</ul></details>':"")+
+      (hist?'<details class="reading-history"><summary>تارىخ</summary><ul>'+hist+'</ul></details>':"")+'</details>';
   }
 
   function render(host,st){
     const e=st.edition;
     const meta=e.meta;
-    const unfinished=st.versions.some(v=>["uploading","uploaded","queued","preparing"].includes(v.status));
     const busy=state.uploading;
-    const head='<div class="reading-head"><strong>'+esc(meta?meta.title:(e.digital&&e.digital.title)||"")+'</strong> '+
-      '<span class="reading-tag '+esc(e.status)+'">'+esc(Core.EDITION_STATUS[e.status]||e.status)+'</span> <code dir="ltr">'+esc(e.editionKey)+'</code></div>'+
+    const step=Core.nextStep(st);
+    const title=esc(meta?meta.title:(e.digital&&e.digital.title)||"");
+    const head='<div class="reading-head"><strong class="reading-title">'+title+'</strong> <span class="reading-tag '+esc(e.status)+'">'+esc(Core.EDITION_STATUS[e.status]||e.status)+'</span></div>'+
       (e.kind==="book"?'<p class="admin-help">ئىسىم، ئاپتور ۋە مۇقاۋا كىتاب ئۇچۇرىدىن ئاپتوماتىك ئېلىنىدۇ. ئوقۇش ئېلان قىلىنىشى كىتاب سېتىلىشىدىن ۋە ئامباردىن مۇستەقىل.</p>':"");
     const aud=e.audience==="public"?"public":"preview";
     const audRow='<p class="admin-help reading-audience" data-audience="'+aud+'">'+esc(Core.AUDIENCE[aud])+' <button type="button" class="admin-secondary" data-rd="audience" data-to="'+(aud==="public"?"preview":"public")+'"'+(e.status==="published"?" disabled":"")+'>'+(aud==="public"?"سىناق نۇسخىسىغا ئۆزگەرتىش":"ئاممىۋى قىلىش")+'</button>'+(e.status==="published"?' <span>(ئالدى بىلەن يوشۇرۇڭ)</span>':"")+'</p>';
-    const live=e.status==="published"?'<button type="button" class="admin-secondary" data-rd="hide">يوشۇرۇش</button>':"";
-    const upload=(unfinished&&!busy)?'<p class="admin-status warn">تاماملانمىغان نەشرى بار. ئەگەر يۈكلەش ئۈزۈلۈپ قالغان بولسا، ئوخشاش PDF نى قايتا تاللاپ داۋاملاشتۇرالايسىز.</p>':"";
-    const picker='<div class="reading-upload"><label class="admin-secondary reading-file"><input type="file" accept="application/pdf,.pdf" data-rd-f="file" hidden><span>'+(e.publishedVersionId?"PDF ئالماشتۇرۇش":"PDF يۈكلەش")+'</span></label>'+
-      '<div class="reading-progress" hidden><progress max="100" value="0"></progress><span class="reading-progress-text"></span><button type="button" class="admin-secondary" data-rd="cancel-upload">توختىتىش</button></div></div>';
     const list=st.versions.filter(v=>v.status!=="discarded");
     const hist=(st.history||[]).slice(0,12).map(h=>'<li><span dir="ltr">'+esc(fmtDate(h.at))+'</span> · '+esc(h.action)+'</li>').join("");
-    host.innerHTML=head+audRow+'<div class="admin-toolbar-group">'+picker+live+'</div>'+upload+'<p class="reading-msg admin-help" role="status" aria-live="polite" hidden></p>'+
-      permissionForm(st)+
-      '<h4>نەشرىلەر</h4>'+(list.length?'<ul class="reading-versions">'+list.map(v=>versionRow(v,st)).join("")+'</ul>':'<p class="admin-help">تېخى PDF يۈكلەنمىگەن.</p>')+
-      (hist?'<details class="reading-history"><summary>تارىخ</summary><ul>'+hist+'</ul></details>':"");
+    host.innerHTML=head+audRow+stepBlock(st,step,busy)+'<p class="reading-msg admin-help" role="status" aria-live="polite" hidden></p>'+advancedBlock(st,list,hist,step);
+    const dig=document.querySelector(".reading-digital");
+    if(dig&&host.id==="readingEditor"){dig.open=false}
     if(state.msg){const el=host.querySelector(".reading-msg");el.hidden=false;el.textContent=state.msg.text;el.className="reading-msg admin-help"+(state.msg.warn?" admin-status warn":"")}
+    // enable the primary publish button only when the box is ticked (or the permission was already confirmed)
+    const pub=host.querySelector('[data-rd="publish-confirmed"]'),box=host.querySelector('[data-rd-f="confirm"]');
+    if(pub&&box){
+      const blockers=Core.publishBlockers(st,st.versions.find(v=>v.id===pub.getAttribute("data-v")),{confirming:true});
+      pub.disabled=!!blockers.length||!box.checked;
+      box.onchange=()=>{pub.disabled=!!blockers.length||!box.checked};
+    }
   }
 
   function say(host,text,warn){
@@ -147,6 +194,13 @@
       try{
         let res;
         if(act==="publish")res=await rpc("reading_admin_publish",{p_edition_id:editionId,p_version_id:vid});
+        else if(act==="publish-confirmed"){
+          const f=n=>host.querySelector('[data-rd-f="'+n+'"]');
+          const already=!!host.querySelector("[data-confirmed]");
+          if(!already&&!(f("confirm")&&f("confirm").checked))return;
+          res=await rpc("reading_admin_publish_confirmed",{p_edition_id:editionId,p_version_id:vid,p_confirm:already?false:true,
+            p_rights_holder:f("holder")?f("holder").value||null:null,p_basis:f("basis")&&f("basis").value?f("basis").value:null,p_note:f("note")?f("note").value||null:null});
+        }
         else if(act==="hide"){
           if(!confirm("ئوقۇشنى يوشۇرامسىز؟ ئەپ ئىچىدە ئوقۇغىلى بولمايدۇ."))return;
           res=await rpc("reading_admin_hide",{p_edition_id:editionId});
@@ -155,10 +209,6 @@
         else if(act==="discard"){
           if(!confirm("بۇ نەشرىنى تاشلامسىز؟"))return;
           res=await rpc("reading_admin_discard_version",{p_version_id:vid});
-        }
-        else if(act==="perm"){
-          const f=n=>host.querySelector('[data-rd-f="'+n+'"]');
-          res=await rpc("reading_admin_set_permission",{p_edition_id:editionId,p_rights_holder:f("holder").value,p_basis:f("basis").value||null,p_note:f("note").value,p_evidence_key:null,p_confirm:f("confirm").checked});
         }
         else if(act==="audience"){
           const to=btn.getAttribute("data-to");

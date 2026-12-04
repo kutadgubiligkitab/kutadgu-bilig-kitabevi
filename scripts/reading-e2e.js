@@ -22,6 +22,7 @@ const results = [];
 const pass = (name, detail) => { results.push({ name, detail: detail || "" }); console.log("PASS " + name + (detail ? " — " + detail : "")); };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const openAdvanced = (page) => page.evaluate(() => document.querySelectorAll(".reading-advanced").forEach((d) => { d.open = true; }));
 async function until(fn, ms, what) { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timeout: " + what); await sleep(250); } }
 const get = async (p, h) => { const r = await fetch(BASE + p, { headers: h || {} }); let b = null; const t = await r.arrayBuffer(); try { b = JSON.parse(Buffer.from(t).toString()); } catch (e) { b = Buffer.from(t); } return { status: r.status, body: b, headers: r.headers }; };
 const post = async (p, h) => { const r = await fetch(BASE + p, { method: "POST", headers: h || {} }); let b = null; try { b = await r.json(); } catch (e) {} return { status: r.status, body: b }; };
@@ -100,20 +101,25 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual((await get("/api/reading/editions")).body.length, 0);
 
     // ---- E. publish gating then preview and publish ------------------------------------------------------------------------
-    assert.ok(await page.locator('[data-rd="publish"]').isDisabled(), "publish must be disabled without permission");
-    assert.match(await page.textContent(".reading-why"), /ئىجازەت/);
+    assert.strictEqual(await page.locator('.reading-step').getAttribute("data-kind"), "ready", "the prepared edition shows the ready step");
+    assert.ok(await page.locator('[data-rd="preview"].reading-big').isVisible() && await page.locator('[data-rd="publish-confirmed"].reading-big').isVisible(), "preview and publish are the two prominent actions");
+    assert.strictEqual(await page.locator('[data-rd-f="confirm"]').isChecked(), false, "the confirmation starts unchecked");
+    assert.ok(await page.locator('[data-rd="publish-confirmed"]').isDisabled(), "publish must be disabled until the box is ticked");
+    assert.strictEqual(await page.locator('.reading-extra').evaluate(d => d.open), false, "holder/basis/notes are collapsed");
+    assert.strictEqual(await page.locator('.reading-advanced').evaluate(d => d.open), false, "technical settings are collapsed");
+    assert.strictEqual(await page.locator('.reading-audience').getAttribute("data-audience"), "preview");
     await shot(page, "05-publish-blocked-no-permission");
     await page.click('[data-rd="preview"]'); await page.waitForSelector(".reading-preview img[src^=blob]");
     await page.click('[data-p="next"]'); await sleep(500);
     await shot(page, "06-preview-before-publish");
     await page.click('[data-p="close"]');
-    await page.fill('[data-rd-f="holder"]', "Test Rights Holder"); await page.selectOption('[data-rd-f="basis"]', "owned");
-    await page.check('[data-rd-f="confirm"]'); await page.click('[data-rd="perm"]');
-    await until(async () => !(await page.locator('[data-rd="publish"]').isDisabled()), 10000, "publish enabled");
-    await page.click('[data-rd="publish"]');
+    await page.check('[data-rd-f="confirm"]');
+    await until(async () => !(await page.locator('[data-rd="publish-confirmed"]').isDisabled()), 10000, "publish enabled");
+    await page.click('[data-rd="publish-confirmed"]');
     await until(() => sql("select status from reading_editions") === "published", 10000, "published");
     await until(async () => (await page.locator(".reading-tag.published").count()) === 1, 10000, "ui shows published");
     await shot(page, "07-published");
+    assert.strictEqual(sql("select coalesce(rights_holder,'-')||'/'||coalesce(basis,'-')||'/'||coalesce(evidence_note,'-')||'/'||(confirmed_by is not null)||'/'||(confirmed_at is not null) from reading_permissions"), "-/-/-/true/true", "the confirmation records the admin and time and invents nothing");
     pass("preview + publish", "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route");
 
     // ---- E2. preview isolation: a published PREVIEW edition is invisible to the ordinary public path ------------------------------
@@ -138,8 +144,9 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     // promote deliberately: hide, switch the audience, publish again
     await page.click('[data-rd="hide"]'); await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden for audience change");
     await page.click('[data-rd="audience"]'); await until(() => sql("select audience from reading_editions") === "public", 10000, "audience public");
-    await until(async () => !(await page.locator('[data-rd="publish"]').first().isDisabled()), 10000, "republish enabled");
-    await page.click('[data-rd="publish"]');
+    await until(async () => !(await page.locator('[data-rd="publish-confirmed"]').first().isDisabled()), 10000, "republish enabled");
+    assert.strictEqual(await page.locator('[data-rd-f="confirm"]').count(), 0, "an existing confirmation is not asked for again");
+    await page.click('[data-rd="publish-confirmed"]');
     await until(() => sql("select status from reading_editions") === "published", 10000, "published public");
     await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "public catalog lists it");
 
@@ -194,17 +201,21 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual(new Set(ids2).size, 73);
     pass("stable page identity across versions", "v2 = v1 minus page 5 plus 2 new pages: 71 ids kept (positions shifted), removed id not reused, 2 new ids");
     assert.strictEqual((await get("/api/reading/editions")).body[0].version, "v1");     // not switched yet
+    await openAdvanced(page);
     await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="preview"]').click();
     await page.waitForSelector(".reading-preview img[src^=blob]"); await sleep(400);
     await shot(page, "08-preview-replacement"); await page.click('[data-p="close"]');
+    await openAdvanced(page);
     await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
     await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live");
     await shot(page, "09-replaced-with-rollback-kept");
     const old = await get(new URL(man.pages[0].fit.source.uri).pathname);
     assert.strictEqual(old.status, 200, "previous version keeps serving during the grace window");
     assert.strictEqual(sql("select count(*) from reading_versions where seq=1 and status='prepared'"), "1");
+    await openAdvanced(page);
     await page.locator('.reading-version', { hasText: "v1" }).locator('[data-rd="publish"]').click();
     await until(async () => (await get("/api/reading/editions")).body[0].version === "v1", 10000, "rolled back to v1");
+    await openAdvanced(page);
     await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
     await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live again");
     pass("replace + rollback", "switch is one transaction; v1 stays prepared and servable; rollback v2->v1->v2 works from the UI");
@@ -245,16 +256,19 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual(sql("select count(*) from reading_jobs where status='failed'") >= "1", true);
     pass("partial/failed preparation", "corrupt PDF -> version 'failed' with message, 0 page rows, no publish action, retry offered");
     // good PDF for the digital edition
+    await openAdvanced(page);
     await page.locator('#readingEditor [data-rd="discard"]').click(); await sleep(500);
     await page.setInputFiles('#readingEditor input[data-rd-f="file"]', "/tmp/e2e-v2.pdf");
     await until(() => sql("select count(*) from reading_versions v join reading_editions e on e.id=v.edition_id where e.kind='digital' and v.status='queued'") === "1", 30000, "digital good queued");
     runRunner();
     await until(async () => (await page.locator('#readingEditor .reading-version[data-status="prepared"]').count()) === 1, 20000, "digital prepared");
-    await page.fill('#readingEditor [data-rd-f="holder"]', "Publisher X"); await page.selectOption('#readingEditor [data-rd-f="basis"]', "licensed");
-    await page.check('#readingEditor [data-rd-f="confirm"]'); await page.click('#readingEditor [data-rd="perm"]');
     await page.click('#readingEditor [data-rd="audience"]'); await until(() => sql("select audience from reading_editions where kind='digital'") === "public", 10000, "digital audience public");
-    await until(async () => !(await page.locator('#readingEditor [data-rd="publish"]').isDisabled()), 10000, "digital publish enabled");
-    await page.click('#readingEditor [data-rd="publish"]');
+    await page.locator('#readingEditor .reading-extra summary').click();
+    await page.fill('#readingEditor [data-rd-f="holder"]', "Publisher X"); await page.selectOption('#readingEditor [data-rd-f="basis"]', "licensed");
+    await page.check('#readingEditor [data-rd-f="confirm"]');
+    await until(async () => !(await page.locator('#readingEditor [data-rd="publish-confirmed"]').isDisabled()), 10000, "digital publish enabled");
+    await page.click('#readingEditor [data-rd="publish-confirmed"]');
+    await until(() => sql("select rights_holder||'/'||basis from reading_permissions p join reading_editions e on e.id=p.edition_id where e.kind='digital'") === "Publisher X/licensed", 10000, "optional details saved with the confirmation");
     await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "digital live");
     const dig = (await get("/api/reading/editions")).body[0];
     assert.strictEqual(dig.title, "Digital Only Title"); assert.strictEqual(dig.bookId, null); assert.strictEqual(dig.cover.uri, "https://example.com/cover.webp");
@@ -295,7 +309,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       assert.strictEqual(sql("select count(*) from reading_pages where version_id='" + v0 + "'"), "0");
       assert.strictEqual(sql("select string_agg(page_id||'|'||fit_key||'|'||coalesce(zoom_key,''), E'\\n') from reading_pages p join reading_versions v on v.id=p.version_id where v.edition_id='" + ed + "'"), live, "published and rollback page lists are untouched");
       for (const l of live.split("\n")) { const [, f, z] = l.split("|"); assert.ok(after.includes(f)); if (z) assert.ok(after.includes(z)); }
-      await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector(".reading-version");
+      await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector(".reading-version", { state: "attached" });
       assert.strictEqual(await page.locator('.reading-version[data-status="purged"]').count(), 1);
       assert.strictEqual(await page.locator('.reading-version[data-status="purged"] [data-rd="publish"]').count(), 0, "a purged version offers no publish");
       await shot(page, "13-retention-purged-version");

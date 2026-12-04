@@ -62,16 +62,36 @@
   }
 
   // The UI mirrors the server's publish rules so a disabled button explains itself. The database enforces them regardless.
-  function publishBlockers(state,version){
+  // opts.confirming: the one-checkbox confirmation is ticked now, so an unconfirmed record is not a blocker.
+  function publishBlockers(state,version,opts){
     const out=[];
     if(!version)return ["نەشرى تاللانمىدى."];
     if(version.status==="purged")out.push("بۇ نەشرىنىڭ بەت رەسىملىرى ساقلاش مۇددىتى ئۆتكەنلىكى ئۈچۈن ئۆچۈرۈلگەن.");
     else if(version.status!=="prepared")out.push("تەييارلىق تېخى تاماملانمىدى.");
     else if(!version.verifiedAt)out.push("تەييارلىق تەكشۈرۈلمىدى.");
-    if(!state.permission||!state.permission.confirmed)out.push("ئىجازەت جەزملەشتۈرۈلمىدى.");
+    if(!(state.permission&&state.permission.confirmed)&&!(opts&&opts.confirming))out.push("ئىجازەت جەزملەشتۈرۈلمىدى.");
     const meta=state.edition&&state.edition.meta;
     if(!meta)out.push("كىتاب تەستىقلانمىغان ياكى ئىسمى يوق.");
     return out;
+  }
+
+  // The single next step shown to staff for an edition: upload -> wait/retry -> preview + publish -> live.
+  // kind: upload | working | failed | ready | live | hidden. versionId is the version the step is about.
+  function nextStep(st){
+    const e=st.edition,vs=(st.versions||[]).filter(v=>v.status!=="discarded");
+    const bySeq=(a,b)=>(b.seq||0)-(a.seq||0);
+    if(e.status==="published"){
+      const pub=vs.find(v=>v.id===e.publishedVersionId);
+      const newer=vs.slice().sort(bySeq).find(v=>v.status==="prepared"&&v.id!==e.publishedVersionId&&!v.isPrevious&&(!pub||(v.seq||0)>(pub.seq||0)));
+      return {kind:"live",versionId:e.publishedVersionId,candidateId:newer?newer.id:null};
+    }
+    const working=vs.find(v=>["uploading","uploaded","queued","preparing"].includes(v.status));
+    const prepared=vs.filter(v=>v.status==="prepared").sort(bySeq)[0];
+    if(prepared)return {kind:e.status==="hidden"?"hidden":"ready",versionId:prepared.id};
+    if(working)return {kind:"working",versionId:working.id};
+    const failed=vs.filter(v=>v.status==="failed"||v.status==="purged").sort(bySeq)[0];
+    if(failed)return {kind:"failed",versionId:failed.id};
+    return {kind:"upload",versionId:null};
   }
 
   function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
@@ -144,5 +164,5 @@
     return {versionId:session.versionId,uploadId:session.uploadId,resumed:session.done.size>0};
   }
 
-  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,withRetry,uploadPdf};
+  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,withRetry,uploadPdf};
 });

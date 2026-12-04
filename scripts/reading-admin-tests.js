@@ -105,6 +105,27 @@ const noSleep = { sleep: async () => {} };
     assert.ok(core.publishBlockers(ok, { status: "purged", verifiedAt: "x" }).length, "a purged version is never publishable");
     assert.ok(core.VERSION_STATUS.purged);
   });
+  await test("confirming now unblocks an unconfirmed record; everything else still blocks", () => {
+    const st = { edition: { meta: { title: "t" } }, permission: null };
+    const v = { status: "prepared", verifiedAt: "x" };
+    assert.strictEqual(core.publishBlockers(st, v).length, 1);
+    assert.deepStrictEqual(core.publishBlockers(st, v, { confirming: true }), []);
+    assert.strictEqual(core.publishBlockers(st, { status: "preparing" }, { confirming: true }).length, 1, "an unprepared version is never publishable");
+    assert.strictEqual(core.publishBlockers({ edition: { meta: null }, permission: null }, v, { confirming: true }).length, 1);
+  });
+  await test("next step: upload -> working -> ready -> live, failures and hidden", () => {
+    const mk = (status, vs) => ({ edition: { status, publishedVersionId: status === "published" ? "a" : null }, versions: vs });
+    assert.strictEqual(core.nextStep(mk("draft", [])).kind, "upload");
+    assert.strictEqual(core.nextStep(mk("draft", [{ id: "x", seq: 1, status: "discarded" }])).kind, "upload");
+    assert.strictEqual(core.nextStep(mk("draft", [{ id: "x", seq: 1, status: "preparing" }])).kind, "working");
+    assert.strictEqual(core.nextStep(mk("draft", [{ id: "x", seq: 1, status: "uploading" }])).kind, "working");
+    assert.strictEqual(core.nextStep(mk("draft", [{ id: "x", seq: 1, status: "failed" }])).kind, "failed");
+    const r = core.nextStep(mk("draft", [{ id: "a", seq: 1, status: "prepared" }, { id: "b", seq: 2, status: "prepared" }]));
+    assert.deepStrictEqual([r.kind, r.versionId], ["ready", "b"], "the newest prepared version is the one to publish");
+    assert.strictEqual(core.nextStep(mk("hidden", [{ id: "a", seq: 1, status: "prepared" }])).kind, "hidden");
+    const l = core.nextStep(mk("published", [{ id: "a", seq: 1, status: "prepared", isPublished: true }, { id: "b", seq: 2, status: "prepared" }]));
+    assert.deepStrictEqual([l.kind, l.versionId, l.candidateId], ["live", "a", "b"]);
+  });
   await test("failure messages: known causes get a Uyghur explanation, unknown ones a generic one", () => {
     assert.match(core.failureText("The file is not a PDF"), /PDF/);
     assert.match(core.failureText("pdfinfo failed: Couldn't read xref table"), /بۇزۇلغان/);
