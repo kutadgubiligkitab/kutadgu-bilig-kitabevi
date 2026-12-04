@@ -125,6 +125,7 @@
     const meta=e.meta;
     const busy=state.uploading;
     const step=Core.nextStep(st);
+    if(state.msg&&!state.msg.warn&&step.kind!=="working")state.msg=null;   // "preparation started" is stale once it finished
     const title=esc(meta?meta.title:(e.digital&&e.digital.title)||"");
     const head='<div class="reading-head"><strong class="reading-title">'+title+'</strong> <span class="reading-tag '+esc(e.status)+'">'+esc(Core.EDITION_STATUS[e.status]||e.status)+'</span></div>'+
       (e.kind==="book"?'<p class="admin-help">ئىسىم، ئاپتور ۋە مۇقاۋا كىتاب ئۇچۇرىدىن ئاپتوماتىك ئېلىنىدۇ. ئوقۇش ئېلان قىلىنىشى كىتاب سېتىلىشىدىن ۋە ئامباردىن مۇستەقىل.</p>':"");
