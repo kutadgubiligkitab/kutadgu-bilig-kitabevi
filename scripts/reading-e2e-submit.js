@@ -76,6 +76,18 @@ const mock = http.createServer((req, res) => {
   const publicList = async () => (await get("/api/reading/editions", {}, PUB)).body;
   const coverOf = (x) => (x && x.cover && (x.cover.uri || x.cover)) || null;
   const statusOf = (title) => sql("select v.status from reading_versions v join reading_editions e on e.id=v.edition_id where e.title='" + title + "'");
+  const onlyFormAndList = async () => {
+    const bad = await page.evaluate(() => {
+      const card = document.querySelector("#readingCard"), out = [];
+      const direct = [...card.children].map((c) => c.id || c.tagName.toLowerCase());
+      if (direct.join(",") !== "h2,readingFlow,readingQueue") out.push("unexpected card children: " + direct.join(","));
+      for (const sel of ["details", ".reading-all", "#readingEditor", ".reading-version", ".reading-step", ".reading-extra", ".reading-advanced", ".rf-menu", "table", "[data-rd]", "[data-open]", "[data-row=maintain]", "[data-row=view]"]) if (card.querySelector(sel)) out.push("old UI present: " + sel);
+      const btn = [...card.querySelectorAll("#readingQueue button")].map((b) => b.getAttribute("data-row"));
+      for (const b of btn) if (!["hide", "show", "retry"].includes(b)) out.push("unexpected list action: " + b);
+      return out;
+    });
+    assert.deepStrictEqual(bad, [], "only the compact form and list may render: " + bad.join("; "));
+  };
   const doneText = () => page.waitForFunction((d) => ((document.querySelector('#readingFlow [data-rf="text"]') || {}).textContent || "").includes(d), DONE, { timeout: 180000 });
   try {
     sql("insert into books (title, author, price, image_url, stock) values ('ئاۋات كېچە','ئابدۇللا',10,'/covers/a.webp',5),('ئاۋات كۈن','ئەركىن',10,'/covers/b.webp',5),('Unrelated','Nobody',10,'/covers/c.webp',5)");
@@ -121,6 +133,7 @@ const mock = http.createServer((req, res) => {
     await until(async () => /./.test(await page.textContent(f("text"))), 20000, "status text");
     await shot(page, "24-in-progress");
     await doneText();
+    await onlyFormAndList();
     await shot(page, "25-added-to-reading");
     assert.strictEqual(gh.puts, 1, "exactly one automatic dispatch");
     assert.strictEqual(sql("select count(*) from reading_editions"), "1");
@@ -206,17 +219,40 @@ const mock = http.createServer((req, res) => {
     assert.strictEqual(sql("select published_version_id is null from reading_editions where title='Cancel Me'"), "t", "cancelled intent: prepared but NOT published");
     pass("cancellation", "cancel clears the stored intent; the later preparation completes but does not publish");
 
-    // ---- 7. finish a version that is already prepared: no upload, no job -------------------------------------------
+    // ---- 7. complete an already prepared edition that has no confirmation yet (the owner's existing v1): no upload, no job -----------
+    sql("delete from reading_permissions where edition_id=(select id from reading_editions where title='Cancel Me')");   // same state as the owner's edition: prepared, 0 permission rows
     await open();
     await page.waitForSelector('#readingQueue li[data-state="ready"]');
-    await shot(page, "29-queue-ready");
+    const row = '#readingQueue li[data-state="ready"]';
+    assert.strictEqual(await page.locator(row + ' [data-row="show"]').isDisabled(), true, "show is disabled until the rights box is ticked");
+    assert.strictEqual(await page.locator(row + ' [data-row="hide"]').count(), 0);
+    await onlyFormAndList();
+    await shot(page, "29-list-ready-to-show");
     const vers = sql("select count(*) from reading_versions"), jobs = sql("select count(*) from reading_jobs"), parts = sql("select count(*) from reading_upload_parts");
-    await page.click('#readingQueue li[data-state="ready"] [data-row="finish"]');
+    await page.check(row + ' [data-row="confirm"]');
+    await page.click(row + ' [data-row="show"]');
     await until(() => sql("select published_version_id is not null from reading_editions where title='Cancel Me'") === "t", 10000, "published");
     assert.strictEqual(sql("select count(*) from reading_versions"), vers);
     assert.strictEqual(sql("select count(*) from reading_jobs"), jobs);
     assert.strictEqual(sql("select count(*) from reading_upload_parts"), parts);
-    pass("complete an already prepared version", "queue row «يوللاش» publishes it with no upload, no new version and no new job");
+    assert.strictEqual(sql("select count(*) from reading_permissions p join reading_editions e on e.id=p.edition_id where e.title='Cancel Me' and p.confirmed_by is not null and p.rights_holder is null and p.basis is null"), "1");
+    assert.strictEqual(sql("select audience from reading_editions where title='Cancel Me'"), "preview");
+    pass("complete an already prepared edition", "list row «كۆرسىتىش» asks for the tick, then confirms + publishes with no upload, no new version and no new job; audience stays preview");
+
+    // ---- 7b. hide / show from the list ------------------------------------------------------------------------------------------
+    await open();
+    const cm = '#readingQueue li:has-text("Cancel Me")';
+    await page.waitForSelector(cm + '[data-state="published"] [data-row="hide"]');
+    await page.click(cm + ' [data-row="hide"]');
+    await until(() => sql("select status from reading_editions where title='Cancel Me'") === "hidden", 10000, "hidden");
+    await page.waitForSelector(cm + '[data-state="hidden"] [data-row="show"]');
+    assert.strictEqual(await page.locator(cm + ' [data-row="confirm"]').count(), 0, "no second confirmation");
+    await onlyFormAndList(); await shot(page, "30-list-hidden");
+    assert.ok(!(await previewList()).some((x) => x.title === "Cancel Me"), "a hidden edition is not served");
+    await page.click(cm + ' [data-row="show"]');
+    await until(() => sql("select status from reading_editions where title='Cancel Me'") === "published", 10000, "shown again");
+    assert.strictEqual(sql("select count(*) from reading_versions"), vers);
+    pass("hide and show", "«يوشۇرۇش» withdraws it from the preview catalog; «كۆرسىتىش» restores the same version without another confirmation, upload or job");
 
     // ---- 8. publication intent survives closing the browser --------------------------------------------------------
     gh.hold = true;

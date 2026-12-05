@@ -104,15 +104,18 @@
     if(p.published&&v&&v.isPublished)state="published";
     else if(working)state="working";
     else if(st==="failed"||st==="purged")state="failed";
+    else if(p.status==="hidden"&&st==="prepared")state="hidden";
     else if(st==="prepared"&&p.intent)state="publishing";
     else if(st==="prepared")state="ready";
     else state="empty";
-    const labels={published:"ئوقۇشقا قوشۇلدى",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — ئېلان قىلىنمىغان",empty:"PDF يوق"};
-    const tones={published:"ok",working:"busy",publishing:"busy",failed:"warn",ready:"idle",empty:"idle"};
+    const labels={published:"ئوقۇشقا قوشۇلدى",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — كۆرسىتىلمىدى",hidden:"يوشۇرۇلغان",empty:"PDF يوق"};
+    const tones={published:"ok",working:"busy",publishing:"busy",failed:"warn",ready:"idle",hidden:"idle",empty:"idle"};
     return {state,tone:tones[state],label:labels[state],
       canRetry:state==="failed"&&st==="failed",
       canCancel:!!p.intent&&(state==="working"||state==="publishing"||state==="failed"),
-      canFinish:state==="ready"&&!p.intent&&!!(v&&v.verified)};
+      canFinish:state==="ready"&&!p.intent&&!!(v&&v.verified),
+      canHide:state==="published",
+      canShow:(state==="hidden"||(state==="ready"&&!p.intent))&&!!(v&&v.verified)};
   }
 
   // Stable key for "the same submission again" (a retry or a reload): same book/title+author and same file => same client key.

@@ -1101,44 +1101,12 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 
 
 /* Free reading (Stage 141) */
-.reading-editor{display:grid;gap:12px}
-.reading-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.reading-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef1f5;font-size:12px}
-.reading-tag.published,.reading-tag.live{background:#dff5e3;color:#14532d}
-.reading-tag.hidden{background:#fde8e8;color:#7f1d1d}
-.reading-tag.prev{background:#fff4d6;color:#7a4b00}
-.reading-versions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.reading-version{border:1px solid #d9dee5;border-radius:10px;padding:10px 12px;display:grid;gap:6px}
-.reading-version[data-status="failed"]{border-color:#e9a1a1}
-.reading-upload{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.reading-file{cursor:pointer}
-.reading-progress{display:flex;gap:10px;align-items:center;flex:1 1 260px}
-.reading-progress progress{flex:1;min-width:120px;height:14px}
-.reading-table td,.reading-table th{vertical-align:top}
-.reading-digital{margin-top:14px}
 .reading-preview{position:fixed;inset:0;z-index:1000;background:#101216;color:#fff;display:flex;flex-direction:column}
 .reading-preview-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px;background:#1b1f26}
 .reading-preview-bar button{background:#2a3038;color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:18px;cursor:pointer}
 .reading-preview-bar input{width:70px;text-align:center}
 .reading-preview-stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:12px}
 .reading-preview-stage img{max-width:100%;max-height:100%;background:#fff}
-.reading-progress[hidden]{display:none}
-.reading-title{font-size:20px}
-.reading-step{border:2px solid #cfd8e3;border-radius:14px;padding:14px 16px;display:grid;gap:12px;background:#f8fafc}
-.reading-step[data-kind="ready"],.reading-step[data-kind="hidden"]{border-color:#2b6cb0}
-.reading-step[data-kind="live"]{border-color:#2f855a;background:#f1faf4}
-.reading-step[data-kind="failed"]{border-color:#e9a1a1}
-.reading-step-status{margin:0;font-size:17px;font-weight:600}
-.reading-step-status.warn{color:#9b1c1c}
-.reading-primary{display:flex;flex-wrap:wrap;gap:12px}
-.reading-big{min-height:52px;min-width:160px;font-size:18px;flex:1 1 160px}
-.reading-confirm{display:flex;gap:10px;align-items:flex-start;font-size:16px}
-.reading-confirm input{width:22px;height:22px;margin-top:2px}
-.reading-extra,.reading-advanced{border:1px solid #d9dee5;border-radius:10px;padding:8px 12px}
-.reading-extra[open],.reading-advanced[open]{display:grid;gap:8px}
-.reading-extra label{display:grid;gap:4px}
-.reading-extra input:not([type=checkbox]),.reading-extra select,.reading-extra textarea{width:100%;box-sizing:border-box}
-.reading-err code{display:block;overflow-wrap:anywhere;font-size:12px}
 
 /* Free reading: owner workflow (compact) */
 .reading-flow{display:grid;gap:8px}
@@ -1170,7 +1138,7 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .rf-status[data-tone="ok"]{background:#e6f6ec;color:#14532d}
 .rf-status[data-tone="warn"]{background:#fdecec;color:#7f1d1d}
 .rf-status progress{width:140px;height:10px}
-.rf-queue-title{margin:8px 0 2px;font-size:14px}
+.rf-queue-title{margin:16px 0 4px;font-size:14px}
 .rf-item{border-top:1px solid #eef1f5;padding:4px 0;flex-wrap:wrap}
 .rf-item-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .rf-item-actions .admin-primary,.rf-item-actions .admin-secondary{min-height:36px;padding:4px 12px}
@@ -1178,8 +1146,4 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .rf-chip[data-tone="ok"]{background:#dff5e3;color:#14532d}
 .rf-chip[data-tone="busy"]{background:#e3effc;color:#1a4480}
 .rf-chip[data-tone="warn"]{background:#fde8e8;color:#7f1d1d}
-.rf-aud{font-size:11px;padding:1px 6px;border-radius:999px;background:#fff4d6;color:#7a4b00}
-.rf-menu summary{cursor:pointer;list-style:none;padding:2px 10px;border-radius:8px;background:#eef1f5;font-size:18px}
-.rf-menu[open] div{position:absolute;background:#fff;border:1px solid #d9dee5;border-radius:8px;padding:6px;margin-top:4px;z-index:5}
-.reading-all{margin-top:10px}
 @media (max-width:560px){.rf-grid{grid-template-columns:1fr}}

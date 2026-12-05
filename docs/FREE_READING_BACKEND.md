@@ -395,3 +395,13 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 - Worker `POST /api/reading/prepare` (AAL2 admin only, throttled, no-op when no job is queued) commits the trigger file using `READING_DISPATCH_TOKEN`.
 - Admin: `admin-reading-flow.js` (form, explicit matching, one submit, status, queue with a secondary menu). The old per-edition panel remains as maintenance.
 - Tests: `scripts/reading-e2e-submit.js` (11 checks), `scripts/reading-e2e.js` (16), `scripts/stage144-isolated-assertions.sql`, `scripts/reading-api-tests.js`.
+
+## 16. Stage 145 and the two-section admin (2026-12-05)
+
+- The reading admin page now renders exactly two things from one module (`admin-reading-flow.js`): the compact upload form and the compact list of existing
+  books (cover, title, author, one status chip, and «يوشۇرۇش» / «كۆرسىتىش», or «قايتا سىناش» only after a failure). The old panels (all-editions table, edition
+  editor, version cards, permission-detail form, audience/advanced controls, history, maintenance menu) and their code and CSS were removed; backend functions remain.
+- `STAGE145_READING_BOOKS_LIST.sql` (applied live as `stage145_reading_books_list`): `reading_admin_books()` (every edition, one-line progress shape) and
+  `reading_admin_show(edition, confirm)` (confirms when still missing - admin + time only - and publishes via `_reading_publish_core`; no upload, version or job).
+- A digital-only edition is identified by title + author, so a corrected PDF becomes a new version of the same edition instead of a duplicate.
+- Replace/rollback/audience/retention remain backend operations, covered by `scripts/reading-e2e.js` (15 checks); the form/list flows by `scripts/reading-e2e-submit.js` (12).

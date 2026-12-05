@@ -4,12 +4,8 @@
   "detail": "anonymous / non-admin / admin-without-AAL2 refused on RPC and Worker routes; nothing public before publication"
  },
  {
-  "name": "attach to existing book",
-  "detail": "title/author/cover come from books row 1 (no re-entry); kind=book"
- },
- {
-  "name": "interrupted upload",
-  "detail": "part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued"
+  "name": "attach to existing book + interrupted upload",
+  "detail": "selected store book linked by id on submit; part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued"
  },
  {
   "name": "resumed upload",
@@ -17,11 +13,11 @@
  },
  {
   "name": "preparation",
-  "detail": "72 pages in 23s, blank=1, total 9.9 MB, verified=true"
+  "detail": "72 pages in 22s, blank=1, total 9.9 MB, verified=true; published by the server from the stored intent"
  },
  {
-  "name": "preview + publish",
-  "detail": "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route"
+  "name": "publish gating",
+  "detail": "submit disabled until the rights box is ticked; confirmation stores admin + time only"
  },
  {
   "name": "preview isolation",
@@ -45,7 +41,7 @@
  },
  {
   "name": "replace + rollback",
-  "detail": "switch is one transaction; v1 stays prepared and servable; rollback v2->v1->v2 works from the UI"
+  "detail": "a second upload through the same form becomes v2 and is published by the stored intent; v1 stays prepared and servable; rollback v2->v1->v2 works through the backend (no history UI)"
  },
  {
   "name": "hide",
@@ -53,11 +49,11 @@
  },
  {
   "name": "partial/failed preparation",
-  "detail": "corrupt PDF -> version 'failed' with message, 0 page rows, no publish action, retry offered"
+  "detail": "corrupt PDF -> version 'failed' with message, 0 page rows, list row offers retry only (no show/hide)"
  },
  {
   "name": "digital-only title",
-  "detail": "created without a store book, own metadata, prepared and published independently"
+  "detail": "created through the same form without a store book, own metadata and cover; corrected PDF reused the edition; show/hide from the list; published independently"
  },
  {
   "name": "retention",

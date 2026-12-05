@@ -22,9 +22,28 @@ const results = [];
 const pass = (name, detail) => { results.push({ name, detail: detail || "" }); console.log("PASS " + name + (detail ? " — " + detail : "")); };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const openAdvanced = (page) => page.evaluate(() => document.querySelectorAll(".reading-advanced").forEach((d) => { d.open = true; }));
+const f = (n) => '#readingFlow [data-rf="' + n + '"]';
+const rpcOf = (page) => async (name, args) => page.evaluate(async ([n, a]) => { const r = await window.__db.rpc(n, a); return r; }, [name, args || {}]);
+async function openList(page, token) { await page.goto(BASE + "/__harness?token=" + token + "&list"); await page.waitForSelector(f("go")); }
+async function pickBook(page, title) {
+  await page.fill(f("title"), title);
+  await page.waitForFunction((t) => { const l = document.querySelectorAll('#readingFlow [data-rf="matchlist"] li'); return l.length === 1 && l[0].textContent.includes(t); }, title);
+  await page.click(f("pick")); await page.waitForSelector(f("picked") + ":not([hidden])");
+}
+// the page must contain only the compact form and the compact list: assert it, on every screenshot
+async function onlyFormAndList(page) {
+  const bad = await page.evaluate(() => {
+    const card = document.querySelector("#readingCard"); const out = [];
+    const direct = [...card.children].map((c) => c.id || c.tagName.toLowerCase());
+    if (direct.join(",") !== "h2,readingFlow,readingQueue") out.push("unexpected card children: " + direct.join(","));
+    for (const sel of ["details", ".reading-all", "#readingEditor", ".reading-version", ".reading-step", ".reading-extra", ".reading-advanced", ".rf-menu", "table", "[data-rd]", "[data-open]"]) if (card.querySelector(sel)) out.push("old UI present: " + sel);
+    return out;
+  });
+  assert.deepStrictEqual(bad, [], "old admin UI must not render: " + bad.join("; "));
+}
 async function until(fn, ms, what) { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timeout: " + what); await sleep(250); } }
-const get = async (p, h) => { const r = await fetch(BASE + p, { headers: h || {} }); let b = null; const t = await r.arrayBuffer(); try { b = JSON.parse(Buffer.from(t).toString()); } catch (e) { b = Buffer.from(t); } return { status: r.status, body: b, headers: r.headers }; };
+const get = async (p, h) => { const r = await fetch(BASE + p, { headers: h || {} }).catch(() => fetch(BASE + p, { headers: h || {} }));   // a stale keep-alive socket after the blocking runner is retried once
+   let b = null; const t = await r.arrayBuffer(); try { b = JSON.parse(Buffer.from(t).toString()); } catch (e) { b = Buffer.from(t); } return { status: r.status, body: b, headers: r.headers }; };
 const post = async (p, h) => { const r = await fetch(BASE + p, { method: "POST", headers: h || {} }); let b = null; try { b = await r.json(); } catch (e) {} return { status: r.status, body: b }; };
 function runRunner() {
   const t = Date.now();
@@ -57,16 +76,17 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual((await get("/api/reading/asset/bk-1/v1/p0001/fit.webp")).status, 404);
     pass("unauthorised access refused", "anonymous / non-admin / admin-without-AAL2 refused on RPC and Worker routes; nothing public before publication");
 
-    // ---- B. attach reading to the existing store book --------------------------------------------------------------------
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1");
-    await page.waitForSelector("#readingEnable");
-    await shot(page, "01-book-no-reading");
-    await page.click("#readingEnable");
-    await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
-    assert.match(await page.textContent(".reading-head"), /100 Questions/);
-    assert.strictEqual(sql("select kind||':'||book_id from reading_editions"), "book:1");
-    await shot(page, "02-book-reading-enabled");
-    pass("attach to existing book", "title/author/cover come from books row 1 (no re-entry); kind=book");
+    // ---- B. the compact form: explicit store-book selection, nothing is linked or created until the one submit ------------------
+    const rpcP = rpcOf(page);
+    await openList(page, adminTok);
+    await onlyFormAndList(page);
+    await shot(page, "01-form-empty");
+    await pickBook(page, "100 Questions");
+    assert.strictEqual(sql("select count(*) from reading_editions"), "0", "picking a book alone creates nothing");
+    await page.setInputFiles(f("file"), "/tmp/e2e-v1.pdf");
+    assert.strictEqual(await page.locator(f("go")).isDisabled(), true, "the rights box starts unchecked and submit stays disabled");
+    await page.check(f("confirm"));
+    await shot(page, "02-book-picked-ready");
 
     // ---- C. interrupted multipart upload and resume ----------------------------------------------------------------------
     let block = true, puts = [];
@@ -74,58 +94,47 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       const n = route.request().url().split("/").pop(); puts.push(n + (block && n === "2" ? "x" : ""));
       return block && n === "2" ? route.abort() : route.continue();
     });
-    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v1.pdf");
-    await until(async () => (await page.textContent(".reading-msg")).includes("PDF"), 30000, "interrupted message");
+    await page.click(f("go"));
+    await page.waitForSelector(f("retry") + ":not([hidden])", { timeout: 60000 });
     await shot(page, "03-upload-interrupted");
     assert.strictEqual(sql("select count(*) from reading_upload_parts"), "1");
     assert.strictEqual(sql("select status from reading_versions"), "uploading");
-    pass("interrupted upload", "part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued");
+    assert.strictEqual(sql("select kind||':'||book_id from reading_editions"), "book:1", "the edition is linked to the selected book by id");
+    assert.strictEqual(sql("select count(*) from reading_jobs"), "0");
+    pass("attach to existing book + interrupted upload", "selected store book linked by id on submit; part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued");
     block = false; puts = [];
-    await page.reload(); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" }).catch(() => {});
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
-    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v1.pdf");
+    await openList(page, adminTok);
+    await pickBook(page, "100 Questions");
+    await page.setInputFiles(f("file"), "/tmp/e2e-v1.pdf");
+    await page.waitForSelector(f("confirmbox"), { state: "hidden" });   // an existing confirmation is not asked for again
+    await page.click(f("go"));
     await until(() => sql("select status from reading_versions where seq=1") === "queued", 30000, "queued");
     assert.deepStrictEqual(puts, ["2"], "resume must send only the missing part, sent " + puts.join(","));
     const stored = fs.statSync(path.join(BUCKET, sql("select source_key from reading_versions where seq=1")));
     assert.strictEqual(stored.size, fs.statSync("/tmp/e2e-v1.pdf").size);
     pass("resumed upload", "after reload only the missing part was sent; stored size == local file size (" + stored.size + " bytes); preparation queued");
 
-    // ---- D. preparation (real runner) ------------------------------------------------------------------------------------
+    // ---- D. preparation (real runner) then automatic publication of the stored intent -----------------------------------------
     const secs = runRunner();
-    await until(async () => (await page.locator('.reading-version[data-status="prepared"]').count()) === 1, 20000, "prepared in UI");
+    await until(() => sql("select status from reading_editions") === "published", 20000, "published automatically");
     const v1 = sql("select page_count||'/'||coalesce(prep_report->>'blankPages','0')||'/'||(prep_report->>'verified')||'/'||(prep_report->>'totalBytes') from reading_versions where seq=1").split("/");
     assert.strictEqual(v1[0], "72"); assert.strictEqual(v1[2], "true");
-    await shot(page, "04-prepared-unpublished");
-    pass("preparation", "72 pages in " + secs + "s, blank=" + v1[1] + ", total " + (Number(v1[3]) / 1048576).toFixed(1) + " MB, verified=true");
     assert.strictEqual(sql("select count(*) from reading_pages"), "72");
     assert.strictEqual((await get("/api/reading/editions")).body.length, 0);
+    pass("preparation", "72 pages in " + secs + "s, blank=" + v1[1] + ", total " + (Number(v1[3]) / 1048576).toFixed(1) + " MB, verified=true; published by the server from the stored intent");
+    await openList(page, adminTok);
+    await page.waitForSelector('#readingQueue li[data-state="published"]');
+    await onlyFormAndList(page);
+    await shot(page, "04-list-published");
 
-    // ---- E. publish gating then preview and publish ------------------------------------------------------------------------
-    assert.strictEqual(await page.locator('.reading-step').getAttribute("data-kind"), "ready", "the prepared edition shows the ready step");
-    assert.ok(await page.locator('[data-rd="preview"].reading-big').isVisible() && await page.locator('[data-rd="publish-confirmed"].reading-big').isVisible(), "preview and publish are the two prominent actions");
-    assert.strictEqual(await page.locator('[data-rd-f="confirm"]').isChecked(), false, "the confirmation starts unchecked");
-    assert.ok(await page.locator('[data-rd="publish-confirmed"]').isDisabled(), "publish must be disabled until the box is ticked");
-    assert.strictEqual(await page.locator('.reading-extra').evaluate(d => d.open), false, "holder/basis/notes are collapsed");
-    assert.strictEqual(await page.locator('.reading-advanced').evaluate(d => d.open), false, "technical settings are collapsed");
-    assert.strictEqual(await page.locator('.reading-audience').getAttribute("data-audience"), "preview");
-    await shot(page, "05-publish-blocked-no-permission");
-    await page.click('[data-rd="preview"]'); await page.waitForSelector(".reading-preview img[src^=blob]");
-    await page.click('[data-p="next"]'); await sleep(500);
-    await shot(page, "06-preview-before-publish");
-    await page.click('[data-p="close"]');
-    await page.check('[data-rd-f="confirm"]');
-    await until(async () => !(await page.locator('[data-rd="publish-confirmed"]').isDisabled()), 10000, "publish enabled");
-    await page.click('[data-rd="publish-confirmed"]');
-    await until(() => sql("select status from reading_editions") === "published", 10000, "published");
-    await until(async () => (await page.locator(".reading-tag.published").count()) === 1, 10000, "ui shows published");
-    await shot(page, "07-published");
+    // ---- E. the confirmation records only admin + time; preview is optional -------------------------------------------------
     assert.strictEqual(sql("select coalesce(rights_holder,'-')||'/'||coalesce(basis,'-')||'/'||coalesce(evidence_note,'-')||'/'||(confirmed_by is not null)||'/'||(confirmed_at is not null) from reading_permissions"), "-/-/-/true/true", "the confirmation records the admin and time and invents nothing");
-    pass("preview + publish", "publish disabled until permission confirmed; preview served from private bucket via authenticated Worker route");
+    pass("publish gating", "submit disabled until the rights box is ticked; confirmation stores admin + time only");
 
     // ---- E2. preview isolation: a published PREVIEW edition is invisible to the ordinary public path ------------------------------
     assert.strictEqual(sql("select audience from reading_editions"), "preview", "a new edition defaults to the preview audience");
-    assert.strictEqual(await page.locator('.reading-audience').getAttribute("data-audience"), "preview");
-    assert.ok(await page.locator('[data-rd="audience"]').isDisabled(), "the audience cannot change while published");
+    const lock = await rpcP("reading_admin_set_audience", { p_edition_id: sql("select id from reading_editions"), p_audience: "public" });
+    assert.ok(lock.data === null && lock.error, "the audience cannot change while published");
     assert.deepStrictEqual((await get("/api/reading/editions")).body, [], "public catalog must exclude a published preview edition");
     assert.strictEqual((await get("/api/reading/editions/bk-1")).status, 404);
     const pvManifestProbe = await get("/api/reading/asset/bk-1/v1/p0001/fit.webp"); assert.strictEqual(pvManifestProbe.status, 404);
@@ -141,12 +150,16 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       assert.strictEqual((await get(new URL(pvMan.pages[0].fit.source.uri).pathname)).status, 404, "the same image path is refused on the public path");
     } finally { pv.server.close(); }
     pass("preview isolation", "published preview edition: public catalog [], manifest 404, image 404; the key-gated preview Worker lists it, serves manifest and images (private); audience locked while published");
-    // promote deliberately: hide, switch the audience, publish again
-    await page.click('[data-rd="hide"]'); await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden for audience change");
-    await page.click('[data-rd="audience"]'); await until(() => sql("select audience from reading_editions") === "public", 10000, "audience public");
-    await until(async () => !(await page.locator('[data-rd="publish-confirmed"]').first().isDisabled()), 10000, "republish enabled");
-    assert.strictEqual(await page.locator('[data-rd-f="confirm"]').count(), 0, "an existing confirmation is not asked for again");
-    await page.click('[data-rd="publish-confirmed"]');
+    // promote deliberately: hide (list button), switch the audience, show again (list button; the confirmation already exists)
+    await openList(page, adminTok);
+    await page.click('#readingQueue li[data-state="published"] [data-row="hide"]');
+    await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden for audience change");
+    await page.waitForSelector('#readingQueue li[data-state="hidden"] [data-row="show"]');
+    assert.strictEqual(await page.locator('#readingQueue li[data-state="hidden"] [data-row="confirm"]').count(), 0, "an existing confirmation is not asked for again");
+    await rpcP("reading_admin_set_audience", { p_edition_id: sql("select id from reading_editions"), p_audience: "public" });
+    assert.strictEqual(sql("select audience from reading_editions"), "public");
+    await page.reload(); await page.waitForSelector('#readingQueue li[data-state="hidden"] [data-row="show"]');
+    await page.click('#readingQueue li[data-state="hidden"] [data-row="show"]');
     await until(() => sql("select status from reading_editions") === "published", 10000, "published public");
     await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "public catalog lists it");
 
@@ -185,12 +198,14 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual((await get("/api/reading/editions")).body[0].title, "100 Questions");
     pass("linked metadata", "title/author follow the book; an unapproved edit exposes nothing (catalog, manifest and pages all withheld) and restores on approval");
 
-    // ---- H. replacement: stable ids, preview, atomic switch, rollback, history ------------------------------------------------
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector('input[data-rd-f="file"]', { state: "attached" });
-    await page.setInputFiles('input[data-rd-f="file"]', "/tmp/e2e-v2.pdf");
+    // ---- H. replacement: the same form again -> a new version, stable ids, automatic switch, rollback ---------------------------------
+    await openList(page, adminTok);
+    await pickBook(page, "100 Questions");
+    await page.setInputFiles(f("file"), "/tmp/e2e-v2.pdf");
+    await page.click(f("go"));
     await until(() => sql("select status from reading_versions where seq=2") === "queued", 30000, "v2 queued");
     runRunner();
-    await until(async () => (await page.locator('.reading-version[data-status="prepared"]').count()) === 2, 20000, "v2 prepared");
+    await until(() => sql("select count(*) from reading_versions where status='prepared'") === "2", 20000, "v2 prepared");
     const ids1 = sql("select string_agg(page_id,',' order by ord) from reading_pages p join reading_versions v on v.id=p.version_id where v.seq=1").split(",");
     const ids2 = sql("select string_agg(page_id,',' order by ord) from reading_pages p join reading_versions v on v.id=p.version_id where v.seq=2").split(",");
     assert.strictEqual(ids1.length, 72); assert.strictEqual(ids2.length, 73);
@@ -200,30 +215,23 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.ok(ids2[71] && !ids1.includes(ids2[71]) && !ids1.includes(ids2[72]));   // new pages get new ids
     assert.strictEqual(new Set(ids2).size, 73);
     pass("stable page identity across versions", "v2 = v1 minus page 5 plus 2 new pages: 71 ids kept (positions shifted), removed id not reused, 2 new ids");
-    assert.strictEqual((await get("/api/reading/editions")).body[0].version, "v1");     // not switched yet
-    await openAdvanced(page);
-    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="preview"]').click();
-    await page.waitForSelector(".reading-preview img[src^=blob]"); await sleep(400);
-    await shot(page, "08-preview-replacement"); await page.click('[data-p="close"]');
-    await openAdvanced(page);
-    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
-    await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live");
-    await shot(page, "09-replaced-with-rollback-kept");
+    await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live (published by the stored intent)");
+    await openList(page, adminTok); await onlyFormAndList(page); await shot(page, "08-list-after-replacement");
+    const edId = sql("select id from reading_editions"), vId = (n) => sql("select id from reading_versions where seq=" + n);
     const old = await get(new URL(man.pages[0].fit.source.uri).pathname);
     assert.strictEqual(old.status, 200, "previous version keeps serving during the grace window");
     assert.strictEqual(sql("select count(*) from reading_versions where seq=1 and status='prepared'"), "1");
-    await openAdvanced(page);
-    await page.locator('.reading-version', { hasText: "v1" }).locator('[data-rd="publish"]').click();
+    await rpcP("reading_admin_publish", { p_edition_id: edId, p_version_id: vId(1) });
     await until(async () => (await get("/api/reading/editions")).body[0].version === "v1", 10000, "rolled back to v1");
-    await openAdvanced(page);
-    await page.locator('.reading-version', { hasText: "v2" }).locator('[data-rd="publish"]').click();
+    await rpcP("reading_admin_publish", { p_edition_id: edId, p_version_id: vId(2) });
     await until(async () => (await get("/api/reading/editions")).body[0].version === "v2", 10000, "v2 live again");
-    pass("replace + rollback", "switch is one transaction; v1 stays prepared and servable; rollback v2->v1->v2 works from the UI");
+    pass("replace + rollback", "a second upload through the same form becomes v2 and is published by the stored intent; v1 stays prepared and servable; rollback v2->v1->v2 works through the backend (no history UI)");
     const man2 = (await get("/api/reading/editions/bk-1")).body; fs.writeFileSync("/tmp/e2e-manifest-v2.json", JSON.stringify(man2));
     assert.strictEqual(man2.pages.length, 73);
 
     // ---- I. hide --------------------------------------------------------------------------------------------------------------
-    await page.click('[data-rd="hide"]');
+    await openList(page, adminTok);
+    await page.click('#readingQueue li[data-state="published"] [data-row="hide"]');
     await until(() => sql("select status from reading_editions") === "hidden", 10000, "hidden");
     const hiddenPath = new URL(man2.pages[0].fit.source.uri).pathname;
     // inside the 10s isolate memo a page already authorised may still be served; after it, nothing is.
@@ -234,45 +242,48 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.deepStrictEqual((await get("/api/reading/editions")).body, []);
     const staffPrev = await get("/api/reading/preview/" + sql("select id from reading_versions where seq=2") + "/" + ids2[0] + "/fit.webp", { authorization: "Bearer " + adminTok });
     assert.strictEqual(staffPrev.status, 200);
-    await page.reload(); await page.waitForSelector(".reading-tag.hidden"); await shot(page, "10-hidden");
+    await page.reload(); await page.waitForSelector('#readingQueue li[data-state="hidden"] [data-row="show"]'); await onlyFormAndList(page); await shot(page, "10-hidden");
     pass("hide", "catalog/manifest/pages (both versions) 404 after the 10s gate memo; staff preview still works; no rows deleted");
 
-    // ---- J. digital-only title + partial/failed preparation ---------------------------------------------------------------
-    // (the owner's form is covered by reading-e2e-submit.js; this section exercises the maintenance panel, so the edition is created by RPC)
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector("#readingFlow form", { state: "attached" });
-    await page.evaluate(async () => { const r = await window.__db.rpc("reading_admin_create_digital", { p_title: "Digital Only Title", p_author: "A. Writer", p_cover_url: "https://example.com/cover.webp" }); if (r.error) throw new Error(r.error.message); await KutadguAdminReading._api.openEditionPanel(r.data.edition.id); });
-    await page.waitForSelector('#readingEditor input[data-rd-f="file"]', { state: "attached" });
-    assert.strictEqual(sql("select count(*) from reading_editions where kind='digital' and book_id is null"), "1");
-    // a corrupt PDF: truncated copy
+    // ---- J. digital-only title (the same form, no store book) + failed preparation, retry, corrected PDF -----------------------------
+    await openList(page, adminTok);
+    await page.fill(f("title"), "Digital Only Title"); await page.fill(f("author"), "A. Writer");
+    await page.fill(f("cover"), "https://example.com/cover.webp");
     const bad = "/tmp/e2e-bad.pdf"; fs.writeFileSync(bad, fs.readFileSync("/tmp/e2e-v1.pdf").subarray(0, 6 * 1024 * 1024));
-    await page.setInputFiles('#readingEditor input[data-rd-f="file"]', bad);
+    await page.setInputFiles(f("file"), bad); await page.check(f("confirm")); await page.click(f("go"));
     await until(() => sql("select v.status from reading_versions v join reading_editions e on e.id=v.edition_id where e.kind='digital'") === "queued", 30000, "digital queued");
+    assert.strictEqual(sql("select count(*) from reading_editions where kind='digital' and book_id is null"), "1");
     runRunner();
-    await until(async () => (await page.locator('#readingEditor .reading-version[data-status="failed"]').count()) === 1, 20000, "failed shown");
+    await page.waitForSelector(f("retry") + ":not([hidden])", { timeout: 30000 });
     assert.strictEqual(sql("select count(*) from reading_pages p join reading_versions v on v.id=p.version_id join reading_editions e on e.id=v.edition_id where e.kind='digital'"), "0");
-    assert.strictEqual(await page.locator('#readingEditor [data-rd="publish"]').count(), 0, "a failed version offers no publish");
-    await shot(page, "11-digital-failed-preparation");
+    await openList(page, adminTok);
+    const failedRow = '#readingQueue li[data-state="failed"]';
+    await page.waitForSelector(failedRow + ' [data-row="retry"]');
+    assert.strictEqual(await page.locator(failedRow + ' [data-row="show"], ' + failedRow + ' [data-row="hide"]').count(), 0, "a failed edition offers retry only");
+    await onlyFormAndList(page); await shot(page, "11-digital-failed-preparation");
     assert.strictEqual(sql("select count(*) from reading_jobs where status='failed'") >= "1", true);
-    pass("partial/failed preparation", "corrupt PDF -> version 'failed' with message, 0 page rows, no publish action, retry offered");
-    // good PDF for the digital edition
-    await openAdvanced(page);
-    await page.locator('#readingEditor [data-rd="discard"]').click(); await sleep(500);
-    await page.setInputFiles('#readingEditor input[data-rd-f="file"]', "/tmp/e2e-v2.pdf");
+    pass("partial/failed preparation", "corrupt PDF -> version 'failed' with message, 0 page rows, list row offers retry only (no show/hide)");
+    // the corrected PDF through the same form (same title + author) is a new version of the SAME edition, published by the stored intent
+    await page.fill(f("title"), "Digital Only Title"); await page.fill(f("author"), "A. Writer");
+    await page.setInputFiles(f("file"), "/tmp/e2e-v2.pdf");
+    await page.waitForSelector(f("confirmbox") + ":not([hidden])");
+    await page.check(f("confirm")); await page.click(f("go"));
     await until(() => sql("select count(*) from reading_versions v join reading_editions e on e.id=v.edition_id where e.kind='digital' and v.status='queued'") === "1", 30000, "digital good queued");
     runRunner();
-    await until(async () => (await page.locator('#readingEditor .reading-version[data-status="prepared"]').count()) === 1, 20000, "digital prepared");
-    await page.click('#readingEditor [data-rd="audience"]'); await until(() => sql("select audience from reading_editions where kind='digital'") === "public", 10000, "digital audience public");
-    await page.locator('#readingEditor .reading-extra summary').click();
-    await page.fill('#readingEditor [data-rd-f="holder"]', "Publisher X"); await page.selectOption('#readingEditor [data-rd-f="basis"]', "licensed");
-    await page.check('#readingEditor [data-rd-f="confirm"]');
-    await until(async () => !(await page.locator('#readingEditor [data-rd="publish-confirmed"]').isDisabled()), 10000, "digital publish enabled");
-    await page.click('#readingEditor [data-rd="publish-confirmed"]');
-    await until(() => sql("select rights_holder||'/'||basis from reading_permissions p join reading_editions e on e.id=p.edition_id where e.kind='digital'") === "Publisher X/licensed", 10000, "optional details saved with the confirmation");
-    await until(async () => (await get("/api/reading/editions")).body.length === 1, 10000, "digital live");
+    await until(() => sql("select status from reading_editions where kind='digital'") === "published", 30000, "digital published by intent");
+    assert.strictEqual(sql("select count(*) from reading_editions where kind='digital'"), "1", "the corrected PDF did not create a second edition");
+    // promote it to the public audience through the backend (hide -> audience -> show), then check the public catalog
+    const dEd = sql("select id from reading_editions where kind='digital'");
+    await rpcP("reading_admin_hide", { p_edition_id: dEd });
+    await rpcP("reading_admin_set_audience", { p_edition_id: dEd, p_audience: "public" });
+    await openList(page, adminTok);
+    await page.click('#readingQueue li[data-edition="' + dEd + '"] [data-row="show"]');
+    await until(() => sql("select status from reading_editions where kind='digital'") === "published", 10000, "digital shown");
+    await until(async () => (await get("/api/reading/editions")).body.length === 1, 20000, "digital live");
     const dig = (await get("/api/reading/editions")).body[0];
     assert.strictEqual(dig.title, "Digital Only Title"); assert.strictEqual(dig.bookId, null); assert.strictEqual(dig.cover.uri, "https://example.com/cover.webp");
-    await page.goto(BASE + "/__harness?token=" + adminTok + "&list"); await page.waitForSelector(".reading-table", { state: "attached" }); await page.evaluate(() => { document.querySelector(".reading-all").open = true; }); await shot(page, "12-management-list");
-    pass("digital-only title", "created without a store book, own metadata, prepared and published independently");
+    await openList(page, adminTok); await onlyFormAndList(page); await shot(page, "12-management-list");
+    pass("digital-only title", "created through the same form without a store book, own metadata and cover; corrected PDF reused the edition; show/hide from the list; published independently");
 
     // ---- K. retention: dry run first, then a reviewed apply -------------------------------------------------------------------
     {
@@ -308,10 +319,8 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       assert.strictEqual(sql("select count(*) from reading_pages where version_id='" + v0 + "'"), "0");
       assert.strictEqual(sql("select string_agg(page_id||'|'||fit_key||'|'||coalesce(zoom_key,''), E'\\n') from reading_pages p join reading_versions v on v.id=p.version_id where v.edition_id='" + ed + "'"), live, "published and rollback page lists are untouched");
       for (const l of live.split("\n")) { const [, f, z] = l.split("|"); assert.ok(after.includes(f)); if (z) assert.ok(after.includes(z)); }
-      await page.goto(BASE + "/__harness?token=" + adminTok + "&book=1"); await page.waitForSelector(".reading-version", { state: "attached" });
-      assert.strictEqual(await page.locator('.reading-version[data-status="purged"]').count(), 1);
-      assert.strictEqual(await page.locator('.reading-version[data-status="purged"] [data-rd="publish"]').count(), 0, "a purged version offers no publish");
-      await shot(page, "13-retention-purged-version");
+      const pub = await rpcP("reading_admin_publish", { p_edition_id: ed, p_version_id: v0 });
+      assert.ok(pub.error, "a purged version can never be published");
       pass("retention", "dry run deleted nothing; wrong hash refused; reviewed apply removed only the 45-day-old superseded version's 2 objects and the 30-day orphan; published + rollback pages and a 1-day-old orphan untouched");
     }
 

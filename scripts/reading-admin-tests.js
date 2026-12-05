@@ -144,6 +144,32 @@ const noSleep = { sleep: async () => {} };
     assert.deepStrictEqual([r.state, r.canFinish], ["ready", true]);
     assert.strictEqual(core.describe({ ...base, intent: false, version: { status: "prepared", verified: false } }).canFinish, false, "an unverified version can never be finished");
   });
+  await test("describe: hide/show actions - published offers hide, hidden or prepared-but-not-shown offers show, failed offers retry only", () => {
+    const ok = { verified: true, status: "prepared" };
+    const pub = core.describe({ status: "published", published: true, intent: false, version: { ...ok, isPublished: true } });
+    assert.deepStrictEqual([pub.state, pub.canHide, pub.canShow, pub.canRetry], ["published", true, false, false]);
+    const hid = core.describe({ status: "hidden", published: false, intent: false, version: { ...ok, isPublished: true } });
+    assert.deepStrictEqual([hid.state, hid.label, hid.canHide, hid.canShow], ["hidden", "يوشۇرۇلغان", false, true]);
+    const rdy = core.describe({ status: "draft", published: false, intent: false, version: ok });
+    assert.deepStrictEqual([rdy.state, rdy.canHide, rdy.canShow], ["ready", false, true]);
+    const bad = core.describe({ status: "draft", published: false, intent: true, version: { status: "failed" } });
+    assert.deepStrictEqual([bad.canRetry, bad.canShow, bad.canHide], [true, false, false]);
+    const wip = core.describe({ status: "draft", published: false, intent: true, version: { status: "preparing" } });
+    assert.deepStrictEqual([wip.canRetry, wip.canShow, wip.canHide], [false, false, false]);
+    assert.strictEqual(core.describe({ status: "draft", published: false, intent: false, version: { status: "prepared", verified: false } }).canShow, false, "an unverified version can never be shown");
+  });
+  await test("one rendering path: the page has only the compact form and list; no old panel code, ids or styles remain", () => {
+    const html = read("admin.html"), flow = read("admin-reading-flow.js"), ui = read("admin-reading.js"), css = read("admin.css");
+    const card = html.slice(html.indexOf('id="readingCard"'), html.indexOf("</section>", html.indexOf('id="readingCard"')));
+    assert.deepStrictEqual([...card.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]), ["readingFlow", "readingQueue"]);
+    assert.ok(!/<details|reading-all|readingEditor|readingList|readingDigitalForm/.test(card));
+    for (const dead of ["openEditionPanel", "createDigital", "versionRow", "publish-confirmed", "data-rd", "reading-version", "reading-step", "reading-advanced", "reading-extra", "rf-menu", "maintain", "createQueue"]) {
+      assert.ok(!flow.includes(dead) && !ui.includes(dead), "dead code: " + dead);
+    }
+    assert.ok(!/\.reading-(version|step|advanced|extra|all|head|tag)\b|\.rf-menu/.test(css), "dead styles");
+    assert.ok(!/<details/.test(flow), "no collapsed sections in the form");
+    for (const label of ["يوشۇرۇش", "كۆرسىتىش", "يوللاش"]) assert.ok(flow.includes(label), label);
+  });
   await test("fingerprint: same submission => same key; any difference => different key", () => {
     const a = core.fingerprint(["b1", "x.pdf", 10]);
     assert.strictEqual(a, core.fingerprint(["b1", "x.pdf", 10]));
