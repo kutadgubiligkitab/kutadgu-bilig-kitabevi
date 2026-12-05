@@ -73547,8 +73547,11 @@ function ReaderScreen({ edition }) {
             return;
         }
         completing.current = true;
-        animateDrag(dragXRef.current, direction * vp.width, () => goToIndex(target), pageTurn_1.TURN_MS);
-    }, [animateDrag, goToIndex, pages.length, runFade]);
+        // The finger travels across the turning page's own paper, so that is how far the turn has to run.
+        const turningPage = pages[direction === 1 ? current : current - 1];
+        const paperWidth = (0, geometry_1.fitSize)({ width: turningPage.fit.width, height: turningPage.fit.height }, vp).width;
+        animateDrag(dragXRef.current, direction * paperWidth, () => goToIndex(target), pageTurn_1.TURN_MS);
+    }, [animateDrag, goToIndex, pages, runFade]);
     const completing = (0, react_1.useRef)(false);
     const reducedRef = (0, react_1.useRef)(false);
     reducedRef.current = reducedMotion;
@@ -73700,8 +73703,11 @@ function ReaderScreen({ edition }) {
     }, [recognizer]);
     /* ------------------------------------------------------------------ derived rendering values */
     const kept = (0, loader_1.keptIndices)(index, pages.length);
-    const fold = (0, pageTurn_1.foldFor)({ dragX, width: viewport.width, index, count: pages.length, zoomed: view.k > 1.001, marking, reducedMotion });
-    const foldGeo = fold ? (0, pageTurn_1.foldGeometry)(viewport.width, fold.t) : null;
+    const paperOf = (i) => (0, pageTurn_1.paperRect)((0, geometry_1.fitSize)({ width: pages[i].fit.width, height: pages[i].fit.height }, viewport), viewport);
+    const fold = (0, pageTurn_1.foldFor)({ dragX, paperWidth: (i) => paperOf(i).w, width: viewport.width, index, count: pages.length, zoomed: view.k > 1.001, marking, reducedMotion });
+    const foldPaper = fold ? paperOf(fold.turning) : null;
+    const foldReveal = fold && foldPaper ? (0, pageTurn_1.revealRect)(foldPaper, paperOf(fold.beneath), fold.t) : null;
+    const foldGeo = fold && foldPaper ? (0, pageTurn_1.foldGeometry)(foldPaper.w, fold.t) : null;
     const wantZoom = viewport.width > 0 && (0, geometry_1.needsZoomImage)(view, base, react_native_1.PixelRatio.get(), page.fit.width);
     const onZoomStatus = (0, react_1.useCallback)((pageId, status) => {
         if (pageId !== live.current.page.id)
@@ -73757,15 +73763,15 @@ function ReaderScreen({ edition }) {
                                 // turning page is clipped to the right of the crease and the page under it stays put.
                                 const turning = fold !== null && foldGeo !== null && i === fold.turning;
                                 const beneath = fold !== null && i === fold.beneath;
-                                const slide = -(i - index) * viewport.width + (view.k <= 1.001 && !fold ? dragX : 0);
-                                const offset = turning && foldGeo ? -foldGeo.flatLeft : beneath ? 0 : slide;
-                                const clip = turning && foldGeo ? { left: foldGeo.flatLeft, width: foldGeo.flatWidth } : { left: 0, width: viewport.width };
-                                return ((0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: "box-none", style: [styles.clip, clip, { height: viewport.height, zIndex: turning ? 2 : beneath ? 1 : 0 }], children: (0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: isCurrent ? 'box-none' : 'none', style: [styles.slot, { width: w, height: h, transform: [{ translateX: originX + offset }, { translateY: originY }, { scale }], transformOrigin: '0 0' }], children: (0, jsx_runtime_1.jsx)(ReaderPage_1.ReaderPage, { page: p, width: w, height: h, wantZoom: isCurrent && wantZoom, zoomAttempt: zoomAttempt, highlights: shown.highlights.filter((x) => x.pageId === p.id), selectedId: isCurrent ? selectedId : null, draft: isCurrent ? draft : null, draftColor: types_1.HIGHLIGHT_COLOR_VALUES[color], onZoomStatus: onZoomStatus }) }) }, p.id));
-                            }) : null, fold && viewport.width > 0 ? (() => {
-                                const tp = pages[fold.turning];
-                                const tb = (0, geometry_1.fitSize)({ width: tp.fit.width, height: tp.fit.height }, viewport);
-                                return ((0, jsx_runtime_1.jsx)(PageTurnLayers_1.PageTurnLayers, { width: viewport.width, height: viewport.height, t: fold.t, page: tp, box: { w: tb.width, h: tb.height, x: (viewport.width - tb.width) / 2, y: (viewport.height - tb.height) / 2 }, highlights: shown.highlights.filter((x) => x.pageId === tp.id), paper: colors.paper }));
-                            })() : null] }), view.k <= 1.001 && index < pages.length - 1 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-next", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index + 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(1), style: [styles.edge, styles.edgeLeft, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-back", size: 20, color: "#fbf7f0" }) })) : null, view.k <= 1.001 && index > 0 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-prev", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index - 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(-1), style: [styles.edge, styles.edgeRight, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-forward", size: 20, color: "#fbf7f0" }) })) : null, marking ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-mark-hint", style: [styles.hint, { backgroundColor: colors.primary }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.paper, textAlign: 'center' }, children: strings_1.READING_LABELS.markModeHint }) }) : null, marking ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.PalettePanel, { color: color, onPick: setColor }) : null, selected ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.HighlightPopover, { highlight: selected, onColor: (c) => update((r) => (0, annotations_1.recolorHighlight)(r, selected.id, c)), onDelete: () => { update((r) => (0, annotations_1.removeHighlight)(r, selected.id)); setSelectedId(null); showToast(strings_1.READING_LABELS.highlightRemoved); }, onClose: () => setSelectedId(null) })) : null, zoomFailed ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-zoom-failed", style: [(0, rtl_1.rowStyle)(styles.zoomFailed), { backgroundColor: 'rgba(43,29,21,0.94)' }], children: [(0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.zoomImageFailed }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-zoom-retry", accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.retry, onPress: retryZoom, style: [styles.zoomRetry, { backgroundColor: colors.paper }], children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.primary, fontWeight: '700', textAlign: 'center' }, children: strings_1.READING_LABELS.retry }) })] })) : null, problem ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-storage-problem", style: [styles.problem, { backgroundColor: colors.warning }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.storageProblem }) }) : null, toast ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-toast", style: styles.toast, pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: toast }) }) : null] }), chrome ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-bottom-bar", style: [styles.bottomBar, { backgroundColor: colors.background, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, theme_1.spacing.xs) }], children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.counterRow), children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { testID: "reader-counter", style: styles.counter, children: `${strings_1.READING_LABELS.page} ${page.number} / ${edition.pageCount}` }) }), (0, jsx_runtime_1.jsx)(PageSlider_1.PageSlider, { index: index, count: pages.length, onIndex: (i) => { if (i !== live.current.index)
+                                const slide = fold && (turning || beneath) ? 0 : -(i - index) * viewport.width + (view.k <= 1.001 && !fold ? dragX : 0);
+                                const offset = slide;
+                                // The turning page is clipped to the part of its paper right of the crease; the page under it to the region it is revealed in.
+                                // Both clips lie inside the papers, never in the empty background around them.
+                                const clip = turning && foldGeo && foldPaper ? { x: foldPaper.x + foldGeo.flatLeft, y: foldPaper.y, w: foldGeo.flatWidth, h: foldPaper.h }
+                                    : beneath && foldReveal ? foldReveal
+                                        : { x: 0, y: 0, w: viewport.width, h: viewport.height };
+                                return ((0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: "box-none", style: [styles.clip, { left: clip.x, top: clip.y, width: clip.w, height: clip.h, zIndex: turning ? 2 : beneath ? 1 : 0 }], children: (0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: isCurrent ? 'box-none' : 'none', style: [styles.slot, { width: w, height: h, transform: [{ translateX: originX + offset - clip.x }, { translateY: originY - clip.y }, { scale }], transformOrigin: '0 0' }], children: (0, jsx_runtime_1.jsx)(ReaderPage_1.ReaderPage, { page: p, width: w, height: h, wantZoom: isCurrent && wantZoom, zoomAttempt: zoomAttempt, highlights: shown.highlights.filter((x) => x.pageId === p.id), selectedId: isCurrent ? selectedId : null, draft: isCurrent ? draft : null, draftColor: types_1.HIGHLIGHT_COLOR_VALUES[color], onZoomStatus: onZoomStatus }) }) }, p.id));
+                            }) : null, fold && foldPaper && foldReveal ? ((0, jsx_runtime_1.jsx)(PageTurnLayers_1.PageTurnLayers, { t: fold.t, page: pages[fold.turning], paper: foldPaper, reveal: foldReveal, beneath: paperOf(fold.beneath), highlights: shown.highlights.filter((x) => x.pageId === pages[fold.turning].id), paperColor: colors.paper })) : null] }), view.k <= 1.001 && index < pages.length - 1 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-next", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index + 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(1), style: [styles.edge, styles.edgeLeft, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-back", size: 20, color: "#fbf7f0" }) })) : null, view.k <= 1.001 && index > 0 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-prev", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index - 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(-1), style: [styles.edge, styles.edgeRight, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-forward", size: 20, color: "#fbf7f0" }) })) : null, marking ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-mark-hint", style: [styles.hint, { backgroundColor: colors.primary }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.paper, textAlign: 'center' }, children: strings_1.READING_LABELS.markModeHint }) }) : null, marking ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.PalettePanel, { color: color, onPick: setColor }) : null, selected ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.HighlightPopover, { highlight: selected, onColor: (c) => update((r) => (0, annotations_1.recolorHighlight)(r, selected.id, c)), onDelete: () => { update((r) => (0, annotations_1.removeHighlight)(r, selected.id)); setSelectedId(null); showToast(strings_1.READING_LABELS.highlightRemoved); }, onClose: () => setSelectedId(null) })) : null, zoomFailed ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-zoom-failed", style: [(0, rtl_1.rowStyle)(styles.zoomFailed), { backgroundColor: 'rgba(43,29,21,0.94)' }], children: [(0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.zoomImageFailed }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-zoom-retry", accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.retry, onPress: retryZoom, style: [styles.zoomRetry, { backgroundColor: colors.paper }], children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.primary, fontWeight: '700', textAlign: 'center' }, children: strings_1.READING_LABELS.retry }) })] })) : null, problem ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-storage-problem", style: [styles.problem, { backgroundColor: colors.warning }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.storageProblem }) }) : null, toast ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-toast", style: styles.toast, pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: toast }) }) : null] }), chrome ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-bottom-bar", style: [styles.bottomBar, { backgroundColor: colors.background, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, theme_1.spacing.xs) }], children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.counterRow), children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { testID: "reader-counter", style: styles.counter, children: `${strings_1.READING_LABELS.page} ${page.number} / ${edition.pageCount}` }) }), (0, jsx_runtime_1.jsx)(PageSlider_1.PageSlider, { index: index, count: pages.length, onIndex: (i) => { if (i !== live.current.index)
                             goToIndex(i); }, accessibilityLabel: strings_1.READING_LABELS.goToPage, accessibilityValue: `${page.number} / ${edition.pageCount}` }), (0, jsx_runtime_1.jsxs)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.tools), children: [(0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-goto", icon: "document-text-outline", label: strings_1.READING_LABELS.goToPage, onPress: () => setGotoOpen(true) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-out", icon: "remove-circle-outline", label: strings_1.READING_LABELS.zoomOut, disabled: view.k <= 1.001, onPress: () => applyZoom(view.k / BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-in", icon: "add-circle-outline", label: strings_1.READING_LABELS.zoomIn, disabled: view.k >= types_1.MAX_ZOOM - 0.001, onPress: () => applyZoom(view.k * BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-fit", icon: "scan-outline", label: strings_1.READING_LABELS.fitPage, onPress: () => commitZoom(FIT) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-mark", icon: "brush-outline", label: strings_1.READING_LABELS.highlight, active: marking, onPress: toggleMark })] })] })) : null, sheet ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.ReaderSheet, { pages: pages, bookmarks: shown.bookmarks, highlights: shown.highlights, initialTab: sheet, onClose: () => setSheet(null), onOpenBookmark: (id) => jumpToPage(id), onOpenHighlight: (h) => jumpToPage(h.pageId, h), onDeleteBookmark: (id) => update((r) => (0, annotations_1.removeBookmark)(r, id)), onDeleteHighlight: (id) => { update((r) => (0, annotations_1.removeHighlight)(r, id)); setSelectedId((s) => (s === id ? null : s)); } })) : null, gotoOpen ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.GoToDialog, { pageCount: edition.pageCount, onGo: goToNumber, onClose: () => setGotoOpen(false) }) : null] }));
 }
 function Tool({ testID, icon, label, onPress, disabled, active }) {
@@ -75719,16 +75725,25 @@ function Band({ anchor, extent, direction, from, to, testID }) {
     const w = extent / STRIPS;
     return ((0, jsx_runtime_1.jsx)(react_native_1.View, { testID: testID, pointerEvents: "none", style: react_native_1.StyleSheet.absoluteFill, children: stops.map((alpha, i) => ((0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', top: 0, bottom: 0, width: w + 0.5, left: direction === 1 ? anchor + i * w : anchor - (i + 1) * w, backgroundColor: `rgba(${INK},${alpha.toFixed(3)})` } }, i))) }));
 }
+const frame = (r) => ({ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, overflow: 'hidden' });
 /**
  * Everything the turn draws on top of the two pages: the shadow the crease casts on the revealed page, the mirrored back of the
- * turning page with its cylindrical shading (the bend), and the shadow its free edge casts on the page still lying flat. The back is
- * the same page drawn again, so its highlights are the page's own and stay glued to it.
+ * turning page with its cylindrical shading (the bend), and the shadow its free edge casts on the page still lying flat. Every
+ * layer is clipped to the paper (or to the revealed page's region), so the empty reader background around the page never moves or
+ * darkens. Crease positions are paper-local x; the paper's own left edge is added only when placing a layer on the stage. The back
+ * is the same page drawn again, so its highlights are the page's own and stay glued to it.
  */
-function PageTurnLayersView({ width, height, t, page, box, highlights, paper }) {
-    const g = (0, pageTurn_1.foldGeometry)(width, t);
+function PageTurnLayersView({ t, page, paper, reveal, beneath, highlights, paperColor }) {
+    const g = (0, pageTurn_1.foldGeometry)(paper.w, t);
     const strength = (0, pageTurn_1.shadowStrength)(t);
     const rollWidth = Math.min(g.flapWidth, 46);
-    return ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-turn-layers", pointerEvents: "none", style: [react_native_1.StyleSheet.absoluteFill, styles.layers], children: [(0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-shadow-beneath", anchor: g.crease, extent: Math.min(g.crease, 54), direction: -1, from: 0.34 * strength, to: 0 }), g.flapWidth > 0.5 ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-turn-flap", style: { position: 'absolute', top: 0, height, left: g.flapLeft, width: g.flapWidth, overflow: 'hidden', backgroundColor: paper }, children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', left: 0, top: 0, width, height, opacity: 0.46, transform: [{ translateX: g.mirrorShift }, { scaleX: -1 }] }, children: (0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', left: 0, top: 0, width: box.w, height: box.h, transform: [{ translateX: box.x }, { translateY: box.y }] }, children: (0, jsx_runtime_1.jsx)(ReaderPage_1.ReaderPage, { page: page, width: box.w, height: box.h, wantZoom: false, zoomAttempt: 0, highlights: highlights, selectedId: null, draft: null, draftColor: "transparent", onZoomStatus: noop, decorative: true }) }) }), (0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-bend", anchor: 0, extent: rollWidth, direction: 1, from: 0.42 * strength, to: 0.02 }), (0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', top: 0, bottom: 0, left: Math.max(0, g.flapWidth - 1.5), width: 1.5, backgroundColor: `rgba(255,255,255,${(0.5 * strength).toFixed(2)})` } })] })) : null, g.freeEdge < width ? (0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-shadow-flat", anchor: g.freeEdge, extent: Math.min(30, width - g.freeEdge), direction: 1, from: 0.26 * strength, to: 0 }) : null] }));
+    // The crease's shadow falls on the revealed page: only where that page really has paper, and never outside the turning paper.
+    const left = Math.max(reveal.x, beneath.x, paper.x);
+    const right = Math.min(reveal.x + reveal.w, beneath.x + beneath.w, paper.x + paper.w);
+    const top = Math.max(reveal.y, beneath.y, paper.y);
+    const bottom = Math.min(reveal.y + reveal.h, beneath.y + beneath.h, paper.y + paper.h);
+    const shadowFrame = { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+    return ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-turn-layers", pointerEvents: "none", style: [react_native_1.StyleSheet.absoluteFill, styles.layers], children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-turn-shadow-beneath-frame", style: frame(shadowFrame), children: (0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-shadow-beneath", anchor: paper.x + g.crease - shadowFrame.x, extent: Math.min(Math.max(0, paper.x + g.crease - shadowFrame.x), 54), direction: -1, from: 0.34 * strength, to: 0 }) }), g.flapWidth > 0.5 ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-turn-flap", style: [frame({ x: paper.x + g.flapLeft, y: paper.y, w: g.flapWidth, h: paper.h }), { backgroundColor: paperColor }], children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', left: 0, top: 0, width: paper.w, height: paper.h, opacity: 0.46, transform: [{ translateX: g.mirrorShift }, { scaleX: -1 }] }, children: (0, jsx_runtime_1.jsx)(ReaderPage_1.ReaderPage, { page: page, width: paper.w, height: paper.h, wantZoom: false, zoomAttempt: 0, highlights: highlights, selectedId: null, draft: null, draftColor: "transparent", onZoomStatus: noop, decorative: true }) }), (0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-bend", anchor: 0, extent: rollWidth, direction: 1, from: 0.42 * strength, to: 0.02 }), (0, jsx_runtime_1.jsx)(react_native_1.View, { style: { position: 'absolute', top: 0, bottom: 0, left: Math.max(0, g.flapWidth - 1.5), width: 1.5, backgroundColor: `rgba(255,255,255,${(0.5 * strength).toFixed(2)})` } })] })) : null, g.freeEdge < paper.w ? ((0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-turn-shadow-flat-frame", style: frame(paper), children: (0, jsx_runtime_1.jsx)(Band, { testID: "reader-turn-shadow-flat", anchor: g.freeEdge, extent: Math.min(30, paper.w - g.freeEdge), direction: 1, from: 0.26 * strength, to: 0 }) })) : null] }));
 }
 const noop = () => undefined;
 const styles = react_native_1.StyleSheet.create({ layers: { zIndex: 3, overflow: 'hidden' } });
@@ -75738,24 +75753,36 @@ exports.PageTurnLayers = (0, react_1.memo)(PageTurnLayersView);
 285: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TURN_MS = void 0;
+exports.paperRect = paperRect;
+exports.revealRect = revealRect;
 exports.foldFor = foldFor;
 exports.foldGeometry = foldGeometry;
 exports.shadowStrength = shadowStrength;
 exports.gradientStops = gradientStops;
 exports.releaseTarget = releaseTarget;
+/** The paper as displayed: the page's fitted rectangle, centred in the viewport (the rest of the viewport is empty background). */
+function paperRect(fitted, viewport) {
+    return { x: (viewport.width - fitted.width) / 2, y: (viewport.height - fitted.height) / 2, w: fitted.width, h: fitted.height };
+}
+/** The region where the page under the turning one is shown: it grows from the turning paper's rectangle to its own as the turn proceeds, so a neighbour with another aspect ratio never pops in or out. */
+function revealRect(turning, beneath, t) {
+    const k = Math.min(1, Math.max(0, t));
+    const mix = (a, b) => a + (b - a) * k;
+    return { x: mix(turning.x, beneath.x), y: mix(turning.y, beneath.y), w: mix(turning.w, beneath.w), h: mix(turning.h, beneath.h) };
+}
 /** Which fold (if any) the current swipe offset draws. No fold at a book edge, when zoomed, while marking, or with reduced motion. */
 function foldFor(input) {
-    const { dragX, width, index, count, zoomed, marking, reducedMotion } = input;
+    const { dragX, width, index, count, zoomed, marking, reducedMotion, paperWidth } = input;
     if (zoomed || marking || reducedMotion || width <= 0 || dragX === 0)
         return null;
     if (dragX > 0) {
         if (index >= count - 1)
             return null;
-        return { direction: 1, t: Math.min(1, dragX / width), turning: index, beneath: index + 1 };
+        return { direction: 1, t: Math.min(1, dragX / Math.max(1, paperWidth(index))), turning: index, beneath: index + 1 };
     }
     if (index <= 0)
         return null;
-    return { direction: -1, t: Math.max(0, 1 + dragX / width), turning: index - 1, beneath: index };
+    return { direction: -1, t: Math.max(0, 1 + dragX / Math.max(1, paperWidth(index - 1))), turning: index - 1, beneath: index };
 }
 function foldGeometry(width, t) {
     const crease = Math.min(width, Math.max(0, t)) * width;
@@ -75790,7 +75817,7 @@ function releaseTarget(dragX, turns, width) {
         return 0;
     return dragX > 0 ? width : -width;
 }
-/** A page whose neighbour is still loading or failed still turns (the reader shows the loading / retry state), so completion never waits on a load. */
+/** Turn completion time. A page whose neighbour is still loading or failed still turns (the reader shows the loading / retry state). */
 exports.TURN_MS = 260;
 
 }, {}],
