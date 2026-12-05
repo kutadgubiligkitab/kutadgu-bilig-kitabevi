@@ -1,0 +1,41 @@
+{
+  "steps": [
+    "3.8s start",
+    "6.2s forward swipe -> بەت 2 / 330",
+    "8.5s backward swipe -> بەت 1 / 330",
+    "10.0s edge arrow -> بەت 2 / 330",
+    "12.0s cancelled turn (silent) -> بەت 2 / 330",
+    "14.7s four quick flicks -> بەت 6 / 330",
+    "15.5s sound switched OFF",
+    "17.8s turn while off (silent) -> بەت 7 / 330",
+    "18.6s sound switched ON",
+    "21.0s turn while on -> بەت 8 / 330"
+  ],
+  "plays": [
+    {
+      "at": 4.921800048828125,
+      "volume": 0.25
+    },
+    {
+      "at": 7.25410009765625,
+      "volume": 0.25
+    },
+    {
+      "at": 8.770900146484376,
+      "volume": 0.25
+    },
+    {
+      "at": 12.3875,
+      "volume": 0.25
+    },
+    {
+      "at": 12.9875,
+      "volume": 0.25
+    },
+    {
+      "at": 19.737,
+      "volume": 0.25
+    }
+  ],
+  "errors": []
+}
