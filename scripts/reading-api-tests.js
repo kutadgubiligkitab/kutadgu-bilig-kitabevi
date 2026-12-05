@@ -215,6 +215,28 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(r.status, 405);
   }
 
+  // reader browser harness: preview Worker only
+  {
+    const fs = require("fs"), path = require("path");
+    const assets = { fetch: async (rq) => { const f = path.join(__dirname, "..", new URL(rq.url).pathname); return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f)) : new Response("nf", { status: 404 }); } };
+    const hv = (p, env, m) => dispatch.dispatch(new Request("https://www.kutadgubilik.com" + p, { method: m || "GET" }), Object.assign({ KUTADGU_HOST_MODE: "production", ASSETS: assets }, env), { fetchImpl: async () => new Response("[]") });
+    let r = await hv("/reading-preview-harness/", {});
+    assert.strictEqual(r.status, 404, "a Worker without the preview key must not serve the harness");
+    r = await hv("/reading-preview-harness/reader.js", {});
+    assert.strictEqual(r.status, 404);
+    r = await hv("/reading-preview-harness/", { READING_PREVIEW_KEY: "k".repeat(40) });
+    assert.strictEqual(r.status, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/); assert.match(r.headers.get("x-robots-tag"), /noindex/); assert.strictEqual(r.headers.get("cache-control"), "no-store");
+    assert.match(await r.text(), /BROWSER HARNESS/);
+    r = await hv("/reading-preview-harness/reader.js", { READING_PREVIEW_KEY: "k".repeat(40) });
+    assert.strictEqual(r.status, 200); assert.match(r.headers.get("content-type"), /javascript/);
+    for (const bad of ["/reading-preview-harness/..%2Fadmin.html", "/reading-preview-harness/secret.txt", "/reading-preview-harness/index.html/x"]) {
+      assert.strictEqual((await hv(bad, { READING_PREVIEW_KEY: "k".repeat(40) })).status === 200, false, bad);
+    }
+    assert.strictEqual((await hv("/reading-preview-harness/", { READING_PREVIEW_KEY: "k".repeat(40) }, "POST")).status === 200, false, "GET/HEAD only");
+    assert.ok(/"\/reading-preview-harness\/\*"/.test(fs.readFileSync(path.join(__dirname, "..", "wrangler.jsonc"), "utf8")), "the Worker must run first for the harness path, or assets would bypass the gate");
+  }
+
   // dispatch wiring: the route exists and is not shadowed
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
   assert.strictEqual(res.status, 200);

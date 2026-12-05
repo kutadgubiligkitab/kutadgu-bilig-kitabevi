@@ -62,6 +62,22 @@ async function dispatchPrepare(env, fetchImpl, userToken) {
   return { status: 200, body: { dispatched: true, pending: waiting } };
 }
 
+// Reader browser harness (static files under /reading-preview-harness/). Preview Worker only: without READING_PREVIEW_KEY every path is a 404,
+// so a production Worker never serves it even though the files ship with the assets.
+const HARNESS_FILES = { "index.html": "text/html; charset=utf-8", "reader.js": "text/javascript; charset=utf-8", "UKIJCJK.ttf": "font/ttf", "Ionicons.ttf": "font/ttf" };
+async function handleHarness(request, env) {
+  const notFound = () => ({ status: 404, body: "Not found", headers: new Headers({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }) });
+  if (!(env && env.READING_PREVIEW_KEY) || !env.ASSETS) return notFound();
+  const rest = new URL(request.url).pathname.replace(/^\/reading-preview-harness\/?/, "");
+  const name = rest === "" ? "index.html" : rest;
+  if (!Object.prototype.hasOwnProperty.call(HARNESS_FILES, name)) return notFound();
+  const type = HARNESS_FILES[name];
+  const res = await env.ASSETS.fetch(new Request(new URL("/reading-preview-harness/" + name, request.url).toString(), { method: "GET" }));
+  if (!res.ok) return notFound();
+  const headers = new Headers({ "Content-Type": name === "index.html" ? "text/html; charset=utf-8" : type, "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
+  return { status: 200, body: await res.arrayBuffer(), headers };
+}
+
 function json(status, payload, extra) {
   const headers = new Headers(extra || {});
   headers.set("Content-Type", "application/json; charset=utf-8");
@@ -376,4 +392,4 @@ async function handleReading(request, env, deps) {
   }
 }
 
-module.exports = { handleReading, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

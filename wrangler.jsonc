@@ -23,6 +23,7 @@
       "/*.html",
       "/.*",
       "/api/*",
+      "/reading-preview-harness/*",
       "/book",
       "/book/*",
       "/s*/*",

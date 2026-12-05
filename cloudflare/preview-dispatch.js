@@ -106,6 +106,7 @@ function classifyPath(pathname, search) {
   if (posthog) return { kind: "posthog", upstream: posthog };
   if (path === "/api/ai-search") return { kind: "ai-search" };
   if (path === "/api/reading" || path.startsWith("/api/reading/")) return { kind: "reading" };
+  if (path === "/reading-preview-harness" || path.startsWith("/reading-preview-harness/")) return { kind: "reading-harness" };
   if (path === "/api/r2-cover-upload") return { kind: "r2-upload" };
   if (path === "/api/r2-hero-delete") return { kind: "r2-hero-delete" };
   if (path === "/api/r2-series-cover-delete") return { kind: "r2-series-cover-delete" };
@@ -676,6 +677,7 @@ function methodAllowed(kind, method) {
     return method === "POST";
   }
   if (kind === "visit-config") return method === "GET" || method === "HEAD";
+  if (kind === "reading-harness") return method === "GET" || method === "HEAD";
   if (kind === "reading") return method === "GET" || method === "HEAD" || method === "POST" || method === "PUT";
   if (kind === "shared-cart-read" || kind === "shared-cart-page" || kind === "app-link") return method === "GET" || method === "HEAD";
   if (kind === "redirect" || kind === "legacy-redirect" || kind === "ai-search" || kind === "r2-upload" || kind === "r2-hero-delete" || kind === "r2-series-cover-delete") {
@@ -734,6 +736,11 @@ async function dispatch(request, env, deps) {
         : await upload.handleR2CoverUpload(request, env, source);
     const out = applyHeaders(result.headers, env, "", hostOf(request));
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: out });
+  }
+  if (route.kind === "reading-harness") {
+    // A browser test harness for the real reader, served ONLY by a Worker that holds the preview key (the isolated reading preview).
+    const result = await reading.handleHarness(request, env);
+    return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
   if (route.kind === "reading") {
     const result = await reading.handleReading(request, env, source);
