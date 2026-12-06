@@ -457,7 +457,13 @@ async function handleReading(request, env, deps) {
 // the book in the app. Otherwise this page shows the title, the explicit cover and the App Store badge. It never includes page
 // images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
 const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
-const GENERATED_COVER_RE = /\/cover\/cover\.webp(?:\?|$)/;
+// Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
+// and every cover the service makes from a page is left out, whatever its path.
+const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
+function explicitShareCover(url) {
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  return READING_ASSET_RE.test(url) ? null : url;
+}
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, function (c) {
@@ -496,8 +502,7 @@ async function handleShare(request, env, deps) {
   if (!r.ok) return htmlResult(502, "", "no-store");
   if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
-  const cover = absoluteCover(r.body.cover, origin(request));
-  const explicit = cover && !GENERATED_COVER_RE.test(cover) ? cover : null;
+  const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)));
   return htmlResult(200, sharePage(title, explicit), "public, max-age=300");
 }
 
