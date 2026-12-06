@@ -25,7 +25,7 @@ window.__api = {
     },
 };
 
-}, {"react/jsx-runtime":1,"react-dom/client":7,"../../components/RtlRoot":16,"../../app/reading/[editionId]":269,"../../lib/reading/source":300}],
+}, {"react/jsx-runtime":1,"react-dom/client":7,"../../components/RtlRoot":16,"../../app/reading/[editionId]":269,"../../lib/reading/source":301}],
 1: [function (module, exports, require, process) {'use strict';
 
 if (process.env.NODE_ENV === 'production') {
@@ -73268,6 +73268,7 @@ exports.default = ReadingEditionRoute;
 const jsx_runtime_1 = require("react/jsx-runtime");
 const expo_router_1 = require("expo-router");
 const react_1 = require("react");
+const react_native_1 = require("react-native");
 const react_native_safe_area_context_1 = require("react-native-safe-area-context");
 const ReaderScreen_1 = require("@/components/reading/ReaderScreen");
 const ScreenState_1 = require("@/components/ScreenState");
@@ -73275,6 +73276,8 @@ const V2StackHeader_1 = require("@/components/V2StackHeader");
 const source_1 = require("@/lib/reading/source");
 const strings_1 = require("@/lib/reading/strings");
 const theme_1 = require("@/lib/theme");
+// Recheck while the reader is visible; also recheck immediately on focus / foreground.
+const REVALIDATE_MS = 30000;
 /** Opens an edition straight in the reader, at its saved position. */
 function ReadingEditionRoute() {
     const { colors } = (0, theme_1.useAppTheme)();
@@ -73282,27 +73285,54 @@ function ReadingEditionRoute() {
     const editionId = decodeURIComponent(Array.isArray(raw) ? raw[0] : raw ?? '');
     const [state, setState] = (0, react_1.useState)({ status: 'loading' });
     const requestId = (0, react_1.useRef)(0);
-    const load = (0, react_1.useCallback)(async () => {
+    const load = (0, react_1.useCallback)(async (refresh = false) => {
         const id = ++requestId.current;
-        setState({ status: 'loading' });
+        // Keep the mounted reader (position, zoom and unsaved annotations) during background checks.
+        // A background check never swaps what is on screen for a spinner: the open reader keeps its page, zoom and annotations, and an
+        // error screen stays as it is until the check answers.
+        setState((previous) => refresh && previous.status !== 'loading' && (previous.status !== 'ready' || previous.edition.editionId === editionId) ? previous : { status: 'loading' });
         const result = await (0, source_1.getReadingSource)().getEdition(editionId);
         if (id !== requestId.current)
             return; // a newer request (retry / another edition) owns the screen
-        setState(result.ok ? { status: 'ready', edition: result.data } : { status: 'failed' });
+        if (result.ok) {
+            // The same version is the same pages: keep the object the reader already has, so a check that changes nothing re-renders nothing.
+            setState((previous) => previous.status === 'ready' && previous.edition.editionId === result.data.editionId && previous.edition.version === result.data.version ? previous : { status: 'ready', edition: result.data });
+            return;
+        }
+        // Only a 404 is a confirmed hide. During a background check an outage or an unreadable reply (captive portal, corrupt response)
+        // leaves an open reader alone; it is only a failure screen when there was no reader to keep.
+        if (refresh && result.reason !== 'notFound') {
+            setState((previous) => previous.status === 'ready' ? previous : { status: 'failed', reason: 'network' });
+            return;
+        }
+        setState({ status: 'failed', reason: result.reason === 'notFound' ? 'unavailable' : 'network' });
     }, [editionId]);
-    (0, react_1.useEffect)(() => {
-        void load();
+    (0, expo_router_1.useFocusEffect)((0, react_1.useCallback)(() => {
+        const refresh = () => {
+            if (react_native_1.AppState.currentState == null || react_native_1.AppState.currentState === 'active')
+                void load(true);
+        };
+        refresh();
+        const timer = setInterval(refresh, REVALIDATE_MS);
+        const subscription = react_native_1.AppState.addEventListener('change', (state) => {
+            if (state === 'active')
+                void load(true);
+            else
+                requestId.current += 1; // a reply from before backgrounding no longer owns the screen
+        });
         return () => {
             requestId.current += 1;
+            clearInterval(timer);
+            subscription.remove();
         };
-    }, [load]);
+    }, [load]));
     if (state.status === 'ready') {
         return (0, jsx_runtime_1.jsx)(ReaderScreen_1.ReaderScreen, { edition: state.edition }, `${state.edition.editionId}:${state.edition.version}`);
     }
-    return ((0, jsx_runtime_1.jsxs)(react_native_safe_area_context_1.SafeAreaView, { testID: "reader-route-state", style: { flex: 1, backgroundColor: colors.background }, edges: ['left', 'right', 'bottom'], children: [(0, jsx_runtime_1.jsx)(V2StackHeader_1.V2StackHeader, { title: strings_1.READING_TAB_LABEL }), state.status === 'loading' ? ((0, jsx_runtime_1.jsx)(ScreenState_1.ScreenState, { loading: true, message: "\u064A\u06C8\u0643\u0644\u0649\u0646\u0649\u06CB\u0627\u062A\u0649\u062F\u06C7..." })) : ((0, jsx_runtime_1.jsx)(ScreenState_1.ScreenState, { icon: "cloud-offline-outline", title: strings_1.CATALOG_STRINGS.loadFailedTitle, message: strings_1.CATALOG_STRINGS.openFailedMessage, actionLabel: "\u0642\u0627\u064A\u062A\u0627 \u0633\u0649\u0646\u0627\u0634", onAction: () => void load() }))] }));
+    return ((0, jsx_runtime_1.jsxs)(react_native_safe_area_context_1.SafeAreaView, { testID: "reader-route-state", style: { flex: 1, backgroundColor: colors.background }, edges: ['left', 'right', 'bottom'], children: [(0, jsx_runtime_1.jsx)(V2StackHeader_1.V2StackHeader, { title: strings_1.READING_TAB_LABEL }), state.status === 'loading' ? ((0, jsx_runtime_1.jsx)(ScreenState_1.ScreenState, { loading: true, message: "\u064A\u06C8\u0643\u0644\u0649\u0646\u0649\u06CB\u0627\u062A\u0649\u062F\u06C7..." })) : ((0, jsx_runtime_1.jsx)(ScreenState_1.ScreenState, { icon: state.reason === 'unavailable' ? 'lock-closed-outline' : 'cloud-offline-outline', title: state.reason === 'unavailable' ? strings_1.CATALOG_STRINGS.unavailableTitle : strings_1.CATALOG_STRINGS.loadFailedTitle, message: state.reason === 'unavailable' ? strings_1.CATALOG_STRINGS.unavailableMessage : strings_1.CATALOG_STRINGS.openFailedMessage, actionLabel: "\u0642\u0627\u064A\u062A\u0627 \u0633\u0649\u0646\u0627\u0634", onAction: () => void load() }))] }));
 }
 
-}, {"react/jsx-runtime":1,"expo-router":270,"react":4,"react-native-safe-area-context":271,"@/components/reading/ReaderScreen":272,"@/components/ScreenState":297,"@/components/V2StackHeader":299,"@/lib/reading/source":300,"@/lib/reading/strings":279,"@/lib/theme":277}],
+}, {"react/jsx-runtime":1,"expo-router":270,"react":4,"react-native":17,"react-native-safe-area-context":271,"@/components/reading/ReaderScreen":272,"@/components/ScreenState":298,"@/components/V2StackHeader":300,"@/lib/reading/source":301,"@/lib/reading/strings":279,"@/lib/theme":277}],
 270: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.router = void 0;
@@ -73374,6 +73404,7 @@ const theme_1 = require("@/constants/theme");
 const annotations_1 = require("@/lib/reading/annotations");
 const gesture_1 = require("@/lib/reading/gesture");
 const geometry_1 = require("@/lib/reading/geometry");
+const catalog_1 = require("@/lib/catalog");
 const loader_1 = require("@/lib/reading/loader");
 const pageTurn_1 = require("@/lib/reading/pageTurn");
 const strings_1 = require("@/lib/reading/strings");
@@ -73409,6 +73440,19 @@ function ReaderScreen({ edition }) {
     const [layoutK, setLayoutK] = (0, react_1.useState)(1);
     const [dragX, setDragX] = (0, react_1.useState)(0);
     const [reducedMotion, setReducedMotion] = (0, react_1.useState)(false);
+    // The printed copy: offered only for an edition linked to a store book that the storefront actually returns (a hidden or missing
+    // book, or a failed lookup, means no link); digital-only editions never have one.
+    const [printedBookId, setPrintedBookId] = (0, react_1.useState)(null);
+    (0, react_1.useEffect)(() => {
+        setPrintedBookId(null);
+        const id = edition.bookId;
+        if (id == null)
+            return undefined;
+        let alive = true;
+        (0, catalog_1.fetchStorefrontBookById)(id).then((r) => { if (alive && !r.error && r.data.book)
+            setPrintedBookId(id); }, () => undefined);
+        return () => { alive = false; };
+    }, [edition.bookId]);
     const pageSound = (0, usePageSound_1.usePageSound)();
     const playTurnSound = pageSound.play;
     const [fade, setFade] = (0, react_1.useState)(1);
@@ -73779,7 +73823,7 @@ function ReaderScreen({ edition }) {
                                         : { x: 0, y: 0, w: viewport.width, h: viewport.height };
                                 return ((0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: "box-none", style: [styles.clip, { left: clip.x, top: clip.y, width: clip.w, height: clip.h, zIndex: turning ? 2 : beneath ? 1 : 0 }], children: (0, jsx_runtime_1.jsx)(react_native_1.View, { pointerEvents: isCurrent ? 'box-none' : 'none', style: [styles.slot, { width: w, height: h, transform: [{ translateX: originX + offset - clip.x }, { translateY: originY - clip.y }, { scale }], transformOrigin: '0 0' }], children: (0, jsx_runtime_1.jsx)(ReaderPage_1.ReaderPage, { page: p, width: w, height: h, wantZoom: isCurrent && wantZoom, zoomAttempt: zoomAttempt, highlights: shown.highlights.filter((x) => x.pageId === p.id), selectedId: isCurrent ? selectedId : null, draft: isCurrent ? draft : null, draftColor: types_1.HIGHLIGHT_COLOR_VALUES[color], onZoomStatus: onZoomStatus }) }) }, p.id));
                             }) : null, fold && foldPaper && foldReveal ? ((0, jsx_runtime_1.jsx)(PageTurnLayers_1.PageTurnLayers, { t: fold.t, page: pages[fold.turning], paper: foldPaper, reveal: foldReveal, beneath: paperOf(fold.beneath), highlights: shown.highlights.filter((x) => x.pageId === pages[fold.turning].id), paperColor: colors.paper })) : null] }), view.k <= 1.001 && index < pages.length - 1 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-next", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index + 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(1), style: [styles.edge, styles.edgeLeft, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-back", size: 20, color: "#fbf7f0" }) })) : null, view.k <= 1.001 && index > 0 ? ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-prev", accessibilityRole: "button", accessibilityLabel: `${pageLabelOf(pages[index - 1].number)}${strings_1.READING_LABELS.pageSuffix}`, onPress: () => turn(-1), style: [styles.edge, styles.edgeRight, { backgroundColor: 'rgba(75,51,39,0.55)' }], children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "chevron-forward", size: 20, color: "#fbf7f0" }) })) : null, marking ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-mark-hint", style: [styles.hint, { backgroundColor: colors.primary }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.paper, textAlign: 'center' }, children: strings_1.READING_LABELS.markModeHint }) }) : null, marking ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.PalettePanel, { color: color, onPick: setColor }) : null, selected ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.HighlightPopover, { highlight: selected, onColor: (c) => update((r) => (0, annotations_1.recolorHighlight)(r, selected.id, c)), onDelete: () => { update((r) => (0, annotations_1.removeHighlight)(r, selected.id)); setSelectedId(null); showToast(strings_1.READING_LABELS.highlightRemoved); }, onClose: () => setSelectedId(null) })) : null, zoomFailed ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-zoom-failed", style: [(0, rtl_1.rowStyle)(styles.zoomFailed), { backgroundColor: 'rgba(43,29,21,0.94)' }], children: [(0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.zoomImageFailed }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-zoom-retry", accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.retry, onPress: retryZoom, style: [styles.zoomRetry, { backgroundColor: colors.paper }], children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: colors.primary, fontWeight: '700', textAlign: 'center' }, children: strings_1.READING_LABELS.retry }) })] })) : null, problem ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-storage-problem", style: [styles.problem, { backgroundColor: colors.warning }], pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: strings_1.READING_LABELS.storageProblem }) }) : null, toast ? (0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-toast", style: styles.toast, pointerEvents: "none", children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "caption", style: { color: '#fff', textAlign: 'center' }, children: toast }) }) : null] }), chrome ? ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-bottom-bar", style: [styles.bottomBar, { backgroundColor: colors.background, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, theme_1.spacing.xs) }], children: [(0, jsx_runtime_1.jsx)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.counterRow), children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { testID: "reader-counter", style: styles.counter, children: `${strings_1.READING_LABELS.page} ${page.number} / ${edition.pageCount}` }) }), (0, jsx_runtime_1.jsx)(PageSlider_1.PageSlider, { index: index, count: pages.length, onIndex: (i) => { if (i !== live.current.index)
-                            goToIndex(i); }, accessibilityLabel: strings_1.READING_LABELS.goToPage, accessibilityValue: `${page.number} / ${edition.pageCount}` }), (0, jsx_runtime_1.jsxs)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.tools), children: [(0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-goto", icon: "document-text-outline", label: strings_1.READING_LABELS.goToPage, onPress: () => setGotoOpen(true) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-out", icon: "remove-circle-outline", label: strings_1.READING_LABELS.zoomOut, disabled: view.k <= 1.001, onPress: () => applyZoom(view.k / BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-in", icon: "add-circle-outline", label: strings_1.READING_LABELS.zoomIn, disabled: view.k >= types_1.MAX_ZOOM - 0.001, onPress: () => applyZoom(view.k * BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-fit", icon: "scan-outline", label: strings_1.READING_LABELS.fitPage, onPress: () => commitZoom(FIT) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-mark", icon: "brush-outline", label: strings_1.READING_LABELS.highlight, active: marking, onPress: toggleMark })] })] })) : null, sheet ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.ReaderSheet, { pages: pages, bookmarks: shown.bookmarks, highlights: shown.highlights, initialTab: sheet, onClose: () => setSheet(null), onOpenBookmark: (id) => jumpToPage(id), onOpenHighlight: (h) => jumpToPage(h.pageId, h), onDeleteBookmark: (id) => update((r) => (0, annotations_1.removeBookmark)(r, id)), onDeleteHighlight: (id) => { update((r) => (0, annotations_1.removeHighlight)(r, id)); setSelectedId((s) => (s === id ? null : s)); } })) : null, gotoOpen ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.GoToDialog, { pageCount: edition.pageCount, onGo: goToNumber, onClose: () => setGotoOpen(false) }) : null] }));
+                            goToIndex(i); }, accessibilityLabel: strings_1.READING_LABELS.goToPage, accessibilityValue: `${page.number} / ${edition.pageCount}` }), (0, jsx_runtime_1.jsxs)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.tools), children: [(0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-goto", icon: "document-text-outline", label: strings_1.READING_LABELS.goToPage, onPress: () => setGotoOpen(true) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-out", icon: "remove-circle-outline", label: strings_1.READING_LABELS.zoomOut, disabled: view.k <= 1.001, onPress: () => applyZoom(view.k / BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-zoom-in", icon: "add-circle-outline", label: strings_1.READING_LABELS.zoomIn, disabled: view.k >= types_1.MAX_ZOOM - 0.001, onPress: () => applyZoom(view.k * BUTTON_ZOOM_STEP) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-fit", icon: "scan-outline", label: strings_1.READING_LABELS.fitPage, onPress: () => commitZoom(FIT) }), (0, jsx_runtime_1.jsx)(Tool, { testID: "reader-tool-mark", icon: "brush-outline", label: strings_1.READING_LABELS.highlight, active: marking, onPress: toggleMark })] })] })) : null, sheet ? ((0, jsx_runtime_1.jsx)(ReaderOverlays_1.ReaderSheet, { pages: pages, bookmarks: shown.bookmarks, highlights: shown.highlights, initialTab: sheet, onClose: () => setSheet(null), onOpenPrintedCopy: printedBookId != null ? () => expo_router_1.router.push(`/book/${printedBookId}`) : null, onOpenBookmark: (id) => jumpToPage(id), onOpenHighlight: (h) => jumpToPage(h.pageId, h), onDeleteBookmark: (id) => update((r) => (0, annotations_1.removeBookmark)(r, id)), onDeleteHighlight: (id) => { update((r) => (0, annotations_1.removeHighlight)(r, id)); setSelectedId((s) => (s === id ? null : s)); } })) : null, gotoOpen ? (0, jsx_runtime_1.jsx)(ReaderOverlays_1.GoToDialog, { pageCount: edition.pageCount, onGo: goToNumber, onClose: () => setGotoOpen(false) }) : null] }));
 }
 function Tool({ testID, icon, label, onPress, disabled, active }) {
     const { colors } = (0, theme_2.useAppTheme)();
@@ -73811,7 +73855,7 @@ const styles = react_native_1.StyleSheet.create({
     toolLabel: { textAlign: 'center', fontSize: 11, lineHeight: 14 },
 });
 
-}, {"react/jsx-runtime":1,"@expo/vector-icons":273,"expo-router":270,"react":4,"react-native":17,"react-native-safe-area-context":271,"@/components/AppText":275,"@/components/reading/ReaderOverlays":278,"@/components/reading/usePageSound":281,"@/components/reading/PageSlider":286,"@/components/reading/ReaderPage":287,"@/components/reading/PageTurnLayers":289,"@/constants/theme":276,"@/lib/reading/annotations":291,"@/lib/reading/gesture":292,"@/lib/reading/geometry":293,"@/lib/reading/loader":288,"@/lib/reading/pageTurn":290,"@/lib/reading/strings":279,"@/lib/reading/types":280,"@/lib/reading/useReadingRecord":294,"@/lib/rtl":267,"@/lib/theme":277}],
+}, {"react/jsx-runtime":1,"@expo/vector-icons":273,"expo-router":270,"react":4,"react-native":17,"react-native-safe-area-context":271,"@/components/AppText":275,"@/components/reading/ReaderOverlays":278,"@/components/reading/usePageSound":281,"@/components/reading/PageSlider":286,"@/components/reading/ReaderPage":287,"@/components/reading/PageTurnLayers":289,"@/constants/theme":276,"@/lib/reading/annotations":291,"@/lib/reading/gesture":292,"@/lib/reading/geometry":293,"@/lib/catalog":294,"@/lib/reading/loader":288,"@/lib/reading/pageTurn":290,"@/lib/reading/strings":279,"@/lib/reading/types":280,"@/lib/reading/useReadingRecord":295,"@/lib/rtl":267,"@/lib/theme":277}],
 273: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Ionicons = void 0;
@@ -75343,14 +75387,14 @@ function PalettePanel({ color, onPick }) {
     return ((0, jsx_runtime_1.jsx)(react_native_1.View, { testID: "reader-palette", style: [styles.palette, { backgroundColor: colors.paper, borderColor: colors.border }], children: (0, jsx_runtime_1.jsx)(ColorSwatches, { selected: color, onPick: onPick, testIDPrefix: "reader-palette-color" }) }));
 }
 /** One sheet, two lists: «بەت بەلگىسى» and «بويالغان يەرلەر». */
-function ReaderSheet({ pages, bookmarks, highlights, initialTab, onOpenBookmark, onOpenHighlight, onDeleteBookmark, onDeleteHighlight, onClose }) {
+function ReaderSheet({ pages, bookmarks, highlights, initialTab, onOpenBookmark, onOpenHighlight, onDeleteBookmark, onDeleteHighlight, onOpenPrintedCopy, onClose }) {
     const { colors } = (0, theme_2.useAppTheme)();
     const [tab, setTab] = (0, react_1.useState)(initialTab);
     const numberOf = (pageId) => pages.find((p) => p.id === pageId)?.number ?? 0;
     const bm = [...bookmarks].sort((a, b) => numberOf(a.pageId) - numberOf(b.pageId));
     const hl = [...highlights].sort((a, b) => numberOf(a.pageId) - numberOf(b.pageId) || a.y - b.y);
     const label = (pageId) => `${numberOf(pageId)}${strings_1.READING_LABELS.pageSuffix}`;
-    return ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-sheet", style: [styles.sheet, { backgroundColor: colors.paper, borderColor: colors.border }], children: [(0, jsx_runtime_1.jsxs)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.sheetHead), children: [(0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "heading", style: styles.sheetTitle, children: strings_1.READING_LABELS.panel }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-sheet-close", accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.close, onPress: onClose, style: styles.iconButton, children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "close", size: 24, color: colors.primary }) })] }), (0, jsx_runtime_1.jsx)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.tabs), children: ['bookmarks', 'highlights'].map((id) => ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: `reader-sheet-tab-${id}`, accessibilityRole: "tab", accessibilityState: { selected: tab === id }, onPress: () => setTab(id), style: [styles.tab, { backgroundColor: tab === id ? colors.primary : colors.surface }], children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { style: { color: tab === id ? colors.paper : colors.primary, fontWeight: '700' }, children: id === 'bookmarks' ? strings_1.READING_LABELS.bookmark : strings_1.READING_LABELS.highlights }) }, id))) }), (0, jsx_runtime_1.jsx)(react_native_1.ScrollView, { contentContainerStyle: styles.list, children: tab === 'bookmarks'
+    return ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: "reader-sheet", style: [styles.sheet, { backgroundColor: colors.paper, borderColor: colors.border }], children: [(0, jsx_runtime_1.jsxs)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.sheetHead), children: [(0, jsx_runtime_1.jsx)(AppText_1.AppText, { variant: "heading", style: styles.sheetTitle, children: strings_1.READING_LABELS.panel }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: "reader-sheet-close", accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.close, onPress: onClose, style: styles.iconButton, children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "close", size: 24, color: colors.primary }) })] }), (0, jsx_runtime_1.jsx)(react_native_1.View, { style: (0, rtl_1.rowStyle)(styles.tabs), children: ['bookmarks', 'highlights'].map((id) => ((0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: `reader-sheet-tab-${id}`, accessibilityRole: "tab", accessibilityState: { selected: tab === id }, onPress: () => setTab(id), style: [styles.tab, { backgroundColor: tab === id ? colors.primary : colors.surface }], children: (0, jsx_runtime_1.jsx)(AppText_1.AppText, { style: { color: tab === id ? colors.paper : colors.primary, fontWeight: '700' }, children: id === 'bookmarks' ? strings_1.READING_LABELS.bookmark : strings_1.READING_LABELS.highlights }) }, id))) }), onOpenPrintedCopy ? ((0, jsx_runtime_1.jsxs)(react_native_1.Pressable, { testID: "reader-printed-copy", accessibilityRole: "link", accessibilityLabel: strings_1.READING_LABELS.printedCopy, onPress: onOpenPrintedCopy, style: [(0, rtl_1.rowStyle)(styles.printed), { borderColor: colors.border, backgroundColor: colors.surface }], children: [(0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "book-outline", size: 20, color: colors.primary }), (0, jsx_runtime_1.jsx)(AppText_1.AppText, { style: { color: colors.primary, fontWeight: '700' }, children: strings_1.READING_LABELS.printedCopy })] })) : null, (0, jsx_runtime_1.jsx)(react_native_1.ScrollView, { contentContainerStyle: styles.list, children: tab === 'bookmarks'
                     ? bm.length === 0
                         ? (0, jsx_runtime_1.jsx)(AppText_1.AppText, { testID: "reader-sheet-empty", style: [styles.empty, { color: colors.mutedText }], children: strings_1.READING_LABELS.noBookmarks })
                         : bm.map((b) => ((0, jsx_runtime_1.jsxs)(react_native_1.View, { testID: `reader-bookmark-row-${b.pageId}`, style: [(0, rtl_1.rowStyle)(styles.row), { borderColor: colors.border }], children: [(0, jsx_runtime_1.jsxs)(react_native_1.Pressable, { accessibilityRole: "button", onPress: () => onOpenBookmark(b.pageId), style: [(0, rtl_1.rowStyle)(styles.rowMain)], children: [(0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "bookmark", size: 20, color: colors.primary }), (0, jsx_runtime_1.jsx)(AppText_1.AppText, { children: label(b.pageId) })] }), (0, jsx_runtime_1.jsx)(react_native_1.Pressable, { testID: `reader-bookmark-delete-${b.pageId}`, accessibilityRole: "button", accessibilityLabel: strings_1.READING_LABELS.delete, onPress: () => onDeleteBookmark(b.pageId), style: styles.iconButton, children: (0, jsx_runtime_1.jsx)(vector_icons_1.Ionicons, { name: "trash-outline", size: 22, color: colors.danger }) })] }, b.pageId)))
@@ -75385,6 +75429,7 @@ const styles = react_native_1.StyleSheet.create({
     sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, top: '16%', borderTopLeftRadius: theme_1.radius.xxl, borderTopRightRadius: theme_1.radius.xxl, borderWidth: 1, zIndex: 20 },
     sheetHead: { alignItems: 'center', paddingStart: theme_1.spacing.md, paddingEnd: theme_1.spacing.xs },
     sheetTitle: { flex: 1, fontWeight: '700' },
+    printed: { alignItems: 'center', gap: theme_1.spacing.xs, marginHorizontal: theme_1.spacing.md, marginBottom: theme_1.spacing.xs, paddingHorizontal: theme_1.spacing.sm, paddingVertical: 10, borderWidth: 1, borderRadius: theme_1.radius.md },
     tabs: { gap: theme_1.spacing.xs, paddingHorizontal: theme_1.spacing.md, paddingVertical: theme_1.spacing.xs },
     tab: { flex: 1, minHeight: 40, borderRadius: theme_1.radius.md, alignItems: 'center', justifyContent: 'center' },
     list: { paddingHorizontal: theme_1.spacing.md, paddingBottom: theme_1.spacing.lg },
@@ -75414,6 +75459,7 @@ exports.READING_LABELS = {
     zoomIn: 'چوڭايتىش',
     zoomOut: 'كىچىكلىتىش',
     back: 'قايتىش',
+    printedCopy: 'باسما نۇسخىسىنى كۆرۈش',
     soundOff: 'بەت ئاۋازىنى ئۆچۈرۈش',
     soundOn: 'بەت ئاۋازىنى ئېچىش',
     panel: 'بەت بەلگىسى ۋە بويالغان يەرلەر',
@@ -75450,6 +75496,8 @@ exports.CATALOG_STRINGS = {
     emptyMessage: 'ھەقسىز ئوقۇش ئەسەرلىرى قوشۇلغاندا بۇ يەردە كۆرۈنىدۇ.',
     loadFailedTitle: 'يۈكلىيەلمىدۇق',
     loadFailedMessage: 'ئەسەر تىزىملىكىنى يۈكلىيەلمىدۇق. قايتا سىناڭ.',
+    unavailableTitle: 'بۇ ئەسەر ھازىر ئوقۇشقا ئوچۇق ئەمەس',
+    unavailableMessage: 'بۇ ئەسەر يوشۇرۇلغان ياكى ئېلىۋېتىلگەن بولۇشى مۇمكىن.',
     openFailedMessage: 'بۇ ئەسەرنى ئاچالمىدۇق. قايتا سىناڭ.',
     noAuthor: '',
 };
@@ -76443,6 +76491,24 @@ function viewOnRect(rect, base, viewport, zoom = 2.5) {
 }, {"./types":280}],
 294: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.fetchStorefrontBookById = fetchStorefrontBookById;
+exports.fetchStorefrontBooksByIds = fetchStorefrontBooksByIds;
+// A storefront book by id for the reader's printed-copy link: window.__favBooks[id], null when the storefront does not return it.
+async function fetchStorefrontBookById(id) {
+    const all = window;
+    if (all.__bookLookupFails)
+        return { data: { book: null }, error: true };
+    return { data: { book: (all.__favBooks ?? {})[id] ?? null }, error: false };
+}
+// Books for the Favorites tab: window.__favBooks = { [id]: book }.
+async function fetchStorefrontBooksByIds(ids) {
+    const all = window.__favBooks ?? {};
+    return { data: { books: ids.map((id) => all[id]).filter(Boolean) }, error: false };
+}
+
+}, {}],
+295: [function (module, exports, require, process) {"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
 exports.SAVE_RETRY_DELAYS_MS = exports.POSITION_SAVE_DELAY_MS = void 0;
 exports.useReadingRecord = useReadingRecord;
 const react_1 = require("react");
@@ -76572,8 +76638,8 @@ function useReadingRecord(edition) {
     return { record, problem, update, savePosition, flush };
 }
 
-}, {"react":4,"react-native":17,"./annotations":291,"./readingStore":295}],
-295: [function (module, exports, require, process) {"use strict";
+}, {"react":4,"react-native":17,"./annotations":291,"./readingStore":296}],
+296: [function (module, exports, require, process) {"use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -76584,8 +76650,8 @@ const storage_1 = require("./storage");
 /** One device-local store for the whole app (the same AsyncStorage the cart, favorites and recently-viewed lists use). */
 exports.readingStore = (0, storage_1.createReadingStore)(async_storage_1.default);
 
-}, {"@react-native-async-storage/async-storage":282,"./storage":296}],
-296: [function (module, exports, require, process) {"use strict";
+}, {"@react-native-async-storage/async-storage":282,"./storage":297}],
+297: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.readingCorruptKey = exports.readingKey = exports.READING_KEY_PREFIX = void 0;
 exports.parseReadingRecord = parseReadingRecord;
@@ -76735,7 +76801,7 @@ function createReadingStore(storage) {
 }
 
 }, {"./annotations":291,"./types":280}],
-297: [function (module, exports, require, process) {"use strict";
+298: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ScreenState = ScreenState;
 const jsx_runtime_1 = require("react/jsx-runtime");
@@ -76784,8 +76850,8 @@ const styles = react_native_1.StyleSheet.create({
     },
 });
 
-}, {"react/jsx-runtime":1,"@expo/vector-icons":273,"react-native":17,"@/components/AppText":275,"@/components/PrimaryButton":298,"@/constants/theme":276,"@/lib/rtl":267,"@/lib/theme":277}],
-298: [function (module, exports, require, process) {"use strict";
+}, {"react/jsx-runtime":1,"@expo/vector-icons":273,"react-native":17,"@/components/AppText":275,"@/components/PrimaryButton":299,"@/constants/theme":276,"@/lib/rtl":267,"@/lib/theme":277}],
+299: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PrimaryButton = PrimaryButton;
 const jsx_runtime_1 = require("react/jsx-runtime");
@@ -76827,7 +76893,7 @@ const styles = react_native_1.StyleSheet.create({
 });
 
 }, {"react/jsx-runtime":1,"react-native":17,"@/components/AppText":275,"@/constants/theme":276,"@/lib/theme":277}],
-299: [function (module, exports, require, process) {"use strict";
+300: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.V2StackHeader = V2StackHeader;
 const jsx_runtime_1 = require("react/jsx-runtime");
@@ -76882,7 +76948,7 @@ const styles = react_native_1.StyleSheet.create({
 });
 
 }, {"react/jsx-runtime":1,"@expo/vector-icons":273,"expo-router":270,"react-native":17,"react-native-safe-area-context":271,"@/components/AppText":275,"@/constants/theme":276,"@/lib/rtl":267,"@/lib/theme":277}],
-300: [function (module, exports, require, process) {"use strict";
+301: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.READING_API_BASE = exports.emptySource = void 0;
 exports.createFixtureSource = createFixtureSource;
@@ -76922,7 +76988,9 @@ async function getJson(fetchImpl, url, timeoutMs) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+        // Visibility checks must reach the backend instead of reusing a cached public manifest/catalog. `cache` is honoured by web fetch;
+        // React Native's fetch ignores it, so the request also says no-cache in a header (the native HTTP stack revalidates on it).
+        const res = await fetchImpl(url, { headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }, signal: controller.signal, cache: 'no-store' });
         if (res.status === 404)
             return { ok: false, reason: 'notFound' };
         if (!res.ok)
@@ -77020,8 +77088,8 @@ function getReadingSource() {
     return cached;
 }
 
-}, {"./validate":301,"./devFixture":302}],
-301: [function (module, exports, require, process) {"use strict";
+}, {"./validate":302,"./devFixture":303}],
+302: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseEditionSummary = parseEditionSummary;
 exports.parseEdition = parseEdition;
@@ -77119,7 +77187,7 @@ function parseEdition(raw, options = {}) {
 }
 
 }, {}],
-302: [function (module, exports, require, process) {"use strict";
+303: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.devFixtureEdition = exports.DEV_FIXTURE_VERSION = exports.DEV_FIXTURE_EDITION_ID = void 0;
 exports.DEV_FIXTURE_EDITION_ID = 'dev-fixture-100-questions';
@@ -77156,42 +77224,42 @@ exports.devFixtureEdition = {
     ],
 };
 
-}, {"../../assets/reading-dev-fixture/fit_001.webp":303,"../../assets/reading-dev-fixture/zoom_001.webp":304,"../../assets/reading-dev-fixture/fit_002.webp":305,"../../assets/reading-dev-fixture/zoom_002.webp":306,"../../assets/reading-dev-fixture/fit_003.webp":307,"../../assets/reading-dev-fixture/zoom_003.webp":308,"../../assets/reading-dev-fixture/fit_006.webp":309,"../../assets/reading-dev-fixture/zoom_006.webp":310,"../../assets/reading-dev-fixture/fit_007.webp":311,"../../assets/reading-dev-fixture/zoom_007.webp":312,"../../assets/reading-dev-fixture/fit_040.webp":313,"../../assets/reading-dev-fixture/zoom_040.webp":314,"../../assets/reading-dev-fixture/fit_082.webp":315,"../../assets/reading-dev-fixture/zoom_082.webp":316,"../../assets/reading-dev-fixture/fit_100.webp":317,"../../assets/reading-dev-fixture/zoom_100.webp":318,"../../assets/reading-dev-fixture/fit_150.webp":319,"../../assets/reading-dev-fixture/zoom_150.webp":320}],
-303: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_001","type":"webp","scales":[1]});
+}, {"../../assets/reading-dev-fixture/fit_001.webp":304,"../../assets/reading-dev-fixture/zoom_001.webp":305,"../../assets/reading-dev-fixture/fit_002.webp":306,"../../assets/reading-dev-fixture/zoom_002.webp":307,"../../assets/reading-dev-fixture/fit_003.webp":308,"../../assets/reading-dev-fixture/zoom_003.webp":309,"../../assets/reading-dev-fixture/fit_006.webp":310,"../../assets/reading-dev-fixture/zoom_006.webp":311,"../../assets/reading-dev-fixture/fit_007.webp":312,"../../assets/reading-dev-fixture/zoom_007.webp":313,"../../assets/reading-dev-fixture/fit_040.webp":314,"../../assets/reading-dev-fixture/zoom_040.webp":315,"../../assets/reading-dev-fixture/fit_082.webp":316,"../../assets/reading-dev-fixture/zoom_082.webp":317,"../../assets/reading-dev-fixture/fit_100.webp":318,"../../assets/reading-dev-fixture/zoom_100.webp":319,"../../assets/reading-dev-fixture/fit_150.webp":320,"../../assets/reading-dev-fixture/zoom_150.webp":321}],
+304: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_001","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-304: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_001","type":"webp","scales":[1]});
+305: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_001","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-305: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_002","type":"webp","scales":[1]});
+306: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_002","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-306: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_002","type":"webp","scales":[1]});
+307: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_002","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-307: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_003","type":"webp","scales":[1]});
+308: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_003","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-308: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_003","type":"webp","scales":[1]});
+309: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_003","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-309: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_006","type":"webp","scales":[1]});
+310: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_006","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-310: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_006","type":"webp","scales":[1]});
+311: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_006","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-311: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_007","type":"webp","scales":[1]});
+312: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_007","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-312: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_007","type":"webp","scales":[1]});
+313: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_007","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-313: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_040","type":"webp","scales":[1]});
+314: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_040","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-314: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_040","type":"webp","scales":[1]});
+315: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_040","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-315: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_082","type":"webp","scales":[1]});
+316: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_082","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-316: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_082","type":"webp","scales":[1]});
+317: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_082","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-317: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_100","type":"webp","scales":[1]});
+318: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_100","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-318: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_100","type":"webp","scales":[1]});
+319: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_100","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-319: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_150","type":"webp","scales":[1]});
+320: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"fit_150","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}],
-320: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_150","type":"webp","scales":[1]});
+321: [function (module, exports, require, process) {module.exports = require('react-native-web/dist/cjs/modules/AssetRegistry').registerAsset({"httpServerLocation":"/assets-harness","name":"zoom_150","type":"webp","scales":[1]});
 }, {"react-native-web/dist/cjs/modules/AssetRegistry":178}]};
 var cache = {};
 function load(id) {
