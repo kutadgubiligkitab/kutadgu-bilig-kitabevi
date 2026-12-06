@@ -279,7 +279,17 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/catalog-bibliography.js",
     "/supabase-config.js"
   ];
-  assert.deepStrictEqual(workerFirst, reviewedWorkerFirst);
+  // The preview Worker also serves the browser harness (only with its preview key). Production never does.
+  const previewReviewed = reviewedWorkerFirst.flatMap((p) => (p === "/api/*" ? [p, "/reading-preview-harness/*"] : [p]));
+  assert.deepStrictEqual(workerFirst, previewReviewed, "preview list: the reviewed list plus the harness path");
+  const production = config.env && config.env.production;
+  assert.ok(production && production.assets, "production has its own assets block (it does not inherit the preview list)");
+  assert.deepStrictEqual(production.assets.run_worker_first, reviewedWorkerFirst, "production list: the reviewed list, without the harness path");
+  assert.equal(production.assets.run_worker_first.includes("/reading-preview-harness/*"), false, "the harness is never routed in production");
+  assert.equal(production.assets.binding, "ASSETS");
+  assert.equal(production.assets.directory, ".");
+  assert.equal(production.assets.html_handling, "none");
+  assert.equal(production.assets.not_found_handling, "none");
   for (const blocked of ["/*", "/*.css", "/*.js", "/*.png", "/*.webp", "/*.woff2"]) {
     assert.equal(workerFirst.includes(blocked), false, blocked);
   }
@@ -1209,7 +1219,7 @@ jobs.push(test("app link files are public and other dot paths stay denied", asyn
   const apple = await (await preview.dispatch(request("https://www.kutadgubilik.com/.well-known/apple-app-site-association"), env, deps)).json();
   assert.strictEqual(apple.applinks.details.length, 1);
   assert.strictEqual(apple.applinks.details[0].appID, "8QU554PCLF.com.kutadgubilig.kitabevi");
-  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*"]);
+  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*", "/read/*"]);
   const denied = ["/.git/config", "/.env", "/.vercel/project.json", "/.well-known/secret", "/.well-known/assetlinks.json.bak"];
   for (const filePath of denied) {
     assert.strictEqual(preview.classifyPath(filePath, "").kind, "deny");
