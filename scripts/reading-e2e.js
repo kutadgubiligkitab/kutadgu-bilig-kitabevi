@@ -185,6 +185,28 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     assert.strictEqual((await get(new URL(withZoom.zoom.source.uri).pathname)).status, 200);
     pass("public catalog + manifest + page delivery", "catalog fields exactly the contract; manifest 72 pages rtl; fit/zoom WebP served; no private field in any public body; cache-control private,max-age=300");
 
+    // ---- F2. short-lived signed page URLs against the real stack (secret turned on only for this block) ---------------------
+    process.env.READING_E2E_URL_SECRET = "e2e-url-secret-0123456789abcdef0123456789";
+    try {
+      const sm = (await get("/api/reading/editions/bk-1")).body;
+      const su = new URL(sm.pages[0].fit.source.uri);
+      assert.ok(/^\d{10}$/.test(su.searchParams.get("exp")) && /^[0-9a-f]{64}$/.test(su.searchParams.get("sig")), "manifest URLs are signed");
+      const ttl = Number(su.searchParams.get("exp")) - Math.floor(Date.now() / 1000);
+      assert.ok(ttl > 590 && ttl <= 600, "10-minute lifetime, got " + ttl);
+      const ok = await get(su.pathname + su.search); assert.strictEqual(ok.status, 200); assert.strictEqual(ok.body.subarray(8, 12).toString(), "WEBP");
+      const zoomU = new URL(sm.pages.find((p) => p.zoom).zoom.source.uri); assert.strictEqual((await get(zoomU.pathname + zoomU.search)).status, 200);
+      assert.strictEqual((await get(su.pathname)).status, 403, "missing signature");
+      assert.strictEqual((await get(su.pathname + "?exp=" + su.searchParams.get("exp"))).status, 403, "missing sig");
+      const badSig = su.searchParams.get("sig").replace(/^./, (c) => (c === "0" ? "1" : "0"));
+      assert.strictEqual((await get(su.pathname + "?exp=" + su.searchParams.get("exp") + "&sig=" + badSig)).status, 403, "modified signature");
+      assert.strictEqual((await get(su.pathname + "?exp=" + (Number(su.searchParams.get("exp")) + 3600) + "&sig=" + su.searchParams.get("sig"))).status, 403, "extended expiry");
+      const past = Math.floor(Date.now() / 1000) - 5;
+      assert.strictEqual((await get(su.pathname + "?exp=" + past + "&sig=" + su.searchParams.get("sig"))).status, 403, "expired (exp in the past)");
+      assert.strictEqual((await get(su.pathname.replace("/p0001/", "/p0002/") + su.search)).status, 200, "one signature covers the edition version");
+      assert.strictEqual((await get("/api/reading/asset/bk-1/v1/p0001/source.pdf" + su.search)).status, 404, "no source document is addressable");
+      pass("signed page URLs (real stack)", "10-minute signed fit/zoom served; missing / modified / extended / past-expiry signature refused (403); publication gate unchanged; no source path");
+    } finally { delete process.env.READING_E2E_URL_SECRET; }
+
     // ---- G. linked metadata and unreviewed edits ---------------------------------------------------------------------------
     sql("update books set title='Renamed Title', author='New Author' where id=1");
     let c2 = (await get("/api/reading/editions")).body[0];

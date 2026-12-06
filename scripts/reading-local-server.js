@@ -110,7 +110,7 @@ function start({ port, pgrst, bucketDir, previewKey, dispatchEnv }) {
         const init = { method: req.method, headers };
         if (req.method !== "GET" && req.method !== "HEAD") { init.body = Readable.toWeb(req); init.duplex = "half"; }
         const request = new Request("https://www.kutadgubilik.com" + req.url, init);
-        const response = await dispatch.dispatch(request, Object.assign({ KUTADGU_HOST_MODE: "production", READING: bucket }, previewKey ? { READING_PREVIEW_KEY: previewKey } : {}, dispatchEnv ? { READING_DISPATCH_TOKEN: dispatchEnv.token, READING_DISPATCH_API: dispatchEnv.api } : {}), { fetchImpl });
+        const response = await dispatch.dispatch(request, Object.assign({ KUTADGU_HOST_MODE: "production", READING: bucket }, process.env.READING_E2E_URL_SECRET ? { READING_URL_SECRET: process.env.READING_E2E_URL_SECRET } : {}, previewKey ? { READING_PREVIEW_KEY: previewKey } : {}, dispatchEnv ? { READING_DISPATCH_TOKEN: dispatchEnv.token, READING_DISPATCH_API: dispatchEnv.api } : {}), { fetchImpl });
         const out = {}; response.headers.forEach((v, k) => { out[k] = v; });
         res.writeHead(response.status, out); return res.end(Buffer.from(await response.arrayBuffer()));
       }

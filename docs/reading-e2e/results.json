@@ -13,7 +13,7 @@
  },
  {
   "name": "preparation",
-  "detail": "72 pages in 22s, blank=1, total 9.9 MB, verified=true; published by the server from the stored intent"
+  "detail": "72 pages in 27s, blank=1, total 11.2 MB, verified=true; published by the server from the stored intent"
  },
  {
   "name": "publish gating",
@@ -30,6 +30,10 @@
  {
   "name": "public catalog + manifest + page delivery",
   "detail": "catalog fields exactly the contract; manifest 72 pages rtl; fit/zoom WebP served; no private field in any public body; cache-control private,max-age=300"
+ },
+ {
+  "name": "signed page URLs (real stack)",
+  "detail": "10-minute signed fit/zoom served; missing / modified / extended / past-expiry signature refused (403); publication gate unchanged; no source path"
  },
  {
   "name": "linked metadata",
