@@ -75844,7 +75844,7 @@ function useReaderKeepAwake() {
 }, {"expo-router":270,"react":4,"react-native":17,"@/lib/reading/keepAwake":287}],
 287: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.KEEP_AWAKE_TAG_PREFIX = exports.KEEP_AWAKE_IDLE_MS = void 0;
+exports.KEEP_AWAKE_TAG_PREFIX = exports.RELEASE_RETRY_DELAYS_MS = exports.KEEP_AWAKE_IDLE_MS = void 0;
 exports.createKeepAwake = createKeepAwake;
 exports.createExpoKeepAwakeBackend = createExpoKeepAwakeBackend;
 /**
@@ -75857,6 +75857,8 @@ exports.createExpoKeepAwakeBackend = createExpoKeepAwakeBackend;
  */
 exports.KEEP_AWAKE_IDLE_MS = 10 * 60 * 1000;
 const INTERACTION_THROTTLE_MS = 1000;
+/** A failed release is retried with exponential backoff (1 s, 2 s, 4 s, 8 s), then abandoned: 5 attempts in all. */
+exports.RELEASE_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 const realTimers = {
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (h) => clearTimeout(h),
@@ -75871,7 +75873,10 @@ function createKeepAwake(backend, options = {}) {
     let idle = false;
     let timer = null;
     let lastReset = 0;
-    let applied = false;
+    let applied = false; // the lock is (possibly) held: stays true until a release is CONFIRMED
+    let releaseFailures = 0;
+    let retryTimer = null;
+    let gaveUp = false;
     let busy = false;
     let failedFor = false; // activation failed for the current wanted-episode; do not hammer it
     const wanted = () => mounted && focused && appActive && !idle;
@@ -75901,8 +75906,17 @@ function createKeepAwake(backend, options = {}) {
                 // Loop until applied matches wanted; each await may be overtaken by state changes.
                 for (;;) {
                     const want = wanted();
+                    if (want && applied) { // the held lock is wanted again: nothing to retry
+                        if (retryTimer !== null)
+                            timers.clearTimeout(retryTimer);
+                        retryTimer = null;
+                        releaseFailures = 0;
+                        gaveUp = false;
+                    }
                     if (want === applied)
                         break;
+                    if (!want && applied && (retryTimer !== null || gaveUp))
+                        break; // waiting out a backoff, or abandoned
                     if (want) {
                         if (failedFor)
                             break;
@@ -75916,21 +75930,33 @@ function createKeepAwake(backend, options = {}) {
                         }
                     }
                     else {
-                        // Deactivation may be asynchronous and may reject; either way the controller treats the lock as released
-                        // (no retry loop) and the rejection is consumed here, never left unhandled.
-                        applied = false;
+                        // Release may be asynchronous and may reject. Only a confirmed release clears `applied`; a failure keeps the lock
+                        // marked as held and schedules a bounded retry (which survives unmount, since it is not tied to the reader).
                         try {
                             await backend.deactivate();
+                            applied = false;
+                            releaseFailures = 0;
+                            gaveUp = false;
                         }
                         catch {
-                            /* nothing to do */
+                            releaseFailures += 1;
+                            if (releaseFailures > exports.RELEASE_RETRY_DELAYS_MS.length) {
+                                gaveUp = true;
+                            }
+                            else {
+                                retryTimer = timers.setTimeout(() => {
+                                    retryTimer = null;
+                                    reconcile();
+                                }, exports.RELEASE_RETRY_DELAYS_MS[releaseFailures - 1]);
+                            }
+                            break;
                         }
                     }
                 }
             }
             finally {
                 busy = false;
-                if (wanted() !== applied && !(wanted() && failedFor))
+                if (wanted() !== applied && !(wanted() && failedFor) && !(!wanted() && applied && (retryTimer !== null || gaveUp)))
                     reconcile();
             }
         })();
@@ -76010,8 +76036,12 @@ async function deactivateKeepAwake(tag = 'default') {
     log(`deactivate-start:${tag}`);
     if (w.__keepAwakeDeactivateDelay)
         await new Promise((r) => setTimeout(r, w.__keepAwakeDeactivateDelay));
-    if (w.__keepAwakeDeactivateFails) {
-        log('deactivate-fail');
+    // true = every release fails; a number = that many releases fail, then they succeed. A failed release keeps the tag held.
+    const f = w.__keepAwakeDeactivateFails;
+    if (f === true || (typeof f === 'number' && f > 0)) {
+        if (typeof f === 'number')
+            w.__keepAwakeDeactivateFails = f - 1;
+        log(`deactivate-fail:${tag}`);
         throw new Error('release failed');
     }
     w.__keepAwakeHeld = held().filter((t) => t !== tag);
