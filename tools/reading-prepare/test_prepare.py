@@ -289,5 +289,41 @@ class Failures(Base):
         self.assertTrue(P.verify(out, res["pages"]))
 
 
+class Cover(Base):
+    """The generated cover: a small WebP made from page 1 (or the first non-blank page), verified like the page images."""
+
+    def test_cover_is_made_from_page_one_and_verified(self):
+        res, out = self.prep("c1", [("bars", 3), ("bars", 5), ("bars", 7)])
+        cover = res["cover"]
+        self.assertIsNotNone(cover)
+        self.assertTrue(cover["key"].startswith("reading-pages/") and cover["key"].endswith("/cover.webp"), cover["key"])
+        self.assertLessEqual(cover["w"], P.COVER_WIDTH)
+        self.assertEqual(res["report"]["coverBytes"], cover["bytes"])
+        self.assertTrue(res["report"]["verified"], res["report"]["problems"])
+        with Image.open(os.path.join(out, cover["key"])) as img:
+            self.assertEqual(img.format, "WEBP")
+            self.assertEqual(img.size, (cover["w"], cover["h"]))
+        # same proportions as page 1 (W x H = 600 x 800)
+        self.assertAlmostEqual(cover["h"] / cover["w"], H / W, delta=0.01)
+
+    def test_blank_first_page_uses_the_first_readable_page(self):
+        res, out = self.prep("c2", ["blank", ("bars", 6)])
+        self.assertIsNotNone(res["cover"])
+        self.assertTrue(res["pages"][0]["blank"])
+        self.assertTrue(res["report"]["verified"], res["report"]["problems"])
+
+    def test_all_blank_document_has_no_generated_cover(self):
+        res, _ = self.prep("c3", ["blank", "blank"])
+        self.assertIsNone(res["cover"])
+        self.assertEqual(res["report"]["coverBytes"], 0)
+        self.assertTrue(res["report"]["verified"], res["report"]["problems"])
+
+    def test_a_damaged_cover_is_detected(self):
+        res, out = self.prep("c4", [("bars", 4)])
+        with open(os.path.join(out, res["cover"]["key"]), "r+b") as f:
+            f.truncate(max(1, res["cover"]["bytes"] // 2))
+        self.assertTrue(P.verify(out, res["pages"], res["cover"]))
+
+
 if __name__ == "__main__":
     unittest.main()

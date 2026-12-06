@@ -28,6 +28,8 @@ from PIL import Image
 
 FIT_WIDTH = 1170
 ZOOM_WIDTH = 1945
+COVER_WIDTH = 480            # the generated cover (page 1, or the first non-blank page) is a small lossy WebP
+COVER_QUALITY = 82
 MAX_PAGES = 5000
 MAX_SOURCE_BYTES = 1024 * 1024 * 1024
 MAX_PAGE_PT = 14400.0          # 200 inches: anything larger is not a book page
@@ -241,6 +243,18 @@ def add_watermark(img):
     return out
 
 
+def make_cover(fit_bytes):
+    """A small cover image from the fit image of a page (already watermarked). Returns (bytes, width, height)."""
+    with Image.open(io.BytesIO(fit_bytes)) as im:
+        im.load()
+        src = im.convert("RGB")
+    w = min(COVER_WIDTH, src.size[0])
+    h = max(1, round(src.size[1] * w / src.size[0]))
+    out = src.resize((w, h), Image.LANCZOS)
+    buf = io.BytesIO(); out.save(buf, "WEBP", quality=COVER_QUALITY, method=4)
+    return buf.getvalue(), w, h
+
+
 def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     pw, ph = info["sizes"][n]
     native = info["native"].get(n, 0)
@@ -346,7 +360,18 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 page[variant] = {"key": key, "w": e[variant]["w"], "h": e[variant]["h"], "bytes": e[variant]["bytes"], "mode": e[variant]["mode"],
                                  "psnr": e[variant]["psnr"], "inkLoss": e[variant]["inkLoss"]}
         pages.append(page)
-    problems = verify(out_dir, pages)
+    # The cover is made from page 1, or from the first page that is not blank. No readable page means no generated cover.
+    cover = None
+    source = next((e for e in entries if not e["blank"]), None)
+    if source is not None:
+        data, cw, ch = make_cover(source["_files"]["fit"])
+        cover_key = prefix + "cover.webp"
+        local = os.path.join(out_dir, cover_key)
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        with open(local, "wb") as f:
+            f.write(data)
+        cover = {"key": cover_key, "w": cw, "h": ch, "bytes": len(data)}
+    problems = verify(out_dir, pages, cover)
     modes = {}
     for p in pages:
         for v in ("fit", "zoom"):
@@ -359,11 +384,12 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
         "verified": not problems, "problems": problems[:20], "sourceBytes": info["bytes"], "pages": total,
         "blankPages": sum(1 for p in pages if p["blank"]), "matchedPreviousIds": matched,
         "fitBytes": fit_total, "zoomBytes": zoom_total, "totalBytes": fit_total + zoom_total,
+        "coverBytes": cover["bytes"] if cover else 0,
         "encodeModes": modes, "minLossyPsnr": min(psnrs) if psnrs else None,
         "maxInkLoss": max([p[v]["inkLoss"] for p in pages for v in ("fit", "zoom") if v in p] or [0]),
         "params": {k: params[k] for k in ("fitWidth", "zoomWidth", "colorQuality", "grayMode", "grayQuality", "minPsnr", "maxInkLoss", "blankInk")},
     }
-    result = {"sourcePages": total, "sourceSha256": sha256_file(pdf), "report": report, "pages": [
+    result = {"sourcePages": total, "sourceSha256": sha256_file(pdf), "report": report, "cover": cover, "pages": [
         {k: v for k, v in p.items() if k in ("id", "ord", "blank", "fp", "fit", "zoom")} for p in pages]}
     for p in result["pages"]:
         for v in ("fit", "zoom"):
@@ -372,23 +398,23 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     return result
 
 
-def verify(out_dir, pages):
+def verify(out_dir, pages, cover=None):
     """Reads every output file back: it must exist, match its recorded size and decode to its recorded dimensions."""
     problems = []
-    for p in pages:
-        for v in ("fit", "zoom"):
-            if v not in p:
-                continue
-            path = os.path.join(out_dir, p[v]["key"])
-            try:
-                if os.path.getsize(path) != p[v]["bytes"]:
-                    problems.append("%s: size differs" % p[v]["key"]); continue
-                with Image.open(path) as im:
-                    im.load()
-                    if im.size != (p[v]["w"], p[v]["h"]):
-                        problems.append("%s: dimensions differ" % p[v]["key"])
-            except Exception as e:  # noqa: BLE001 - any read failure means unverified
-                problems.append("%s: %s" % (p[v]["key"], e))
+    descs = [p[v] for p in pages for v in ("fit", "zoom") if v in p]
+    if cover is not None:
+        descs.append(cover)
+    for d in descs:
+        path = os.path.join(out_dir, d["key"])
+        try:
+            if os.path.getsize(path) != d["bytes"]:
+                problems.append("%s: size differs" % d["key"]); continue
+            with Image.open(path) as im:
+                im.load()
+                if im.size != (d["w"], d["h"]):
+                    problems.append("%s: dimensions differ" % d["key"])
+        except Exception as e:  # noqa: BLE001 - any read failure means unverified
+            problems.append("%s: %s" % (d["key"], e))
     return problems
 
 

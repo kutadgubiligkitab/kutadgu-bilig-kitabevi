@@ -191,8 +191,15 @@ async function assetSignatureValid(secret, editionId, version, exp, sig, nowMs) 
   return sameString(await hmacHex(secret, editionId + "/" + version + "/" + exp), String(sig));
 }
 
+/** Covers served by this Worker (generated covers and the first-page fallback) carry the same signature as the page images. */
+async function signedSummary(summary, editionId, version, base, secret, nowMs) {
+  if (!summary.cover || !secret || summary.cover.uri.indexOf(base + "/api/reading/asset/") !== 0) return summary;
+  const q = await signAssets(secret, editionId, version, nowMs);
+  return Object.assign({}, summary, { cover: { uri: summary.cover.uri + "?exp=" + q.exp + "&sig=" + q.sig } });
+}
+
 async function manifestOf(m, base, secret, nowMs) {
-  const out = summaryOf(m, base);
+  const out = await signedSummary(summaryOf(m, base), m.editionId, m.version, base, secret, nowMs);
   out.direction = "rtl";
   const q = secret ? await signAssets(secret, m.editionId, m.version, nowMs) : null;
   const suffix = q ? "?exp=" + q.exp + "&sig=" + q.sig : "";
@@ -257,8 +264,11 @@ async function handlePublic(request, env, deps, parts, method) {
   if (parts[0] === "editions" && parts.length === 1) {
     const r = await rpc(fetchImpl, pk ? "reading_preview_editions" : "reading_public_editions", pk ? { p_key: pk } : {});
     if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
-    const list = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); }).map(function (i) { return summaryOf(i, base); });
-    return json(200, list, { "Cache-Control": shared });
+    const secret = urlSecretOf(env);
+    const items = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); });
+    const list = await Promise.all(items.map(function (i) { return signedSummary(summaryOf(i, base), i.editionId, i.version, base, secret, now); }));
+    // With signed covers the list is private, like the manifest: a shared cache must not hold a URL past its lifetime.
+    return json(200, list, { "Cache-Control": secret ? "private, no-store" : shared });
   }
   if (parts[0] === "editions" && parts.length === 2) {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
@@ -269,7 +279,7 @@ async function handlePublic(request, env, deps, parts, method) {
     return json(200, await manifestOf(r.body, base, urlSecretOf(env), now), { "Cache-Control": urlSecretOf(env) ? "private, no-store" : shared });
   }
   if (parts[0] === "asset" && parts.length === 5) {
-    const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : "";
+    const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : parts[4] === "cover.webp" ? "cover" : "";
     const ids = [parts[1], parts[2], parts[3]];
     if (!variant || !ids.every(function (v) { return ID_RE.test(v); })) return fail(404, "not_found");
     const urlSecret = urlSecretOf(env);

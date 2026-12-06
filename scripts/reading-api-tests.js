@@ -286,5 +286,31 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(await res.json(), []);
-  console.log("reading api tests: PASS");
+    // --- generated covers: signed with the same secret as the page images; the cover variant is served through the same gate
+  {
+    const SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
+    const cst = { editions: [{ editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "/api/reading/asset/bk-1/v3/cover/cover.webp", bookId: 1, pageCount: 2 }],
+      manifest: {}, assets: { "bk-1/v3/cover/cover": "reading-pages/V/cover.webp" }, upload: null };
+    const cb = backend(cst); const cbucket = fakeBucket({ "reading-pages/V/cover.webp": "COVER" });
+    api.__resetGateMemo();
+    const env = { READING: cbucket, READING_URL_SECRET: SECRET };
+    const now = () => 1700000000000; // a real epoch clock: the expiry in the URL has 10 digits
+    let rr = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: cb.fetchImpl, now });
+    assert.strictEqual(rr.status, 200);
+    assert.strictEqual(rr.headers.get("cache-control"), "private, no-store", "signed covers are never held by a shared cache");
+    const u = new URL((await rr.json())[0].cover.uri);
+    assert.strictEqual(u.pathname, "/api/reading/asset/bk-1/v3/cover/cover.webp");
+    assert.ok(u.searchParams.get("exp") && /^[0-9a-f]{64}$/.test(u.searchParams.get("sig")), "the cover URL is signed");
+    rr = await api.handleReading(new Request("https://www.kutadgubilik.com" + u.pathname + u.search), env, { fetchImpl: cb.fetchImpl, now });
+    assert.strictEqual(rr.status, 200);
+    assert.strictEqual(rr.headers.get("content-type"), "image/webp");
+    rr = await api.handleReading(req(u.pathname), env, { fetchImpl: cb.fetchImpl, now });
+    assert.strictEqual(rr.status, 403, "an unsigned cover request is refused when signing is on");
+    rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/cover/fit.webp" + u.search), env, { fetchImpl: cb.fetchImpl, now });
+    assert.strictEqual(rr.status, 404, "a validly signed request for a page named cover finds no page image");
+    rr = await api.handleReading(req("/api/reading/editions"), { READING: cbucket }, { fetchImpl: cb.fetchImpl, now });
+    assert.strictEqual((await rr.json())[0].cover.uri, "https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/cover/cover.webp", "without a secret the URL is as before");
+  }
+
+console.log("reading api tests: PASS");
 })().catch((e) => { console.error(e); process.exit(1); });

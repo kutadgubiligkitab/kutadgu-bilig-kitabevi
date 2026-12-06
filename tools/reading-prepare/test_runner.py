@@ -65,6 +65,10 @@ class Runner(unittest.TestCase):
             self.assertEqual(len(st.o[k]), n)
             self.assertTrue(k.startswith("reading-pages/VER/"))
         self.assertNotIn(self.job["sourceKey"], st.deleted)       # the private source is never removed by the runner
+        self.assertIsNotNone(res["cover"], "a generated cover is part of the result")
+        self.assertIn(res["cover"]["key"], st.o, "the cover is uploaded")
+        self.assertEqual(len(st.o[res["cover"]["key"]]), res["cover"]["bytes"])
+        self.assertTrue(res["cover"]["key"].startswith("reading-pages/VER/"))
 
     def test_upload_failure_reports_and_leaves_no_partial_pages(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}, fail_after=2); rpc = FakeRpc(self.job)

@@ -69,10 +69,13 @@ class R2Storage:
 
 
 def page_keys(result):
+    """Every object the result refers to: the page images and, when there is one, the generated cover."""
     for p in result["pages"]:
         for v in ("fit", "zoom"):
             if v in p:
                 yield p[v]["key"], p[v]["bytes"]
+    if result.get("cover"):
+        yield result["cover"]["key"], result["cover"]["bytes"]
 
 
 def run_once(rpc, storage, workdir=None, log=print):
