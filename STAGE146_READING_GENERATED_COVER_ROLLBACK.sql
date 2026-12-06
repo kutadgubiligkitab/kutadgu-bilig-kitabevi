@@ -46,6 +46,7 @@ AS $$
       WHERE b.id = p_edition.book_id AND b.submission_status = 'approved' AND nullif(btrim(b.title), '') IS NOT NULL
     )
     ELSE jsonb_build_object('title', btrim(p_edition.title), 'author', btrim(coalesce(p_edition.author, '')),
+      -- an explicit cover wins; otherwise the first page of the PUBLISHED version is the cover (served by the same asset route)
       'cover', coalesce(p_edition.cover_url, (SELECT '/api/reading/asset/' || p_edition.edition_key || '/' || v.version || '/' || pg.page_id || '/fit.webp'
                                               FROM public.reading_versions v JOIN public.reading_pages pg ON pg.version_id = v.id AND pg.ord = 1
                                               WHERE v.id = p_edition.published_version_id)), 'bookId', NULL)

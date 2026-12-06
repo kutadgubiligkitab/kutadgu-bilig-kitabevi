@@ -37,5 +37,6 @@ $$;
 DROP TRIGGER IF EXISTS reading_editions_first_published ON public.reading_editions;
 DROP FUNCTION IF EXISTS public._reading_first_published();
 ALTER TABLE public.reading_editions DROP COLUMN IF EXISTS first_published_at;
+-- The EXECUTE revoke on _reading_first_published() is dropped together with the function (nothing to restore).
 
 COMMIT;

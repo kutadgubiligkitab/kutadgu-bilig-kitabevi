@@ -47,6 +47,9 @@ CREATE TRIGGER reading_editions_first_published
   BEFORE INSERT OR UPDATE OF published_at, first_published_at ON public.reading_editions
   FOR EACH ROW EXECUTE FUNCTION public._reading_first_published();
 
+-- Internal trigger function: no caller (PUBLIC, anon, authenticated) may execute it directly.
+REVOKE EXECUTE ON FUNCTION public._reading_first_published() FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.reading_public_editions()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
