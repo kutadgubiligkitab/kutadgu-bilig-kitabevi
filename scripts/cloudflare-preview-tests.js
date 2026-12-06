@@ -279,13 +279,14 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/catalog-bibliography.js",
     "/supabase-config.js"
   ];
-  // The preview Worker also serves the browser harness (only with its preview key). Production never does.
+  // The harness path is routed through the Worker in BOTH environments, so static assets never answer it. The Worker itself
+  // returns 404 for it unless READING_PREVIEW_KEY is set, which production never has (see the dispatch test).
   const previewReviewed = reviewedWorkerFirst.flatMap((p) => (p === "/api/*" ? [p, "/reading-preview-harness/*"] : [p]));
   assert.deepStrictEqual(workerFirst, previewReviewed, "preview list: the reviewed list plus the harness path");
   const production = config.env && config.env.production;
   assert.ok(production && production.assets, "production has its own assets block (it does not inherit the preview list)");
-  assert.deepStrictEqual(production.assets.run_worker_first, reviewedWorkerFirst, "production list: the reviewed list, without the harness path");
-  assert.equal(production.assets.run_worker_first.includes("/reading-preview-harness/*"), false, "the harness is never routed in production");
+  assert.deepStrictEqual(production.assets.run_worker_first, previewReviewed, "production list: the reviewed list plus the harness path (routed to the Worker, never to static assets)");
+  assert.ok(production.assets.run_worker_first.includes("/reading-preview-harness/*"), "production routes the harness path through the Worker");
   assert.equal(production.assets.binding, "ASSETS");
   assert.equal(production.assets.directory, ".");
   assert.equal(production.assets.html_handling, "none");
@@ -400,6 +401,20 @@ jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay inta
   assert.strictEqual(await head.text(), "");
   const hidden = await preview.dispatch(request("http://127.0.0.1:8787/.env"), {}, deps);
   assert.strictEqual(hidden.status, 404);
+}));
+
+jobs.push(test("production never serves the reader harness and never reads the asset set", async () => {
+  let assetReads = 0;
+  const env = {
+    KUTADGU_HOST_MODE: "production",
+    ASSETS: { fetch: async () => { assetReads += 1; return new Response("asset", { status: 200 }); } }
+  };
+  const deps = baseDeps(catalogFetch("ok"));
+  for (const path of ["/reading-preview-harness/reader.js", "/reading-preview-harness/index.html", "/reading-preview-harness/"]) {
+    const res = await preview.dispatch(request("https://www.kutadgubilik.com" + path), env, deps);
+    assert.strictEqual(res.status, 404, path);
+  }
+  assert.strictEqual(assetReads, 0, "no static asset read for the harness in production");
 }));
 
 jobs.push(test("production hosts are refused and R2 can be added beside Supabase in report-only CSP", async () => {
