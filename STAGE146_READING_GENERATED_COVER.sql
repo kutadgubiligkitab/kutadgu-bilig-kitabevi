@@ -5,6 +5,9 @@
 --  * _reading_meta(): an edition's cover is, in order: its explicit cover (book image / digital cover_url), the generated cover of the
 --    published version, and (digital editions only, as before) the first page of the published version. A missing cover stays NULL.
 --  * reading_public_asset() / reading_preview_asset(): a new variant 'cover' reads cover_key of the same gated versions as the page images.
+--  * Retention (reading_runner_retention_snapshot / _purge) knows about cover_key: a published or rollback cover is never a delete candidate.
+--  * A book without a shop image uses the generated cover, then page 1, the same order as digital editions.
+--  * _reading_generated_cover is not executable by PUBLIC, anon, authenticated or service_role.
 --  * Nothing here changes audience, publication or visibility. Existing versions have cover_key NULL until they are prepared again.
 BEGIN;
 SET LOCAL lock_timeout = '2s';
@@ -25,6 +28,8 @@ AS $$
   FROM public.reading_versions v
   WHERE v.id = p_edition.published_version_id AND v.cover_key IS NOT NULL
 $$;
+REVOKE ALL ON FUNCTION public._reading_generated_cover(public.reading_editions) FROM PUBLIC, anon, authenticated, service_role;
+
 
 CREATE OR REPLACE FUNCTION public._reading_meta(p_edition public.reading_editions)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
@@ -32,7 +37,11 @@ AS $$
   SELECT CASE
     WHEN p_edition.kind = 'book' THEN (
       SELECT jsonb_build_object('title', btrim(b.title), 'author', btrim(coalesce(b.author, '')),
-        'cover', coalesce(nullif(btrim(coalesce(b.image_url, '')), ''), public._reading_generated_cover(p_edition)), 'bookId', b.id)
+        -- the shop image wins; then the generated cover; then (as for digital editions) the first page of the PUBLISHED version
+        'cover', coalesce(nullif(btrim(coalesce(b.image_url, '')), ''), public._reading_generated_cover(p_edition),
+                          (SELECT '/api/reading/asset/' || p_edition.edition_key || '/' || v.version || '/' || pg.page_id || '/fit.webp'
+                           FROM public.reading_versions v JOIN public.reading_pages pg ON pg.version_id = v.id AND pg.ord = 1
+                           WHERE v.id = p_edition.published_version_id)), 'bookId', b.id)
       FROM public.books b
       WHERE b.id = p_edition.book_id AND b.submission_status = 'approved' AND nullif(btrim(b.title), '') IS NOT NULL
     )
@@ -129,6 +138,72 @@ AS $$
     AND (v.id = e.published_version_id OR (v.id = e.previous_version_id AND v.superseded_at > now() - interval '1 hour'))
     AND public._reading_meta(e) IS NOT NULL
     AND ((p_variant = 'cover' AND v.cover_key IS NOT NULL) OR (p_variant <> 'cover' AND p.page_id IS NOT NULL))
+$$;
+
+-- Retention: the generated cover is an object of its version (like the page images). The snapshot reports it, and the purge
+-- deletes it with the pages, except when another version still uses it. A purged version no longer has a cover key.
+CREATE OR REPLACE FUNCTION public.reading_runner_retention_snapshot(p_token text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  IF NOT public._reading_runner_ok(p_token) THEN RAISE EXCEPTION 'Runner not authorised' USING errcode = '42501'; END IF;
+  RETURN jsonb_build_object('now', now(), 'versions', coalesce((
+    SELECT jsonb_agg(jsonb_build_object(
+      'id', v.id, 'editionId', v.edition_id, 'seq', v.seq, 'status', v.status, 'editionStatus', e.status,
+      'createdAt', v.created_at, 'updatedAt', v.updated_at, 'preparedAt', v.prepared_at, 'supersededAt', v.superseded_at,
+      'sourceKey', v.source_key, 'sourceBytes', v.source_bytes, 'sourcePurgedAt', v.source_purged_at, 'pagesPurgedAt', v.pages_purged_at,
+      'isPublished', e.published_version_id = v.id, 'isPrevious', e.previous_version_id = v.id,
+      'activeJob', EXISTS (SELECT 1 FROM public.reading_jobs j WHERE j.version_id = v.id AND j.status IN ('queued', 'running')),
+      'coverKey', v.cover_key,
+      'pageBytes', coalesce((SELECT sum(coalesce(p.fit_bytes, 0) + coalesce(p.zoom_bytes, 0)) FROM public.reading_pages p WHERE p.version_id = v.id), 0),
+      'keys', coalesce((SELECT jsonb_agg(k) FROM (
+                 SELECT p.fit_key AS k FROM public.reading_pages p WHERE p.version_id = v.id
+                 UNION ALL SELECT p.zoom_key FROM public.reading_pages p WHERE p.version_id = v.id AND p.zoom_key IS NOT NULL
+                 UNION ALL SELECT v.cover_key WHERE v.cover_key IS NOT NULL) x), '[]'::jsonb)
+    ) ORDER BY v.edition_id, v.seq)
+    FROM public.reading_versions v JOIN public.reading_editions e ON e.id = v.edition_id), '[]'::jsonb));
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.reading_runner_retention_purge(p_token text, p_version_id uuid, p_kind text, p_min_age interval DEFAULT interval '24 hours')
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+DECLARE e public.reading_editions; v public.reading_versions; v_keys text[]; v_floor interval := greatest(coalesce(p_min_age, interval '24 hours'), interval '24 hours');
+BEGIN
+  IF NOT public._reading_runner_ok(p_token) THEN RAISE EXCEPTION 'Runner not authorised' USING errcode = '42501'; END IF;
+  IF p_kind IS NULL OR p_kind NOT IN ('pages', 'source') THEN RAISE EXCEPTION 'Unknown purge kind' USING errcode = '22023'; END IF;
+  SELECT * INTO e FROM public.reading_editions WHERE id = (SELECT edition_id FROM public.reading_versions WHERE id = p_version_id) FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Version not found' USING errcode = 'P0002'; END IF;
+  SELECT * INTO v FROM public.reading_versions WHERE id = p_version_id FOR UPDATE;
+  IF e.published_version_id = v.id OR e.previous_version_id = v.id THEN RAISE EXCEPTION 'Protected: published or rollback version' USING errcode = '55006'; END IF;
+  IF v.status IN ('uploading', 'uploaded', 'queued', 'preparing')
+     OR EXISTS (SELECT 1 FROM public.reading_jobs j WHERE j.version_id = v.id AND j.status IN ('queued', 'running')) THEN
+    RAISE EXCEPTION 'Protected: upload or preparation in progress' USING errcode = '55006';
+  END IF;
+  -- Repeating a purge that already happened is harmless, so it is answered before the age check (the first purge refreshed updated_at).
+  IF p_kind = 'pages' AND v.status = 'purged' THEN RETURN jsonb_build_object('versionId', v.id, 'kind', 'pages', 'keys', '[]'::jsonb, 'already', true); END IF;
+  IF p_kind = 'source' AND v.source_purged_at IS NOT NULL THEN RETURN jsonb_build_object('versionId', v.id, 'kind', 'source', 'sourceKey', NULL, 'already', true); END IF;
+  IF greatest(v.updated_at, coalesce(v.superseded_at, v.updated_at)) > now() - v_floor THEN
+    RAISE EXCEPTION 'Protected: within the delivery grace period' USING errcode = '55006';
+  END IF;
+  IF p_kind = 'pages' THEN
+    IF v.status <> 'prepared' THEN RAISE EXCEPTION 'Only a prepared version has page images to purge' USING errcode = '55006'; END IF;
+    SELECT coalesce(array_agg(DISTINCT k), ARRAY[]::text[]) INTO v_keys FROM (
+      SELECT p.fit_key AS k FROM public.reading_pages p WHERE p.version_id = v.id
+      UNION SELECT p.zoom_key FROM public.reading_pages p WHERE p.version_id = v.id AND p.zoom_key IS NOT NULL
+      UNION SELECT v.cover_key WHERE v.cover_key IS NOT NULL) x
+     WHERE k NOT IN (SELECT o.fit_key FROM public.reading_pages o WHERE o.version_id <> v.id
+                     UNION SELECT o.zoom_key FROM public.reading_pages o WHERE o.version_id <> v.id AND o.zoom_key IS NOT NULL
+                     UNION SELECT o.cover_key FROM public.reading_versions o WHERE o.id <> v.id AND o.cover_key IS NOT NULL);
+    DELETE FROM public.reading_pages WHERE version_id = v.id;
+    UPDATE public.reading_versions SET status = 'purged', pages_purged_at = now(), cover_key = NULL WHERE id = v.id;   -- updated_at is left alone: it is the age basis of the next purge
+    PERFORM public._reading_event(v.edition_id, v.id, 'pages_purged', jsonb_build_object('objects', coalesce(array_length(v_keys, 1), 0)));
+    RETURN jsonb_build_object('versionId', v.id, 'kind', 'pages', 'keys', to_jsonb(v_keys));
+  END IF;
+  UPDATE public.reading_versions SET source_purged_at = now() WHERE id = v.id;
+  PERFORM public._reading_event(v.edition_id, v.id, 'source_purged', NULL);
+  RETURN jsonb_build_object('versionId', v.id, 'kind', 'source', 'sourceKey', v.source_key);
+END
 $$;
 
 COMMIT;

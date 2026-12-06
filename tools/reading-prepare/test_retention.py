@@ -32,6 +32,8 @@ def listing_for(snap, extra=()):
     out = []
     for v in snap["versions"]:
         out += [(k, 1000, ago(100)) for k in v["keys"]]
+        if v.get("coverKey"):
+            out.append((v["coverKey"], 1000, ago(100)))
         out.append((v["sourceKey"], v["sourceBytes"], ago(100)))
     return out + list(extra)
 
@@ -49,8 +51,11 @@ class Fakes:
                 raise RuntimeError("rpc reading_runner_retention_purge failed with HTTP 400")
             v = next(x for x in self.snap["versions"] if x["id"] == args["p_version_id"])
             if args["p_kind"] == "pages":
-                others = {k for o in self.snap["versions"] if o["id"] != v["id"] for k in o["keys"]}
-                return {"keys": [k for k in v["keys"] if k not in others]}
+                # mirrors reading_runner_retention_purge: page images and the generated cover, minus anything another version still uses
+                def refs(x):
+                    return set(x["keys"]) | ({x["coverKey"]} if x.get("coverKey") else set())
+                others = {k for o in self.snap["versions"] if o["id"] != v["id"] for k in refs(o)}
+                return {"keys": [k for k in sorted(refs(v)) if k not in others]}
             return {"sourceKey": v["sourceKey"]}
 
     def list(self, prefix):
@@ -223,6 +228,49 @@ class Apply(unittest.TestCase):
         text = R.summary(p, True) + str(p)
         for word in ("token", "secret", "evidence", "rights"):
             self.assertNotIn(word, text.lower())
+
+
+
+class GeneratedCover(unittest.TestCase):
+    """A published edition's cover.webp is never planned for deletion (the Stage 146 cover is an object of its version)."""
+
+    def _cover(self, n):
+        return "reading-pages/%s/cover.webp" % vid(n)
+
+    def test_a_published_cover_is_never_a_candidate_or_orphan_and_is_never_deleted(self):
+        pub_cover = self._cover(2)
+        pub_keys = ["reading-pages/%s/a1/p1.fit.webp" % vid(2), pub_cover]
+        old_keys = ["reading-pages/%s/a1/p1.fit.webp" % vid(1), self._cover(1)]
+        s = snapshot(ver(1, superseded=ago(60), updated=ago(60), keys=old_keys),
+                     dict(ver(2, published=True, keys=pub_keys), coverKey=pub_cover), ver(3, previous=True, keys=[]))
+        s["versions"][0]["coverKey"] = self._cover(1)
+        p = R.plan(s, listing_for(s))
+        self.assertNotIn(pub_cover, [o["key"] for o in p["orphans"]])
+        self.assertNotIn(pub_cover, [k for c in p["candidates"] for k in (c.get("keys") or [])])
+        fk = fakes_for(s)
+        R.apply_plan(p, fk, fk)
+        self.assertNotIn(pub_cover, fk.deleted, "the published cover survives an apply")
+        self.assertNotIn("reading-pages/%s/a1/p1.fit.webp" % vid(2), fk.deleted)
+
+    def test_a_cover_missing_from_the_keys_list_is_still_protected_by_its_cover_key(self):
+        pub_cover = self._cover(2)
+        s = snapshot(ver(2, published=True, keys=["reading-pages/%s/a1/p1.fit.webp" % vid(2)]),
+                     dict(ver(3, previous=True, keys=[]), coverKey=None))
+        s["versions"][0]["coverKey"] = pub_cover
+        p = R.plan(s, listing_for(s, extra=[(pub_cover, 1000, ago(400))]))
+        self.assertNotIn(pub_cover, [o["key"] for o in p["orphans"]], "an old cover of a published version is not an orphan")
+
+    def test_a_superseded_cover_goes_with_its_pages_unless_another_version_still_uses_it(self):
+        gone = self._cover(1)
+        kept = self._cover(3)
+        s = snapshot(dict(ver(1, superseded=ago(60), updated=ago(60), keys=["reading-pages/%s/a1/p1.fit.webp" % vid(1)]), coverKey=gone),
+                     dict(ver(2, published=True, keys=["reading-pages/%s/a1/p1.fit.webp" % vid(2)]), coverKey=kept),
+                     dict(ver(3, superseded=ago(60), updated=ago(60), keys=[]), coverKey=kept))
+        p = R.plan(s, listing_for(s))
+        fk = fakes_for(s)
+        R.apply_plan(p, fk, fk)
+        self.assertIn(gone, fk.deleted, "the superseded version's own cover is purged with its pages")
+        self.assertNotIn(kept, fk.deleted, "a cover that a retained version still uses is kept")
 
 
 if __name__ == "__main__":

@@ -53,6 +53,14 @@ def days_since(now, value):
     return None if ts is None else (now - ts).total_seconds() / 86400.0
 
 
+def version_keys(v):
+    """Every object a version references: its page images and its generated cover (Stage 146). A cover is never orphaned."""
+    keys = set(v.get("keys") or [])
+    if v.get("coverKey"):
+        keys.add(v["coverKey"])
+    return keys
+
+
 def plan(snapshot, listing, policy=None, now=None):
     """Pure function: snapshot (reading_runner_retention_snapshot) + listing [(key, size, last_modified)] -> plan dict. Deletes nothing."""
     pol = dict(POLICY, **(policy or {}))
@@ -64,7 +72,7 @@ def plan(snapshot, listing, policy=None, now=None):
         by_edition.setdefault(v["editionId"], []).append(v)
     referenced = {}                       # object key -> set of version ids that reference it (unpurged versions only)
     for v in versions:
-        for k in v.get("keys") or []:
+        for k in version_keys(v):
             referenced.setdefault(k, set()).add(v["id"])
     live_sources = {v["sourceKey"] for v in versions if not v.get("sourcePurgedAt")}
 
@@ -115,7 +123,7 @@ def plan(snapshot, listing, policy=None, now=None):
             protected.setdefault(r, []).append(v["id"])
         for kind, why, age in eligible:
             if kind == "pages":
-                mine = set(v.get("keys") or [])
+                mine = version_keys(v)
                 shared = {k for k in mine if referenced[k] - {v["id"]}}
                 candidates.append({"versionId": v["id"], "editionId": v["editionId"], "seq": v["seq"], "kind": "pages", "reason": why,
                                    "bytes": v.get("pageBytes") or 0, "objects": len(mine - shared), "sharedKept": len(shared)})
