@@ -54,8 +54,15 @@ class Base(unittest.TestCase):
         out = os.path.join(self.d, out or name)
         return P.prepare(pdf, out, params=dict(FAST, **kw.pop("params", {})), **kw), out
 
-    def img(self, out, key):
+    def raw(self, out, key):
         return Image.open(os.path.join(out, key)).convert("L")
+
+    def img(self, out, key):
+        """The page as a reader sees it, with the watermark's own box whitened: these tests are about the page content."""
+        im = self.raw(out, key)
+        x, y, w, h = P.watermark_box(im.size[0], im.size[1], *Image.open(P.WATERMARK_PATH).size)
+        arr = np.asarray(im).copy(); arr[y:y + h, x:x + w] = 255
+        return Image.fromarray(arr)
 
 
 class CropBox(Base):
@@ -170,6 +177,41 @@ class Readability(Base):
         self.assertLessEqual(res["report"]["maxInkLoss"], P.DEFAULTS["maxInkLoss"])
 
 
+class Watermark(Base):
+    def test_every_page_variant_carries_the_watermark_in_the_bottom_right_margin_and_nothing_else_changes(self):
+        res, out = self.prep("wm", [("bars", 5), "blank", ("color", 2)])
+        wm = Image.open(P.WATERMARK_PATH)
+        for page in res["pages"]:
+            for variant in ("fit", "zoom"):
+                if variant not in page:
+                    continue
+                im = self.raw(out, page[variant]["key"])
+                x, y, w, h = P.watermark_box(im.size[0], im.size[1], *wm.size)
+                self.assertLessEqual(x + w, im.size[0]); self.assertLessEqual(y + h, im.size[1])
+                self.assertGreater(x, im.size[0] * 0.5, "bottom-right corner")
+                self.assertGreater(y, im.size[1] * 0.85)
+                region = np.asarray(im)[y:y + h, x:x + w]
+                self.assertLess(region.min(), 250, "%s %s: ink in the watermark box" % (page["id"], variant))
+                self.assertGreater(region.min(), 90, "low opacity: never solid black")
+                self.assertLess(w, im.size[0] * 0.25, "small")
+
+    def test_watermark_is_bottom_corner_only_and_input_is_not_modified(self):
+        base = Image.new("RGB", (1000, 1400), (255, 255, 255))
+        marked = P.add_watermark(base)
+        self.assertEqual(base.getextrema(), ((255, 255), (255, 255), (255, 255)), "the input image is left alone")
+        arr = np.asarray(marked).astype(int)
+        x, y, w, h = P.watermark_box(1000, 1400, *Image.open(P.WATERMARK_PATH).size)
+        mask = np.ones(arr.shape[:2], bool); mask[y:y + h, x:x + w] = False
+        self.assertTrue((arr[mask] == 255).all(), "nothing outside the watermark box changes")
+        self.assertTrue((arr[~mask] < 255).any())
+
+    def test_watermark_does_not_change_page_identity_or_blank_detection(self):
+        a, _ = self.prep("idA", [("bars", 7)])
+        self.assertFalse(a["pages"][0]["blank"]); self.assertTrue(self.prep("idC", ["blank"])[0]["pages"][0]["blank"], "a blank page is still blank with the watermark on it")
+        b, _ = self.prep("idB", [("bars", 7)], previous=a["pages"], used_ids=[p["id"] for p in a["pages"]])
+        self.assertEqual(b["pages"][0]["id"], a["pages"][0]["id"], "identity is computed on the clean render")
+
+
 class Failures(Base):
     def test_bilevel_scan_fit_is_rendered_directly_and_stays_small(self):
         """Size regression guard. A 1-bit scan must not be resampled to the fit width from the zoom image: a Lanczos downscale makes
@@ -190,7 +232,9 @@ class Failures(Base):
         page = res["pages"][0]
         fit_path = os.path.join(self.d, "scan_out", page["fit"]["key"])
         fit = Image.open(fit_path).convert("L")
-        tones = P.tone_count(np.asarray(fit))
+        wx, wy, ww, wh = P.watermark_box(fit.size[0], fit.size[1], *Image.open(P.WATERMARK_PATH).size)
+        body = np.asarray(fit).copy(); body[wy:wy + wh, wx:wx + ww] = 255   # the watermark's own anti-aliasing is not the scan's tones
+        tones = P.tone_count(body)
         self.assertLessEqual(tones, P.TONE_LIMIT, "fit image of a bilevel scan has %d tones: it was resampled instead of rendered" % tones)
         self.assertEqual(res["report"]["encodeModes"].get("lossy", 0), 0, "a bilevel scan page must be encoded losslessly")
         zoom = Image.open(os.path.join(self.d, "scan_out", page["zoom"]["key"])).convert("L")

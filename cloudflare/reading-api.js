@@ -151,16 +151,58 @@ function summaryOf(item, base) {
   };
 }
 
-function manifestOf(m, base) {
+// ---- short-lived page URLs ---------------------------------------------------------------------------------------------
+// Page images are only reachable through signed URLs that expire after ASSET_URL_TTL_SECONDS. The signature is an HMAC-SHA256 over
+// "<editionId>/<version>/<exp>" with the secret READING_URL_SECRET (>= 32 chars), so one signature covers every page of the manifest it
+// was issued with. The app asks for a fresh manifest before the URLs run out. Publication is still checked on every request.
+// Without the secret the Worker serves unsigned URLs exactly as before (and says so in the preview report): it never invents a key.
+const ASSET_URL_TTL_SECONDS = 600;
+
+function urlSecretOf(env) {
+  const k = env && env.READING_URL_SECRET;
+  return typeof k === "string" && k.length >= 32 ? k : "";
+}
+
+async function hmacHex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+  let out = "";
+  for (let i = 0; i < sig.length; i += 1) out += (sig[i] < 16 ? "0" : "") + sig[i].toString(16);
+  return out;
+}
+
+function sameString(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function signAssets(secret, editionId, version, nowMs) {
+  const exp = Math.floor(nowMs / 1000) + ASSET_URL_TTL_SECONDS;
+  return { exp: exp, sig: await hmacHex(secret, editionId + "/" + version + "/" + exp) };
+}
+
+/** true when `exp` is still in the future and `sig` is the signature issued for this edition + version. */
+async function assetSignatureValid(secret, editionId, version, exp, sig, nowMs) {
+  if (!/^[0-9]{9,12}$/.test(String(exp || "")) || !/^[0-9a-f]{64}$/.test(String(sig || ""))) return false;
+  if (Number(exp) <= Math.floor(nowMs / 1000)) return false;
+  return sameString(await hmacHex(secret, editionId + "/" + version + "/" + exp), String(sig));
+}
+
+async function manifestOf(m, base, secret, nowMs) {
   const out = summaryOf(m, base);
   out.direction = "rtl";
+  const q = secret ? await signAssets(secret, m.editionId, m.version, nowMs) : null;
+  const suffix = q ? "?exp=" + q.exp + "&sig=" + q.sig : "";
   out.pages = (m.pages || []).map(function (p) {
     return {
       id: p.id,
       number: p.number,
       blank: !!p.blank,
-      fit: { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") }, width: p.fit.w, height: p.fit.h },
-      zoom: p.zoom ? { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") }, width: p.zoom.w, height: p.zoom.h } : null
+      fit: { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") + suffix }, width: p.fit.w, height: p.fit.h },
+      zoom: p.zoom ? { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") + suffix }, width: p.zoom.w, height: p.zoom.h } : null
     };
   });
   return out;
@@ -223,12 +265,18 @@ async function handlePublic(request, env, deps, parts, method) {
     const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
-    return json(200, manifestOf(r.body, base), { "Cache-Control": shared });
+    // Signed URLs are per issue: never let a shared cache hold a manifest for longer than a fraction of the URL lifetime.
+    return json(200, await manifestOf(r.body, base, urlSecretOf(env), now), { "Cache-Control": urlSecretOf(env) ? "private, no-store" : shared });
   }
   if (parts[0] === "asset" && parts.length === 5) {
     const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : "";
     const ids = [parts[1], parts[2], parts[3]];
     if (!variant || !ids.every(function (v) { return ID_RE.test(v); })) return fail(404, "not_found");
+    const urlSecret = urlSecretOf(env);
+    if (urlSecret) {
+      const q = new URL(request.url).searchParams;
+      if (!(await assetSignatureValid(urlSecret, parts[1], parts[2], q.get("exp"), q.get("sig"), now))) return fail(403, "url_expired");
+    }
     const bucket = readingBucket(env);
     if (!bucket) return fail(503, "reading_storage_unconfigured");
     const key = await publicAssetKey(fetchImpl, ids.concat([variant]), now, pk);

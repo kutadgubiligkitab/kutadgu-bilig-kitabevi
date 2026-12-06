@@ -237,6 +237,51 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.ok(/"\/reading-preview-harness\/\*"/.test(fs.readFileSync(path.join(__dirname, "..", "wrangler.jsonc"), "utf8")), "the Worker must run first for the harness path, or assets would bypass the gate");
   }
 
+  // --- short-lived signed page URLs (READING_URL_SECRET): manifest URLs carry exp+sig, assets need a valid unexpired signature
+  {
+    const SECRET = "s".repeat(48);
+    const T0 = 1700000000000;
+    const st = { editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 2,
+      pages: [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: { w: 1945, h: 2660 } }, { id: "p2", number: 2, blank: true, fit: { w: 1170, h: 1600 }, zoom: null }] } },
+      assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, upload: null };
+    const b = backend(st); const bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG" });
+    const env = { READING: bucket, READING_URL_SECRET: SECRET };
+    api.__resetGateMemo();
+    let m = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl, now: () => T0 });
+    const mj = await m.json();
+    assert.strictEqual(m.headers.get("cache-control"), "private, no-store", "signed manifests are never shared-cached");
+    const u = new URL(mj.pages[0].fit.source.uri);
+    const exp = Number(u.searchParams.get("exp"));
+    assert.strictEqual(exp, Math.floor(T0 / 1000) + 600, "URLs live 10 minutes");
+    assert.match(u.searchParams.get("sig"), /^[0-9a-f]{64}$/);
+    assert.strictEqual(new URL(mj.pages[1].fit.source.uri).searchParams.get("sig"), u.searchParams.get("sig"), "one signature per edition version");
+    const get = (uriOrPath, now) => api.handleReading(req(uriOrPath.replace("https://www.kutadgubilik.com", "")), env, { fetchImpl: b.fetchImpl, now: () => now });
+    r = await get(mj.pages[0].fit.source.uri, T0 + 599000);
+    assert.strictEqual(r.status, 200, "valid just before expiry");
+    api.__resetGateMemo();
+    r = await get(mj.pages[0].fit.source.uri, T0 + 601000);
+    assert.strictEqual(r.status, 403, "expired");
+    assert.strictEqual((await r.json()).error, "url_expired");
+    r = await get("/api/reading/asset/bk-1/v3/p1/fit.webp", T0);
+    assert.strictEqual(r.status, 403, "unsigned is refused once a secret is configured");
+    const tampered = mj.pages[0].fit.source.uri.replace(/sig=./, (x) => x.slice(0, 4) + (x[4] === "0" ? "1" : "0"));
+    r = await get(tampered, T0);
+    assert.strictEqual(r.status, 403, "tampered signature");
+    r = await get(mj.pages[0].fit.source.uri.replace("exp=" + exp, "exp=" + (exp + 3600)), T0);
+    assert.strictEqual(r.status, 403, "extended expiry");
+    r = await get(mj.pages[0].fit.source.uri.replace("/bk-1/v3/", "/bk-2/v3/"), T0);
+    assert.strictEqual(r.status, 403, "signature of another edition");
+    r = await get(mj.pages[0].fit.source.uri.replace("/bk-1/v3/", "/bk-1/v4/"), T0);
+    assert.strictEqual(r.status, 403, "signature of another version");
+    // a fresh manifest gives fresh URLs
+    m = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl, now: () => T0 + 400000 });
+    assert.strictEqual(Number(new URL((await m.json()).pages[0].fit.source.uri).searchParams.get("exp")), Math.floor((T0 + 400000) / 1000) + 600);
+    // publication is still enforced for a valid signature
+    delete st.assets["bk-1/v3/p1/fit"]; api.__resetGateMemo();
+    r = await get(mj.pages[0].fit.source.uri, T0 + 1000);
+    assert.strictEqual(r.status, 404, "a hidden edition serves nothing even with a valid URL");
+  }
+
   // dispatch wiring: the route exists and is not shadowed
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
   assert.strictEqual(res.status, 200);

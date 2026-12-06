@@ -174,7 +174,7 @@ def tone_count(arr):
     return int(np.count_nonzero(np.bincount(arr.ravel(), minlength=256)))
 
 
-def encode(img, gray, params):
+def encode(img, gray, params, tone_ref=None):
     """Returns (bytes, mode, psnr, ink_loss). Falls back to lossless when the lossy result is not readable enough.
 
     Measured on the 330-page reference scan (1-bit CCITT source): poppler's render at the target width has 5-7 grey levels and lossless
@@ -182,7 +182,7 @@ def encode(img, gray, params):
     even trying lossy. Lossy is only attempted for pages with many tones (photographs, halftones, JPEG covers)."""
     work = img.convert("L") if gray else img
     ref = np.asarray(work)
-    if gray and (params["grayMode"] == "lossless" or (params["grayMode"] == "auto" and tone_count(ref) <= TONE_LIMIT)):
+    if gray and (params["grayMode"] == "lossless" or (params["grayMode"] == "auto" and tone_count(ref if tone_ref is None else np.asarray(tone_ref.convert("L"))) <= TONE_LIMIT)):
         return lossless(work), "lossless", 99.0, 0.0
     ref_gray = ref if gray else np.asarray(work.convert("L"))
     q = params["grayQuality"] if gray else params["colorQuality"]
@@ -204,6 +204,43 @@ def encode(img, gray, params):
     return data, "lossy", p, loss
 
 
+# ---------------------------------------------------------------------------------------------------------------------------
+# Watermark: «قۇتادغۇبىلىك كىتابخانىسى», baked into every page image (fit and zoom) so a saved image carries it.
+# The text is a pre-rendered transparent PNG (assets/watermark.png, UKIJ CJK, right-to-left, joined letters shaped by a browser), not
+# drawn here, so the result never depends on the runner having a shaping engine. Small, low opacity, in the bottom-right margin.
+# Page identity (fingerprint, blank, ink) is computed on the clean render BEFORE this, so the watermark never changes any of them.
+# ---------------------------------------------------------------------------------------------------------------------------
+WATERMARK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "watermark.png")
+WATERMARK_WIDTH = 0.20       # fraction of the page width
+WATERMARK_OPACITY = 0.30
+WATERMARK_MARGIN = 0.018     # fraction of the page width, from the right and bottom edges
+_wm_source = None
+
+
+def watermark_box(page_w, page_h, wm_w, wm_h):
+    """(x, y) of the watermark's top-left corner, and its (w, h), for a page of this size."""
+    w = max(1, int(round(page_w * WATERMARK_WIDTH)))
+    h = max(1, int(round(wm_h * w / wm_w)))
+    m = int(round(page_w * WATERMARK_MARGIN))
+    return page_w - m - w, page_h - m - h, w, h
+
+
+def add_watermark(img):
+    """Returns a copy of `img` (RGB/L) with the watermark composited in; the input is not modified."""
+    global _wm_source
+    if _wm_source is None:
+        with Image.open(WATERMARK_PATH) as src:
+            _wm_source = src.convert("RGBA")
+        _wm_source.load()
+    pw, ph = img.size
+    x, y, w, h = watermark_box(pw, ph, *_wm_source.size)
+    mark = _wm_source.resize((w, h), Image.LANCZOS)
+    alpha = mark.getchannel("A").point(lambda a: int(a * WATERMARK_OPACITY))
+    out = img.copy()
+    out.paste(mark.convert("L" if out.mode == "L" else "RGB"), (x, y), alpha)
+    return out
+
+
 def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     pw, ph = info["sizes"][n]
     native = info["native"].get(n, 0)
@@ -221,7 +258,8 @@ def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     fit = big if big.size[0] == fit_w else render(pdf, n, fit_w, tmp, (pw, ph))
     entry = {"ord": n, "blank": blank, "fp": fp, "ink": round(ink, 6), "gray": gray, "_files": {}}
     for variant, im in (("fit", fit),) + ((("zoom", big),) if (zoom_w > fit_w * 1.15 and not blank) else ()):
-        data, mode, p, loss = encode(im, gray, params)
+        # The lossless-or-lossy choice is made on the clean page (tones of the scan), not on the watermark's anti-aliasing.
+        data, mode, p, loss = encode(add_watermark(im), gray, params, tone_ref=im)
         entry[variant] = {"w": im.size[0], "h": im.size[1], "bytes": len(data), "mode": mode, "psnr": round(p, 2), "inkLoss": round(loss, 4)}
         entry["_files"][variant] = data
     return entry
