@@ -75823,7 +75823,7 @@ const keepAwake_1 = require("@/lib/reading/keepAwake");
 function useReaderKeepAwake() {
     const ref = (0, react_1.useRef)(null);
     if (!ref.current)
-        ref.current = (0, keepAwake_1.createKeepAwake)(keepAwake_1.expoKeepAwakeBackend);
+        ref.current = (0, keepAwake_1.createKeepAwake)((0, keepAwake_1.createExpoKeepAwakeBackend)());
     const controller = ref.current;
     (0, react_1.useEffect)(() => {
         controller.setMounted(true);
@@ -75844,8 +75844,9 @@ function useReaderKeepAwake() {
 }, {"expo-router":270,"react":4,"react-native":17,"@/lib/reading/keepAwake":287}],
 287: [function (module, exports, require, process) {"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.expoKeepAwakeBackend = exports.KEEP_AWAKE_TAG = exports.KEEP_AWAKE_IDLE_MS = void 0;
+exports.KEEP_AWAKE_TAG_PREFIX = exports.KEEP_AWAKE_IDLE_MS = void 0;
 exports.createKeepAwake = createKeepAwake;
+exports.createExpoKeepAwakeBackend = createExpoKeepAwakeBackend;
 /**
  * Keep the screen awake while the reader is in use.
  *
@@ -75915,13 +75916,15 @@ function createKeepAwake(backend, options = {}) {
                         }
                     }
                     else {
+                        // Deactivation may be asynchronous and may reject; either way the controller treats the lock as released
+                        // (no retry loop) and the rejection is consumed here, never left unhandled.
+                        applied = false;
                         try {
-                            backend.deactivate();
+                            await backend.deactivate();
                         }
                         catch {
                             /* nothing to do */
                         }
-                        applied = false;
                     }
                 }
             }
@@ -75960,20 +75963,28 @@ function createKeepAwake(backend, options = {}) {
         isWanted: wanted,
     };
 }
-/** The real backend: expo-keep-awake, loaded lazily so a build without the module (or a failure) never breaks reading. */
-exports.KEEP_AWAKE_TAG = 'kutadgu-reader';
-exports.expoKeepAwakeBackend = {
-    activate: async () => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const mod = require('expo-keep-awake');
-        await mod.activateKeepAwakeAsync(exports.KEEP_AWAKE_TAG);
-    },
-    deactivate: () => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const mod = require('expo-keep-awake');
-        void mod.deactivateKeepAwake(exports.KEEP_AWAKE_TAG);
-    },
-};
+/**
+ * The real backend: expo-keep-awake, loaded lazily so a build without the module (or a failure) never breaks reading.
+ * Every controller gets its own lock tag, so one reader's late cleanup can never release another reader's lock.
+ */
+exports.KEEP_AWAKE_TAG_PREFIX = 'kutadgu-reader';
+let tagCounter = 0;
+function createExpoKeepAwakeBackend() {
+    tagCounter += 1;
+    const tag = `${exports.KEEP_AWAKE_TAG_PREFIX}:${tagCounter}:${Math.random().toString(36).slice(2, 10)}`;
+    return {
+        activate: async () => {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const mod = require('expo-keep-awake');
+            await mod.activateKeepAwakeAsync(tag);
+        },
+        deactivate: async () => {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const mod = require('expo-keep-awake');
+            await mod.deactivateKeepAwake(tag);
+        },
+    };
+}
 
 }, {"expo-keep-awake":288}],
 288: [function (module, exports, require, process) {"use strict";
@@ -75982,7 +75993,8 @@ exports.activateKeepAwakeAsync = activateKeepAwakeAsync;
 exports.deactivateKeepAwake = deactivateKeepAwake;
 const w = window;
 const log = (e) => { (w.__keepAwake ?? (w.__keepAwake = [])).push(e); };
-async function activateKeepAwakeAsync(tag) {
+const held = () => (w.__keepAwakeHeld ?? (w.__keepAwakeHeld = []));
+async function activateKeepAwakeAsync(tag = 'default') {
     log(`activate-start:${tag}`);
     if (w.__keepAwakeDelay)
         await new Promise((r) => setTimeout(r, w.__keepAwakeDelay));
@@ -75990,9 +76002,19 @@ async function activateKeepAwakeAsync(tag) {
         log('activate-fail');
         throw new Error('keep-awake unavailable');
     }
+    if (!held().includes(tag))
+        held().push(tag);
     log(`activate:${tag}`);
 }
-function deactivateKeepAwake(tag) {
+async function deactivateKeepAwake(tag = 'default') {
+    log(`deactivate-start:${tag}`);
+    if (w.__keepAwakeDeactivateDelay)
+        await new Promise((r) => setTimeout(r, w.__keepAwakeDeactivateDelay));
+    if (w.__keepAwakeDeactivateFails) {
+        log('deactivate-fail');
+        throw new Error('release failed');
+    }
+    w.__keepAwakeHeld = held().filter((t) => t !== tag);
     log(`deactivate:${tag}`);
 }
 
