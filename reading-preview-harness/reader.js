@@ -75556,7 +75556,7 @@ exports.expoAudioBackend = expoAudioBackend;
  */
 exports.SOUND_KEY = 'kutadgubilig:reading:sound:v1';
 /** Low by default: the clip is a background cue, not a notification. */
-exports.SOUND_VOLUME = 0.12;
+exports.SOUND_VOLUME = 0.08;
 /** A turn that completes this soon after the previous sound is silent (no overlap, no queue). */
 exports.SOUND_MIN_GAP_MS = 450;
 const quiet = (fn) => {
