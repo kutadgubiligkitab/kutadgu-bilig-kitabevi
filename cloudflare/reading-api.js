@@ -147,7 +147,9 @@ function summaryOf(item, base) {
     authors: author ? [author] : [],
     cover: absoluteCover(item.cover, base) ? { uri: absoluteCover(item.cover, base) } : null,
     bookId: item.bookId == null ? null : item.bookId,
-    pageCount: item.pageCount
+    pageCount: item.pageCount,
+    // When the edition was first published (Stage 147). Null until that stage is applied: the app then shows no 'new' label.
+    firstPublishedAt: typeof item.firstPublishedAt === "string" ? item.firstPublishedAt : null
   };
 }
 
@@ -450,4 +452,53 @@ async function handleReading(request, env, deps) {
   }
 }
 
-module.exports = { handleReading, handleHarness, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+// ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
+// The link someone sends. On a phone with the app installed, the universal link (apple-app-site-association, path /read/*) opens
+// the book in the app. Otherwise this page shows the title, the explicit cover and the App Store badge. It never includes page
+// images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
+const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
+const GENERATED_COVER_RE = /\/cover\/cover\.webp(?:\?|$)/;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+function htmlResult(status, html, cacheControl) {
+  const headers = new Headers({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff" });
+  return { status, headers, body: html };
+}
+
+function sharePage(title, cover) {
+  const safeTitle = escapeHtml(title);
+  const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
+  return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>' + safeTitle + '</title>'
+    + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
+    + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
+    + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}</style></head><body>'
+    + coverHtml
+    + '<h1>' + safeTitle + '</h1>'
+    + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + '</body></html>';
+}
+
+async function handleShare(request, env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const method = String(request.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return htmlResult(405, "", "no-store");
+  let id;
+  try { id = decodeURIComponent(new URL(request.url).pathname.replace(/^\/read\//, "").replace(/\/$/, "")); } catch (err) { id = ""; }
+  if (!ID_RE.test(id)) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "no-store");
+  const r = await rpc(fetchImpl, "reading_public_edition", { p_edition_key: id });
+  if (!r.ok) return htmlResult(502, "", "no-store");
+  if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
+  const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
+  const cover = absoluteCover(r.body.cover, origin(request));
+  const explicit = cover && !GENERATED_COVER_RE.test(cover) ? cover : null;
+  return htmlResult(200, sharePage(title, explicit), "public, max-age=300");
+}
+
+module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

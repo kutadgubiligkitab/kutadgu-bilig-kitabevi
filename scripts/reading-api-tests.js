@@ -74,7 +74,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   let r = await api.handleReading(req("/api/reading/editions"), { READING: bucket }, { fetchImpl: b.fetchImpl });
   let j = await r.json();
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2 });
+  assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2, firstPublishedAt: null });
   assert.ok(b.calls.every((c) => c.auth.includes("sb_publishable")), "public routes must not use a user token");
   r = await api.handleReading(req("/api/reading/editions/bk-1"), { READING: bucket }, { fetchImpl: b.fetchImpl });
   j = await r.json();
@@ -310,6 +310,40 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(rr.status, 404, "a validly signed request for a page named cover finds no page image");
     rr = await api.handleReading(req("/api/reading/editions"), { READING: cbucket }, { fetchImpl: cb.fetchImpl, now });
     assert.strictEqual((await rr.json())[0].cover.uri, "https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/cover/cover.webp", "without a secret the URL is as before");
+    const firsts = await (await api.handleReading(req("/api/reading/editions"), { READING: cbucket }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ ...PUB, firstPublishedAt: "2026-12-01T10:00:00Z" }, { ...PUB, editionId: "bk-9" }] }), now })).json();
+    assert.strictEqual(firsts[0].firstPublishedAt, "2026-12-01T10:00:00Z", "the first publication date is passed to the app");
+    assert.strictEqual(firsts[1].firstPublishedAt, null, "absent before Stage 147 is applied");
+  }
+
+  // share page: /read/<editionId> is an HTML page for people without the app; it never carries page images or a PDF
+  {
+    const sb = backend({ editions: [], previewEditions: [], previewManifest: {}, previewAssets: {}, assets: {}, upload: {}, previewKey: null, manifest: {
+      "bk-1": { editionId: "bk-1", version: "v3", title: "Q<script>\"x\"", cover: "https://img.example/c.webp", pages: [{ id: "p1" }] },
+      "bk-2": { editionId: "bk-2", version: "v1", title: "Gen", cover: "/api/reading/asset/bk-2/v1/cover/cover.webp?exp=1&sig=ab", pages: [] }
+    } });
+    let sr = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 200);
+    assert.match(sr.headers.get("content-type"), /text\/html/);
+    const html = sr.body;
+    assert.ok(html.includes("Q&lt;script&gt;&quot;x&quot;"), "the title is escaped");
+    assert.ok(!html.includes("<script>"), "no raw script from the title");
+    assert.ok(html.includes("https://apps.apple.com/app/id6836555580"), "App Store link");
+    assert.ok(html.includes("/assets/app/app-store-badge.svg"), "official badge");
+    assert.ok(html.includes('class="cover" src="https://img.example/c.webp"'), "the explicit cover is shown");
+    assert.ok(!html.includes("/api/reading/"), "no page or asset URL in the page");
+    assert.ok(!/\.pdf/i.test(html), "no PDF reference");
+    assert.strictEqual(sr.headers.get("cache-control"), "public, max-age=300");
+    sr = await api.handleShare(req("/read/bk-2"), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 200);
+    assert.ok(!sr.body.includes('class="cover"'), "a generated cover is made from a page, so it is never shared");
+    sr = await api.handleShare(req("/read/nope"), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 404, "an unpublished or unknown edition is not shown");
+    sr = await api.handleShare(req("/read/%E0%A4%A"), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 404, "a malformed id is refused");
+    sr = await api.handleShare(new Request("https://www.kutadgubilik.com/read/bk-1", { method: "POST" }), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 405);
+    sr = await api.handleShare(new Request("https://www.kutadgubilik.com/read/bk-1", { method: "HEAD" }), {}, { fetchImpl: sb.fetchImpl });
+    assert.strictEqual(sr.status, 200);
   }
 
 console.log("reading api tests: PASS");
