@@ -17,6 +17,13 @@ Print or tick in the PR.
 - [ ] Cart/favorites/member untouched unless that is the change
 - [ ] No secrets, dumps, or `.env` in the diff
 
+## Before the free reading go-live (production)
+
+- [ ] Create a **separate production R2 bucket** for reading pages and covers (not `kutadgu-reading-preview`), then add a `READING` R2 binding to `env.production` in `wrangler.jsonc` pointing at it. Until then production returns 503 `reading_storage_unconfigured`.
+- [ ] Do not point the production binding at the preview bucket. Do not create buckets from a PR or an agent; a person does it in the Cloudflare dashboard.
+- [ ] `READING_PREVIEW_KEY` stays unset in production. The reader harness (`/reading-preview-harness/*`) then returns 404.
+- [ ] Apply STAGE141–147 in order by hand, with the rollback files ready, after a backup.
+
 ## After merge
 
 - [ ] Vercel Production **Ready**
