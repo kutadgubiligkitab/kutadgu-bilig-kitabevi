@@ -65,6 +65,9 @@ class Runner(unittest.TestCase):
             self.assertEqual(len(st.o[k]), n)
             self.assertTrue(k.startswith("reading-pages/VER/"))
         self.assertEqual(st.deleted, [self.job["sourceKey"]], "the source PDF is deleted only after the verified completion")
+        # The delete removed ONLY the source: what remains in the bucket is exactly the pages and the generated cover.
+        expected = {k for k, _ in runner.page_keys(res)}
+        self.assertEqual(set(st.o), expected, "after the delete: exactly the pages and the cover remain, nothing else")
         self.assertIsNotNone(res["cover"], "a generated cover is part of the result")
         self.assertIn(res["cover"]["key"], st.o, "the cover is uploaded")
         self.assertEqual(len(st.o[res["cover"]["key"]]), res["cover"]["bytes"])
