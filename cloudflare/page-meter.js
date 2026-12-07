@@ -1,24 +1,27 @@
-// Page-signing meter for the preview reading Worker. Every signed window page counts (a window of 11 pages is 11 pages).
-// One Durable Object per device and one per IP keeps the counters. Refused requests consume nothing.
-//   minute:  pages signed per minute (device 30, IP 60)
-//   hour:    distinct pages per edition per hour (device 200, IP 300): refreshing a page's URL does not count twice
-// A normal reader (2-3 pages a minute, a window around the page) stays far below all four.
+// Page-signing meter for the preview reading Worker. One Durable Object per device and one per IP keeps the counters.
+// Refused requests consume nothing. Only pages not yet counted count (a page signed again, or an overlap of two windows, is free):
+//   minute:  distinct pages signed per minute, across editions (device 60, IP 120)
+//   hour:    distinct pages per edition per hour (device 200, IP 300)
+// A normal reader turns about one page every 2-3 seconds (20-30 new pages a minute) and stays under both minute limits; the
+// hour caps stop a script that reads a whole book.
 
-const METER_LIMITS = { devicePagesPerMinute: 30, ipPagesPerMinute: 60, devicePagesPerEditionHour: 200, ipPagesPerEditionHour: 300 };
+const METER_LIMITS = { devicePagesPerMinute: 60, ipPagesPerMinute: 120, devicePagesPerEditionHour: 200, ipPagesPerEditionHour: 300 };
 
 /** Pure decision, used by the Durable Object and by the tests. `state` is what was stored last time. */
 function takePages(state, input) {
   const s = state && typeof state === "object" ? state : {};
   const minute = Math.floor(input.now / 60000);
   const hour = Math.floor(input.now / 3600000);
-  const count = s.minute === minute ? s.count || 0 : 0;
+  const minuteSeen = new Set(s.minute === minute && Array.isArray(s.mseen) ? s.mseen : []);
+  const freshMinute = input.pages.filter((p) => !minuteSeen.has(input.edition + "|" + p));
   const editions = s.hour === hour && s.editions && typeof s.editions === "object" ? s.editions : {};
   const seen = new Set(editions[input.edition] || []);
   const fresh = input.pages.filter((p) => !seen.has(p));
-  if (count + input.pages.length > input.minuteLimit) return { ok: false, scope: "minute", state: s };
+  if (minuteSeen.size + freshMinute.length > input.minuteLimit) return { ok: false, scope: "minute", state: s };
   if (seen.size + fresh.length > input.hourLimit) return { ok: false, scope: "hour", state: s };
+  for (const p of freshMinute) minuteSeen.add(input.edition + "|" + p);
   for (const p of fresh) seen.add(p);
-  return { ok: true, scope: null, state: { minute, count: count + input.pages.length, hour, editions: Object.assign({}, editions, { [input.edition]: [...seen] }) } };
+  return { ok: true, scope: null, state: { minute, mseen: [...minuteSeen], hour, editions: Object.assign({}, editions, { [input.edition]: [...seen] }) } };
 }
 
 class ReadingMeter {
