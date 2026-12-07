@@ -254,7 +254,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const exp = Number(u.searchParams.get("exp"));
     assert.strictEqual(exp, Math.floor(T0 / 1000) + 600, "URLs live 10 minutes");
     assert.match(u.searchParams.get("sig"), /^[0-9a-f]{64}$/);
-    assert.strictEqual(new URL(mj.pages[1].fit.source.uri).searchParams.get("sig"), u.searchParams.get("sig"), "one signature per edition version");
+    assert.notStrictEqual(new URL(mj.pages[1].fit.source.uri).searchParams.get("sig"), u.searchParams.get("sig"), "one signature per page, not per edition version");
     const get = (uriOrPath, now) => api.handleReading(req(uriOrPath.replace("https://www.kutadgubilik.com", "")), env, { fetchImpl: b.fetchImpl, now: () => now });
     r = await get(mj.pages[0].fit.source.uri, T0 + 599000);
     assert.strictEqual(r.status, 200, "valid just before expiry");
@@ -280,6 +280,61 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     delete st.assets["bk-1/v3/p1/fit"]; api.__resetGateMemo();
     r = await get(mj.pages[0].fit.source.uri, T0 + 1000);
     assert.strictEqual(r.status, 404, "a hidden edition serves nothing even with a valid URL");
+  }
+
+  // --- per-page signing: each page has its own signature, the manifest signs only its first pages, windows give the rest, limits apply
+  {
+    const SECRET = "p".repeat(48);
+    const T0 = 1700000000000;
+    const pages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ id: "p" + n, number: n, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }));
+    const pst = { editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 12, pages } },
+      assets: {}, upload: null };
+    const pb = backend(pst); const pbucket = fakeBucket({});
+    const env = { READING: pbucket, READING_URL_SECRET: SECRET };
+    const fetchOpts = { fetchImpl: pb.fetchImpl, now: () => T0 };
+    api.__resetGateMemo();
+    const mj = await (await api.handleReading(req("/api/reading/editions/bk-1"), env, fetchOpts)).json();
+    assert.ok(mj.pages[0].fit.source && mj.pages[3].fit.source, "the first pages are signed in the manifest");
+    assert.strictEqual(mj.pages[4].fit.source, null, "later pages are not in the manifest: they come by window");
+    const sig = (uri) => new URL(uri).searchParams.get("sig");
+    assert.notStrictEqual(sig(mj.pages[0].fit.source.uri), sig(mj.pages[1].fit.source.uri), "one signature per page");
+
+    const wr = await api.handleReading(req("/api/reading/editions/bk-1/pages?from=6&to=11"), env, fetchOpts);
+    assert.strictEqual(wr.status, 200);
+    assert.strictEqual(wr.headers.get("cache-control"), "private, no-store");
+    const wj = await wr.json();
+    assert.deepStrictEqual(wj.pages.map((p) => p.number), [6, 7, 8, 9, 10, 11]);
+    assert.ok(wj.pages.every((p) => p.fit.source && /^[0-9a-f]{64}$/.test(sig(p.fit.source.uri))), "every window page is signed");
+    const w6 = new URL(wj.pages[0].fit.source.uri);
+    // the signature opens page 6 only: the same query on page 7 is refused
+    api.__resetGateMemo();
+    let rr = await api.handleReading(req(w6.pathname + w6.search), env, fetchOpts);
+    assert.strictEqual(rr.status, 404, "valid for page 6 (no image in this fixture, so not found, not refused)");
+    rr = await api.handleReading(req(w6.pathname.replace("/p6/", "/p7/") + w6.search), env, fetchOpts);
+    assert.strictEqual(rr.status, 403, "a page 6 signature does not open page 7");
+    // windows are bounded and validated
+    for (const q of ["from=1&to=12", "from=0&to=3", "from=5&to=2", "from=x&to=3", ""]) {
+      assert.strictEqual((await api.handleReading(req("/api/reading/editions/bk-1/pages?" + q), env, fetchOpts)).status, 400, "bad window: " + q);
+    }
+    // page signing is rate limited per device and per IP, with a friendly 429
+    const seen = [];
+    const limited = { READING: pbucket, READING_URL_SECRET: SECRET,
+      READING_DEVICE_LIMIT: { limit: async ({ key }) => { seen.push(key); return { success: false }; } },
+      READING_IP_LIMIT: { limit: async ({ key }) => { seen.push(key); return { success: true }; } } };
+    const dev = new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=1&to=3",
+      { headers: { "X-Reading-Device": "device-abcdef12", "cf-connecting-ip": "203.0.113.7" } });
+    rr = await api.handleReading(dev, limited, fetchOpts);
+    assert.strictEqual(rr.status, 429);
+    assert.strictEqual((await rr.json()).error, "rate_limited");
+    assert.strictEqual(rr.headers.get("retry-after"), "60");
+    assert.ok(seen.includes("d:device-abcdef12"), "the device limit is keyed by the device id");
+    const ipOnly = { READING: pbucket, READING_URL_SECRET: SECRET, READING_IP_LIMIT: { limit: async () => ({ success: false }) } };
+    rr = await api.handleReading(dev, ipOnly, fetchOpts);
+    assert.strictEqual(rr.status, 429, "the IP limit applies on its own");
+    rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "cf-connecting-ip": "203.0.113.7" } }), ipOnly, fetchOpts);
+    assert.strictEqual(rr.status, 429, "the manifest is limited too");
+    rr = await api.handleReading(dev, env, fetchOpts);
+    assert.strictEqual(rr.status, 200, "without limiter bindings nothing is limited");
   }
 
   // dispatch wiring: the route exists and is not shadowed

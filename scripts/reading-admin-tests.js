@@ -42,10 +42,20 @@ const noSleep = { sleep: async () => {} };
   await test("fresh upload: begin, init, every part in order, complete; progress reaches 100%", async () => {
     const { deps: d, log } = deps(); const prog = [];
     const res = await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, onProgress: (p) => prog.push(p), ...noSleep });
-    assert.deepStrictEqual(log.parts, [1, 2, 3]);
+    assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3]);
     assert.deepStrictEqual(log.http, ["POST /api/reading/upload/U/init", "POST /api/reading/upload/U/complete"]);
     assert.strictEqual(prog[prog.length - 1].sent, 20 * MiB);
     assert.strictEqual(res.versionId, "V");
+  });
+  await test("parts go up in parallel: more than one at a time, never more than four, every part lands", async () => {
+    const { deps: d, log } = deps();
+    let inFlight = 0, peak = 0;
+    const inner = d.http.putPart;
+    d.http.putPart = async (p, b, on) => { inFlight += 1; peak = Math.max(peak, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight -= 1; return inner(p, b, on); };
+    await core.uploadPdf({ editionId: "E", file: file(64 * MiB), deps: d, ...noSleep });
+    assert.ok(peak >= 2, "more than one part at a time");
+    assert.ok(peak <= 4, "never more than four at a time");
+    assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
   });
   await test("resume: an open upload for the same file skips stored parts and sends only the rest", async () => {
     const { deps: d, log, state } = deps();
@@ -58,12 +68,12 @@ const noSleep = { sleep: async () => {} };
     state.open = { uploadId: "U0", status: "open", declaredBytes: 5 * MiB, partSize: 8 * MiB, parts: [{ partNumber: 1, bytes: 5 * MiB }] };
     await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep });
     assert.ok(log.rpc.includes("reading_admin_abort_upload") && log.rpc.includes("reading_admin_begin_version"));
-    assert.deepStrictEqual(log.parts, [1, 2, 3]);
+    assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3]);
   });
   await test("transient part failures (network, 502) are retried; the upload still completes", async () => {
     const { deps: d, log, state } = deps(); state.failPart[2] = { times: 2, throws: true }; state.failPart[1] = { times: 1, status: 502, code: "storage_error" };
     await core.uploadPdf({ editionId: "E", file: file(12 * MiB), deps: d, ...noSleep });
-    assert.deepStrictEqual(log.parts, [1, 1, 2, 2, 2]);
+    assert.strictEqual(log.parts.filter((n) => n === 1).length, 2, "part 1 retried once"); assert.strictEqual(log.parts.filter((n) => n === 2).length, 3, "part 2 retried twice");
   });
   await test("persistent failure stops after the retry budget and reports; the stored parts remain for a resume", async () => {
     const { deps: d, log, state } = deps(); state.failPart[2] = { times: 99, throws: true };
@@ -74,7 +84,7 @@ const noSleep = { sleep: async () => {} };
   await test("a 4xx (not 408/429) from the Worker is fatal and not retried; messages are Uyghur", async () => {
     const { deps: d, log, state } = deps(); state.failPart[1] = { times: 99, status: 403, code: "forbidden" };
     await assert.rejects(core.uploadPdf({ editionId: "E", file: file(10 * MiB), deps: d, ...noSleep }), (e) => e.fatal && /ھوقۇق/.test(e.userMessage));
-    assert.strictEqual(log.parts.length, 1);
+    assert.strictEqual(log.parts.filter((n) => n === 1).length, 1, "the fatal part is sent once, never retried");
   });
   await test("a non-PDF / empty / oversize file is refused before any request", async () => {
     for (const f of [{ name: "a.png", size: 10, type: "image/png" }, { name: "a.pdf", size: 0, type: "application/pdf" }, file(core.MAX_PDF_BYTES + 1)]) {

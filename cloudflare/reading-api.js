@@ -181,39 +181,64 @@ function sameString(a, b) {
   return diff === 0;
 }
 
-async function signAssets(secret, editionId, version, nowMs) {
+// One signature per PAGE (and per cover): a signed URL opens exactly one image, so a leaked or scraped URL is worth one page.
+const PAGE_WINDOW_MAX = 11;        // a window request returns at most this many pages: the current page plus or minus 5
+const MANIFEST_SIGNED_PAGES = 4;   // the manifest signs only the first pages, so the reader can start; the rest come by window
+
+async function signAssets(secret, editionId, version, pageId, nowMs) {
   const exp = Math.floor(nowMs / 1000) + ASSET_URL_TTL_SECONDS;
-  return { exp: exp, sig: await hmacHex(secret, editionId + "/" + version + "/" + exp) };
+  return { exp: exp, sig: await hmacHex(secret, editionId + "/" + version + "/" + pageId + "/" + exp) };
 }
 
-/** true when `exp` is still in the future and `sig` is the signature issued for this edition + version. */
-async function assetSignatureValid(secret, editionId, version, exp, sig, nowMs) {
+/** true when `exp` is still in the future and `sig` is the signature issued for this edition, version and page (or cover). */
+async function assetSignatureValid(secret, editionId, version, pageId, exp, sig, nowMs) {
   if (!/^[0-9]{9,12}$/.test(String(exp || "")) || !/^[0-9a-f]{64}$/.test(String(sig || ""))) return false;
   if (Number(exp) <= Math.floor(nowMs / 1000)) return false;
-  return sameString(await hmacHex(secret, editionId + "/" + version + "/" + exp), String(sig));
+  return sameString(await hmacHex(secret, editionId + "/" + version + "/" + pageId + "/" + exp), String(sig));
 }
 
 /** Covers served by this Worker (generated covers and the first-page fallback) carry the same signature as the page images. */
 async function signedSummary(summary, editionId, version, base, secret, nowMs) {
   if (!summary.cover || !secret || summary.cover.uri.indexOf(base + "/api/reading/asset/") !== 0) return summary;
-  const q = await signAssets(secret, editionId, version, nowMs);
+  // The cover is signed under the page id that is in its own URL, which is the id the asset route checks.
+  const coverPage = decodeURIComponent(summary.cover.uri.split("/").slice(-2)[0]);
+  const q = await signAssets(secret, editionId, version, coverPage, nowMs);
   return Object.assign({}, summary, { cover: { uri: summary.cover.uri + "?exp=" + q.exp + "&sig=" + q.sig } });
+}
+
+/** One page entry. `signed` pages carry their own signed URLs; the others carry `source: null` and are fetched by window. */
+async function pageEntry(p, m, base, secret, nowMs, signed) {
+  const fitSuffix = signed && secret ? await suffixFor(secret, m, p.id, nowMs) : "";
+  const zoomSuffix = signed && secret ? fitSuffix : "";
+  const sourced = signed || !secret;
+  return {
+    id: p.id,
+    number: p.number,
+    blank: !!p.blank,
+    fit: { source: sourced ? { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") + fitSuffix } : null, width: p.fit.w, height: p.fit.h },
+    zoom: p.zoom ? { source: sourced ? { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") + zoomSuffix } : null, width: p.zoom.w, height: p.zoom.h } : null
+  };
+}
+
+async function suffixFor(secret, m, pageId, nowMs) {
+  const q = await signAssets(secret, m.editionId, m.version, pageId, nowMs);
+  return "?exp=" + q.exp + "&sig=" + q.sig;
 }
 
 async function manifestOf(m, base, secret, nowMs) {
   const out = await signedSummary(summaryOf(m, base), m.editionId, m.version, base, secret, nowMs);
   out.direction = "rtl";
-  const q = secret ? await signAssets(secret, m.editionId, m.version, nowMs) : null;
-  const suffix = q ? "?exp=" + q.exp + "&sig=" + q.sig : "";
-  out.pages = (m.pages || []).map(function (p) {
-    return {
-      id: p.id,
-      number: p.number,
-      blank: !!p.blank,
-      fit: { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") + suffix }, width: p.fit.w, height: p.fit.h },
-      zoom: p.zoom ? { source: { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") + suffix }, width: p.zoom.w, height: p.zoom.h } : null
-    };
-  });
+  const pages = m.pages || [];
+  out.pages = [];
+  for (let i = 0; i < pages.length; i += 1) out.pages.push(await pageEntry(pages[i], m, base, secret, nowMs, i < MANIFEST_SIGNED_PAGES));
+  return out;
+}
+
+/** The pages numbered from..to (1-based, inclusive), each with its own signed URLs. At most PAGE_WINDOW_MAX pages. */
+async function windowOf(m, base, secret, from, to, nowMs) {
+  const pages = (m.pages || []).filter(function (p) { return p.number >= from && p.number <= to; });
+  const out = [];
+  for (const p of pages) out.push(await pageEntry(p, m, base, secret, nowMs, true));
   return out;
 }
 
@@ -239,6 +264,27 @@ function objectResponse(object, request, cacheControl) {
 function previewKeyOf(env) {
   const k = env && env.READING_PREVIEW_KEY;
   return typeof k === "string" && k.length >= 32 ? k : "";
+}
+
+// Rate limits on page signing (manifest and window). Per device (X-Reading-Device) and per IP (cf-connecting-ip), with the
+// Workers ratelimit bindings READING_DEVICE_LIMIT and READING_IP_LIMIT. Without a binding (tests, local) nothing is limited.
+const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+function rateLimited() {
+  return json(429, { error: "rate_limited", message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
+}
+async function pageLimit(env, request) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const device = request.headers.get("X-Reading-Device") || "";
+  const deviceKey = DEVICE_RE.test(device) ? "d:" + device : "d:none:" + ip;
+  if (env && env.READING_DEVICE_LIMIT) {
+    const r = await env.READING_DEVICE_LIMIT.limit({ key: deviceKey });
+    if (!r.success) return rateLimited();
+  }
+  if (env && env.READING_IP_LIMIT) {
+    const r = await env.READING_IP_LIMIT.limit({ key: "ip:" + ip });
+    if (!r.success) return rateLimited();
+  }
+  return null;
 }
 
 async function publicAssetKey(fetchImpl, params, now, previewKey) {
@@ -274,11 +320,26 @@ async function handlePublic(request, env, deps, parts, method) {
   }
   if (parts[0] === "editions" && parts.length === 2) {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+    const limited = await pageLimit(env, request);
+    if (limited) return limited;
     const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
-    // Signed URLs are per issue: never let a shared cache hold a manifest for longer than a fraction of the URL lifetime.
+    // Signed URLs are per page and short-lived: never let a shared cache hold a manifest for longer than a fraction of the URL lifetime.
     return json(200, await manifestOf(r.body, base, urlSecretOf(env), now), { "Cache-Control": urlSecretOf(env) ? "private, no-store" : shared });
+  }
+  // Pages in a window (the current page plus or minus 5), each with its own signed URLs. Published editions only, like the manifest.
+  if (parts[0] === "editions" && parts.length === 3 && parts[2] === "pages") {
+    if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+    const limited = await pageLimit(env, request);
+    if (limited) return limited;
+    const q = new URL(request.url).searchParams;
+    const from = Number(q.get("from")), to = Number(q.get("to"));
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to - from + 1 > PAGE_WINDOW_MAX) return fail(400, "bad_window");
+    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
+    if (!r.ok) return fail(502, "backend_error");
+    if (!r.body) return fail(404, "not_found");
+    return json(200, { pages: await windowOf(r.body, base, urlSecretOf(env), from, to, now) }, { "Cache-Control": "private, no-store" });
   }
   if (parts[0] === "asset" && parts.length === 5) {
     const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : parts[4] === "cover.webp" ? "cover" : "";
@@ -287,7 +348,7 @@ async function handlePublic(request, env, deps, parts, method) {
     const urlSecret = urlSecretOf(env);
     if (urlSecret) {
       const q = new URL(request.url).searchParams;
-      if (!(await assetSignatureValid(urlSecret, parts[1], parts[2], q.get("exp"), q.get("sig"), now))) return fail(403, "url_expired");
+      if (!(await assetSignatureValid(urlSecret, parts[1], parts[2], parts[3], q.get("exp"), q.get("sig"), now))) return fail(403, "url_expired");
     }
     const bucket = readingBucket(env);
     if (!bucket) return fail(503, "reading_storage_unconfigured");

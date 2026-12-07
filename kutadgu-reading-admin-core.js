@@ -7,6 +7,8 @@
   "use strict";
 
   const PART_SIZE=8*1024*1024;
+  // Parts sent at once: 4 by default, never more than 4 (the Worker and the browser connection limit).
+  const PARALLEL_PARTS=4, MAX_PARALLEL_PARTS=4;
   const MAX_PDF_BYTES=1024*1024*1024;
   const MAX_ATTEMPTS=4;
 
@@ -184,29 +186,46 @@
     const init=await deps.http.post("/api/reading/upload/"+session.uploadId+"/init");
     if(init.status!==200)throw Object.assign(new Error("init"),{fatal:true,userMessage:errorText(init.body&&init.body.error)});
     const total=Math.ceil(file.size/session.partSize);
+    const resumed=session.done.size>0;
+    // Several parts at once through the same Worker path. Parts already stored are skipped, so a dropped connection resumes.
+    const concurrency=Math.max(1,Math.min(MAX_PARALLEL_PARTS,Math.floor(opts.concurrency||PARALLEL_PARTS)));
     let sent=0;
     for(const p of session.done.values())sent+=p.bytes;
-    onProgress({sent,total:file.size,part:session.done.size,parts:total});
-    for(let n=1;n<=total;n++){
-      if(session.done.has(n))continue;
-      if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error("aborted"),{fatal:true,aborted:true,userMessage:"يۈكلەش توختىتىلدى."});
+    const pending=[];
+    for(let n=1;n<=total;n++)if(!session.done.has(n))pending.push(n);
+    const inFlight=new Map(); // part number -> bytes of that part sent so far
+    const report=()=>{let s=sent;for(const b of inFlight.values())s+=b;onProgress({sent:s,total:file.size,part:session.done.size,parts:total});};
+    report();
+    const sendPart=async(n)=>{
       const start=(n-1)*session.partSize,end=Math.min(file.size,start+session.partSize);
       const blob=file.slice(start,end);
-      const base=sent;
       await withRetry(async()=>{
-        const res=await deps.http.putPart("/api/reading/upload/"+session.uploadId+"/part/"+n,blob,bytes=>onProgress({sent:base+bytes,total:file.size,part:n-1,parts:total}));
+        inFlight.set(n,0);
+        const res=await deps.http.putPart("/api/reading/upload/"+session.uploadId+"/part/"+n,blob,bytes=>{inFlight.set(n,bytes);report();});
         if(res.status===200)return;
         const code=res.body&&res.body.error;
         if(res.status>=400&&res.status<500&&res.status!==408&&res.status!==429)throw Object.assign(new Error(code||"part"),{fatal:true,userMessage:errorText(code)});
         throw new Error(code||"part");
       },opts);
+      inFlight.delete(n);
       sent+=end-start;
-      onProgress({sent,total:file.size,part:n,parts:total});
-    }
+      session.done.set(n,{partNumber:n,bytes:end-start});
+      report();
+    };
+    let stop=null,next=0;
+    const worker=async()=>{
+      while(!stop&&next<pending.length){
+        if(opts.signal&&opts.signal.aborted){stop=Object.assign(new Error("aborted"),{fatal:true,aborted:true,userMessage:"يۈكلەش توختىتىلدى."});return;}
+        const n=pending[next++];
+        try{await sendPart(n);}catch(e){if(!stop)stop=e;return;}
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(concurrency,pending.length)},worker));
+    if(stop)throw stop;
     const done=await deps.http.post("/api/reading/upload/"+session.uploadId+"/complete");
     if(done.status!==200)throw Object.assign(new Error("complete"),{fatal:true,userMessage:errorText(done.body&&done.body.error)});
-    return {versionId:session.versionId,uploadId:session.uploadId,resumed:session.done.size>0};
+    return {versionId:session.versionId,uploadId:session.uploadId,resumed};
   }
 
-  return {PART_SIZE,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf};
+  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf};
 });

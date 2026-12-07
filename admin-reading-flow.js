@@ -12,6 +12,7 @@
     confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇتۇشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
     uploading:"يۈكلىنىۋاتىدۇ",preparing:"تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ئالىدۇ، بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",publishing:"ئېلان قىلىنىۋاتىدۇ…",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
+    queueNext:"كېيىنكى PDF:",queueDone:"ھەممە PDF يوللاندى.",
     listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق."
   };
   const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -28,7 +29,7 @@
   // ------------------------------------------------------------------ the form
   function formHtml(){
     return '<form class="rf" novalidate>'+
-      '<div class="rf-row"><label class="rf-file admin-secondary"><input type="file" accept="application/pdf,.pdf" data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
+      '<div class="rf-row"><label class="rf-file admin-secondary"><input type="file" accept="application/pdf,.pdf" multiple data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
       '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div>'+
       '<div class="rf-row rf-grid"><input data-rf="title" maxlength="300" placeholder="'+TXT.title+'" aria-label="'+TXT.title+'" autocomplete="off">'+
       '<input data-rf="author" maxlength="200" placeholder="'+TXT.author+'" aria-label="'+TXT.author+'" autocomplete="off"></div>'+
@@ -45,7 +46,8 @@
   function createFlow(host,opts){
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0};
+    // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -63,7 +65,8 @@
       q("go").disabled=!ok;
       q("confirmbox").hidden=S.confirmedAlready;
       q("coverbox").hidden=!!S.book;
-      q("title").disabled=!!S.book||S.busy;q("author").disabled=!!S.book||S.busy;
+      // Title and author stay editable after a store book is picked: the pick fills them in, the owner may still correct them.
+      q("title").disabled=S.busy;q("author").disabled=S.busy;
       q("filename").textContent=S.file?S.file.name+" · "+fmtBytes(S.file.size):TXT.noFile;
     }
     function renderPicked(){
@@ -119,6 +122,16 @@
     function unpick(){
       S.book=null;S.existing=null;S.confirmedAlready=false;renderPicked();setStatus("");refresh();q("title").focus();scheduleSearch();
     }
+    // The next PDF of a multi-file selection: the form is cleared for it, the owner picks or types its title and author.
+    function loadNextFromQueue(){
+      if(!S.queue.length||S.busy)return;
+      S.file=S.queue.shift();S.queueDone++;
+      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;
+      q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;
+      renderPicked();renderMatches([]);
+      setStatus(TXT.queueNext+" "+S.queueDone+" / "+S.queueTotal+" · "+S.file.name,{tone:"idle",keep:true});
+      refresh();
+    }
 
     // -- the single submit
     function clientKey(){
@@ -142,7 +155,11 @@
       const p=r.data,d=Core.describe(p);
       S.versionId=p.version?p.version.id:null;
       active.id=["working","publishing","failed"].includes(d.state)&&p.intent?S.editionId:null;
-      if(d.state==="published"){S.busy=false;setStatus("✓ "+TXT.done,{tone:"ok",view:true});refresh();A.afterChange();return}
+      if(d.state==="published"){
+        S.busy=false;
+        if(S.queue.length){setStatus("✓ "+TXT.done,{tone:"ok",view:true});refresh();A.afterChange();setTimeout(loadNextFromQueue,1500);return}
+        setStatus(S.queueTotal>1?"✓ "+TXT.queueDone:"✓ "+TXT.done,{tone:"ok",view:true});refresh();A.afterChange();return;
+      }
       if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true});refresh();A.afterChange();return}
       if(!p.intent){S.busy=false;setStatus(d.state==="ready"?TXT.cancelled:TXT.cancelled,{tone:"idle"});refresh();A.afterChange();return}
       setStatus(d.state==="publishing"?TXT.publishing:TXT.preparing,{tone:"busy",cancel:true});
@@ -187,6 +204,7 @@
     async function cancel(){
       if(S.ctl)S.ctl.abort();
       stopPoll();
+      S.queue=[];S.queueTotal=0;S.queueDone=0;
       if(S.editionId){await A.rpc("reading_admin_cancel_publish",{p_edition_id:S.editionId})}
       active.id=null;S.busy=false;setStatus(TXT.cancelled,{tone:"idle"});refresh();A.afterChange();
     }
@@ -208,9 +226,13 @@
     form.addEventListener("change",ev=>{
       const t=ev.target;
       if(t&&t.getAttribute("data-rf")==="file"){
-        const f=t.files&&t.files[0];
-        const bad=f?Core.validatePdfFile(f):"";
-        if(bad){S.file=null;setStatus(bad,{tone:"warn"})}else{S.file=f||null;if(f)setStatus("")}
+        // One or several PDFs: the first is the current one, the others wait in the queue. A file that fails the check is skipped.
+        const files=[...(t.files||[])];
+        const good=files.filter(f=>!Core.validatePdfFile(f));
+        const bad=files.map(f=>Core.validatePdfFile(f)).find(Boolean)||"";
+        S.queue=good.slice(1);S.queueTotal=good.length;S.queueDone=good.length?1:0;
+        if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}
+        else{S.file=good[0];setStatus(bad,{tone:"warn"})}
       }
       refresh();
     });
