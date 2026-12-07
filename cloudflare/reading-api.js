@@ -266,24 +266,32 @@ function previewKeyOf(env) {
   return typeof k === "string" && k.length >= 32 ? k : "";
 }
 
-// Rate limits on page signing (manifest and window). Per device (X-Reading-Device) and per IP (cf-connecting-ip), with the
-// Workers ratelimit bindings READING_DEVICE_LIMIT and READING_IP_LIMIT. Without a binding (tests, local) nothing is limited.
+// Page-signing limits: every signed page counts (see page-meter.js). A refused request is answered with a friendly 429 and signs nothing.
 const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
-function rateLimited() {
-  return json(429, { error: "rate_limited", message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
+const { METER_LIMITS, ReadingMeter } = require("./page-meter.js");
+function rateLimited(scope) {
+  return json(429, { error: "rate_limited", scope: scope, message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
 }
-async function pageLimit(env, request) {
+async function meterOne(env, name, body) {
+  const ns = env.READING_METER;
+  const stub = ns.get(ns.idFromName(name));
+  const r = await stub.fetch("https://meter.internal/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) return { ok: false, scope: "unavailable" };
+  return r.json();
+}
+/** Counts `pageIds` of `editionId` against the device and the IP. Returns null when allowed, else a 429 (or 503 when the meter is down). */
+async function meterPages(env, request, editionId, pageIds) {
+  if (!env || !env.READING_METER || pageIds.length === 0) return null;
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const device = request.headers.get("X-Reading-Device") || "";
-  const deviceKey = DEVICE_RE.test(device) ? "d:" + device : "d:none:" + ip;
-  if (env && env.READING_DEVICE_LIMIT) {
-    const r = await env.READING_DEVICE_LIMIT.limit({ key: deviceKey });
-    if (!r.success) return rateLimited();
-  }
-  if (env && env.READING_IP_LIMIT) {
-    const r = await env.READING_IP_LIMIT.limit({ key: "ip:" + ip });
-    if (!r.success) return rateLimited();
-  }
+  const deviceKey = DEVICE_RE.test(device) ? device : "none:" + ip;
+  const L = METER_LIMITS;
+  const byDevice = await meterOne(env, "d:" + deviceKey, { edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
+  if (byDevice.scope === "unavailable") return fail(503, "meter_unavailable");
+  if (!byDevice.ok) return rateLimited(byDevice.scope);
+  const byIp = await meterOne(env, "ip:" + ip, { edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
+  if (byIp.scope === "unavailable") return fail(503, "meter_unavailable");
+  if (!byIp.ok) return rateLimited(byIp.scope);
   return null;
 }
 
@@ -320,25 +328,27 @@ async function handlePublic(request, env, deps, parts, method) {
   }
   if (parts[0] === "editions" && parts.length === 2) {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
-    const limited = await pageLimit(env, request);
-    if (limited) return limited;
     const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
+    const signedIds = (r.body.pages || []).slice(0, MANIFEST_SIGNED_PAGES).map((p) => p.id);
+    const limited = await meterPages(env, request, parts[1], signedIds);
+    if (limited) return limited;
     // Signed URLs are per page and short-lived: never let a shared cache hold a manifest for longer than a fraction of the URL lifetime.
     return json(200, await manifestOf(r.body, base, urlSecretOf(env), now), { "Cache-Control": urlSecretOf(env) ? "private, no-store" : shared });
   }
   // Pages in a window (the current page plus or minus 5), each with its own signed URLs. Published editions only, like the manifest.
   if (parts[0] === "editions" && parts.length === 3 && parts[2] === "pages") {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
-    const limited = await pageLimit(env, request);
-    if (limited) return limited;
     const q = new URL(request.url).searchParams;
     const from = Number(q.get("from")), to = Number(q.get("to"));
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to - from + 1 > PAGE_WINDOW_MAX) return fail(400, "bad_window");
     const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
+    const windowIds = (r.body.pages || []).filter((p) => p.number >= from && p.number <= to).map((p) => p.id);
+    const limited = await meterPages(env, request, parts[1], windowIds);
+    if (limited) return limited;
     return json(200, { pages: await windowOf(r.body, base, urlSecretOf(env), from, to, now) }, { "Cache-Control": "private, no-store" });
   }
   if (parts[0] === "asset" && parts.length === 5) {

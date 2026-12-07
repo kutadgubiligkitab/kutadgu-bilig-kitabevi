@@ -3,6 +3,19 @@
 const assert = require("assert");
 const api = require("../cloudflare/reading-api.js");
 const dispatch = require("../cloudflare/preview-dispatch.js");
+const { takePages } = require("../cloudflare/page-meter.js");
+
+// An in-memory stand-in for the READING_METER Durable Object namespace: the same decision as the real object.
+function fakeMeter(now) {
+  const store = new Map(); const names = [];
+  return { names, idFromName: (n) => n, get: (id) => ({ fetch: async (_u, init) => {
+    names.push(id);
+    const b = JSON.parse(init.body);
+    const r = takePages(store.get(id), { edition: b.edition, pages: b.pages, minuteLimit: b.minuteLimit, hourLimit: b.hourLimit, now: now() });
+    if (r.ok) store.set(id, r.state);
+    return new Response(JSON.stringify({ ok: r.ok, scope: r.scope }), { headers: { "content-type": "application/json" } });
+  } }) };
+}
 
 function fakeBucket(seed) {
   const objects = new Map(Object.entries(seed || {}));
@@ -316,25 +329,37 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     for (const q of ["from=1&to=12", "from=0&to=3", "from=5&to=2", "from=x&to=3", ""]) {
       assert.strictEqual((await api.handleReading(req("/api/reading/editions/bk-1/pages?" + q), env, fetchOpts)).status, 400, "bad window: " + q);
     }
-    // page signing is rate limited per device and per IP, with a friendly 429
-    const seen = [];
-    const limited = { READING: pbucket, READING_URL_SECRET: SECRET,
-      READING_DEVICE_LIMIT: { limit: async ({ key }) => { seen.push(key); return { success: false }; } },
-      READING_IP_LIMIT: { limit: async ({ key }) => { seen.push(key); return { success: true }; } } };
-    const dev = new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=1&to=3",
+    // page signing is metered per device and per IP (page-meter.js): a friendly 429, and nothing is signed when refused
+    const meterNow = () => T0;
+    const menv = (meter) => ({ READING: pbucket, READING_URL_SECRET: SECRET, READING_METER: meter });
+    const dev = new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=1&to=11",
       { headers: { "X-Reading-Device": "device-abcdef12", "cf-connecting-ip": "203.0.113.7" } });
-    rr = await api.handleReading(dev, limited, fetchOpts);
-    assert.strictEqual(rr.status, 429);
+    // one device: 11 + 11 pages in one minute is fine, the third window (33 pages) is over the 30 a minute
+    const meter = fakeMeter(meterNow);
+    assert.strictEqual((await api.handleReading(dev, menv(meter), fetchOpts)).status, 200);
+    assert.strictEqual((await api.handleReading(dev, menv(meter), fetchOpts)).status, 200);
+    rr = await api.handleReading(dev, menv(meter), fetchOpts);
+    assert.strictEqual(rr.status, 429, "the device is over 30 pages a minute");
     assert.strictEqual((await rr.json()).error, "rate_limited");
     assert.strictEqual(rr.headers.get("retry-after"), "60");
-    assert.ok(seen.includes("d:device-abcdef12"), "the device limit is keyed by the device id");
-    const ipOnly = { READING: pbucket, READING_URL_SECRET: SECRET, READING_IP_LIMIT: { limit: async () => ({ success: false }) } };
-    rr = await api.handleReading(dev, ipOnly, fetchOpts);
-    assert.strictEqual(rr.status, 429, "the IP limit applies on its own");
-    rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "cf-connecting-ip": "203.0.113.7" } }), ipOnly, fetchOpts);
-    assert.strictEqual(rr.status, 429, "the manifest is limited too");
+    assert.ok(meter.names.includes("d:device-abcdef12"), "the device meter is keyed by the device id");
+    // a new device on the same IP: the IP meter (60 pages a minute) stops it after six windows
+    const ipMeter = fakeMeter(meterNow); let last = null;
+    for (let i = 0; i < 6; i += 1) {
+      last = await api.handleReading(new Request(dev.url, { headers: { "X-Reading-Device": "device-" + i + "abcdefgh", "cf-connecting-ip": "203.0.113.7" } }), menv(ipMeter), fetchOpts);
+    }
+    assert.strictEqual(last.status, 429, "the same IP cannot pull more than 60 pages a minute by changing device ids");
+    assert.ok(ipMeter.names.includes("ip:203.0.113.7"));
+    // a fresh meter allows the same window again (the limit is per device, not per request)
+    const refused = await api.handleReading(dev, menv(fakeMeter(meterNow)), fetchOpts);
+    assert.strictEqual(refused.status, 200);
+    // the manifest is metered too (its signed pages count)
+    const mm = fakeMeter(meterNow);
+    for (let i = 0; i < 8; i += 1) rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "X-Reading-Device": "device-manifest1" } }), menv(mm), fetchOpts);
+    assert.strictEqual(rr.status, 429, "eight manifests (32 signed pages) in a minute are over the device limit");
+    // a missing meter binding (local tests) limits nothing
     rr = await api.handleReading(dev, env, fetchOpts);
-    assert.strictEqual(rr.status, 200, "without limiter bindings nothing is limited");
+    assert.strictEqual(rr.status, 200, "without the meter binding nothing is limited");
   }
 
   // dispatch wiring: the route exists and is not shadowed
@@ -408,6 +433,52 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(sr.status, 405);
     sr = await api.handleShare(new Request("https://www.kutadgubilik.com/read/bk-1", { method: "HEAD" }), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 200);
+  }
+
+  // --- page meter: normal reading never reaches a limit; a script does
+  {
+    const { METER_LIMITS, takePages } = require("../cloudflare/page-meter.js");
+    const L = METER_LIMITS;
+    assert.deepStrictEqual(L, { devicePagesPerMinute: 30, ipPagesPerMinute: 60, devicePagesPerEditionHour: 200, ipPagesPerEditionHour: 300 });
+    // a reader at 3 pages a minute for an hour: one new page per turn, the window refreshed every 4 minutes (11 pages)
+    let st = null, t = 1700000000000, refused = 0;
+    for (let minute = 0; minute < 60; minute += 1) {
+      const pages = [];
+      for (let k = 0; k < 3; k += 1) pages.push("p" + String(minute * 3 + k + 6).padStart(4, "0"));
+      if (minute % 4 === 0) for (let k = 0; k < 11; k += 1) pages.push("p" + String(minute * 3 + k).padStart(4, "0"));
+      const r = takePages(st, { edition: "e", pages, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour, now: t + minute * 60000 });
+      if (!r.ok) refused += 1; else st = r.state;
+    }
+    assert.strictEqual(refused, 0, "a normal reader (3 pages a minute, an hour) is never limited");
+    // a script: 30 pages a minute at most, and at most 200 distinct pages of one edition in an hour
+    let s2 = null, ok = 0;
+    for (let i = 0; i < 40; i += 1) {
+      const pages = Array.from({ length: 11 }, (_, k) => "q" + (i * 11 + k));
+      const r = takePages(s2, { edition: "e", pages, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour, now: t });
+      if (r.ok) { s2 = r.state; ok += 1; }
+    }
+    assert.strictEqual(ok, 2, "two windows (22 pages) fit in the minute; the rest are refused");
+    let s3 = null, distinct = 0;
+    for (let i = 0; i < 200; i += 1) { const r = takePages(s3, { edition: "e", pages: ["h" + i], minuteLimit: 1000, hourLimit: L.devicePagesPerEditionHour, now: t + Math.floor(i / 10) * 60000 }); assert.ok(r.ok, "pages up to the hour cap are allowed"); s3 = r.state; distinct += 1; }
+    assert.strictEqual(takePages(s3, { edition: "e", pages: ["h200"], minuteLimit: 1000, hourLimit: L.devicePagesPerEditionHour, now: t + 19 * 60000 }).scope, "hour", "the 201st distinct page of the hour is refused");
+    assert.ok(takePages(s3, { edition: "e", pages: ["h5"], minuteLimit: 1000, hourLimit: L.devicePagesPerEditionHour, now: t + 19 * 60000 }).ok, "a page already counted this hour does not count again");
+    assert.ok(takePages(s3, { edition: "other", pages: ["h200"], minuteLimit: 1000, hourLimit: L.devicePagesPerEditionHour, now: t + 19 * 60000 }).ok, "the hour cap is per edition");
+    assert.ok(takePages(s3, { edition: "e", pages: ["h200"], minuteLimit: 1000, hourLimit: L.devicePagesPerEditionHour, now: t + 3600000 }).ok, "a new hour starts a new count");
+    assert.strictEqual(takePages(s3, { edition: "e", pages: ["x"], minuteLimit: 0, hourLimit: 9, now: t }).scope, "minute", "a refused request consumes nothing");
+  }
+
+  // the Durable Object runs the same decision, one request at a time, and stores only its counters
+  {
+    const { ReadingMeter } = require("../cloudflare/page-meter.js");
+    const mem = new Map();
+    const obj = new ReadingMeter({ storage: { get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); } } });
+    const call = (body) => obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify(body) })).then((r) => r.json());
+    const base = { edition: "e", minuteLimit: 30, hourLimit: 200 };
+    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "a" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "b" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "c" + i) }), { ok: false, scope: "minute" });
+    assert.deepStrictEqual(Object.keys(mem.get("s")).sort(), ["count", "editions", "hour", "minute"], "only counters are stored");
+    assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
   }
 
 console.log("reading api tests: PASS");
