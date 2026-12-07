@@ -7,6 +7,7 @@ Environment (all provisioned outside the repository; none are ever printed):
 
 Exit code 0 also when the queue is empty, so a scheduled workflow stays green.
 """
+import concurrent.futures
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import urllib.request
 import prepare as P
 
 MIN_FREE_BYTES = 1024 * 1024 * 1024
+UPLOAD_WORKERS = 8
 
 
 class Rpc:
@@ -108,12 +110,18 @@ def run_once(rpc, storage, workdir=None, log=print):
         result = P.prepare(src, out, job.get("previous"), job.get("usedIds"), version_id, job.get("params") or None,
                            progress=lambda d, t: log("prepared %d/%d" % (d, t)), key_namespace="a%d" % int(job["attempt"]))
         problems = list(result["report"]["problems"])
-        for key, nbytes in page_keys(result):
-            storage.upload(key, os.path.join(out, key), "image/webp")
+        # Uploads run in parallel (the bucket API is I/O bound). Every object is recorded before its upload starts, so a failed
+        # preparation can always discard what it wrote.
+        def upload_one(item):
+            key = item[0]
             uploaded.append(key)
-        for key, nbytes in page_keys(result):   # read back what is actually in the bucket
-            if storage.size(key) != nbytes:
-                problems.append("%s: stored size differs" % key)
+            storage.upload(key, os.path.join(out, key), "image/webp")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as up:
+            for fut in [up.submit(upload_one, item) for item in page_keys(result)]:
+                fut.result()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as check:   # read back what is actually in the bucket
+            sizes = list(check.map(lambda item: (item[0], storage.size(item[0]), item[1]), page_keys(result)))
+        problems.extend("%s: stored size differs" % key for key, got, want in sizes if got != want)
         result["report"]["problems"] = problems[:20]
         result["report"]["verified"] = not problems
         if problems:
@@ -121,6 +129,13 @@ def run_once(rpc, storage, workdir=None, log=print):
         completing = True
         rpc.call("reading_runner_complete", {"p_job_id": job_id, "p_result": result})
         log("completed: %d pages, %d bytes" % (result["sourcePages"], result["report"]["totalBytes"]))
+        # The edition is fully verified and complete: the private source PDF is no longer needed. Deleted only here, after success;
+        # a failed or unverified preparation keeps it so the job can be retried. A failed delete is logged and left to retention.
+        try:
+            storage.delete(job["sourceKey"])
+            log("source PDF deleted after a verified preparation")
+        except Exception as e:  # noqa: BLE001
+            log("source PDF not deleted (%s); retention will remove it" % type(e).__name__)
         return "done"
     except P.PrepareError as e:
         if not completing:

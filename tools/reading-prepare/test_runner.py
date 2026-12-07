@@ -64,7 +64,7 @@ class Runner(unittest.TestCase):
         for k, n in runner.page_keys(res):
             self.assertEqual(len(st.o[k]), n)
             self.assertTrue(k.startswith("reading-pages/VER/"))
-        self.assertNotIn(self.job["sourceKey"], st.deleted)       # the private source is never removed by the runner
+        self.assertEqual(st.deleted, [self.job["sourceKey"]], "the source PDF is deleted only after the verified completion")
         self.assertIsNotNone(res["cover"], "a generated cover is part of the result")
         self.assertIn(res["cover"]["key"], st.o, "the cover is uploaded")
         self.assertEqual(len(st.o[res["cover"]["key"]]), res["cover"]["bytes"])
@@ -76,6 +76,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_fail"])
         self.assertTrue(rpc.calls[1][1]["p_retryable"])
         self.assertEqual([k for k in st.o if k.startswith("reading-pages/")], [], "partial output must be cleaned")
+        self.assertNotIn(self.job["sourceKey"], st.deleted, "a failed preparation keeps the source PDF so it can be retried")
 
     def test_stored_size_mismatch_is_not_verified(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}, corrupt=True); rpc = FakeRpc(self.job)
@@ -102,7 +103,7 @@ class Runner(unittest.TestCase):
                 return r
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = LostReply(self.job); logs = []
         self.assertEqual(runner.run_once(rpc, st, log=logs.append), "failed")
-        self.assertEqual(st.deleted, [], "objects must stay when the completion may have been committed")
+        self.assertEqual(st.deleted, [], "objects and the source must stay when the completion may have been committed")
         self.assertTrue([k for k in st.o if k.startswith("reading-pages/")])
 
     def test_zombie_runner_is_refused_quietly_and_only_touches_its_own_attempt(self):

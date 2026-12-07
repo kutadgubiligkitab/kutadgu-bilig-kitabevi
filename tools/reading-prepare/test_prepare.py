@@ -195,15 +195,34 @@ class Watermark(Base):
                 self.assertGreater(region.min(), 90, "low opacity: never solid black")
                 self.assertLess(w, im.size[0] * 0.25, "small")
 
-    def test_watermark_is_bottom_corner_only_and_input_is_not_modified(self):
+    def test_watermark_is_corner_mark_plus_three_faint_diagonal_stamps_and_input_is_not_modified(self):
         base = Image.new("RGB", (1000, 1400), (255, 255, 255))
         marked = P.add_watermark(base)
         self.assertEqual(base.getextrema(), ((255, 255), (255, 255), (255, 255)), "the input image is left alone")
-        arr = np.asarray(marked).astype(int)
+        self.assertEqual(marked.size, base.size, "page size unchanged")
+        self.assertEqual(marked.mode, "RGB", "format unchanged")
+        arr = np.asarray(marked.convert("L")).astype(int)
         x, y, w, h = P.watermark_box(1000, 1400, *Image.open(P.WATERMARK_PATH).size)
-        mask = np.ones(arr.shape[:2], bool); mask[y:y + h, x:x + w] = False
-        self.assertTrue((arr[mask] == 255).all(), "nothing outside the watermark box changes")
-        self.assertTrue((arr[~mask] < 255).any())
+        corner = np.zeros(arr.shape, bool); corner[y:y + h, x:x + w] = True
+        for row in P.DIAGONAL_ROWS:                       # three stamps down the text area, 25%, 55%, 85% of the height
+            cy = int(1400 * row)
+            band = arr[cy - 60:cy + 60, 200:800]
+            self.assertLess(band.min(), 255, "a diagonal stamp at %.0f%% of the height" % (row * 100))
+            self.assertGreater(band.min(), 225, "faint: 8%% opacity, never solid (row %.2f)" % row)
+        text_area = np.zeros(arr.shape, bool); text_area[:1200, :] = True
+        self.assertTrue(((arr < 255) & ~corner & text_area).any())
+        self.assertTrue((arr[corner] < 255).any(), "the corner mark is still there")
+
+    def test_cover_gets_the_corner_mark_only_never_the_diagonal_stamps(self):
+        pdf = os.path.join(self.d, "cov.pdf"); make_pdf(pdf, ["blank"])
+        params = dict(FAST, fitWidth=400, zoomWidth=800)
+        info = {"sizes": {1: (W, H)}, "native": {}}
+        png = P.cover_source_bytes(pdf, 1, info, params, self.d)
+        im = Image.open(io.BytesIO(png)).convert("L"); arr = np.asarray(im).astype(int)
+        x, y, w, h = P.watermark_box(im.size[0], im.size[1], *Image.open(P.WATERMARK_PATH).size)
+        corner = np.zeros(arr.shape, bool); corner[y:y + h, x:x + w] = True
+        self.assertTrue((arr[corner] < 255).any(), "corner mark on the cover")
+        self.assertTrue((arr[~corner] == 255).all(), "a blank cover carries no diagonal stamp")
 
     def test_watermark_does_not_change_page_identity_or_blank_detection(self):
         a, _ = self.prep("idA", [("bars", 7)])

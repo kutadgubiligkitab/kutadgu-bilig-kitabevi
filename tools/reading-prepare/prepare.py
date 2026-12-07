@@ -31,6 +31,8 @@ ZOOM_WIDTH = 1945
 COVER_WIDTH = 480            # the generated cover (page 1, or the first non-blank page) is a small lossy WebP
 COVER_QUALITY = 82
 MAX_PAGES = 5000
+MAX_WORKERS = 16
+PAGE_ATTEMPTS = 3            # a transient render/encode failure is retried this many times before the preparation fails
 MAX_SOURCE_BYTES = 1024 * 1024 * 1024
 MAX_PAGE_PT = 14400.0          # 200 inches: anything larger is not a book page
 MAX_ASPECT = 8.0
@@ -42,7 +44,7 @@ DEFAULTS = {
     "colorQuality": 82,        # lossy WebP quality for colour pages
     "grayMode": "auto",        # "auto" (smaller of lossy-if-readable and lossless) | "lossy" | "lossless" for greyscale / bilevel pages
     "grayQuality": 75,
-    "workers": 4,
+    "workers": 0,              # 0 = one process per CPU core (capped at MAX_WORKERS)
     # readability floor (decoded image vs the pixels it was made from)
     "minPsnr": 34.0,
     "maxInkLoss": 0.06,        # fraction of dark pixels allowed to disappear
@@ -227,8 +229,8 @@ def watermark_box(page_w, page_h, wm_w, wm_h):
     return page_w - m - w, page_h - m - h, w, h
 
 
-def add_watermark(img):
-    """Returns a copy of `img` (RGB/L) with the watermark composited in; the input is not modified."""
+def add_corner(img):
+    """Returns a copy of `img` (RGB/L) with the corner mark composited in; the input is not modified."""
     global _wm_source
     if _wm_source is None:
         with Image.open(WATERMARK_PATH) as src:
@@ -243,6 +245,62 @@ def add_watermark(img):
     return out
 
 
+# Diagonal stamps: three faint copies of the reading line across the text area of every PAGE image (the cover has none).
+# assets/stamp.png is rendered once by build_stamp.js in Chromium (shaped Uyghur, rotated 35 degrees, RGB 90 at full alpha) at a font
+# size of DIAGONAL_FONT_PX. Per page size it is scaled to DIAGONAL_HEIGHT of the page width and cached as an alpha mask.
+DIAGONAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "stamp.png")
+DIAGONAL_FONT_PX = 200       # must match FONT_PX in build_stamp.js
+DIAGONAL_HEIGHT = 0.05       # font size as a fraction of the page width
+DIAGONAL_OPACITY = 0.08
+DIAGONAL_ROWS = (0.25, 0.55, 0.85)   # vertical centres, as fractions of the page height; each one is horizontally centred
+STAMP_GREY = 90
+_stamp_src = None
+_stamp_masks = {}
+
+
+def diagonal_mask(pw):
+    """(alpha mask, size) of one diagonal stamp for a page `pw` pixels wide, computed once per width."""
+    global _stamp_src
+    if pw not in _stamp_masks:
+        if _stamp_src is None:
+            with Image.open(DIAGONAL_PATH) as src:
+                _stamp_src = src.convert("RGBA")
+            _stamp_src.load()
+        scale = pw * DIAGONAL_HEIGHT / DIAGONAL_FONT_PX
+        size = (max(1, round(_stamp_src.size[0] * scale)), max(1, round(_stamp_src.size[1] * scale)))
+        alpha = _stamp_src.resize(size, Image.LANCZOS).getchannel("A").point(lambda a: int(a * DIAGONAL_OPACITY))
+        _stamp_masks[pw] = (alpha, size)
+    return _stamp_masks[pw]
+
+
+def add_diagonal(img):
+    """Paints the three diagonal stamps onto `img` (RGB/L). Returns the same image object."""
+    pw, ph = img.size
+    mask, (mw, mh) = diagonal_mask(pw)
+    solid = Image.new(img.mode, (mw, mh), STAMP_GREY if img.mode == "L" else (STAMP_GREY, STAMP_GREY, STAMP_GREY))
+    x = (pw - mw) // 2
+    for row in DIAGONAL_ROWS:
+        img.paste(solid, (x, int(round(ph * row - mh / 2))), mask)
+    return img
+
+
+def add_watermark(img):
+    """A page image as readers see it: the corner mark and the three diagonal stamps. The input is not modified."""
+    return add_diagonal(add_corner(img))
+
+
+def cover_source_bytes(pdf, n, info, params, tmp):
+    """The page-1 image the cover is made from: the corner mark only, never the diagonal stamps. Lossless PNG bytes."""
+    pw, ph = info["sizes"][n]
+    native = info["native"].get(n, 0)
+    zoom_w = min(params["zoomWidth"], native) if native else params["zoomWidth"]
+    fit_w = min(params["fitWidth"], zoom_w)
+    fit = render(pdf, n, fit_w, tmp, (pw, ph))
+    buf = io.BytesIO()
+    add_corner(fit).save(buf, "PNG")
+    return buf.getvalue()
+
+
 def make_cover(fit_bytes):
     """A small cover image from the fit image of a page (already watermarked). Returns (bytes, width, height)."""
     with Image.open(io.BytesIO(fit_bytes)) as im:
@@ -253,6 +311,24 @@ def make_cover(fit_bytes):
     out = src.resize((w, h), Image.LANCZOS)
     buf = io.BytesIO(); out.save(buf, "WEBP", quality=COVER_QUALITY, method=4)
     return buf.getvalue(), w, h
+
+
+def worker_count(params):
+    """How many page processes to run: the configured number, or one per CPU core (capped)."""
+    configured = int(params.get("workers") or 0)
+    return max(1, min(MAX_WORKERS, configured or (os.cpu_count() or 1)))
+
+
+def process_page_with_retry(pdf, n, info, params, tmp, out_dir, prefix):
+    last = None
+    for _ in range(PAGE_ATTEMPTS):
+        try:
+            return process_page(pdf, n, info, params, tmp, out_dir, prefix)
+        except PrepareError:
+            raise                          # a document problem is not transient: do not retry it
+        except Exception as e:  # noqa: BLE001 - a transient render or encode failure, retried
+            last = e
+    raise last
 
 
 def process_page(pdf, n, info, params, tmp, out_dir, prefix):
@@ -333,14 +409,17 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     entries = [None] * total
     done = 0
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, int(params["workers"]))) as pool:
-            futs = {pool.submit(process_page, pdf, n, info, params, tmp, out_dir, ""): n for n in range(1, total + 1)}
+        with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count(params)) as pool:
+            futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): n for n in range(1, total + 1)}
             for fut in concurrent.futures.as_completed(futs):
                 n = futs[fut]
-                entries[n - 1] = fut.result()      # a failed page fails the whole preparation: no silent holes
+                entries[n - 1] = fut.result()      # a page that still fails after its retries fails the whole preparation: no silent holes
                 done += 1
                 if progress and (done % 25 == 0 or done == total):
                     progress(done, total)
+        # The cover (page 1, or the first non-blank page) is made from a corner-marked image without the diagonal stamps.
+        source = next((e for e in entries if not e["blank"]), None)
+        cover_png = cover_source_bytes(pdf, source["ord"], info, params, tmp) if source is not None else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ids, matched = assign_ids(entries, previous or [], used_ids or [], params["matchDistance"])
@@ -362,9 +441,8 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
         pages.append(page)
     # The cover is made from page 1, or from the first page that is not blank. No readable page means no generated cover.
     cover = None
-    source = next((e for e in entries if not e["blank"]), None)
     if source is not None:
-        data, cw, ch = make_cover(source["_files"]["fit"])
+        data, cw, ch = make_cover(cover_png)
         cover_key = prefix + "cover.webp"
         local = os.path.join(out_dir, cover_key)
         os.makedirs(os.path.dirname(local), exist_ok=True)
