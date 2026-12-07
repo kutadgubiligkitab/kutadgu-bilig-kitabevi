@@ -44,3 +44,14 @@ jobs:
           for i in 1 2 3 4 5 6; do code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/api/reading/editions" || true)"; [ "$code" = 200 ] && break; sleep 10; done
           echo "reading catalog on the isolated preview answered $code"
           [ "$code" = 200 ]
+      - name: Check the signed cover (200) and the unsigned cover (403)
+        run: |
+          url="https://${WORKER_NAME}.kutadgu-preview.workers.dev"
+          list="$(curl -sS --fail --max-time 30 "$url/api/reading/editions")"
+          cover="$(printf '%s' "$list" | python3 -c 'import json,sys; c=[e["cover"]["uri"] for e in json.load(sys.stdin) if e.get("cover")]; print(c[0] if c else "")')"
+          [ -n "$cover" ] || { echo "::error::no edition with a cover to check"; exit 1; }
+          signed="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$cover")"
+          unsigned="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${cover%%\?*}")"
+          echo "signed cover answered $signed, unsigned cover answered $unsigned"
+          [ "$signed" = 200 ] || { echo "::error::signed cover did not return 200"; exit 1; }
+          [ "$unsigned" = 403 ] || { echo "::error::unsigned cover did not return 403"; exit 1; }
