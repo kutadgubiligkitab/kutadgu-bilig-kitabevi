@@ -272,26 +272,36 @@ const { METER_LIMITS, ReadingMeter } = require("./page-meter.js");
 function rateLimited(scope) {
   return json(429, { error: "rate_limited", scope: scope, message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
 }
-async function meterOne(env, name, body) {
+async function meterCall(env, name, body) {
   const ns = env.READING_METER;
   const stub = ns.get(ns.idFromName(name));
   const r = await stub.fetch("https://meter.internal/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) return { ok: false, scope: "unavailable" };
   return r.json();
 }
-/** Counts `pageIds` of `editionId` against the device and the IP. Returns null when allowed, else a 429 (or 503 when the meter is down). */
+/**
+ * Counts `pageIds` of `editionId` against the device and the IP, together: the device is counted first, and if the IP then refuses
+ * (or the IP meter is down), the device's count is given back, so a refused request uses no quota. Returns null when allowed, else a
+ * 429 (or 503 when the meter is down). Without the meter binding the Worker refuses to serve: it never skips the limits.
+ */
 async function meterPages(env, request, editionId, pageIds) {
-  if (!env || !env.READING_METER || pageIds.length === 0) return null;
+  if (pageIds.length === 0) return null;
+  if (!env || !env.READING_METER) return fail(503, "reading_meter_unconfigured");
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const device = request.headers.get("X-Reading-Device") || "";
-  const deviceKey = DEVICE_RE.test(device) ? device : "none:" + ip;
+  const deviceKey = "d:" + (DEVICE_RE.test(device) ? device : "none:" + ip);
+  const ipKey = "ip:" + ip;
   const L = METER_LIMITS;
-  const byDevice = await meterOne(env, "d:" + deviceKey, { edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
+  const byDevice = await meterCall(env, deviceKey, { edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
   if (byDevice.scope === "unavailable") return fail(503, "meter_unavailable");
   if (!byDevice.ok) return rateLimited(byDevice.scope);
-  const byIp = await meterOne(env, "ip:" + ip, { edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
-  if (byIp.scope === "unavailable") return fail(503, "meter_unavailable");
-  if (!byIp.ok) return rateLimited(byIp.scope);
+  const byIp = await meterCall(env, ipKey, { edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
+  if (!byIp.ok) {
+    // Nothing is delivered for this request, so the device gets back the pages it was just counted for.
+    if (byDevice.counted) await meterCall(env, deviceKey, { op: "release", counted: byDevice.counted });
+    if (byIp.scope === "unavailable") return fail(503, "meter_unavailable");
+    return rateLimited(byIp.scope);
+  }
   return null;
 }
 
@@ -316,6 +326,11 @@ async function handlePublic(request, env, deps, parts, method) {
   const pk = previewKeyOf(env);
   const shared = pk ? "private, no-store" : "public, max-age=60";
   if (method !== "GET" && method !== "HEAD") return fail(405, "method_not_allowed");
+  // Fail closed: without the signing secret nothing is served (no unsigned pages or covers); without the bucket no image, and without
+  // the meter no manifest or window, since those would skip the page limits.
+  if (!urlSecretOf(env)) return fail(503, "reading_signing_unconfigured");
+  if (parts[0] === "asset" && !readingBucket(env)) return fail(503, "reading_storage_unconfigured");
+  if (parts[0] === "editions" && parts.length >= 2 && !(env && env.READING_METER)) return fail(503, "reading_meter_unconfigured");
 
   if (parts[0] === "editions" && parts.length === 1) {
     const r = await rpc(fetchImpl, pk ? "reading_preview_editions" : "reading_public_editions", pk ? { p_key: pk } : {});
@@ -577,4 +592,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, explicit), "public, max-age=300");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

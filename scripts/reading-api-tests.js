@@ -3,18 +3,35 @@
 const assert = require("assert");
 const api = require("../cloudflare/reading-api.js");
 const dispatch = require("../cloudflare/preview-dispatch.js");
-const { takePages } = require("../cloudflare/page-meter.js");
+const { takePages, releasePages } = require("../cloudflare/page-meter.js");
 
 // An in-memory stand-in for the READING_METER Durable Object namespace: the same decision as the real object.
 function fakeMeter(now) {
   const store = new Map(); const names = [];
-  return { names, idFromName: (n) => n, get: (id) => ({ fetch: async (_u, init) => {
+  return { names, store, idFromName: (n) => n, get: (id) => ({ fetch: async (_u, init) => {
     names.push(id);
     const b = JSON.parse(init.body);
+    if (b.op === "release") {
+      store.set(id, releasePages(store.get(id), b.counted));
+      return new Response(JSON.stringify({ ok: true, scope: null }), { headers: { "content-type": "application/json" } });
+    }
     const r = takePages(store.get(id), { edition: b.edition, pages: b.pages, minuteLimit: b.minuteLimit, hourLimit: b.hourLimit, now: now() });
     if (r.ok) store.set(id, r.state);
-    return new Response(JSON.stringify({ ok: r.ok, scope: r.scope }), { headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ ok: r.ok, scope: r.scope, counted: r.counted }), { headers: { "content-type": "application/json" } });
   } }) };
+}
+
+// The Worker fails closed: public reading routes need the signing secret (and the meter for manifests and windows). These helpers
+// supply them for the tests that are not about signing or metering themselves.
+const SIGN_KEY = "t".repeat(48);
+function cfg(env) {
+  return Object.assign({ READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => 1000) }, env);
+}
+/** A page-image path with a valid, unexpired signature for `now` (the same signature the Worker issues). */
+async function signedAsset(path, now) {
+  const parts = path.split("/");
+  const s = await api.__signAssets(SIGN_KEY, parts[4], parts[5], parts[6], now);
+  return `${path}?exp=${s.exp}&sig=${s.sig}`;
 }
 
 function fakeBucket(seed) {
@@ -84,62 +101,62 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, upload: null };
   let b = backend(st); let bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG" });
   api.__resetGateMemo();
-  let r = await api.handleReading(req("/api/reading/editions"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  let r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   let j = await r.json();
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2, firstPublishedAt: null });
   assert.ok(b.calls.every((c) => c.auth.includes("sb_publishable")), "public routes must not use a user token");
-  r = await api.handleReading(req("/api/reading/editions/bk-1"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/editions/bk-1"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   j = await r.json();
   assert.strictEqual(j.direction, "rtl");
-  assert.strictEqual(j.pages[0].fit.source.uri, "https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/p1/fit.webp");
+  assert.ok(j.pages[0].fit.source.uri.startsWith("https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/p1/fit.webp?exp="), "the page image URL is signed");
   assert.strictEqual(j.pages[1].zoom, null);
   assert.ok(!/reading-pages|reading-source|\.pdf|rights|evidence|fingerprint/i.test(JSON.stringify(j).replace(/api\/reading\/asset/g, "")), "private key leaked");
-  r = await api.handleReading(req("/api/reading/editions/nope"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/editions/nope"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 404);
 
   // --- asset delivery: authorised per request; cache is private; hidden => 404 even for a known url
-  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", 1700000000000)), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl, now: () => 1700000000000 });
   assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("content-type"), "image/webp");
   assert.match(r.headers.get("cache-control"), /^private, max-age=300$/);
   delete st.assets["bk-1/v3/p1/fit"]; // edition hidden
-  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 + api.GATE_MEMO_MS - 1 });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", 1700000000000)), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl, now: () => 1700000000000 + api.GATE_MEMO_MS - 1 });
   assert.strictEqual(r.status, 200, "inside the memo window the previous decision may still be used (<=10s)");
-  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 1000 + api.GATE_MEMO_MS + 1 });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", 1700000000000)), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl, now: () => 1700000000000 + api.GATE_MEMO_MS + 1 });
   assert.strictEqual(r.status, 404, "after the memo window a hidden edition serves nothing");
   for (const bad of ["/api/reading/asset/bk-1/v3/p1/orig.webp", "/api/reading/asset/bk-1/v3/..%2Fp1/fit.webp", "/api/reading/asset/bk-1/v3/p1/fit.pdf", "/api/reading/asset/bk-1/v3"]) {
-    r = await api.handleReading(req(bad), { READING: bucket }, { fetchImpl: b.fetchImpl, now: () => 5e6 });
+    r = await api.handleReading(req(bad), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl, now: () => 5e6 });
     assert.strictEqual(r.status, 404, bad);
   }
-  r = await api.handleReading(req("/api/reading/asset/bk-1/v3/p1/fit.webp"), {}, { fetchImpl: b.fetchImpl, now: () => 9e6 });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", 1000)), {}, { fetchImpl: b.fetchImpl, now: () => 9e6 });
   assert.strictEqual(r.status, 503);
 
   // --- staff routes need a Bearer, forward it, and a non-staff token is refused by the RPC
   st.upload = { status: "open", r2UploadId: null, sourceKey: "reading-source/E/V.pdf", declaredBytes: 5242880 + 100, partSize: 5242880, parts: [] };
   b = backend(st); bucket = fakeBucket();
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST" }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 401);
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer USER" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer USER" } }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 403);
   assert.strictEqual(bucket.uploads.size, 0, "unauthorised caller must not open an upload");
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer STAFF" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer STAFF" } }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
   const staff = { authorization: "Bearer STAFF" };
   // wrong part length refused before any bytes are stored
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": "10" }, body: Buffer.alloc(10), duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": "10" }, body: Buffer.alloc(10), duplex: "half" }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 400);
   const p1 = Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(5242880 - 5)]);
   const p2 = Buffer.alloc(100, 1);
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": String(p1.length) }, body: p1, duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": String(p1.length) }, body: p1, duplex: "half" }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
   // complete with a missing part is refused (interrupted upload)
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 409);
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/state", { headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/state", { headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).parts.map((p) => p.partNumber), [1], "resume state lists the stored part");
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/2", { method: "PUT", headers: { ...staff, "content-length": "100" }, body: p2, duplex: "half" }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/2", { method: "PUT", headers: { ...staff, "content-length": "100" }, body: p2, duplex: "half" }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(bucket.objects.get("reading-source/E/V.pdf").length, p1.length + 100);
 
@@ -148,14 +165,14 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   b = backend(st); bucket = fakeBucket();
   await bucket.createMultipartUpload("reading-source/E/X.pdf");
   await bucket.resumeMultipartUpload("reading-source/E/X.pdf", "mp0").uploadPart(1, [Buffer.from("GIF89a")]);
-  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 422); assert.ok(!bucket.objects.has("reading-source/E/X.pdf")); assert.ok(st.aborted);
 
   // staff preview serves any prepared version only to staff
   st.previewKey = "reading-pages/V2/p1.fit.webp"; bucket = fakeBucket({ "reading-pages/V2/p1.fit.webp": "IMG2" }); b = backend(st);
-  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: { authorization: "Bearer USER" } }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: { authorization: "Bearer USER" } }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 403);
-  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: staff }), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/preview/" + VER + "/p1/fit.webp", { headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
 
 
@@ -164,15 +181,15 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   const stp = { editions: [PUB], assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, manifest: { "bk-1": st.manifest["bk-1"] },
     previewEditions: [pv], previewManifest: { "dg-prev1": { ...st.manifest["bk-1"], editionId: "dg-prev1", title: "Preview Only" } }, previewAssets: { "dg-prev1/v1/p1/fit": "reading-pages/PV/p1.fit.webp" } };
   b = backend(stp); bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG", "reading-pages/PV/p1.fit.webp": "PIMG" }); api.__resetGateMemo();
-  r = await api.handleReading(req("/api/reading/editions"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "no key: public audience only");
-  r = await api.handleReading(req("/api/reading/editions/dg-prev1"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/editions/dg-prev1"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 404, "no key: a preview manifest is not served");
-  r = await api.handleReading(req("/api/reading/asset/dg-prev1/v1/p1/fit.webp"), { READING: bucket }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/dg-prev1/v1/p1/fit.webp", Date.now())), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 404, "no key: a preview image is not served");
   assert.ok(b.calls.every((c) => !c.name.startsWith("reading_preview_") && !("p_key" in c.args)), "no key: the preview RPCs are never called");
   b = backend(stp); api.__resetGateMemo();
-  const env = { READING: bucket, READING_PREVIEW_KEY: PKEY };
+  const env = cfg({ READING: bucket, READING_PREVIEW_KEY: PKEY });
   r = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["dg-prev1"], "with key: preview audience only");
   assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
@@ -180,10 +197,10 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   assert.strictEqual(r.status, 200);
   r = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 404, "with key: a public edition is not served by the preview path");
-  r = await api.handleReading(req("/api/reading/asset/dg-prev1/v1/p1/fit.webp"), env, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/dg-prev1/v1/p1/fit.webp", Date.now())), env, { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200); assert.match(r.headers.get("cache-control"), /^private/);
   assert.ok(b.calls.every((c) => !c.name.startsWith("reading_public_")), "with key: the public RPCs are never called");
-  r = await api.handleReading(req("/api/reading/editions"), { READING: bucket, READING_PREVIEW_KEY: "short" }, { fetchImpl: b.fetchImpl });
+  r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket, READING_PREVIEW_KEY: "short" }), { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "a too-short key is ignored");
   assert.ok(!JSON.stringify(await (await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl })).text()).includes(PKEY), "the key never appears in a response");
 
@@ -201,7 +218,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     };
     const call = (env, token) => api.handleReading(req("/api/reading/prepare", { method: "POST", headers: token ? { authorization: "Bearer " + token } : {} }), env, { fetchImpl: mk() });
     api.__resetGateMemo();
-    r = await call({ READING: bucket }, "STAFF");
+    r = await call(cfg({ READING: bucket }), "STAFF");
     assert.strictEqual(r.status, 501); assert.deepStrictEqual(await r.json(), { error: "dispatch_unconfigured" });
     assert.strictEqual(gh.length, 0, "no secret: nothing is sent to GitHub");
     const denv = { READING: bucket, READING_DISPATCH_TOKEN: "ghp_test_secret_value", READING_DISPATCH_API: "https://gh.test" };
@@ -258,7 +275,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
       pages: [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: { w: 1945, h: 2660 } }, { id: "p2", number: 2, blank: true, fit: { w: 1170, h: 1600 }, zoom: null }] } },
       assets: { "bk-1/v3/p1/fit": "reading-pages/V/p1.fit.webp" }, upload: null };
     const b = backend(st); const bucket = fakeBucket({ "reading-pages/V/p1.fit.webp": "IMG" });
-    const env = { READING: bucket, READING_URL_SECRET: SECRET };
+    const env = cfg({ READING: bucket, READING_URL_SECRET: SECRET });
     api.__resetGateMemo();
     let m = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl, now: () => T0 });
     const mj = await m.json();
@@ -303,7 +320,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const pst = { editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 12, pages } },
       assets: {}, upload: null };
     const pb = backend(pst); const pbucket = fakeBucket({});
-    const env = { READING: pbucket, READING_URL_SECRET: SECRET };
+    const env = cfg({ READING: pbucket, READING_URL_SECRET: SECRET });
     const fetchOpts = { fetchImpl: pb.fetchImpl, now: () => T0 };
     api.__resetGateMemo();
     const mj = await (await api.handleReading(req("/api/reading/editions/bk-1"), env, fetchOpts)).json();
@@ -368,15 +385,57 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const mm = fakeMeter(meterNow);
     for (let i = 0; i < 8; i += 1) rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "X-Reading-Device": "device-manifest1" } }), menv(mm), fetchOpts);
     assert.strictEqual(rr.status, 200, "repeated manifests re-sign the same four pages: not counted again");
-    // a missing meter binding (local tests) limits nothing
-    rr = await api.handleReading(dev, env, fetchOpts);
-    assert.strictEqual(rr.status, 200, "without the meter binding nothing is limited");
+    // a missing meter binding fails closed: pages are not served, so the limits can never be skipped
+    rr = await api.handleReading(dev, { READING: pbucket, READING_URL_SECRET: SECRET }, fetchOpts);
+    assert.strictEqual(rr.status, 503, "without the meter binding nothing is served");
+    assert.strictEqual((await rr.json()).error, "reading_meter_unconfigured");
+  }
+
+  // --- fail closed: a missing signing secret, bucket or meter serves nothing (no unsigned pages, no unmetered windows)
+  {
+    const fb = backend({ editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 2, pages: [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }, { id: "p2", number: 2, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }] } }, assets: {}, upload: null });
+    const nowFn = () => 1700000000000;
+    api.__resetGateMemo();
+    let rr = await api.handleReading(req("/api/reading/editions"), {}, { fetchImpl: fb.fetchImpl, now: nowFn });
+    assert.strictEqual(rr.status, 503); assert.strictEqual((await rr.json()).error, "reading_signing_unconfigured");
+    rr = await api.handleReading(req("/api/reading/editions/bk-1"), { READING_URL_SECRET: SIGN_KEY }, { fetchImpl: fb.fetchImpl, now: nowFn });
+    assert.strictEqual(rr.status, 503, "a manifest without the meter is not served");
+    assert.strictEqual((await rr.json()).error, "reading_meter_unconfigured");
+    rr = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", 1700000000000)), { READING_URL_SECRET: SIGN_KEY }, { fetchImpl: fb.fetchImpl, now: nowFn });
+    assert.strictEqual(rr.status, 503, "an image without the bucket is not served");
+    assert.strictEqual((await rr.json()).error, "reading_storage_unconfigured");
+  }
+
+  // --- a refused request gives back the device quota it reserved when the IP then refuses (no quota used for undelivered pages)
+  {
+    const L = require("../cloudflare/page-meter.js").METER_LIMITS;
+    const savedDevice = L.devicePagesPerMinute, savedIp = L.ipPagesPerMinute;
+    const T = 1700000000000;
+    const pages = Array.from({ length: 11 }, (_, i) => ({ id: "p" + (i + 1), number: i + 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }));
+    const fb = backend({ editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 11, pages } }, assets: {}, upload: null });
+    const meter = fakeMeter(() => T);
+    const env = { READING: fakeBucket({}), READING_URL_SECRET: SIGN_KEY, READING_METER: meter };
+    const win = (from, to) => new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=" + from + "&to=" + to, { headers: { "X-Reading-Device": "device-quota001", "cf-connecting-ip": "198.51.100.9" } });
+    L.devicePagesPerMinute = 10; L.ipPagesPerMinute = 2;
+    try {
+      api.__resetGateMemo();
+      let rr = await api.handleReading(win(1, 3), env, { fetchImpl: fb.fetchImpl, now: () => T });
+      assert.strictEqual(rr.status, 429, "the IP refuses three new pages when it allows two");
+      assert.strictEqual((await rr.json()).scope, "minute");
+      assert.deepStrictEqual(meter.store.get("d:device-quota001").mseen, [], "the device's reservation was given back");
+      L.ipPagesPerMinute = 10;
+      rr = await api.handleReading(win(1, 10), env, { fetchImpl: fb.fetchImpl, now: () => T });
+      assert.strictEqual(rr.status, 200, "the device still has its ten pages for the minute");
+    } finally {
+      L.devicePagesPerMinute = savedDevice; L.ipPagesPerMinute = savedIp;
+    }
   }
 
   // dispatch wiring: the route exists and is not shadowed
   const res = await dispatch.dispatch(req("/api/reading/editions"), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: backend({ editions: [] }).fetchImpl });
-  assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(await res.json(), []);
+  // without the signing secret the route answers fail-closed (503), which also proves it is this route
+  assert.strictEqual(res.status, 503);
+  assert.strictEqual((await res.json()).error, "reading_signing_unconfigured");
     // --- generated covers: signed with the same secret as the page images; the cover variant is served through the same gate
   {
     const SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -400,8 +459,8 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     rr = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/cover/fit.webp" + u.search), env, { fetchImpl: cb.fetchImpl, now });
     assert.strictEqual(rr.status, 404, "a validly signed request for a page named cover finds no page image");
     rr = await api.handleReading(req("/api/reading/editions"), { READING: cbucket }, { fetchImpl: cb.fetchImpl, now });
-    assert.strictEqual((await rr.json())[0].cover.uri, "https://www.kutadgubilik.com/api/reading/asset/bk-1/v3/cover/cover.webp", "without a secret the URL is as before");
-    const firsts = await (await api.handleReading(req("/api/reading/editions"), { READING: cbucket }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ ...PUB, firstPublishedAt: "2026-12-01T10:00:00Z" }, { ...PUB, editionId: "bk-9" }] }), now })).json();
+    assert.strictEqual(rr.status, 503, "without a secret nothing is served (fails closed)");
+    const firsts = await (await api.handleReading(req("/api/reading/editions"), { READING: cbucket, READING_URL_SECRET: SECRET }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ ...PUB, firstPublishedAt: "2026-12-01T10:00:00Z" }, { ...PUB, editionId: "bk-9" }] }), now })).json();
     assert.strictEqual(firsts[0].firstPublishedAt, "2026-12-01T10:00:00Z", "the first publication date is passed to the app");
     assert.strictEqual(firsts[1].firstPublishedAt, null, "absent before Stage 147 is applied");
   }
@@ -500,10 +559,11 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const mem = new Map();
     const obj = new ReadingMeter({ storage: { get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); } } });
     const call = (body) => obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify(body) })).then((r) => r.json());
+    const call2 = (body) => call(body).then((x) => ({ ok: x.ok, scope: x.scope }));
     const base = { edition: "e", minuteLimit: 30, hourLimit: 200 };
-    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "a" + i) }), { ok: true, scope: null });
-    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "b" + i) }), { ok: true, scope: null });
-    assert.deepStrictEqual(await call({ ...base, pages: Array.from({ length: 11 }, (_, i) => "c" + i) }), { ok: false, scope: "minute" });
+    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "a" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "b" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "c" + i) }), { ok: false, scope: "minute" });
     assert.deepStrictEqual(Object.keys(mem.get("s")).sort(), ["editions", "hour", "minute", "mseen"], "only counters are stored");
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
   }
