@@ -20,6 +20,8 @@ permissions:
   contents: read
 jobs:
   retention:
+    # Production retention never runs from main: the job is skipped there. Preview dry runs are reading-retention-preview.yml.
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

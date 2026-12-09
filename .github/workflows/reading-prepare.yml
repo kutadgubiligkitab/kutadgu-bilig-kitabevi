@@ -14,6 +14,8 @@ permissions:
   contents: read
 jobs:
   prepare:
+    # Production never prepares: scheduled and manual runs from main are skipped. Preview preparation is reading-prepare-preview.yml.
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

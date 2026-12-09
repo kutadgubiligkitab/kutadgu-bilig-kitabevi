@@ -15,7 +15,7 @@ function fakeMeter(now) {
       store.set(id, releasePages(store.get(id), b.counted));
       return new Response(JSON.stringify({ ok: true, scope: null }), { headers: { "content-type": "application/json" } });
     }
-    const r = takePages(store.get(id), { edition: b.edition, pages: b.pages, minuteLimit: b.minuteLimit, hourLimit: b.hourLimit, now: now() });
+    const r = takePages(store.get(id), { owner: b.owner, edition: b.edition, pages: b.pages, minuteLimit: b.minuteLimit, hourLimit: b.hourLimit, now: now() });
     if (r.ok) store.set(id, r.state);
     return new Response(JSON.stringify({ ok: r.ok, scope: r.scope, counted: r.counted }), { headers: { "content-type": "application/json" } });
   } }) };
@@ -189,7 +189,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   assert.strictEqual(r.status, 404, "no key: a preview image is not served");
   assert.ok(b.calls.every((c) => !c.name.startsWith("reading_preview_") && !("p_key" in c.args)), "no key: the preview RPCs are never called");
   b = backend(stp); api.__resetGateMemo();
-  const env = cfg({ READING: bucket, READING_PREVIEW_KEY: PKEY });
+  const env = cfg({ READING: bucket, READING_PREVIEW_KEY: PKEY, KUTADGU_HOST_MODE: "preview" });
   r = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["dg-prev1"], "with key: preview audience only");
   assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
@@ -221,7 +221,10 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     r = await call(cfg({ READING: bucket }), "STAFF");
     assert.strictEqual(r.status, 501); assert.deepStrictEqual(await r.json(), { error: "dispatch_unconfigured" });
     assert.strictEqual(gh.length, 0, "no secret: nothing is sent to GitHub");
-    const denv = { READING: bucket, READING_DISPATCH_TOKEN: "ghp_test_secret_value", READING_DISPATCH_API: "https://gh.test" };
+    const denv = { READING: bucket, READING_DISPATCH_TOKEN: "ghp_test_secret_value", READING_DISPATCH_API: "https://gh.test", KUTADGU_HOST_MODE: "preview" };
+    // production never dispatches, even with the token present: nothing is sent to GitHub
+    r = await call(Object.assign({}, denv, { KUTADGU_HOST_MODE: "production" }), "STAFF");
+    assert.strictEqual(r.status, 501, "production with a dispatch token still does not dispatch"); assert.strictEqual(gh.length, 0);
     r = await call(denv, "");
     assert.strictEqual(r.status, 401);
     r = await call(denv, "USER");
@@ -255,10 +258,13 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     r = await hv("/reading-preview-harness/reader.js", {});
     assert.strictEqual(r.status, 404);
     r = await hv("/reading-preview-harness/", { READING_PREVIEW_KEY: "k".repeat(40) });
+    assert.strictEqual(r.status, 404, "production with a preview key still does not serve the harness");
+    const pv = (p, env, m) => dispatch.dispatch(new Request("https://kutadgu-reading-preview.kutadgu-preview.workers.dev" + p, { method: m || "GET" }), Object.assign({ KUTADGU_HOST_MODE: "preview", ASSETS: assets }, env), { fetchImpl: async () => new Response("[]") });
+    r = await pv("/reading-preview-harness/", { READING_PREVIEW_KEY: "k".repeat(40) });
     assert.strictEqual(r.status, 200);
     assert.match(r.headers.get("content-type"), /text\/html/); assert.match(r.headers.get("x-robots-tag"), /noindex/); assert.strictEqual(r.headers.get("cache-control"), "no-store");
     assert.match(await r.text(), /BROWSER HARNESS/);
-    r = await hv("/reading-preview-harness/reader.js", { READING_PREVIEW_KEY: "k".repeat(40) });
+    r = await pv("/reading-preview-harness/reader.js", { READING_PREVIEW_KEY: "k".repeat(40) });
     assert.strictEqual(r.status, 200); assert.match(r.headers.get("content-type"), /javascript/);
     for (const bad of ["/reading-preview-harness/..%2Fadmin.html", "/reading-preview-harness/secret.txt", "/reading-preview-harness/index.html/x"]) {
       assert.strictEqual((await hv(bad, { READING_PREVIEW_KEY: "k".repeat(40) })).status === 200, false, bad);
@@ -561,11 +567,49 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const call = (body) => obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify(body) })).then((r) => r.json());
     const call2 = (body) => call(body).then((x) => ({ ok: x.ok, scope: x.scope }));
     const base = { edition: "e", minuteLimit: 30, hourLimit: 200 };
-    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "a" + i) }), { ok: true, scope: null });
-    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "b" + i) }), { ok: true, scope: null });
-    assert.deepStrictEqual(await call2({ ...base, pages: Array.from({ length: 11 }, (_, i) => "c" + i) }), { ok: false, scope: "minute" });
-    assert.deepStrictEqual(Object.keys(mem.get("s")).sort(), ["editions", "hour", "minute", "mseen"], "only counters are stored");
+    assert.deepStrictEqual(await call2({ ...base, owner: "req-owner-a", pages: Array.from({ length: 11 }, (_, i) => "a" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call2({ ...base, owner: "req-owner-b", pages: Array.from({ length: 11 }, (_, i) => "b" + i) }), { ok: true, scope: null });
+    assert.deepStrictEqual(await call2({ ...base, owner: "req-owner-c", pages: Array.from({ length: 11 }, (_, i) => "c" + i) }), { ok: false, scope: "minute" });
+    assert.deepStrictEqual(Object.keys(mem.get("s")).sort(), ["editions", "hour", "hown", "minute", "mown", "mseen"], "only counters are stored");
+    assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify({ ...base, pages: ["z"] }) }))).status, 400, "a request without an owner is refused");
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
+  }
+
+  // --- overlapping requests: a refund removes only its own ownership; pages another request received stay counted
+  {
+    const { takePages: tp, releasePages: rp } = require("../cloudflare/page-meter.js");
+    const now = 1700000000000;
+    const lim = { edition: "e", minuteLimit: 100, hourLimit: 2, now };
+    const a = tp(null, { ...lim, owner: "owner-A-111", pages: ["p1"] });
+    assert.ok(a.ok);
+    const b = tp(a.state, { ...lim, owner: "owner-B-222", pages: ["p1"] });
+    assert.ok(b.ok, "p1 is already counted, so B's request for it is free");
+    const afterRefund = rp(b.state, a.counted); // A is refused by the IP and gives back its pages
+    const c = tp(afterRefund, { ...lim, owner: "owner-C-333", pages: ["p2"] });
+    assert.ok(c.ok, "p1 is still counted for B, so p2 fits the two-page hour");
+    assert.strictEqual(tp(c.state, { ...lim, owner: "owner-D-444", pages: ["p3"] }).scope, "hour", "p1 and p2 are counted: p3 is refused");
+    const bOnly = rp(c.state, b.counted); // B gives back too: nobody owns p1 any more
+    assert.ok(tp(bOnly, { ...lim, owner: "owner-D-444", pages: ["p3"] }).ok, "p1 is freed once no request owns it");
+    // giving back the same request twice changes nothing more
+    assert.deepStrictEqual(rp(afterRefund, a.counted), afterRefund, "a second refund of the same request is a no-op");
+  }
+
+  // --- a throwing IP meter: the device gives back its pages, the response is a 503, and no quota is used
+  {
+    const T = 1700000000000;
+    const pages = Array.from({ length: 3 }, (_, i) => ({ id: "p" + (i + 1), number: i + 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }));
+    const fb = backend({ editions: [PUB], manifest: { "bk-1": { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 3, pages } }, assets: {}, upload: null });
+    const meter = fakeMeter(() => T);
+    const realGet = meter.get;
+    meter.get = (id) => (id.startsWith("ip:") ? { fetch: async () => { throw new Error("ip meter down"); } } : realGet(id));
+    const env = { READING: fakeBucket({}), READING_URL_SECRET: SIGN_KEY, READING_METER: meter };
+    const rq = new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=1&to=3", { headers: { "X-Reading-Device": "device-throw0001", "cf-connecting-ip": "198.51.100.10" } });
+    api.__resetGateMemo();
+    const rr = await api.handleReading(rq, env, { fetchImpl: fb.fetchImpl, now: () => T });
+    assert.strictEqual(rr.status, 503, "a throwing IP meter refuses the request");
+    assert.strictEqual((await rr.json()).error, "meter_unavailable");
+    assert.deepStrictEqual(meter.store.get("d:device-throw0001").mseen, [], "the device's pages were given back after the IP meter threw");
+    assert.deepStrictEqual(meter.store.get("d:device-throw0001").mown, {}, "no ownership is left behind");
   }
 
 console.log("reading api tests: PASS");
