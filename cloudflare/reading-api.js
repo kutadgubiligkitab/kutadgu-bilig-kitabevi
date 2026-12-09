@@ -33,6 +33,8 @@ const DISPATCH_MIN_GAP_MS = 15 * 1000;
 let lastDispatchAt = 0;
 
 async function dispatchPrepare(env, fetchImpl, userToken) {
+  // Preview only: production never dispatches a preparation run, even if a dispatch token is set on the Worker.
+  if (!isPreviewWorker(env)) return { status: 501, body: { error: "dispatch_unconfigured" } };
   const secret = env && env.READING_DISPATCH_TOKEN;
   if (!secret) return { status: 501, body: { error: "dispatch_unconfigured" } };
   // Only a signed-in AAL2 admin may ask; the RPC refuses everyone else. It also tells us whether any job is waiting.
@@ -67,7 +69,7 @@ async function dispatchPrepare(env, fetchImpl, userToken) {
 const HARNESS_FILES = { "index.html": "text/html; charset=utf-8", "reader.js": "text/javascript; charset=utf-8", "UKIJCJK.ttf": "font/ttf", "Ionicons.ttf": "font/ttf" };
 async function handleHarness(request, env) {
   const notFound = () => ({ status: 404, body: "Not found", headers: new Headers({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }) });
-  if (!(env && env.READING_PREVIEW_KEY) || !env.ASSETS) return notFound();
+  if (!isPreviewWorker(env) || !(env && env.READING_PREVIEW_KEY) || !env.ASSETS) return notFound();
   const rest = new URL(request.url).pathname.replace(/^\/reading-preview-harness\/?/, "");
   const name = rest === "" ? "index.html" : rest;
   if (!Object.prototype.hasOwnProperty.call(HARNESS_FILES, name)) return notFound();
@@ -262,8 +264,14 @@ function objectResponse(object, request, cacheControl) {
 // A Worker that holds the secret READING_PREVIEW_KEY reads the PREVIEW audience through the key-gated reading_preview_* RPCs; every other
 // Worker (production included) reads only the public audience through reading_public_*. The key never reaches a client.
 function previewKeyOf(env) {
+  // Production ignores preview credentials even if one is set on the Worker: only the preview Worker (KUTADGU_HOST_MODE=preview) reads
+  // the preview audience. Everywhere else the public RPCs are the only path.
+  if (!isPreviewWorker(env)) return "";
   const k = env && env.READING_PREVIEW_KEY;
   return typeof k === "string" && k.length >= 32 ? k : "";
+}
+function isPreviewWorker(env) {
+  return String((env && env.KUTADGU_HOST_MODE) || "") === "preview";
 }
 
 // Page-signing limits: every signed page counts (see page-meter.js). A refused request is answered with a friendly 429 and signs nothing.
@@ -273,16 +281,26 @@ function rateLimited(scope) {
   return json(429, { error: "rate_limited", scope: scope, message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
 }
 async function meterCall(env, name, body) {
-  const ns = env.READING_METER;
-  const stub = ns.get(ns.idFromName(name));
-  const r = await stub.fetch("https://meter.internal/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) return { ok: false, scope: "unavailable" };
-  return r.json();
+  // Any failure (a throw, a network error, a non-OK reply) is "unavailable": the caller then refuses, it never skips the limit.
+  try {
+    const ns = env.READING_METER;
+    const stub = ns.get(ns.idFromName(name));
+    const r = await stub.fetch("https://meter.internal/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) return { ok: false, scope: "unavailable" };
+    return await r.json();
+  } catch (err) {
+    return { ok: false, scope: "unavailable" };
+  }
+}
+/** Gives back one request's ownership of what it was counted for. Never throws: a failed give-back only over-counts (the safe side). */
+async function giveBack(env, name, counted) {
+  try { await meterCall(env, name, { op: "release", counted: counted }); } catch (err) { /* over-count only, never under-count */ }
 }
 /**
  * Counts `pageIds` of `editionId` against the device and the IP, together: the device is counted first, and if the IP then refuses
- * (or the IP meter is down), the device's count is given back, so a refused request uses no quota. Returns null when allowed, else a
- * 429 (or 503 when the meter is down). Without the meter binding the Worker refuses to serve: it never skips the limits.
+ * (or the IP meter is down or throws), the request's ownership of the device's pages is given back, so a refused request uses no
+ * quota. Each request has its own owner id, so a give-back never removes a page another request received (see page-meter.js).
+ * Returns null when allowed, else a 429 (or 503 when the meter is down). Without the meter binding nothing is served.
  */
 async function meterPages(env, request, editionId, pageIds) {
   if (pageIds.length === 0) return null;
@@ -292,13 +310,19 @@ async function meterPages(env, request, editionId, pageIds) {
   const deviceKey = "d:" + (DEVICE_RE.test(device) ? device : "none:" + ip);
   const ipKey = "ip:" + ip;
   const L = METER_LIMITS;
-  const byDevice = await meterCall(env, deviceKey, { edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
-  if (byDevice.scope === "unavailable") return fail(503, "meter_unavailable");
+  const owner = globalThis.crypto.randomUUID();
+  const now = Date.now();
+  const byDevice = await meterCall(env, deviceKey, { owner, edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
+  if (byDevice.scope === "unavailable") {
+    // The device may have counted before the reply was lost: give back this request's ownership in any case.
+    await giveBack(env, deviceKey, { owner, edition: editionId, pages: pageIds, minute: Math.floor(now / 60000), hour: Math.floor(now / 3600000) });
+    return fail(503, "meter_unavailable");
+  }
   if (!byDevice.ok) return rateLimited(byDevice.scope);
-  const byIp = await meterCall(env, ipKey, { edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
+  const byIp = await meterCall(env, ipKey, { owner, edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
   if (!byIp.ok) {
-    // Nothing is delivered for this request, so the device gets back the pages it was just counted for.
-    if (byDevice.counted) await meterCall(env, deviceKey, { op: "release", counted: byDevice.counted });
+    // Nothing is delivered for this request, so the device gives back this request's ownership of the pages it counted.
+    await giveBack(env, deviceKey, byDevice.counted || { owner, edition: editionId, pages: pageIds, minute: Math.floor(now / 60000), hour: Math.floor(now / 3600000) });
     if (byIp.scope === "unavailable") return fail(503, "meter_unavailable");
     return rateLimited(byIp.scope);
   }

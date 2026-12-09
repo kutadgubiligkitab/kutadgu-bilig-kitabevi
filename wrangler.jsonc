@@ -84,7 +84,6 @@
       "bucket_name": "kutadgu-reading-preview"
     }
   ],
-  // Page-signing meter (top level only, preview): one Durable Object per device and per IP (see cloudflare/page-meter.js).
   "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
   "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }],
   "env": {
