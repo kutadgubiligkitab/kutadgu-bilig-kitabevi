@@ -175,7 +175,6 @@
           "bucket_name": "kutadgu-reading-production"
         }
       ],
-      // Page-signing meter for the production Worker (same class and migration tag as preview; see cloudflare/page-meter.js).
       "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
       "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }]
     }
