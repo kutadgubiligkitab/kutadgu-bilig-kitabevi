@@ -81,19 +81,25 @@ test("a second unrouted navigation uses the cached primary font", async ({ conte
     expect(primary, JSON.stringify({ warm, warmSeen })).toBeTruthy();
     expect(primary.transfer).toBe(0);
     expect(primary.decoded).toBeGreaterThan(0);
-    await warmPage.evaluate(() => {
+    await warmPage.evaluate(async () => {
       const probe = document.createElement("span");
       probe.id = "ukij-font-probe";
       probe.textContent = "كىتابخانىسى";
       probe.style.cssText = 'position:absolute;left:8px;top:8px;font-size:32px;font-weight:700;font-family:"UKIJ CJK", Arial, sans-serif';
       document.body.appendChild(probe);
+      await document.fonts.load('700 32px "UKIJ CJK"');
     });
     const client = await context.newCDPSession(warmPage);
     await client.send("DOM.enable");
     await client.send("CSS.enable");
     const doc = await client.send("DOM.getDocument");
     const node = await client.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#ukij-font-probe" });
-    const used = await client.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+    // The probe is styled a moment after it is added: poll the platform-font query until the font is reported.
+    let used = { fonts: [] };
+    for (let attempt = 0; attempt < 30 && used.fonts.length === 0; attempt++) {
+      used = await client.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+      if (used.fonts.length === 0) await warmPage.waitForTimeout(50);
+    }
     await client.detach();
     expect(used.fonts).toEqual([
       expect.objectContaining({ familyName: "UKIJ CJK", isCustomFont: true, glyphCount: 11 })
