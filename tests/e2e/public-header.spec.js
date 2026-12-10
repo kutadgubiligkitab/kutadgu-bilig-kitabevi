@@ -275,6 +275,8 @@ test.describe("unified public header", () => {
       const mainTop = Math.min(logoB.top, searchB.top, navB.top);
       const mainBottom = Math.max(logoB.bottom, searchB.bottom, navB.bottom);
       const announceH = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().height : 0;
+      const aside = document.querySelector(".home-app-announce");
+      const announceAsideH = aside && getComputedStyle(aside).display !== "none" ? aside.getBoundingClientRect().height : 0;
       return {
         display: getComputedStyle(header).display,
         flexDir: getComputedStyle(header).flexDirection,
@@ -285,7 +287,8 @@ test.describe("unified public header", () => {
         logoNavDelta: Math.abs(logoB.top - navB.top),
         logoSearchDelta: Math.abs(logoB.top - searchB.top),
         heroTop: hero ? hero.getBoundingClientRect().top : 0,
-        announceH
+        announceH,
+        announceAsideH
       };
     });
     expect(geo.display === "grid" || geo.flexDir === "row").toBeTruthy();
@@ -297,7 +300,8 @@ test.describe("unified public header", () => {
     expect(geo.logoNavDelta).toBeLessThanOrEqual(14);
     expect(geo.logoSearchDelta).toBeLessThanOrEqual(14);
     expect(geo.headerH).toBeLessThanOrEqual(120);
-    expect(geo.heroTop).toBeLessThanOrEqual(130);
+    // The App Store announcement (.home-app-announce) sits between the header and the hero by design; the limit is for the header.
+    expect(geo.heroTop - geo.announceAsideH).toBeLessThanOrEqual(130);
   });
 
   for (const path of ["/", "/dini", "/book/122", "/cart.html", "/favorites.html", "/account.html"]) {
