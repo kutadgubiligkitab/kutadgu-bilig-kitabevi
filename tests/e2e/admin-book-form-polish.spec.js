@@ -70,6 +70,7 @@ test.describe("Stage Admin 1L book form visual polish", () => {
       "باھا ۋە ئامبار",
       "نەشر ئۇچۇرلىرى",
       "رەسىملەر",
+      "ھەقسىز ئوقۇش",
       "كۆرۈنۈش تەڭشەكلىرى"
     ]);
     for (const id of FORM_IDS) {
