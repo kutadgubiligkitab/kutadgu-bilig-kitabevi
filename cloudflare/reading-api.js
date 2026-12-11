@@ -329,13 +329,38 @@ async function meterPages(env, request, editionId, pageIds) {
   return null;
 }
 
+// The preview Worker serves both audiences: preview editions and public editions. A preview edition wins when an id exists in both.
+// Production (no preview key) reads the public audience only. Each read below asks the preview RPC first and falls back to public.
+function publicOnly(args) {
+  const copy = Object.assign({}, args);
+  delete copy.p_key;
+  return copy;
+}
+async function editionsList(fetchImpl, pk) {
+  if (!pk) return rpc(fetchImpl, "reading_public_editions", {});
+  const [pv, pub] = await Promise.all([rpc(fetchImpl, "reading_preview_editions", { p_key: pk }), rpc(fetchImpl, "reading_public_editions", {})]);
+  if (!pv.ok || !Array.isArray(pv.body)) return pv;
+  if (!pub.ok || !Array.isArray(pub.body)) return pub;
+  const seen = new Set(pv.body.map(function (i) { return String(i.editionId || ""); }));
+  const merged = pv.body.concat(pub.body.filter(function (i) { return !seen.has(String(i.editionId || "")); }));
+  merged.sort(function (a, b) { return String(b.publishedAt || "") < String(a.publishedAt || "") ? -1 : String(b.publishedAt || "") > String(a.publishedAt || "") ? 1 : 0; });
+  return { ok: true, status: 200, body: merged };
+}
+async function editionRead(fetchImpl, pk, name, args) {
+  if (!pk) return rpc(fetchImpl, "reading_public_" + name, publicOnly(args));
+  const pv = await rpc(fetchImpl, "reading_preview_" + name, args);
+  if (!pv.ok || pv.body) return pv;
+  return rpc(fetchImpl, "reading_public_" + name, publicOnly(args));
+}
+
 async function publicAssetKey(fetchImpl, params, now, previewKey) {
   const memoKey = (previewKey ? "pv:" : "") + params.join("/");
   const hit = gateMemo.get(memoKey);
   if (hit && now - hit.at < GATE_MEMO_MS) return hit.key;
   const args = { p_edition_key: params[0], p_version: params[1], p_page_id: params[2], p_variant: params[3] };
   if (previewKey) args.p_key = previewKey;
-  const r = await rpc(fetchImpl, previewKey ? "reading_preview_asset" : "reading_public_asset", args);
+  let r = previewKey ? await rpc(fetchImpl, "reading_preview_asset", args) : null;
+  if (!r || !(typeof r.body === "string" && r.body)) r = await rpc(fetchImpl, "reading_public_asset", publicOnly(args));
   if (!r.ok) return undefined;
   const key = typeof r.body === "string" && r.body ? r.body : null;
   if (gateMemo.size > 2000) gateMemo.clear();
@@ -357,7 +382,7 @@ async function handlePublic(request, env, deps, parts, method) {
   if (parts[0] === "editions" && parts.length >= 2 && !(env && env.READING_METER)) return fail(503, "reading_meter_unconfigured");
 
   if (parts[0] === "editions" && parts.length === 1) {
-    const r = await rpc(fetchImpl, pk ? "reading_preview_editions" : "reading_public_editions", pk ? { p_key: pk } : {});
+    const r = await editionsList(fetchImpl, pk);
     if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
     const secret = urlSecretOf(env);
     const items = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); });
@@ -367,7 +392,7 @@ async function handlePublic(request, env, deps, parts, method) {
   }
   if (parts[0] === "editions" && parts.length === 2) {
     if (!ID_RE.test(parts[1])) return fail(404, "not_found");
-    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
+    const r = await editionRead(fetchImpl, pk, "edition", { p_key: pk, p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
     const signedIds = (r.body.pages || []).slice(0, MANIFEST_SIGNED_PAGES).map((p) => p.id);
@@ -382,7 +407,7 @@ async function handlePublic(request, env, deps, parts, method) {
     const q = new URL(request.url).searchParams;
     const from = Number(q.get("from")), to = Number(q.get("to"));
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to - from + 1 > PAGE_WINDOW_MAX) return fail(400, "bad_window");
-    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
+    const r = await editionRead(fetchImpl, pk, "edition", { p_key: pk, p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
     const windowIds = (r.body.pages || []).filter((p) => p.number >= from && p.number <= to).map((p) => p.id);
