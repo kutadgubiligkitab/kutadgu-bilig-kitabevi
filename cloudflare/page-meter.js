@@ -5,36 +5,64 @@
 // A normal reader turns about one page every 2-3 seconds (20-30 new pages a minute) and stays under both minute limits; the
 // hour caps stop a script that reads a whole book.
 //
-// Each request has an owner (a random id). A page is counted once, but every request that was given it is recorded as an owner
-// of that page. A refund (`releasePages`) removes only the refunding request's ownership, and a page stays counted while any
-// other request still owns it. So a refund can never remove pages another request received.
+// Each request has an owner (a random id). A page is counted once. While a request may still be refunded, it is recorded as a pending
+// owner of each page; after OWNER_GRACE_MS its ownership collapses into one committed marker per page. A refund (`releasePages`)
+// removes only the refunding request's pending ownership, and a page stays counted while any owner or committed marker remains.
+// So a refund can never remove pages another request received, and the stored record stays bounded.
 //
 // A request needs both the device and the IP. The device is counted first; if the IP then refuses (or fails), the device's
 // ownership is given back with `releasePages`, so a refused (429) request never uses up quota for pages that were not delivered.
 
 const METER_LIMITS = { devicePagesPerMinute: 60, ipPagesPerMinute: 120, devicePagesPerEditionHour: 200, ipPagesPerEditionHour: 300 };
 
-function addOwner(list, owner) {
-  const cur = Array.isArray(list) ? list : [];
-  return cur.includes(owner) ? cur : cur.concat([owner]);
+// A request keeps its ownership of a page only while it may still be refunded (the same request, seconds at most).
+// After this grace window its ownership is collapsed into one committed marker for the page, so the stored record stays bounded
+// no matter how many times a page is signed again.
+const OWNER_GRACE_MS = 30000;
+
+// One page's record: { c: committed (already delivered, cannot be refunded), o: [{ id, t }] pending owners }.
+// A plain list of owner ids (the older format) is read as pending owners from long ago, so they collapse on the next take.
+function entryOf(v) {
+  if (v && typeof v === "object" && !Array.isArray(v)) return { c: !!v.c, o: Array.isArray(v.o) ? v.o : [] };
+  return { c: false, o: Array.isArray(v) ? v.map((id) => ({ id: String(id), t: 0 })) : [] };
 }
 
-function dropOwner(list, owner) {
-  return (Array.isArray(list) ? list : []).filter((o) => o !== owner);
+/** Collapses owners older than the grace window into the committed marker. Pure. */
+function collapse(entry, now) {
+  let committed = entry.c;
+  const pending = [];
+  for (const x of entry.o) {
+    if (now - x.t > OWNER_GRACE_MS) committed = true; else pending.push(x);
+  }
+  return { c: committed, o: pending };
+}
+
+/** Adds `owner` as a pending owner of a page (after collapsing). Each owner is listed once. */
+function addOwner(entry, owner, now) {
+  const e = collapse(entry, now);
+  return { c: e.c, o: e.o.filter((x) => x.id !== owner).concat([{ id: owner, t: now }]) };
+}
+
+/** Removes one request's ownership. Returns the new entry, or null when the page is no longer counted (nothing owns it, nothing committed). */
+function dropOwner(entry, owner) {
+  const o = entry.o.filter((x) => x.id !== owner);
+  if (o.length === 0 && !entry.c) return null;
+  return { c: entry.c, o: o };
 }
 
 /** Pure decision, used by the Durable Object and by the tests. `state` is what was stored last time. */
 function takePages(state, input) {
   const s = state && typeof state === "object" ? state : {};
   const owner = String(input.owner || "");
-  const minute = Math.floor(input.now / 60000);
-  const hour = Math.floor(input.now / 3600000);
+  const now = input.now;
+  const minute = Math.floor(now / 60000);
+  const hour = Math.floor(now / 3600000);
   const minuteOn = s.minute === minute;
   const hourOn = s.hour === hour;
   const mseen = new Set(minuteOn && Array.isArray(s.mseen) ? s.mseen : []);
-  const mown = minuteOn && s.mown && typeof s.mown === "object" ? s.mown : {};
+  const mownIn = minuteOn && s.mown && typeof s.mown === "object" ? s.mown : {};
   const editions = hourOn && s.editions && typeof s.editions === "object" ? s.editions : {};
-  const hown = hourOn && s.hown && typeof s.hown === "object" ? s.hown : {};
+  const hownIn = hourOn && s.hown && typeof s.hown === "object" ? s.hown : {};
   const seen = new Set(editions[input.edition] || []);
   const minuteKeys = input.pages.map((p) => input.edition + "|" + p);
   const freshMinute = minuteKeys.filter((k) => !mseen.has(k));
@@ -42,11 +70,14 @@ function takePages(state, input) {
   if (mseen.size + freshMinute.length > input.minuteLimit) return { ok: false, scope: "minute", state: s, counted: null };
   if (seen.size + fresh.length > input.hourLimit) return { ok: false, scope: "hour", state: s, counted: null };
 
-  const nextMown = Object.assign({}, mown);
-  for (const k of minuteKeys) { mseen.add(k); nextMown[k] = addOwner(nextMown[k], owner); }
-  const nextHownEdition = Object.assign({}, hown[input.edition] || {});
-  for (const p of input.pages) { seen.add(p); nextHownEdition[p] = addOwner(nextHownEdition[p], owner); }
-  const nextHown = Object.assign({}, hown, { [input.edition]: nextHownEdition });
+  const nextMown = {};
+  for (const k of Object.keys(mownIn)) nextMown[k] = collapse(entryOf(mownIn[k]), now);
+  for (const k of minuteKeys) { mseen.add(k); nextMown[k] = addOwner(nextMown[k] || { c: false, o: [] }, owner, now); }
+  const nextHownEdition = {};
+  const ehIn = hownIn[input.edition] && typeof hownIn[input.edition] === "object" ? hownIn[input.edition] : {};
+  for (const p of Object.keys(ehIn)) nextHownEdition[p] = collapse(entryOf(ehIn[p]), now);
+  for (const p of input.pages) { seen.add(p); nextHownEdition[p] = addOwner(nextHownEdition[p] || { c: false, o: [] }, owner, now); }
+  const nextHown = Object.assign({}, hownIn, { [input.edition]: nextHownEdition });
 
   return {
     ok: true,
@@ -60,7 +91,7 @@ function takePages(state, input) {
   };
 }
 
-/** Gives back one request's ownership of the pages it was counted for (`counted`). A page is removed once no request owns it. Pure. */
+/** Gives back one request's ownership of the pages it was counted for (`counted`). A page is removed once nothing owns it. Pure. */
 function releasePages(state, counted) {
   const s = state && typeof state === "object" ? state : {};
   if (!counted || typeof counted !== "object" || !counted.owner) return s;
@@ -72,8 +103,8 @@ function releasePages(state, counted) {
     for (const p of counted.pages) {
       const k = counted.edition + "|" + p;
       if (!mown[k]) continue;
-      const rest = dropOwner(mown[k], owner);
-      if (rest.length) mown[k] = rest; else { delete mown[k]; mseen.delete(k); }
+      const next = dropOwner(entryOf(mown[k]), owner);
+      if (next) mown[k] = next; else { delete mown[k]; mseen.delete(k); }
     }
     out.mown = mown;
     out.mseen = [...mseen];
@@ -83,8 +114,8 @@ function releasePages(state, counted) {
     const list = new Set(Array.isArray(s.editions && s.editions[counted.edition]) ? s.editions[counted.edition] : []);
     for (const p of counted.pages) {
       if (!eh[p]) continue;
-      const rest = dropOwner(eh[p], owner);
-      if (rest.length) eh[p] = rest; else { delete eh[p]; list.delete(p); }
+      const next = dropOwner(entryOf(eh[p]), owner);
+      if (next) eh[p] = next; else { delete eh[p]; list.delete(p); }
     }
     out.hown = Object.assign({}, s.hown, { [counted.edition]: eh });
     out.editions = Object.assign({}, s.editions, { [counted.edition]: [...list] });
