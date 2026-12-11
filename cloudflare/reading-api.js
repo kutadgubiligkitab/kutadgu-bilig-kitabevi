@@ -545,7 +545,15 @@ async function handleStaff(request, env, deps, parts, method) {
   return fail(404, "not_found");
 }
 
+// Kill switch: the Worker variable or secret READING_DISABLED set to "1" or "true" turns every /api/reading route off. It is checked
+// before any other reading logic (no meter, no R2, no signing). Unset or any other value leaves reading on.
+function readingDisabled(env) {
+  const v = String((env && env.READING_DISABLED) || "").trim().toLowerCase();
+  return v === "1" || v === "true";
+}
+
 async function handleReading(request, env, deps) {
+  if (readingDisabled(env)) return fail(503, "reading_disabled");
   const url = new URL(request.url);
   const method = String(request.method || "GET").toUpperCase();
   const parts = url.pathname.replace(/^\/api\/reading\/?/, "").split("/").filter(Boolean);
