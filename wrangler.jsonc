@@ -169,8 +169,14 @@
         {
           "binding": "COVERS",
           "bucket_name": "kutadgu-covers-preview"
+        },
+        {
+          "binding": "READING",
+          "bucket_name": "kutadgu-reading-production"
         }
-      ]
+      ],
+      "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
+      "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }]
     }
   }
 }
