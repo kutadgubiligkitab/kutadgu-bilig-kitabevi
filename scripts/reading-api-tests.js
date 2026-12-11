@@ -575,6 +575,22 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
   }
 
+  // --- repeated re-signs: the stored record stays bounded (pending owners are kept only for the grace window, then collapse)
+  {
+    const { METER_LIMITS: ML, takePages: tp } = require("../cloudflare/page-meter.js");
+    const t0 = 1700000000000; const pages = Array.from({ length: 11 }, (_, i) => "r" + i);
+    let st = null, maxBytes = 0, maxOwners = 0;
+    for (let i = 0; i < 2000; i += 1) {
+      const r = tp(st, { edition: "e", pages, minuteLimit: ML.devicePagesPerMinute, hourLimit: ML.devicePagesPerEditionHour, owner: "resign-" + i + "-abcdefgh", now: t0 + i * 1000 });
+      assert.ok(r.ok, "re-sign " + i + " of the same pages is allowed");
+      st = r.state;
+      maxBytes = Math.max(maxBytes, JSON.stringify(st).length);
+      for (const k of Object.keys(st.mown)) maxOwners = Math.max(maxOwners, st.mown[k].o.length);
+    }
+    assert.ok(maxOwners <= 32, "pending owners per page stay within the grace window (" + maxOwners + ")");
+    assert.ok(maxBytes < 40000, "the stored record stays small after 2000 re-signs (" + maxBytes + " bytes)");
+  }
+
   // --- overlapping requests: a refund removes only its own ownership; pages another request received stay counted
   {
     const { takePages: tp, releasePages: rp } = require("../cloudflare/page-meter.js");
