@@ -191,15 +191,31 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   b = backend(stp); api.__resetGateMemo();
   const env = cfg({ READING: bucket, READING_PREVIEW_KEY: PKEY, KUTADGU_HOST_MODE: "preview" });
   r = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl });
-  assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["dg-prev1"], "with key: preview audience only");
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId).sort(), ["bk-1", "dg-prev1"], "with key: preview and public audiences");
   assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
   r = await api.handleReading(req("/api/reading/editions/dg-prev1"), env, { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
+  // the preview Worker serves both audiences: the public edition is listed and readable here too; production stays public-only
+  r = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl });
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId).sort(), ["bk-1", "dg-prev1"], "with key: preview and public editions");
   r = await api.handleReading(req("/api/reading/editions/bk-1"), env, { fetchImpl: b.fetchImpl });
-  assert.strictEqual(r.status, 404, "with key: a public edition is not served by the preview path");
+  assert.strictEqual(r.status, 200, "with key: a public edition's manifest is served");
+  r = await api.handleReading(req("/api/reading/editions/bk-1/pages?from=1&to=1"), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200, "with key: a public edition's pages are served");
+  r = await api.handleReading(req("/api/reading/editions/nope-1"), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 404, "with key: an unknown edition is still not found");
+  assert.ok(b.calls.some((c) => c.name === "reading_public_editions"), "with key: the public list is read too");
+  // production (no key, public Worker) never reads the preview RPCs for the list and only lists the public edition
+  const prodB = backend(stp);
+  r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket, KUTADGU_HOST_MODE: "production" }), { fetchImpl: prodB.fetchImpl });
+  assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "production: public editions only");
+  assert.ok(prodB.calls.every((c) => !c.name.startsWith("reading_preview_")), "production: no preview RPC is called");
   r = await api.handleReading(req(await signedAsset("/api/reading/asset/dg-prev1/v1/p1/fit.webp", Date.now())), env, { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200); assert.match(r.headers.get("cache-control"), /^private/);
-  assert.ok(b.calls.every((c) => !c.name.startsWith("reading_public_")), "with key: the public RPCs are never called");
+  r = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/p1/fit.webp", Date.now())), env, { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200, "with key: a public edition's page image is served by the preview Worker");
+  // with the key, the preview asset is tried first; the public RPC is used only when it is not a preview asset (no duplicate signing paths)
+  assert.ok(b.calls.filter((c) => c.name === "reading_preview_asset").length >= 1, "with key: the preview asset RPC is tried first");
   r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket, READING_PREVIEW_KEY: "short" }), { fetchImpl: b.fetchImpl });
   assert.deepStrictEqual((await r.json()).map((x) => x.editionId), ["bk-1"], "a too-short key is ignored");
   assert.ok(!JSON.stringify(await (await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: b.fetchImpl })).text()).includes(PKEY), "the key never appears in a response");

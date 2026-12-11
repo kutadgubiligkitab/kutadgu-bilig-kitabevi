@@ -1206,6 +1206,12 @@
     });
   }
 
+  function closeNoticeDropdown() {
+    if (!noticeOpen) return;
+    noticeOpen = false;
+    renderNoticeBell();
+  }
+
   function mountNoticeBell() {
     const doc = root.document;
     if (!doc) return;
@@ -1341,6 +1347,25 @@
     ensureReviewCss();
     if (!noticesBound) {
       noticesBound = true;
+      // The notifications dropdown closes on an outside tap (the mobile menu's backdrop counts as outside), Escape, scrolling the page,
+      // or a route change. Its own button toggles it (a second tap closes it).
+      const closeOnOutside = (event) => {
+        if (!noticeOpen) return;
+        const bell = doc.querySelector(".book-review-notices");
+        if (bell && event && event.target && bell.contains(event.target)) return;
+        closeNoticeDropdown();
+      };
+      doc.addEventListener("pointerdown", closeOnOutside, true);
+      doc.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !noticeOpen) return;
+        const button = doc.querySelector(".book-review-notices-button");
+        closeNoticeDropdown();
+        if (button) button.focus();
+      });
+      root.addEventListener("scroll", closeOnOutside, { capture: true, passive: true });
+      root.addEventListener("popstate", () => closeNoticeDropdown());
+      root.addEventListener("hashchange", () => closeNoticeDropdown());
+      root.addEventListener("pagehide", () => closeNoticeDropdown());
       doc.addEventListener("kutadgu-member-change", () => {
         if (currentMemberId() !== noticeMember) noticeGeneration += 1;
         noticeOpen = false;

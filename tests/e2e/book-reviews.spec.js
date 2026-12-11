@@ -1354,6 +1354,71 @@ test("a member sees only their reply notification and marks that one read", asyn
   expect(overflow).toBe(false);
 });
 
+// Header notifications dropdown: it closes on an outside tap, Escape, scroll, a route change, a second bell tap, and when another header menu opens.
+async function openNoticeBellWithRow(page) {
+  const state = { approved: [], own: [], inserts: [], reviewGets: [] };
+  await installStorefront(page, state);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openBook(page);
+  await useReviewMember(page, MEMBER_ID);
+  await page.evaluate(() => {
+    window.__reviewControl.noticeRows = [
+      { id: "n1", review_id: "r1", reply_id: "p1", book_id: 252, book_title: "تارىخىمىزدىكى خاقانلار", excerpt: "قىسقا جاۋاب", read_at: null, created_at: "2026-10-04T00:00:00Z" }
+    ];
+    document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
+  });
+  const bell = page.locator(".book-review-notices-button");
+  await expect(bell).toContainText("1");
+  await bell.click();
+  const panel = page.locator(".book-review-notices-panel");
+  await expect(panel).toBeVisible();
+  return { bell, panel };
+}
+
+test("the notifications dropdown closes on outside tap, Escape, scroll, route change, second tap, and another header menu", async ({ page }) => {
+  const { bell, panel } = await openNoticeBellWithRow(page);
+  await expect(bell).toHaveAttribute("aria-expanded", "true");
+
+  // outside tap (on the page heading)
+  await page.locator(".book-detail-info h1").click();
+  await expect(panel).toBeHidden();
+  await expect(bell).toHaveAttribute("aria-expanded", "false");
+
+  // Escape closes and returns focus to the bell
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+
+  // scrolling the page closes it
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // a route change (hash change) closes it
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => { location.hash = "x-route"; });
+  await expect(panel).toBeHidden();
+
+  // a second tap on the bell closes it; a tap inside the panel keeps it open
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => document.querySelector(".book-review-notices-panel").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await expect(panel).toBeVisible();
+  await bell.click();
+  await expect(panel).toBeHidden();
+
+  // a tap on the mobile menu's backdrop is an outside tap: it closes the dropdown too
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await expect(panel).toBeHidden();
+});
+
 test("a delayed notification from member A does not appear for member B", async ({ page }) => {
   const state = { approved: [], own: [], inserts: [], reviewGets: [] };
   await installStorefront(page, state);
