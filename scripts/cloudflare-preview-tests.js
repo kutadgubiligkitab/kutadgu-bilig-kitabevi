@@ -344,6 +344,21 @@ jobs.push(test("preview config does not bind the production domain", () => {
   assert.doesNotMatch(fs.readFileSync(path.join(root, "kutadgu-image-storage.js"), "utf8"), /R2_SECRET_ACCESS_KEY|SECRET_ACCESS_KEY/);
 }));
 
+jobs.push(test("READING_DISABLED turns off reading only: the homepage, redirects and books are unchanged", async () => {
+  const deps = baseDeps(catalogFetch("ok"), { "/UKIJCJK.woff2": "font" });
+  const off = { READING_DISABLED: "1" };
+  const home = await preview.dispatch(request("http://127.0.0.1:8787/"), off, deps);
+  const homeOn = await preview.dispatch(request("http://127.0.0.1:8787/"), {}, deps);
+  assert.strictEqual(home.status, homeOn.status, "the homepage status is the same with the kill switch on");
+  const idx = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), off, deps);
+  const idxOn = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), {}, deps);
+  assert.strictEqual(idx.status, idxOn.status, "the redirect is the same with the kill switch on");
+  assert.strictEqual(idx.headers.get("location"), idxOn.headers.get("location"), "and points to the same place");
+  const reading = await preview.dispatch(request("http://127.0.0.1:8787/api/reading/editions"), off, deps);
+  assert.strictEqual(reading.status, 503, "reading is refused with the kill switch on");
+  assert.strictEqual((await reading.json()).error, "reading_disabled");
+}));
+
 jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay intact", async () => {
   const deps = baseDeps(catalogFetch("ok"), { "/UKIJCJK.woff2": "font" });
   const home = await preview.dispatch(request("http://127.0.0.1:8787/"), {}, deps);

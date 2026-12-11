@@ -575,6 +575,27 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
   }
 
+  // --- kill switch: READING_DISABLED turns every reading route off before any reading logic (no meter, no R2)
+  {
+    const kill = require("../cloudflare/reading-api.js");
+    let touched = 0;
+    const trap = { get() { touched += 1; throw new Error("touched"); }, head() { touched += 1; throw new Error("touched"); } };
+    const boom = { get: async () => { touched += 1; throw new Error("touched"); }, head: async () => { touched += 1; throw new Error("touched"); } };
+    const meterTrap = { idFromName() { touched += 1; throw new Error("touched"); }, get() { touched += 1; throw new Error("touched"); } };
+    for (const v of ["1", "true", "TRUE"]) {
+      const env = { READING_DISABLED: v, READING: boom, READING_METER: meterTrap, READING_URL_SECRET: SIGN_KEY };
+      for (const path of ["/api/reading/editions", "/api/reading/editions/bk-1", "/api/reading/asset/bk-1/v3/p1/fit.webp", "/api/reading/upload/x"]) {
+        const r = await kill.handleReading(new Request("https://www.kutadgubilik.com" + path, { method: "GET", headers: { "X-Reading-Device": "device-kill0001" } }), env, { fetchImpl: async () => { touched += 1; throw new Error("touched"); } });
+        assert.strictEqual(r.status, 503, v + " " + path + " is refused");
+        assert.strictEqual((await r.json()).error, "reading_disabled", v + " " + path + " says why");
+      }
+    }
+    assert.strictEqual(touched, 0, "a disabled reader touches no meter, no R2 and no origin");
+    const onEnv = { READING_DISABLED: "0", READING: { get: async () => null, head: async () => null }, READING_METER: meterTrap };
+    const off = await kill.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/nope"), onEnv, { fetchImpl: async () => { throw new Error("no origin"); } });
+    assert.notStrictEqual((await off.json()).error, "reading_disabled", "READING_DISABLED=0 leaves reading on");
+  }
+
   // --- repeated re-signs: the stored record stays bounded (pending owners are kept only for the grace window, then collapse)
   {
     const { METER_LIMITS: ML, takePages: tp } = require("../cloudflare/page-meter.js");
