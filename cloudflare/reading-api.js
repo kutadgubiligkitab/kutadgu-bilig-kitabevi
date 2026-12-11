@@ -1,0 +1,627 @@
+"use strict";
+
+// Free-reading API: public catalog/manifest/page delivery and staff-only upload + preview bytes.
+//
+// Authorisation model
+//   * Staff routes forward the caller's own Supabase JWT to the Stage 141 RPCs. Those RPCs require is_kutadgu_admin() and an AAL2
+//     session, so this file never decides who is staff and cannot be talked into skipping the check.
+//   * Public routes use only the publishable key and the reading_public_* RPCs, which return published editions and approved
+//     public fields. Every page image is authorised per request (reading_public_asset), so a guessed or leaked URL stops working
+//     the moment the edition is hidden or the version is no longer served. Nothing here reads books.is_active or stock.
+//   * The original PDFs and page images live in a PRIVATE bucket bound as READING. It is never routed by /__r2/.
+
+const images = require("../kutadgu-image-storage.js");
+
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_PDF_BYTES = 1024 * 1024 * 1024;
+const MIN_PART_BYTES = 5 * 1024 * 1024;
+const MAX_PART_BYTES = 100 * 1024 * 1024;
+// Short isolate memo for the public asset gate. It bounds the time a hide takes to reach an isolate that just served the page.
+const GATE_MEMO_MS = 10 * 1000;
+const PAGE_CACHE_SECONDS = 300;
+
+const gateMemo = new Map();
+
+// Automatic preparation dispatch (preview Worker only). The preparation runner is a GitHub Actions workflow that starts on a push of its
+// trigger file to the feature branch. This Worker holds the credential for that push as the secret READING_DISPATCH_TOKEN (a fine-grained
+// GitHub token, never sent to a browser). Without the secret the feature is off, so the production Worker can never dispatch.
+const DISPATCH_REPO = "kutadgubiligkitab/kutadgu-bilig-kitabevi";
+const DISPATCH_BRANCH = "claude/free-reading-backend";
+const DISPATCH_PATH = ".github/reading-preview/prepare.trigger";
+const DISPATCH_MIN_GAP_MS = 15 * 1000;
+let lastDispatchAt = 0;
+
+async function dispatchPrepare(env, fetchImpl, userToken) {
+  // Preview only: production never dispatches a preparation run, even if a dispatch token is set on the Worker.
+  if (!isPreviewWorker(env)) return { status: 501, body: { error: "dispatch_unconfigured" } };
+  const secret = env && env.READING_DISPATCH_TOKEN;
+  if (!secret) return { status: 501, body: { error: "dispatch_unconfigured" } };
+  // Only a signed-in AAL2 admin may ask; the RPC refuses everyone else. It also tells us whether any job is waiting.
+  const pending = await rpc(fetchImpl, "reading_admin_pending_jobs", {}, userToken);
+  if (!pending.ok) return { status: pending.status === 401 || pending.status === 403 ? 403 : 502, body: { error: pending.status === 401 || pending.status === 403 ? "forbidden" : "backend_error" } };
+  const waiting = Number(pending.body) || 0;
+  if (waiting === 0) return { status: 200, body: { dispatched: false, pending: 0 } };
+  const now = Date.now();
+  if (now - lastDispatchAt < DISPATCH_MIN_GAP_MS) return { status: 200, body: { dispatched: false, pending: waiting, throttled: true } };
+  const base = String((env && env.READING_DISPATCH_API) || "https://api.github.com").replace(/\/+$/, "");
+  const url = base + "/repos/" + DISPATCH_REPO + "/contents/" + DISPATCH_PATH;
+  const headers = { Authorization: "Bearer " + secret, Accept: "application/vnd.github+json", "User-Agent": "kutadgu-reading-preview", "X-GitHub-Api-Version": "2022-11-28" };
+  try {
+    const cur = await fetchImpl(url + "?ref=" + encodeURIComponent(DISPATCH_BRANCH), { headers });
+    let sha;
+    if (cur.ok) { const info = await cur.json(); sha = info && info.sha; } else if (cur.status !== 404) return { status: 502, body: { error: "dispatch_failed" } };
+    const put = await fetchImpl(url, {
+      method: "PUT",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      body: JSON.stringify({ message: "chore: start reading preparation", content: btoa(new Date().toISOString() + "\n"), branch: DISPATCH_BRANCH, sha })
+    });
+    if (!put.ok) return { status: 502, body: { error: "dispatch_failed" } };
+  } catch (err) {
+    return { status: 502, body: { error: "dispatch_failed" } };
+  }
+  lastDispatchAt = now;
+  return { status: 200, body: { dispatched: true, pending: waiting } };
+}
+
+// Reader browser harness (static files under /reading-preview-harness/). Preview Worker only: without READING_PREVIEW_KEY every path is a 404,
+// so a production Worker never serves it even though the files ship with the assets.
+const HARNESS_FILES = { "index.html": "text/html; charset=utf-8", "reader.js": "text/javascript; charset=utf-8", "UKIJCJK.ttf": "font/ttf", "Ionicons.ttf": "font/ttf" };
+async function handleHarness(request, env) {
+  const notFound = () => ({ status: 404, body: "Not found", headers: new Headers({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }) });
+  if (!isPreviewWorker(env) || !(env && env.READING_PREVIEW_KEY) || !env.ASSETS) return notFound();
+  const rest = new URL(request.url).pathname.replace(/^\/reading-preview-harness\/?/, "");
+  const name = rest === "" ? "index.html" : rest;
+  if (!Object.prototype.hasOwnProperty.call(HARNESS_FILES, name)) return notFound();
+  const type = HARNESS_FILES[name];
+  const res = await env.ASSETS.fetch(new Request(new URL("/reading-preview-harness/" + name, request.url).toString(), { method: "GET" }));
+  if (!res.ok) return notFound();
+  const headers = new Headers({ "Content-Type": name === "index.html" ? "text/html; charset=utf-8" : type, "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
+  return { status: 200, body: await res.arrayBuffer(), headers };
+}
+
+function json(status, payload, extra) {
+  const headers = new Headers(extra || {});
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function fail(status, code) {
+  return json(status, { error: code });
+}
+
+function bearer(request) {
+  const m = String(request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
+  return m ? m[1] : "";
+}
+
+async function rpc(fetchImpl, name, args, token) {
+  const response = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: {
+      apikey: images.SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + (token || images.SUPABASE_PUBLISHABLE_KEY),
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify(args || {})
+  });
+  let body = null;
+  try { body = await response.json(); } catch (err) { body = null; }
+  return { ok: !!response.ok, status: response.status, body };
+}
+
+function rpcFailure(result) {
+  if (result.status === 401 || result.status === 403) return fail(result.status, "forbidden");
+  const code = result.body && result.body.code;
+  if (code === "42501") return fail(403, "forbidden");
+  if (code === "P0002") return fail(404, "not_found");
+  if (code === "55006") return fail(409, "invalid_state");
+  if (code === "22023") return fail(400, "invalid_request");
+  return fail(502, "backend_error");
+}
+
+function origin(request) {
+  return new URL(request.url).origin;
+}
+
+function absoluteCover(value, base) {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (raw.charAt(0) === "/" && raw.charAt(1) !== "/") return base + raw;
+  return null;
+}
+
+function assetUrl(base, editionId, version, pageId, variant) {
+  return base + "/api/reading/asset/" + encodeURIComponent(editionId) + "/" + encodeURIComponent(version) + "/" +
+    encodeURIComponent(pageId) + "/" + variant + ".webp";
+}
+
+function summaryOf(item, base) {
+  const author = String(item.author || "").trim();
+  return {
+    editionId: item.editionId,
+    version: item.version,
+    title: item.title,
+    authors: author ? [author] : [],
+    cover: absoluteCover(item.cover, base) ? { uri: absoluteCover(item.cover, base) } : null,
+    bookId: item.bookId == null ? null : item.bookId,
+    pageCount: item.pageCount,
+    // When the edition was first published (Stage 147). Null until that stage is applied: the app then shows no 'new' label.
+    firstPublishedAt: typeof item.firstPublishedAt === "string" ? item.firstPublishedAt : null
+  };
+}
+
+// ---- short-lived page URLs ---------------------------------------------------------------------------------------------
+// Page images are only reachable through signed URLs that expire after ASSET_URL_TTL_SECONDS. The signature is an HMAC-SHA256 over
+// "<editionId>/<version>/<exp>" with the secret READING_URL_SECRET (>= 32 chars), so one signature covers every page of the manifest it
+// was issued with. The app asks for a fresh manifest before the URLs run out. Publication is still checked on every request.
+// Without the secret the Worker serves unsigned URLs exactly as before (and says so in the preview report): it never invents a key.
+const ASSET_URL_TTL_SECONDS = 600;
+
+function urlSecretOf(env) {
+  const k = env && env.READING_URL_SECRET;
+  return typeof k === "string" && k.length >= 32 ? k : "";
+}
+
+async function hmacHex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+  let out = "";
+  for (let i = 0; i < sig.length; i += 1) out += (sig[i] < 16 ? "0" : "") + sig[i].toString(16);
+  return out;
+}
+
+function sameString(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// One signature per PAGE (and per cover): a signed URL opens exactly one image, so a leaked or scraped URL is worth one page.
+const PAGE_WINDOW_MAX = 11;        // a window request returns at most this many pages: the current page plus or minus 5
+const MANIFEST_SIGNED_PAGES = 4;   // the manifest signs only the first pages, so the reader can start; the rest come by window
+
+async function signAssets(secret, editionId, version, pageId, nowMs) {
+  const exp = Math.floor(nowMs / 1000) + ASSET_URL_TTL_SECONDS;
+  return { exp: exp, sig: await hmacHex(secret, editionId + "/" + version + "/" + pageId + "/" + exp) };
+}
+
+/** true when `exp` is still in the future and `sig` is the signature issued for this edition, version and page (or cover). */
+async function assetSignatureValid(secret, editionId, version, pageId, exp, sig, nowMs) {
+  if (!/^[0-9]{9,12}$/.test(String(exp || "")) || !/^[0-9a-f]{64}$/.test(String(sig || ""))) return false;
+  if (Number(exp) <= Math.floor(nowMs / 1000)) return false;
+  return sameString(await hmacHex(secret, editionId + "/" + version + "/" + pageId + "/" + exp), String(sig));
+}
+
+/** Covers served by this Worker (generated covers and the first-page fallback) carry the same signature as the page images. */
+async function signedSummary(summary, editionId, version, base, secret, nowMs) {
+  if (!summary.cover || !secret || summary.cover.uri.indexOf(base + "/api/reading/asset/") !== 0) return summary;
+  // The cover is signed under the page id that is in its own URL, which is the id the asset route checks.
+  const coverPage = decodeURIComponent(summary.cover.uri.split("/").slice(-2)[0]);
+  const q = await signAssets(secret, editionId, version, coverPage, nowMs);
+  return Object.assign({}, summary, { cover: { uri: summary.cover.uri + "?exp=" + q.exp + "&sig=" + q.sig } });
+}
+
+/** One page entry. `signed` pages carry their own signed URLs; the others carry `source: null` and are fetched by window. */
+async function pageEntry(p, m, base, secret, nowMs, signed) {
+  const fitSuffix = signed && secret ? await suffixFor(secret, m, p.id, nowMs) : "";
+  const zoomSuffix = signed && secret ? fitSuffix : "";
+  const sourced = signed || !secret;
+  return {
+    id: p.id,
+    number: p.number,
+    blank: !!p.blank,
+    fit: { source: sourced ? { uri: assetUrl(base, m.editionId, m.version, p.id, "fit") + fitSuffix } : null, width: p.fit.w, height: p.fit.h },
+    zoom: p.zoom ? { source: sourced ? { uri: assetUrl(base, m.editionId, m.version, p.id, "zoom") + zoomSuffix } : null, width: p.zoom.w, height: p.zoom.h } : null
+  };
+}
+
+async function suffixFor(secret, m, pageId, nowMs) {
+  const q = await signAssets(secret, m.editionId, m.version, pageId, nowMs);
+  return "?exp=" + q.exp + "&sig=" + q.sig;
+}
+
+async function manifestOf(m, base, secret, nowMs) {
+  const out = await signedSummary(summaryOf(m, base), m.editionId, m.version, base, secret, nowMs);
+  out.direction = "rtl";
+  const pages = m.pages || [];
+  out.pages = [];
+  for (let i = 0; i < pages.length; i += 1) out.pages.push(await pageEntry(pages[i], m, base, secret, nowMs, i < MANIFEST_SIGNED_PAGES));
+  return out;
+}
+
+/** The pages numbered from..to (1-based, inclusive), each with its own signed URLs. At most PAGE_WINDOW_MAX pages. */
+async function windowOf(m, base, secret, from, to, nowMs) {
+  const pages = (m.pages || []).filter(function (p) { return p.number >= from && p.number <= to; });
+  const out = [];
+  for (const p of pages) out.push(await pageEntry(p, m, base, secret, nowMs, true));
+  return out;
+}
+
+function readingBucket(env) {
+  const b = env && env.READING;
+  return b && typeof b.get === "function" ? b : null;
+}
+
+function objectResponse(object, request, cacheControl) {
+  const headers = new Headers();
+  headers.set("Content-Type", "image/webp");
+  headers.set("Cache-Control", cacheControl);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Disposition", "inline");
+  const etag = object.httpEtag || object.etag;
+  if (etag) headers.set("ETag", etag);
+  if (object.size != null) headers.set("Content-Length", String(object.size));
+  return new Response(String(request.method).toUpperCase() === "HEAD" ? null : object.body, { status: 200, headers });
+}
+
+// A Worker that holds the secret READING_PREVIEW_KEY reads the PREVIEW audience through the key-gated reading_preview_* RPCs; every other
+// Worker (production included) reads only the public audience through reading_public_*. The key never reaches a client.
+function previewKeyOf(env) {
+  // Production ignores preview credentials even if one is set on the Worker: only the preview Worker (KUTADGU_HOST_MODE=preview) reads
+  // the preview audience. Everywhere else the public RPCs are the only path.
+  if (!isPreviewWorker(env)) return "";
+  const k = env && env.READING_PREVIEW_KEY;
+  return typeof k === "string" && k.length >= 32 ? k : "";
+}
+function isPreviewWorker(env) {
+  return String((env && env.KUTADGU_HOST_MODE) || "") === "preview";
+}
+
+// Page-signing limits: every signed page counts (see page-meter.js). A refused request is answered with a friendly 429 and signs nothing.
+const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const { METER_LIMITS, ReadingMeter } = require("./page-meter.js");
+function rateLimited(scope) {
+  return json(429, { error: "rate_limited", scope: scope, message: "Too many page requests. Wait a minute and try again." }, { "Retry-After": "60", "Cache-Control": "no-store" });
+}
+async function meterCall(env, name, body) {
+  // Any failure (a throw, a network error, a non-OK reply) is "unavailable": the caller then refuses, it never skips the limit.
+  try {
+    const ns = env.READING_METER;
+    const stub = ns.get(ns.idFromName(name));
+    const r = await stub.fetch("https://meter.internal/take", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) return { ok: false, scope: "unavailable" };
+    return await r.json();
+  } catch (err) {
+    return { ok: false, scope: "unavailable" };
+  }
+}
+/** Gives back one request's ownership of what it was counted for. Never throws: a failed give-back only over-counts (the safe side). */
+async function giveBack(env, name, counted) {
+  try { await meterCall(env, name, { op: "release", counted: counted }); } catch (err) { /* over-count only, never under-count */ }
+}
+/**
+ * Counts `pageIds` of `editionId` against the device and the IP, together: the device is counted first, and if the IP then refuses
+ * (or the IP meter is down or throws), the request's ownership of the device's pages is given back, so a refused request uses no
+ * quota. Each request has its own owner id, so a give-back never removes a page another request received (see page-meter.js).
+ * Returns null when allowed, else a 429 (or 503 when the meter is down). Without the meter binding nothing is served.
+ */
+async function meterPages(env, request, editionId, pageIds) {
+  if (pageIds.length === 0) return null;
+  if (!env || !env.READING_METER) return fail(503, "reading_meter_unconfigured");
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const device = request.headers.get("X-Reading-Device") || "";
+  const deviceKey = "d:" + (DEVICE_RE.test(device) ? device : "none:" + ip);
+  const ipKey = "ip:" + ip;
+  const L = METER_LIMITS;
+  const owner = globalThis.crypto.randomUUID();
+  const now = Date.now();
+  const byDevice = await meterCall(env, deviceKey, { owner, edition: editionId, pages: pageIds, minuteLimit: L.devicePagesPerMinute, hourLimit: L.devicePagesPerEditionHour });
+  if (byDevice.scope === "unavailable") {
+    // The device may have counted before the reply was lost: give back this request's ownership in any case.
+    await giveBack(env, deviceKey, { owner, edition: editionId, pages: pageIds, minute: Math.floor(now / 60000), hour: Math.floor(now / 3600000) });
+    return fail(503, "meter_unavailable");
+  }
+  if (!byDevice.ok) return rateLimited(byDevice.scope);
+  const byIp = await meterCall(env, ipKey, { owner, edition: editionId, pages: pageIds, minuteLimit: L.ipPagesPerMinute, hourLimit: L.ipPagesPerEditionHour });
+  if (!byIp.ok) {
+    // Nothing is delivered for this request, so the device gives back this request's ownership of the pages it counted.
+    await giveBack(env, deviceKey, byDevice.counted || { owner, edition: editionId, pages: pageIds, minute: Math.floor(now / 60000), hour: Math.floor(now / 3600000) });
+    if (byIp.scope === "unavailable") return fail(503, "meter_unavailable");
+    return rateLimited(byIp.scope);
+  }
+  return null;
+}
+
+async function publicAssetKey(fetchImpl, params, now, previewKey) {
+  const memoKey = (previewKey ? "pv:" : "") + params.join("/");
+  const hit = gateMemo.get(memoKey);
+  if (hit && now - hit.at < GATE_MEMO_MS) return hit.key;
+  const args = { p_edition_key: params[0], p_version: params[1], p_page_id: params[2], p_variant: params[3] };
+  if (previewKey) args.p_key = previewKey;
+  const r = await rpc(fetchImpl, previewKey ? "reading_preview_asset" : "reading_public_asset", args);
+  if (!r.ok) return undefined;
+  const key = typeof r.body === "string" && r.body ? r.body : null;
+  if (gateMemo.size > 2000) gateMemo.clear();
+  gateMemo.set(memoKey, { at: now, key });
+  return key;
+}
+
+async function handlePublic(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const now = (deps && deps.now) ? deps.now() : Date.now();
+  const base = origin(request);
+  const pk = previewKeyOf(env);
+  const shared = pk ? "private, no-store" : "public, max-age=60";
+  if (method !== "GET" && method !== "HEAD") return fail(405, "method_not_allowed");
+  // Fail closed: without the signing secret nothing is served (no unsigned pages or covers); without the bucket no image, and without
+  // the meter no manifest or window, since those would skip the page limits.
+  if (!urlSecretOf(env)) return fail(503, "reading_signing_unconfigured");
+  if (parts[0] === "asset" && !readingBucket(env)) return fail(503, "reading_storage_unconfigured");
+  if (parts[0] === "editions" && parts.length >= 2 && !(env && env.READING_METER)) return fail(503, "reading_meter_unconfigured");
+
+  if (parts[0] === "editions" && parts.length === 1) {
+    const r = await rpc(fetchImpl, pk ? "reading_preview_editions" : "reading_public_editions", pk ? { p_key: pk } : {});
+    if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
+    const secret = urlSecretOf(env);
+    const items = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); });
+    const list = await Promise.all(items.map(function (i) { return signedSummary(summaryOf(i, base), i.editionId, i.version, base, secret, now); }));
+    // With signed covers the list is private, like the manifest: a shared cache must not hold a URL past its lifetime.
+    return json(200, list, { "Cache-Control": secret ? "private, no-store" : shared });
+  }
+  if (parts[0] === "editions" && parts.length === 2) {
+    if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
+    if (!r.ok) return fail(502, "backend_error");
+    if (!r.body) return fail(404, "not_found");
+    const signedIds = (r.body.pages || []).slice(0, MANIFEST_SIGNED_PAGES).map((p) => p.id);
+    const limited = await meterPages(env, request, parts[1], signedIds);
+    if (limited) return limited;
+    // Signed URLs are per page and short-lived: never let a shared cache hold a manifest for longer than a fraction of the URL lifetime.
+    return json(200, await manifestOf(r.body, base, urlSecretOf(env), now), { "Cache-Control": urlSecretOf(env) ? "private, no-store" : shared });
+  }
+  // Pages in a window (the current page plus or minus 5), each with its own signed URLs. Published editions only, like the manifest.
+  if (parts[0] === "editions" && parts.length === 3 && parts[2] === "pages") {
+    if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+    const q = new URL(request.url).searchParams;
+    const from = Number(q.get("from")), to = Number(q.get("to"));
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to - from + 1 > PAGE_WINDOW_MAX) return fail(400, "bad_window");
+    const r = await rpc(fetchImpl, pk ? "reading_preview_edition" : "reading_public_edition", pk ? { p_key: pk, p_edition_key: parts[1] } : { p_edition_key: parts[1] });
+    if (!r.ok) return fail(502, "backend_error");
+    if (!r.body) return fail(404, "not_found");
+    const windowIds = (r.body.pages || []).filter((p) => p.number >= from && p.number <= to).map((p) => p.id);
+    const limited = await meterPages(env, request, parts[1], windowIds);
+    if (limited) return limited;
+    return json(200, { pages: await windowOf(r.body, base, urlSecretOf(env), from, to, now) }, { "Cache-Control": "private, no-store" });
+  }
+  if (parts[0] === "asset" && parts.length === 5) {
+    const variant = parts[4] === "fit.webp" ? "fit" : parts[4] === "zoom.webp" ? "zoom" : parts[4] === "cover.webp" ? "cover" : "";
+    const ids = [parts[1], parts[2], parts[3]];
+    if (!variant || !ids.every(function (v) { return ID_RE.test(v); })) return fail(404, "not_found");
+    const urlSecret = urlSecretOf(env);
+    if (urlSecret) {
+      const q = new URL(request.url).searchParams;
+      if (!(await assetSignatureValid(urlSecret, parts[1], parts[2], parts[3], q.get("exp"), q.get("sig"), now))) return fail(403, "url_expired");
+    }
+    const bucket = readingBucket(env);
+    if (!bucket) return fail(503, "reading_storage_unconfigured");
+    const key = await publicAssetKey(fetchImpl, ids.concat([variant]), now, pk);
+    if (key === undefined) return fail(502, "backend_error");
+    if (!key) return fail(404, "not_found");
+    const object = String(method) === "HEAD" && typeof bucket.head === "function" ? await bucket.head(key) : await bucket.get(key);
+    if (!object) return fail(404, "not_found");
+    // private: browsers/the app may keep a copy briefly, shared caches (CDN) may not, so a hide cannot be undone by an edge cache.
+    return objectResponse(object, request, "private, max-age=" + PAGE_CACHE_SECONDS);
+  }
+  return fail(404, "not_found");
+}
+
+// ---- staff: resumable multipart upload ---------------------------------------------------------------------------------
+
+async function uploadState(fetchImpl, uploadId, token) {
+  const r = await rpc(fetchImpl, "reading_admin_upload_state", { p_upload_id: uploadId }, token);
+  return r;
+}
+
+async function handleStaff(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const token = bearer(request);
+  if (!token) return fail(401, "unauthorized");
+  const bucket = readingBucket(env);
+
+  // GET /api/reading/preview/:versionId/:pageId/:fit|zoom.webp  (staff preview of any prepared version)
+  if (parts[0] === "preview" && parts.length === 4) {
+    if (method !== "GET") return fail(405, "method_not_allowed");
+    const variant = parts[3] === "fit.webp" ? "fit" : parts[3] === "zoom.webp" ? "zoom" : "";
+    if (!UUID_RE.test(parts[1]) || !ID_RE.test(parts[2]) || !variant) return fail(404, "not_found");
+    const r = await rpc(fetchImpl, "reading_admin_preview_asset", { p_version_id: parts[1], p_page_id: parts[2], p_variant: variant }, token);
+    if (!r.ok) return rpcFailure(r);
+    if (!r.body) return fail(404, "not_found");
+    if (!bucket) return fail(503, "reading_storage_unconfigured");
+    const object = await bucket.get(r.body);
+    if (!object) return fail(404, "not_found");
+    return objectResponse(object, request, "private, no-store");
+  }
+
+  // POST /api/reading/prepare -> asks the preparation runner to start (no-op when nothing is queued)
+  if (parts[0] === "prepare" && parts.length === 1) {
+    if (method !== "POST") return fail(405, "method_not_allowed");
+    const d = await dispatchPrepare(env, fetchImpl, token);
+    return json(d.status, d.body);
+  }
+
+  if (parts[0] !== "upload" || parts.length < 3 || !UUID_RE.test(parts[1])) return fail(404, "not_found");
+  const uploadId = parts[1];
+  const action = parts[2];
+  if (!bucket || typeof bucket.createMultipartUpload !== "function") return fail(503, "reading_storage_unconfigured");
+
+  // POST /upload/:id/init  -> opens the R2 multipart upload (idempotent: returns the existing upload for a resume)
+  if (action === "init" && method === "POST") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    if (st.body.status !== "open") return fail(409, "invalid_state");
+    if (!st.body.r2UploadId) {
+      const mp = await bucket.createMultipartUpload(st.body.sourceKey, { httpMetadata: { contentType: "application/pdf" } });
+      const att = await rpc(fetchImpl, "reading_admin_attach_r2_upload", { p_upload_id: uploadId, p_r2_upload_id: mp.uploadId }, token);
+      if (!att.ok) {
+        try { await mp.abort(); } catch (err) { /* nothing to clean */ }
+        return rpcFailure(att);
+      }
+      st.body.r2UploadId = mp.uploadId;
+      st.body.parts = [];
+    }
+    return json(200, { uploadId, partSize: st.body.partSize, declaredBytes: st.body.declaredBytes, parts: st.body.parts });
+  }
+
+  // GET /upload/:id  -> state, used by the page to resume after a reload or lost connection
+  if (action === "state" && method === "GET") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    return json(200, { uploadId, status: st.body.status, partSize: st.body.partSize, declaredBytes: st.body.declaredBytes, parts: st.body.parts });
+  }
+
+  // PUT /upload/:id/part/:n  -> streams the body straight to R2; nothing is buffered here.
+  if (action === "part" && parts.length === 4 && method === "PUT") {
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 1 || n > 10000) return fail(400, "invalid_request");
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    const u = st.body;
+    if (u.status !== "open" || !u.r2UploadId) return fail(409, "invalid_state");
+    const total = Math.ceil(u.declaredBytes / u.partSize);
+    if (n > total) return fail(400, "invalid_request");
+    const expected = n < total ? u.partSize : u.declaredBytes - (total - 1) * u.partSize;
+    const length = Number(request.headers.get("content-length"));
+    if (!Number.isInteger(length) || length !== expected || !request.body) return fail(400, "invalid_part_size");
+    const mp = bucket.resumeMultipartUpload(u.sourceKey, u.r2UploadId);
+    let uploaded;
+    try {
+      uploaded = await mp.uploadPart(n, request.body);
+    } catch (err) {
+      return fail(502, "storage_error");
+    }
+    const rec = await rpc(fetchImpl, "reading_admin_record_part", { p_upload_id: uploadId, p_part_number: n, p_etag: uploaded.etag, p_bytes: expected }, token);
+    if (!rec.ok) return rpcFailure(rec);
+    return json(200, { partNumber: n, bytes: expected });
+  }
+
+  // POST /upload/:id/complete -> assembles, checks size and the %PDF- signature, then queues preparation
+  if (action === "complete" && method === "POST") {
+    const st = await uploadState(fetchImpl, uploadId, token);
+    if (!st.ok) return rpcFailure(st);
+    const u = st.body;
+    if (u.status !== "open" || !u.r2UploadId) return fail(409, "invalid_state");
+    const total = Math.ceil(u.declaredBytes / u.partSize);
+    if (!Array.isArray(u.parts) || u.parts.length !== total) return fail(409, "upload_incomplete");
+    const mp = bucket.resumeMultipartUpload(u.sourceKey, u.r2UploadId);
+    let object;
+    try {
+      object = await mp.complete(u.parts.map(function (p) { return { partNumber: p.partNumber, etag: p.etag }; }));
+    } catch (err) {
+      return fail(502, "storage_error");
+    }
+    const head = await bucket.get(u.sourceKey, { range: { offset: 0, length: 5 } });
+    const sig = head ? new TextDecoder().decode(await head.arrayBuffer()) : "";
+    if (!object || object.size !== u.declaredBytes || sig !== "%PDF-") {
+      // Not a PDF or a truncated object: discard it and the version, so nothing unusable stays queued.
+      try { await bucket.delete(u.sourceKey); } catch (err) { /* best effort */ }
+      await rpc(fetchImpl, "reading_admin_abort_upload", { p_upload_id: uploadId }, token);
+      return fail(422, object && object.size === u.declaredBytes ? "not_a_pdf" : "size_mismatch");
+    }
+    const done = await rpc(fetchImpl, "reading_admin_complete_upload", { p_upload_id: uploadId, p_actual_bytes: object.size }, token);
+    if (!done.ok) return rpcFailure(done);
+    // Start preparation on the server: a browser that closes right now does not strand the upload.
+    let dispatched = false;
+    try { const d = await dispatchPrepare(env, fetchImpl, token); dispatched = !!(d.body && d.body.dispatched); } catch (err) { /* the queue is durable; the next dispatch picks it up */ }
+    return json(200, Object.assign({}, done.body, { dispatched }));
+  }
+
+  // POST /upload/:id/abort
+  if (action === "abort" && method === "POST") {
+    const ab = await rpc(fetchImpl, "reading_admin_abort_upload", { p_upload_id: uploadId }, token);
+    if (!ab.ok) return rpcFailure(ab);
+    try {
+      if (ab.body && ab.body.r2UploadId) await bucket.resumeMultipartUpload(ab.body.sourceKey, ab.body.r2UploadId).abort();
+    } catch (err) { /* already gone */ }
+    return json(200, { aborted: true });
+  }
+
+  return fail(404, "not_found");
+}
+
+// Kill switch: the Worker variable or secret READING_DISABLED set to "1" or "true" turns every /api/reading route off. It is checked
+// before any other reading logic (no meter, no R2, no signing). Unset or any other value leaves reading on.
+function readingDisabled(env) {
+  const v = String((env && env.READING_DISABLED) || "").trim().toLowerCase();
+  return v === "1" || v === "true";
+}
+
+async function handleReading(request, env, deps) {
+  if (readingDisabled(env)) return fail(503, "reading_disabled");
+  const url = new URL(request.url);
+  const method = String(request.method || "GET").toUpperCase();
+  const parts = url.pathname.replace(/^\/api\/reading\/?/, "").split("/").filter(Boolean);
+  if (!parts.length) return fail(404, "not_found");
+  let decoded;
+  try { decoded = parts.map(decodeURIComponent); } catch (err) { return fail(404, "not_found"); }
+  if (decoded.some(function (p) { return p.indexOf("/") !== -1 || p.indexOf("..") !== -1; })) return fail(404, "not_found");
+  try {
+    if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
+    if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
+    return fail(404, "not_found");
+  } catch (err) {
+    return fail(500, "internal_error");
+  }
+}
+
+// ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
+// The link someone sends. On a phone with the app installed, the universal link (apple-app-site-association, path /read/*) opens
+// the book in the app. Otherwise this page shows the title, the explicit cover and the App Store badge. It never includes page
+// images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
+const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
+// Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
+// and every cover the service makes from a page is left out, whatever its path.
+const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
+function explicitShareCover(url) {
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  return READING_ASSET_RE.test(url) ? null : url;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+function htmlResult(status, html, cacheControl) {
+  const headers = new Headers({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff" });
+  return { status, headers, body: html };
+}
+
+function sharePage(title, cover) {
+  const safeTitle = escapeHtml(title);
+  const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
+  return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>' + safeTitle + '</title>'
+    + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
+    + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
+    + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}</style></head><body>'
+    + coverHtml
+    + '<h1>' + safeTitle + '</h1>'
+    + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + '</body></html>';
+}
+
+async function handleShare(request, env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const method = String(request.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return htmlResult(405, "", "no-store");
+  let id;
+  try { id = decodeURIComponent(new URL(request.url).pathname.replace(/^\/read\//, "").replace(/\/$/, "")); } catch (err) { id = ""; }
+  if (!ID_RE.test(id)) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "no-store");
+  const r = await rpc(fetchImpl, "reading_public_edition", { p_edition_key: id });
+  if (!r.ok) return htmlResult(502, "", "no-store");
+  if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
+  const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
+  const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)));
+  return htmlResult(200, sharePage(title, explicit), "public, max-age=300");
+}
+
+module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

@@ -421,7 +421,7 @@ function show(id){
     if(el)el.hidden=x!==id;
   });
 }
-const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system"];
+const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system","reading"];
 const DEFAULT_ADMIN_SECTION="books";
 let applyingAdminSection=false;
 function parseAdminSectionHash(hash){
@@ -460,6 +460,7 @@ function showAdminSection(sectionId,opts){
       window.KutadguAdminBookCategories.load();
     }
     if(id==="volume-groups"&&window.KutadguAdminVolumeGroups&&typeof window.KutadguAdminVolumeGroups.load==="function")window.KutadguAdminVolumeGroups.load();
+    if(id==="reading"&&window.KutadguAdminReading&&typeof window.KutadguAdminReading.load==="function")window.KutadguAdminReading.load();
     if(id==="system")loadBookStaffAccounts();
   }
   if(options.updateHash===false||!dashboardAuthorized())return;
@@ -3999,6 +4000,7 @@ function clearForm(){
   hideCreateConflict();
   $("#bookForm").reset();
   setSaveMode("create");
+  if(window.KutadguAdminReading&&typeof window.KutadguAdminReading.mountBook==="function")window.KutadguAdminReading.mountBook(null);
   $("#bookId").value=idForNew();
   $("#bookIsActive").checked=true;
   $("#bookIsNew").checked=false;
@@ -4086,6 +4088,7 @@ async function openEdit(id){
   }
   $("#bookDescription").value=b.description||"";
   beginBookDescriptionMembership(b.id);
+  if(window.KutadguAdminReading&&typeof window.KutadguAdminReading.mountBook==="function")window.KutadguAdminReading.mountBook(isPendingSubmissionRow(b)?null:b);
   $("#bookIsActive").checked=b.is_active!==false;
   $("#bookIsNew").checked=b.is_new===true;
   $("#bookIsRecommended").checked=b.is_recommended===true;
@@ -8647,6 +8650,7 @@ function init(){
   });
   window.__kutadguAdminDb=db;
   if(window.KutadguAdminVolumeGroups&&typeof window.KutadguAdminVolumeGroups.init==="function")window.KutadguAdminVolumeGroups.init({db,suggestionRows:()=>books});
+  if(window.KutadguAdminReading&&typeof window.KutadguAdminReading.init==="function")window.KutadguAdminReading.init({db});
   if(typeof window.kutadguForgetLegacySharedAuthStorage==="function")window.kutadguForgetLegacySharedAuthStorage();
   bindBookListUx();
   $("#loginForm").addEventListener("submit",login);

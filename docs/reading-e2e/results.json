@@ -1,0 +1,66 @@
+[
+ {
+  "name": "unauthorised access refused",
+  "detail": "anonymous / non-admin / admin-without-AAL2 refused on RPC and Worker routes; nothing public before publication"
+ },
+ {
+  "name": "attach to existing book + interrupted upload",
+  "detail": "selected store book linked by id on submit; part 1 stored, part 2 failed after retries; version stays 'uploading', nothing queued"
+ },
+ {
+  "name": "resumed upload",
+  "detail": "after reload only the missing part was sent; stored size == local file size (9302172 bytes); preparation queued"
+ },
+ {
+  "name": "preparation",
+  "detail": "72 pages in 27s, blank=1, total 11.2 MB, verified=true; published by the server from the stored intent"
+ },
+ {
+  "name": "publish gating",
+  "detail": "submit disabled until the rights box is ticked; confirmation stores admin + time only"
+ },
+ {
+  "name": "preview isolation",
+  "detail": "published preview edition: public catalog [], manifest 404, image 404; the key-gated preview Worker lists it, serves manifest and images (private); audience locked while published"
+ },
+ {
+  "name": "stock independence",
+  "detail": "book 1 has stock=0 and is_active=false yet its reading edition is listed"
+ },
+ {
+  "name": "public catalog + manifest + page delivery",
+  "detail": "catalog fields exactly the contract; manifest 72 pages rtl; fit/zoom WebP served; no private field in any public body; cache-control private,max-age=300"
+ },
+ {
+  "name": "signed page URLs (real stack)",
+  "detail": "10-minute signed fit/zoom served; missing / modified / extended / past-expiry signature refused (403); publication gate unchanged; no source path"
+ },
+ {
+  "name": "linked metadata",
+  "detail": "title/author follow the book; an unapproved edit exposes nothing (catalog, manifest and pages all withheld) and restores on approval"
+ },
+ {
+  "name": "stable page identity across versions",
+  "detail": "v2 = v1 minus page 5 plus 2 new pages: 71 ids kept (positions shifted), removed id not reused, 2 new ids"
+ },
+ {
+  "name": "replace + rollback",
+  "detail": "a second upload through the same form becomes v2 and is published by the stored intent; v1 stays prepared and servable; rollback v2->v1->v2 works through the backend (no history UI)"
+ },
+ {
+  "name": "hide",
+  "detail": "catalog/manifest/pages (both versions) 404 after the 10s gate memo; staff preview still works; no rows deleted"
+ },
+ {
+  "name": "partial/failed preparation",
+  "detail": "corrupt PDF -> version 'failed' with message, 0 page rows, list row offers retry only (no show/hide)"
+ },
+ {
+  "name": "digital-only title",
+  "detail": "created through the same form without a store book, own metadata and cover; corrected PDF reused the edition; show/hide from the list; published independently"
+ },
+ {
+  "name": "retention",
+  "detail": "dry run deleted nothing; wrong hash refused; reviewed apply removed only the 45-day-old superseded version's 2 objects and the 30-day orphan; published + rollback pages and a 1-day-old orphan untouched"
+ }
+]

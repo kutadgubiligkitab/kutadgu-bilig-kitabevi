@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ug" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Reader browser harness (preview)</title>
+<style>
+@font-face{font-family:Ionicons;src:url(Ionicons.ttf)}
+@font-face{font-family:UKIJCJK;src:url(UKIJCJK.ttf)}
+html,body{margin:0;height:100%;font-family:UKIJCJK;background:#f6f0e5}
+body{display:flex;flex-direction:column}
+#harness-note{direction:ltr;font:12px/1.4 system-ui,sans-serif;background:#4b3327;color:#fbf7f0;padding:6px 10px;text-align:center}
+#harness-note b{color:#ffd9a0}
+#root{display:flex;flex-direction:column;flex:1;min-height:0;max-width:560px;width:100%;margin:0 auto}
+[data-testid="reader-stage"],[data-testid="reader-slider"],[data-testid="reader-stage"] *{touch-action:none}
+</style>
+</head>
+<body>
+<div id="harness-note"><b>BROWSER HARNESS</b> — the app's real reader component running in react-native-web against the isolated <b>preview</b> backend. Not native-device verification. Notes/bookmarks are not saved after reload.</div>
+<div id="root"></div>
+<script>
+window.__asyncStorageSeed = {};
+window.__client = {};
+window.__favBooks = {};
+window.__themeOverride = { background: '#f6f0e5', paper: '#fbf7f0', border: '#dccbb6', primary: '#4b3327', secondary: '#70503d', mutedText: '#70503d', surface: '#efe6d6', surfaceMuted: '#e8dcc8', borderStrong: '#cbb79d', danger: '#8a4334', warning: '#8a5a2b', success: '#3f6b4a', disabled: '#c4b09a' };
+</script>
+<script src="reader.js"></script>
+<script>
+var id = new URLSearchParams(location.search).get("edition") || "";
+if (/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) window.__api.mount(id);
+else document.getElementById("root").textContent = "?edition=<editionId> is required";
+</script>
+</body>
+</html>

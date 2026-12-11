@@ -1,0 +1,65 @@
+# PREVIEW ONLY. Deploys the branch to its OWN Worker `kutadgu-reading-preview` (own workers.dev address). It never touches the shared
+# preview Worker or the production Worker. Runs only from a push to the feature branch that changes
+# .github/reading-preview/deploy.trigger (a manual dispatch needs the file on main). Secret: CLOUDFLARE_API_TOKEN (Environment
+# `reading-preview`, or repository level), entered by the owner in the GitHub UI.
+name: reading-preview-deploy
+on:
+  push:
+    branches: [claude/free-reading-backend]
+    paths: [".github/reading-preview/deploy.trigger"]
+permissions:
+  contents: read
+concurrency:
+  group: reading-preview-deploy
+  cancel-in-progress: false
+env:
+  WORKER_NAME: kutadgu-reading-preview
+  WRANGLER_VERSION: 4.145.0
+  CLOUDFLARE_ACCOUNT_ID: 2659a7f49b682681c1c87ba7204a0905
+  WRANGLER_SEND_METRICS: "false"
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: reading-preview
+    steps:
+      - name: Only the feature branch
+        env:
+          RUN_REF: ${{ github.ref }}
+        run: |
+          [ "$RUN_REF" = "refs/heads/claude/free-reading-backend" ] || { echo "::error::wrong ref"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Deploy the isolated preview Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set"; exit 1; }
+          npx --yes "wrangler@${WRANGLER_VERSION}" deploy --name "$WORKER_NAME" --config wrangler.jsonc
+      - name: Check the deployed Worker
+        run: |
+          url="https://${WORKER_NAME}.kutadgu-preview.workers.dev"
+          for i in 1 2 3 4 5 6; do code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/api/reading/editions" || true)"; [ "$code" = 200 ] && break; sleep 10; done
+          echo "reading catalog on the isolated preview answered $code"
+          [ "$code" = 200 ]
+      - name: Check the signed cover (200) and the unsigned cover (403)
+        run: |
+          url="https://${WORKER_NAME}.kutadgu-preview.workers.dev"
+          # The new version goes live a few seconds after the deploy command returns: retry until it answers, like the check above.
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            list="$(curl -sS --max-time 30 "$url/api/reading/editions" || true)"
+            cover="$(printf '%s' "$list" | python3 -c 'import json,sys; c=[e["cover"]["uri"] for e in json.load(sys.stdin) if e.get("cover")]; print(c[0] if c else "")' 2>/dev/null || true)"
+            if [ -n "$cover" ]; then
+              signed="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$cover" || true)"
+              unsigned="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${cover%%\?*}" || true)"
+              echo "attempt $i: signed cover answered $signed, unsigned cover answered $unsigned"
+              if [ "$signed" = 200 ] && [ "$unsigned" = 403 ]; then ok=1; break; fi
+            else
+              echo "attempt $i: no edition with a cover yet"
+            fi
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "::error::cover check failed: the signed cover must return 200 and the unsigned one 403"; exit 1; }

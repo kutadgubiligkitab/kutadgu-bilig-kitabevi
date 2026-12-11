@@ -238,6 +238,7 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/v*/*",
     "/V*/*",
     "/c/*",
+    "/read/*",
     "/__r2",
     "/__r2/*",
     "/kbg",
@@ -278,7 +279,18 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/catalog-bibliography.js",
     "/supabase-config.js"
   ];
-  assert.deepStrictEqual(workerFirst, reviewedWorkerFirst);
+  // The harness path is routed through the Worker in BOTH environments, so static assets never answer it. The Worker itself
+  // returns 404 for it unless READING_PREVIEW_KEY is set, which production never has (see the dispatch test).
+  const previewReviewed = reviewedWorkerFirst.flatMap((p) => (p === "/api/*" ? [p, "/reading-preview-harness/*"] : [p]));
+  assert.deepStrictEqual(workerFirst, previewReviewed, "preview list: the reviewed list plus the harness path");
+  const production = config.env && config.env.production;
+  assert.ok(production && production.assets, "production has its own assets block (it does not inherit the preview list)");
+  assert.deepStrictEqual(production.assets.run_worker_first, previewReviewed, "production list: the reviewed list plus the harness path (routed to the Worker, never to static assets)");
+  assert.ok(production.assets.run_worker_first.includes("/reading-preview-harness/*"), "production routes the harness path through the Worker");
+  assert.equal(production.assets.binding, "ASSETS");
+  assert.equal(production.assets.directory, ".");
+  assert.equal(production.assets.html_handling, "none");
+  assert.equal(production.assets.not_found_handling, "none");
   for (const blocked of ["/*", "/*.css", "/*.js", "/*.png", "/*.webp", "/*.woff2"]) {
     assert.equal(workerFirst.includes(blocked), false, blocked);
   }
@@ -330,6 +342,21 @@ jobs.push(test("preview config does not bind the production domain", () => {
   const worker = fs.readFileSync(path.join(root, "cloudflare/worker.js"), "utf8");
   assert.doesNotMatch(worker, /R2_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|OPENAI_API_KEY/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, "kutadgu-image-storage.js"), "utf8"), /R2_SECRET_ACCESS_KEY|SECRET_ACCESS_KEY/);
+}));
+
+jobs.push(test("READING_DISABLED turns off reading only: the homepage, redirects and books are unchanged", async () => {
+  const deps = baseDeps(catalogFetch("ok"), { "/UKIJCJK.woff2": "font" });
+  const off = { READING_DISABLED: "1" };
+  const home = await preview.dispatch(request("http://127.0.0.1:8787/"), off, deps);
+  const homeOn = await preview.dispatch(request("http://127.0.0.1:8787/"), {}, deps);
+  assert.strictEqual(home.status, homeOn.status, "the homepage status is the same with the kill switch on");
+  const idx = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), off, deps);
+  const idxOn = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), {}, deps);
+  assert.strictEqual(idx.status, idxOn.status, "the redirect is the same with the kill switch on");
+  assert.strictEqual(idx.headers.get("location"), idxOn.headers.get("location"), "and points to the same place");
+  const reading = await preview.dispatch(request("http://127.0.0.1:8787/api/reading/editions"), off, deps);
+  assert.strictEqual(reading.status, 503, "reading is refused with the kill switch on");
+  assert.strictEqual((await reading.json()).error, "reading_disabled");
 }));
 
 jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay intact", async () => {
@@ -389,6 +416,20 @@ jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay inta
   assert.strictEqual(await head.text(), "");
   const hidden = await preview.dispatch(request("http://127.0.0.1:8787/.env"), {}, deps);
   assert.strictEqual(hidden.status, 404);
+}));
+
+jobs.push(test("production never serves the reader harness and never reads the asset set", async () => {
+  let assetReads = 0;
+  const env = {
+    KUTADGU_HOST_MODE: "production",
+    ASSETS: { fetch: async () => { assetReads += 1; return new Response("asset", { status: 200 }); } }
+  };
+  const deps = baseDeps(catalogFetch("ok"));
+  for (const path of ["/reading-preview-harness/reader.js", "/reading-preview-harness/index.html", "/reading-preview-harness/"]) {
+    const res = await preview.dispatch(request("https://www.kutadgubilik.com" + path), env, deps);
+    assert.strictEqual(res.status, 404, path);
+  }
+  assert.strictEqual(assetReads, 0, "no static asset read for the harness in production");
 }));
 
 jobs.push(test("production hosts are refused and R2 can be added beside Supabase in report-only CSP", async () => {
@@ -1208,7 +1249,7 @@ jobs.push(test("app link files are public and other dot paths stay denied", asyn
   const apple = await (await preview.dispatch(request("https://www.kutadgubilik.com/.well-known/apple-app-site-association"), env, deps)).json();
   assert.strictEqual(apple.applinks.details.length, 1);
   assert.strictEqual(apple.applinks.details[0].appID, "8QU554PCLF.com.kutadgubilig.kitabevi");
-  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*"]);
+  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*", "/read/*"]);
   const denied = ["/.git/config", "/.env", "/.vercel/project.json", "/.well-known/secret", "/.well-known/assetlinks.json.bak"];
   for (const filePath of denied) {
     assert.strictEqual(preview.classifyPath(filePath, "").kind, "deny");

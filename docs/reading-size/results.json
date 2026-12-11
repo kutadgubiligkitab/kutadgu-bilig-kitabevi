@@ -1,0 +1,103 @@
+{
+ "source": {
+  "file": "100-questions (uploaded sample)",
+  "sha256": "f32377ce76b7df49b2af99ccd62cf6587aefbf0d90d31ac0b4b3f8ef733128b0",
+  "bytes": 28531382,
+  "pages": 330,
+  "pageSizePt": "420.945 x 595.276 (A5); cover 414.195 x 586.994 (CropBox)",
+  "images": "325 pages: 1-bit CCITT G4 scans 354 ppi, 1945x2811 px (5 pages 1858-1890 px wide); page 1: RGB JPEG 3715x2480 + soft mask (colour cover)",
+  "colourModes": {
+   "bilevel_1bit_scans": 329,
+   "rgb_cover": 1
+  }
+ },
+ "before_this_change": {
+  "label": "fit = Lanczos downscale of the zoom render; lossy WebP q75 when readable",
+  "seconds": 162.6,
+  "fitBytes": 50647114,
+  "zoomBytes": 27047924,
+  "totalBytes": 77695038,
+  "encodeModes": {
+   "lossy": 330,
+   "lossless-fallback": 1,
+   "lossless": 328
+  },
+  "fitDims": "1170x1655 (327), 1170x1654 (2), 1170x1658 (1)"
+ },
+ "after_this_change": {
+  "label": "fit = poppler render at the fit width; few-tone greyscale pages lossless",
+  "seconds": 107.5,
+  "fitBytes": 22096186,
+  "zoomBytes": 27047924,
+  "totalBytes": 49144110,
+  "encodeModes": {
+   "lossy": 2,
+   "lossless": 655,
+   "lossless-fallback": 2
+  },
+  "fitDims": "1170x1655 (329), 1170x1658 (1 cover)",
+  "zoomDims": "1945x2751 (325), 1945x2756 (cover), 1890x2673, 1858x2627, 1860x2630; page 7 blank: no zoom"
+ },
+ "earlier_experiment_for_comparison": {
+  "fit_lossless_MB": 22.1,
+  "zoom_lossless_MB": 27.07,
+  "total_MB": 49.17,
+  "note": "pdftoppm at the target width, lossless WebP, cover lossy q85 (scratch experiment, 330 pages)"
+ },
+ "sample_10_pages_KB": {
+  "pages": [
+   2,
+   3,
+   6,
+   40,
+   82,
+   100,
+   150,
+   220,
+   300,
+   330
+  ],
+  "zoom_lossless": 1077,
+  "fit_direct_lossless": 775,
+  "fit_lanczos_lossless": 2965,
+  "fit_lanczos_lossy_q75": 1717,
+  "fit_box_lossless": 882,
+  "fit_1bit_threshold_lossless": 329,
+  "grey_levels_direct_render": "5-7 (256 on pages 3 and 330, which carry a continuous-tone element)",
+  "grey_levels_lanczos": 256
+ },
+ "encoder_matrix_same_10_pages_KB": {
+  "1170": {
+   "lossless_m4": 775,
+   "lossless_m6": 775,
+   "lossy_q60": 1635,
+   "lossy_q75": 1787,
+   "lossy_q85": 2191,
+   "lossy_q92": 2597
+  },
+  "1945": {
+   "lossless_m4": 1077,
+   "lossless_m6": 1077,
+   "lossy_q60": 3495,
+   "lossy_q75": 3689,
+   "lossy_q85": 4361,
+   "lossy_q92": 5007
+  }
+ },
+ "small_marks_kept_pct_lossy_on_direct_render": {
+  "1170_q60": 62,
+  "1170_q75": 63,
+  "1170_q85": 66,
+  "1170_q92": 61,
+  "1945_q75": 94
+ },
+ "decision": "Render fit directly; keep few-tone greyscale pages lossless; try lossy only for many-tone pages and keep the readability floor (PSNR>=34 dB, ink loss<=6%).",
+ "peakRssMB": null,
+ "peakMemory": {
+  "method": "system-wide 'used' memory sampled every 0.4 s during the full 330-page run (includes poppler children and 4 worker threads), minus the idle baseline",
+  "baselineUsedMB": 711,
+  "peakUsedMB": 1711,
+  "deltaMB": 1000,
+  "seconds": 109
+ }
+}

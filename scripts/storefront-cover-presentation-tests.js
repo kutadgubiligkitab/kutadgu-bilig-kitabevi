@@ -67,7 +67,7 @@ test("no cover image files, schema, or covers.css are part of this change", () =
     encoding: "utf8"
   });
   const files = [...new Set(out.split("\n").map((s) => s.trim()).filter(Boolean))];
-  const images = files.filter((file) => /\.(png|jpe?g|webp|gif|avif)$/i.test(file));
+  const images = files.filter((file) => /\.(png|jpe?g|webp|gif|avif)$/i.test(file) && !/^docs\/reading-(e2e|size)\//.test(file));   // review screenshots of the free-reading feature are documentation, not covers
   assert.deepStrictEqual(images, []);
   const stage100Sql = new Set([
     "STAGE100_ADMIN_DAILY_VISITORS.sql",
@@ -97,7 +97,7 @@ test("no cover image files, schema, or covers.css are part of this change", () =
     "STAGE110_BOOK_REVIEW_NOTIFICATIONS_ROLLBACK.sql","STAGE111_BOOK_REVIEW_PAGES.sql","STAGE111_BOOK_REVIEW_PAGES_ROLLBACK.sql","STAGE120_WEBSITE_FEEDBACK.sql","STAGE120_WEBSITE_FEEDBACK_ROLLBACK.sql","STAGE121_CART_SHARE_PERMISSIONS.sql","STAGE121_CART_SHARE_PERMISSIONS_ROLLBACK.sql","STAGE122_GIFT_BOOK_OFFERS.sql","STAGE122_GIFT_BOOK_OFFERS_ROLLBACK.sql"
   ]);
   const forbidden = files.filter((file) =>
-    (/\.sql$/i.test(file) && !stage100Sql.has(file)) ||
+    (/\.sql$/i.test(file) && !stage100Sql.has(file) && !/^(STAGE14[12]_(FREE_READING|READING_AUDIENCE)(_ROLLBACK)?\.sql|scripts\/stage14[12]-isolated-assertions\.sql)$/.test(file)) ||
     /(^|\/)supabase\//i.test(file) ||
     /(^|\/)covers\.css$/.test(file)
   );

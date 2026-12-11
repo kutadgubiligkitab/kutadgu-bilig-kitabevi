@@ -1,0 +1,66 @@
+# Prepares uploaded reading PDFs (page images, blank detection, stable page ids). Runs only when a job is queued.
+# Needs repository secrets (see docs/FREE_READING_BACKEND.md): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, READING_RUNNER_TOKEN,
+# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_BUCKET. Without them it stops before doing anything.
+name: reading-prepare
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+# One run at a time against the reading bucket (shared with reading-retention.yml). A queued tick waits instead of racing.
+concurrency:
+  group: reading-bucket
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  prepare:
+    # Production never prepares: scheduled and manual runs from main are skipped. Preview preparation is reading-prepare-preview.yml.
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check configuration
+        id: cfg
+        env:
+          TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+          BUCKET: ${{ secrets.READING_BUCKET }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$BUCKET" ]; then echo "configured=false" >> "$GITHUB_OUTPUT"; echo "Reading preparation is not configured; nothing to do."; else echo "configured=true" >> "$GITHUB_OUTPUT"; fi
+      # Read-only idle check: nothing is installed (and no minute is spent installing) when no job can be claimed.
+      - name: Is there a job to prepare?
+        id: pending
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          READING_RUNNER_TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+        run: |
+          n="$(printf '{"p_token":"%s"}' "$READING_RUNNER_TOKEN" | curl -sS --fail --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/reading_runner_pending" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" --data @-)"
+          case "$n" in ''|*[!0-9]*) echo "Unexpected answer from the pending check"; exit 1;; esac
+          if [ "$n" -gt 0 ]; then echo "work=true" >> "$GITHUB_OUTPUT"; echo "$n job(s) waiting."; else echo "work=false" >> "$GITHUB_OUTPUT"; echo "No job waiting."; fi
+      - uses: actions/checkout@v4
+        if: steps.pending.outputs.work == 'true'
+        with:
+          sparse-checkout: tools/reading-prepare
+      - uses: actions/setup-python@v5
+        if: steps.pending.outputs.work == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install poppler and Python packages
+        if: steps.pending.outputs.work == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          pip install -r tools/reading-prepare/requirements.txt
+      - name: Prepare queued jobs
+        if: steps.pending.outputs.work == 'true'
+        working-directory: tools/reading-prepare
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          READING_RUNNER_TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          READING_BUCKET: ${{ secrets.READING_BUCKET }}
+        run: python3 runner.py

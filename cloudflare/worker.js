@@ -5,6 +5,9 @@ import sitemap from "../kutadgu-sitemap.js";
 import seo from "../kutadgu-book-seo.js";
 import aiSearch from "../kutadgu-ai-search.js";
 import preview from "./preview-dispatch.js";
+// The page-signing meter (Durable Object class named in wrangler.jsonc).
+import { ReadingMeter } from "./page-meter.js";
+export { ReadingMeter };
 
 export default {
   async fetch(request, env) {
