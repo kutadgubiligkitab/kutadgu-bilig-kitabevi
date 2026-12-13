@@ -92,6 +92,7 @@
   const MFA_GATE_MESSAGES = {
     invalid_otp: "كود توغرا ئەمەس ياكى ۋاقتى ئۆتۈپ كەتتى. يېڭى كود بىلەن قايتا سىناڭ.",
     session: "كىرىش ۋاقتى توشتى. قايتا كىرىڭ.",
+    tab_conflict: "باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ",
     network: "تور ياكى مۇلازىمېتېر ۋاقتىنچە ئىشلىمىدى. سەل تۇرۇپ قايتا سىناڭ.",
     aal: "دەلىللەش تامام بولمىدى. قايتا سىناڭ."
   };
@@ -153,8 +154,15 @@
     return status === 401 || status === 403;
   }
 
+  function isRefreshTokenRejected(err) {
+    const code = String((err && err.code) || "").toLowerCase();
+    if (code === "refresh_token_not_found" || code === "refresh_token_already_used" || code === "session_not_found") return true;
+    return /refresh.?token.*(not found|already used|revoked|invalid)|refresh token already used|session_not_found/i.test(errorText(err));
+  }
+
   function classifyMfaFailure(err) {
     if (isInvalidOtpError(err)) return { category: "invalid_otp" };
+    if (isRefreshTokenRejected(err)) return { category: "tab_conflict" };
     if (isRetryableAuthError(err)) return { category: "network" };
     if (isSessionAuthError(err)) return { category: "session" };
     return { category: "unknown" };
@@ -211,7 +219,7 @@
           if (result && result.error) {
             return {
               ok: false,
-              reason: isRetryableAuthError(result.error) ? "network" : "refresh_failed",
+              reason: isRetryableAuthError(result.error) ? "network" : isRefreshTokenRejected(result.error) ? "refresh_rejected" : "refresh_failed",
               error: result.error
             };
           }
@@ -419,10 +427,10 @@
       try {
         const ready = await ensurePrimarySessionReady(options.getDb);
         if (!ready.ok) {
-          const category = ready.reason === "network" ? "network" : "session";
+          const category = ready.reason === "network" ? "network" : ready.reason === "refresh_rejected" ? "tab_conflict" : "session";
           warnMfaFailure(category, ready.error);
           setGateStatus(mfaGateMessage(category), "error");
-          if (category === "session" && typeof options.onSessionInvalid === "function") {
+          if ((category === "session" || category === "tab_conflict") && typeof options.onSessionInvalid === "function") {
             await options.onSessionInvalid();
           }
           return;
@@ -463,6 +471,9 @@
         warnMfaFailure(classifiedErr.category, err);
         if (classifiedErr.category === "invalid_otp") {
           setGateStatus(mfaGateMessage("invalid_otp"), "error");
+        } else if (classifiedErr.category === "tab_conflict") {
+          setGateStatus(mfaGateMessage("tab_conflict"), "error");
+          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid();
         } else if (classifiedErr.category === "session") {
           setGateStatus(mfaGateMessage("session"), "error");
           if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid();

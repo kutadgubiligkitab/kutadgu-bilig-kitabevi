@@ -11,9 +11,7 @@ const REQUIRED = {
   "member.js": "30"
 };
 const SCRIPT_SRC = /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
-const SKIP_HTML = new Set([
-  "admin-quality-preview.html"
-]);
+const SKIP_HTML = new Set([]);
 
 let failed = 0;
 function test(name, fn) {
@@ -80,14 +78,6 @@ test("production HTML script tags pin current auth isolation assets", () => {
   assert.ok(shopPages >= 100, "expected shop.js on listing/detail pages, got " + shopPages);
   assert.ok(configPages >= 100, "expected supabase-config.js on storefront pages, got " + configPages);
   assert.strictEqual(memberPages, 3, "account, book-staff, and feedback are the direct member.js pages");
-});
-
-test("admin-quality-preview.html is excluded because it is a noindex Admin CSS preview without auth scripts", () => {
-  const html = fs.readFileSync(path.join(root, "admin-quality-preview.html"), "utf8");
-  assert.match(html, /noindex/);
-  assert.doesNotMatch(html, /supabase-config\.js/);
-  assert.doesNotMatch(html, /shop\.js/);
-  assert.doesNotMatch(html, /member\.js/);
 });
 
 test("dynamic Member loader and already-current pages stay on member.js v=31", () => {

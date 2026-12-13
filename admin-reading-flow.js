@@ -9,7 +9,7 @@
   const TXT={
     pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"ۋاز كېچىش",retry:"قايتا سىناش",view:"كۆرۈش",
     matches:"دۇكاندا بار كىتابلار",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
-    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇتۇشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
+    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
     uploading:"يۈكلىنىۋاتىدۇ",preparing:"تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ئالىدۇ، بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",publishing:"ئېلان قىلىنىۋاتىدۇ…",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
     queueNext:"كېيىنكى ھۆججەت:",queueDone:"ھەممە ھۆججەت يوللىنىپ بولدى.",
@@ -254,8 +254,10 @@
   // ------------------------------------------------------------------ the existing-books list (the only list)
   // One compact row per edition: cover, title, author, one status chip and the one applicable action:
   //   published -> «يوشۇرۇش»   hidden / prepared-but-not-shown -> «كۆرسىتىش» (with the rights tick when still missing)   failed -> «قايتا سىناش»
+  var AUDIENCE_LABELS={preview:"سىناق (پەقەت سىناق مۇلازىمېتىرىدا)",public:"ئوچۇق (خېرىدارلار كۆرەلەيدۇ)"};
   function rowHtml(p){
     const d=Core.describe(p),v=p.version||{};
+    const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
     if(d.canHide)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     if(d.canShow){
@@ -266,6 +268,7 @@
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small></span>'+
       '<span class="rf-chip" data-tone="'+d.tone+'">'+esc(d.label)+'</span>'+
+      (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[audience])+'</span>':'')+
       '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 

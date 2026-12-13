@@ -195,7 +195,7 @@ test("classifyMfaFailure separates OTP, session, network, and completion errors"
   assert.strictEqual(Mfa.classifyMfaFailure({ code: "mfa_verification_failed" }).category, "invalid_otp");
   assert.strictEqual(Mfa.classifyMfaFailure({ name: "AuthSessionMissingError" }).category, "session");
   assert.strictEqual(Mfa.classifyMfaFailure({ status: 401, message: "Invalid JWT" }).category, "session");
-  assert.strictEqual(Mfa.classifyMfaFailure({ message: "refresh_token not found" }).category, "session");
+  assert.strictEqual(Mfa.classifyMfaFailure({ message: "refresh_token not found" }).category, "tab_conflict");
   assert.strictEqual(Mfa.classifyMfaFailure({ name: "AuthRetryableFetchError" }).category, "network");
   assert.strictEqual(Mfa.classifyMfaFailure({ message: "Failed to fetch" }).category, "network");
   assert.strictEqual(Mfa.classifyMfaFailure({ message: "unexpected" }).category, "unknown");
@@ -269,7 +269,7 @@ test("C. unrestorable session does not open MFA or dashboard", async () => {
   });
   const ready = await Mfa.ensurePrimarySessionReady(() => db, { force: true });
   assert.strictEqual(ready.ok, false);
-  assert.ok(ready.reason === "refresh_failed" || ready.reason === "session_error");
+  assert.ok(ready.reason === "refresh_rejected" || ready.reason === "refresh_failed" || ready.reason === "session_error");
   const $ = makeGateDom("123456");
   let dashboard = 0;
   let login = 0;
@@ -284,7 +284,7 @@ test("C. unrestorable session does not open MFA or dashboard", async () => {
   assert.strictEqual(db.__state.challengeCount, 0);
   assert.strictEqual(dashboard, 0);
   assert.strictEqual(login, 1);
-  assert.match($.nodes.status.textContent, /كىرىش ۋاقتى توشتى/);
+  assert.match($.nodes.status.textContent, /باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ/);
   assert.doesNotMatch($.nodes.status.textContent, /كود توغرا ئەمەس/);
 });
 

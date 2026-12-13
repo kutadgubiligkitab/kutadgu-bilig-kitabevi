@@ -176,7 +176,7 @@ test.describe("stage 2C Admin idle lock", () => {
     await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
-    await expect(page.locator("#idleLockPanel")).toContainText("Admin قۇلۇپلانغان");
+    await expect(page.locator("#idleLockPanel")).toContainText("باشقۇرغۇچى قۇلۇپلانغان");
   });
 
   test("aal2 cannot bypass an active idle lock", async ({ page }) => {

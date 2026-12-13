@@ -1446,7 +1446,8 @@ async function routeSession(){
     if(ready&&ready.reason==="network"){
       status($("#loginStatus"),(Mfa.mfaGateMessage&&Mfa.mfaGateMessage("network"))||"تور ياكى مۇلازىمېتېر ۋاقتىنچە ئىشلىمىدى. سەل تۇرۇپ قايتا سىناڭ.","error");
     }else if(ready&&ready.reason&&ready.reason!=="no_session"){
-      status($("#loginStatus"),(Mfa.mfaGateMessage&&Mfa.mfaGateMessage("session"))||"كىرىش ۋاقتى توشتى. قايتا كىرىڭ.","error");
+      const sessionCategory=ready.reason==="refresh_rejected"?"tab_conflict":"session";
+      status($("#loginStatus"),(Mfa.mfaGateMessage&&Mfa.mfaGateMessage(sessionCategory))||(sessionCategory==="tab_conflict"?"باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ":"كىرىش ۋاقتى توشتى. قايتا كىرىڭ."),"error");
     }
     return;
   }
@@ -3599,7 +3600,10 @@ async function saveAdminOrderStatus(orderId){
     setAdminOrderStatusMsg("ھالەت ئۆزگەرتمىدى.",true);
     return {ok:true,reason:"unchanged"};
   }
-  if(shouldConfirmOrderStatus(nextStatus)&&!confirm("بۇ زاكازنى بىكار قىلىشنى جەزملەشتۈرەمسىز؟")){
+  const orderStatusConfirmText=shouldConfirmOrderStatus(nextStatus)
+    ?"بۇ زاكازنى بىكار قىلىشنى جەزملەشتۈرەمسىز؟"
+    :"زاكازنىڭ ھالىتىنى «"+orderStatusLabel(nextStatus)+"» قىلىپ ئۆزگەرتەمسىز؟";
+  if(!confirm(orderStatusConfirmText)){
     return {ok:false,reason:"cancelled_by_user"};
   }
   if(!db){
@@ -8805,3 +8809,12 @@ window.__kutadguAdminTest={
   loadAdminSuggestionRows,clearAdminSuggestionState,rememberAdminSuggestionRow,persistSavedId,suggestionCatalogRows,parseCsvText,rowsToObjects,mapImportRow,normalizeIsbn,isbnLooksValid,formatIsbn,parseBoolCell,parseNumberCell,resolveCategory,searchSafe,searchOrFilter,postgrestIlike,selectedIdList,assertSelectedIds,writeBookRow,applyBooksSchema,ignoredImportColumns,PAGE_SIZE,IMPORT_BATCH,presentBookCols,OPTIONAL_BOOK_COLS,rowToInsert,rowToUpdate,normalizeGalleryField,planGallerySelection:()=>(window.KutadguGallery||{}).planGallerySelection,canonicalBookId,persistBookRow,persistPendingSubmission,pendingEditPayload,readPendingReviewFields,fillPendingReviewFields,applyPendingEditChrome,openPendingSubmissionEdit,isPendingSubmissionRow,restoreBookSaveBtnLabel,planCurrentSave,logSavePlan,findCreateConflicts,renderCreateConflict,applyListFilters,listFilters,matchedStatusChip,STATUS_CHIP_PRESETS,statusBadgesHtml,loadExistingForImport,selectedImportCoverFiles,ImportCovers,CoverRepair,lookupCoverRepairBook,coverOnlyPayload:()=>CoverRepair.coverOnlyPayload,ImportIntake,openCoverRepairFromQueue,parseMaintenanceFlag,renderMaintenanceCard,  clampAnnounceInterval,isMissingAnnounceTable,toDatetimeLocal,fromDatetimeLocal,loadHeroAdminCard,bindHeroAdminUi,ADMIN_SECTIONS,DEFAULT_ADMIN_SECTION,parseAdminSectionHash,showAdminSection,dashboardAuthorized,openQuickEdit,closeQuickEdit,saveQuickEdit,applyBulk,applyProblemChip,refreshPreviewBooks,Prod,Price,Orig,Hist,selectedIds,Mfa,loadMfaCard,bindMfaCard,bindMfaGate,openAuthorizedDashboard,routeSession,Idle,showIdleLock,tickAdminIdle,headerPresent,mapCanonicalImportField,openBulkPriceModal,runBulkPricePreview,confirmBulkPrice,readBulkPriceSettings,fetchBulkPriceTargetBooks,finalizeBulkPriceHighRisk,openBulkResetModal,runBulkResetPreview,confirmBulkReset,readBulkResetSettings,fetchBulkResetTargetBooks,finalizeBulkResetHighRisk,orderStatusKey,countsTowardOrderStats,COUNTED_ORDER_STATUSES,orderStatsCount,orderStatsRevenue,memberOrderSummary,ORDER_STATUSES,ORDER_STATUS_LABELS,ADMIN_ORDER_PAGE_SIZE,ADMIN_ORDER_SELECT,isAllowedOrderStatus,orderStatusLabel,shouldConfirmOrderStatus,orderUpdateSucceeded,isAal2OrderUpdateError,formatOrderUpdateError,aal2RequiredOrderUpdateMessage,aalUnknownOrderUpdateMessage,orderUpdateEmptyMessage,isInsufficientStockError,insufficientStockOrderUpdateMessage,isBookHasCommittedStockError,isOrderStockCommitted,orderStockCommittedLabel,normalizeAdminAal,isAdminAal2,isBelowAal2,knownAdminAal,readAdminAalFromInspect,readAdminAalFromMfaResult,resolveAdminOrderAal,decideAdminOrderStatusUpdate,orderBelongsToStatusFilter,parseOrderItems,patchOrdersStatus,esc,money,detectOptionalColorPrintColumn,enableColorPrintColumn,disableColorPrintColumn,isMissingColorPrintColumnError,detectOptionalInteriorPrintTypeColumn,enableInteriorPrintTypeColumn,disableInteriorPrintTypeColumn,isMissingInteriorPrintTypeColumnError,PENDING_SUBMISSION_SELECT,loadPendingSubmissions,renderPendingSubmissions,reviewStaffSubmission,logout,clearPendingSubmissionPrivate,formatStaffSubmissionError,pendingSubmissionCountLabel,BOOK_STAFF_PROFILE_SELECT,loadBookStaffAccounts,renderBookStaffAccounts,addBookStaffAccount,setBookStaffActive,formatBookStaffError,normalizeBookStaffEmail,openEdit,openNew,currentCreditPlan,creditFieldValues,bookDescriptionSavePlan,setEditingBookForTest,bookSaveValidationPending:()=>!!bookDescriptionValidation
 };
 })();
+// Custom file pickers: show the chosen file name (or the Uyghur "not chosen" text) next to the Uyghur button.
+document.addEventListener("change",function(e){
+  var input=e.target;
+  if(!input||!input.getAttribute||!input.getAttribute("data-file-status"))return;
+  var status=document.getElementById(input.getAttribute("data-file-status"));
+  if(!status)return;
+  var files=input.files;
+  status.textContent=files&&files.length?(files.length===1?files[0].name:files.length+" ھۆججەت تاللاندى"):"ھۆججەت تاللانمىدى";
+});

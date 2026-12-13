@@ -261,7 +261,7 @@
         if (typeof Mfa.ensurePrimarySessionReady === "function") {
           const ready = await Mfa.ensurePrimarySessionReady(options.getDb);
           if (!ready.ok) {
-            const category = ready.reason === "network" ? "network" : "session";
+            const category = ready.reason === "network" ? "network" : ready.reason === "refresh_rejected" ? "tab_conflict" : "session";
             const msg = typeof Mfa.mfaGateMessage === "function"
               ? Mfa.mfaGateMessage(category)
               : (category === "network"
@@ -309,6 +309,8 @@
           : { category: "invalid_otp" };
         if (classifiedErr.category === "invalid_otp") {
           setStatus("كود توغرا ئەمەس. قايتا سىناڭ — سىز چىقىرىلمايسىز.", "error");
+        } else if (classifiedErr.category === "tab_conflict") {
+          setStatus(typeof Mfa.mfaGateMessage === "function" ? Mfa.mfaGateMessage("tab_conflict") : "باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ", "error");
         } else if (classifiedErr.category === "session") {
           setStatus(typeof Mfa.mfaGateMessage === "function" ? Mfa.mfaGateMessage("session") : "كىرىش ۋاقتى توشتى. قايتا كىرىڭ.", "error");
         } else if (classifiedErr.category === "network") {
