@@ -272,6 +272,20 @@
       '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
+  // Edition covers are not stored on the edition: when the edition has no cover of its own, use the linked book's catalog cover.
+  async function fillMissingCovers(list){
+    const A=api();
+    const missing=(list||[]).filter(function(p){return p&&!p.cover&&p.bookId});
+    if(!missing.length||!A||!A.db)return;
+    const ids=Array.from(new Set(missing.map(function(p){return String(p.bookId)})));
+    try{
+      const r=await A.db.from("books").select("id,image_url").in("id",ids);
+      if(r.error||!Array.isArray(r.data))return;
+      const byId={};
+      r.data.forEach(function(b){if(b&&b.image_url)byId[String(b.id)]=b.image_url});
+      missing.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
+    }catch(e){}
+  }
   function createList(host,opts){
     const A=api();let timer=null,rows=[];
     async function load(){
@@ -280,6 +294,7 @@
       const r=opts&&opts.editionId?await A.rpc("reading_admin_progress",{p_edition_id:opts.editionId}):await A.rpc("reading_admin_books",{p_limit:200});
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.errorText(r.error.code==="42501"?"forbidden":""))+'</p>';return}
       rows=opts&&opts.editionId?[r.data]:(r.data||[]);
+      await fillMissingCovers(rows);
       const title=opts&&opts.editionId?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       host.innerHTML=rows.length?title+'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':title+'<p class="admin-help">'+TXT.noQueue+'</p>';
       if(rows.some(p=>["working","publishing"].includes(Core.describe(p).state)))timer=setTimeout(load,6000);
