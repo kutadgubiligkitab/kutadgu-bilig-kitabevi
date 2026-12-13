@@ -181,13 +181,13 @@ add("Book Staff visible copy is Uyghur and cover picker stays native under the h
   const jargon = "API|MFA|TOTP|AAL2|Authenticator";
   const staffVisibleHtml = staffHtml.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
   assert.doesNotMatch(staffVisibleHtml, new RegExp("\\b(" + jargon + ")\\b"));
-  ["MFA API يوق", "دەلىللەش API يوق", "Authenticator كودى", "TOTP / AAL2"].forEach((raw) => {
+  ["ئىككى باسقۇچلۇق دەلىللەش API يوق", "دەلىللەش API يوق", "Authenticator كودى", "TOTP / AAL2"].forEach((raw) => {
     const visible = api.staffFriendlyMessage(raw);
     assert.doesNotMatch(visible, new RegExp("\\b(" + jargon + ")\\b"));
     assert.match(visible, /[\u0600-\u06FF]/);
   });
-  assert.strictEqual(api.staffVisibleCopy("MFA API يوق"), "دەلىللەش مۇلازىمىتى تېپىلمىدى.");
-  assert.strictEqual(api.staffFriendlyMessage("MFA API يوق"), "دەلىللەش مۇلازىمىتى تېپىلمىدى.");
+  assert.strictEqual(api.staffVisibleCopy("ئىككى باسقۇچلۇق دەلىللەش API يوق"), "دەلىللەش مۇلازىمىتى تېپىلمىدى.");
+  assert.strictEqual(api.staffFriendlyMessage("ئىككى باسقۇچلۇق دەلىللەش API يوق"), "دەلىللەش مۇلازىمىتى تېپىلمىدى.");
   assert.strictEqual(api.staffFriendlyMessage("دەلىللەش API يوق"), "دەلىللەش مۇلازىمىتى تېپىلمىدى.");
 });
 

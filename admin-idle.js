@@ -251,7 +251,7 @@
         : (options.getDb && options.getDb() && options.getDb().auth && options.getDb().auth.mfa) ||
           (typeof globalThis !== "undefined" ? globalThis.__kutadguMfaApi : null);
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setStatus("MFA API يوق", "error");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       busy = true;
@@ -281,7 +281,7 @@
         const factor = typeof choose === "function" ? choose(classified.verified) : (classified.verified && classified.verified[0]) || null;
         const factorId = Mfa.factorId || function (f) { return String((f && (f.id || f.factorId)) || ""); };
         if (!factor || !factorId(factor)) {
-          setStatus("تەڭشەلگەن Authenticator تېپىلمىدى. چىقىش ياكى قايتا كىرىڭ.", "warn");
+          setStatus("تەڭشەلگەن دەلىللىگۈچ ئەپ تېپىلمىدى. چىقىش ياكى قايتا كىرىڭ.", "warn");
           return;
         }
         const res = await api.challengeAndVerify({ factorId: factorId(factor), code: code });

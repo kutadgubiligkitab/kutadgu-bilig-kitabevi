@@ -248,7 +248,7 @@
     const literature = ["romanlar.html", "tarikhiy-romanlar.html", "sheirlar.html", "hekayiler.html", "dastanlar.html", "dunya-edebiyati.html", "adabiyat-roman.html", "uyghur-adabiyati.html"];
     const showHub = state.categories.some((row) => literature.indexOf(row.source) >= 0);
     const hub = showHub
-      ? '<a href="/adabiyat" class="card"><div class="icon" aria-hidden="true">📖</div><h3>ئەدەبىيات</h3><p>ئەدەبى ئەسەرلەر، رومان ۋە ھېكايىلەر.</p></a>'
+      ? '<a href="/adabiyat" class="card"><div class="icon" aria-hidden="true">📖</div><h3>ئەدەبىيات</h3><p>ئەدەبىي ئەسەرلەر، رومان ۋە ھېكايىلەر.</p></a>'
       : "";
     host.innerHTML = hub + state.categories.map((row) => (
       `<a href="/${escapeHtml(row.slug)}" class="card" data-category-source="${escapeHtml(row.source)}">` +

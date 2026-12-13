@@ -211,7 +211,7 @@ test.describe("Admin and Member auth sessions are isolated", () => {
       memberUser: { id: "member-1", email: "customer@example.com" }
     });
     await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات Admin ھېسابى ئەمەس.");
+    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
     const state = await authState(page);
     expect(state.member && state.member.user.id).toBe("member-1");
     expect(state.calls.memberSignOut).toBe(0);

@@ -118,7 +118,7 @@ test.describe("Admin non-admin session must not globally sign out", () => {
     await expect(page.locator("#loginPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
-    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات Admin ھېسابى ئەمەس.");
+    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
     const before = await page.evaluate(() => ({
       signOut: window.__kutadguAuthCalls.signOut,
       hasSession: !!(window.__kutadguMockSession && window.__kutadguMockSession.user)
@@ -140,7 +140,7 @@ test.describe("Admin non-admin session must not globally sign out", () => {
   test("book-staff.html stays reachable while Admin shows unauthorized", async ({ page }) => {
     await installSharedAuth(page, { isAdmin: false, userId: "staff-1", email: "staff@example.com" });
     await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات Admin ھېسابى ئەمەس.");
+    await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
     expect(await page.evaluate(() => window.__kutadguAuthCalls.signOut)).toBe(0);
     const staff = await page.goto("/book-staff.html", { waitUntil: "domcontentloaded" });
     expect(staff && staff.ok()).toBeTruthy();

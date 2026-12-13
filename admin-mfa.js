@@ -418,7 +418,7 @@
       }
       const api = resolveMfaApi(options.getDb);
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setGateStatus("MFA API يوق", "error");
+        setGateStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       busy = true;
@@ -443,7 +443,7 @@
         }
         const factor = chooseVerifiedTotp(classified.verified);
         if (!factor) {
-          setGateStatus("تەڭشەلگەن Authenticator تېپىلمىدى. Admin قۇلۇپلانمايدۇ.", "warn");
+          setGateStatus("تەڭشەلگەن دەلىللىگۈچ ئەپ تېپىلمىدى. باشقۇرغۇچى قۇلۇپلانمايدۇ.", "warn");
           if (typeof options.onNoFactor === "function") await options.onNoFactor();
           return;
         }
@@ -559,11 +559,11 @@
       if (confirmWrap) confirmWrap.hidden = true;
       removeArmed = false;
       if (configured) {
-        setStatus("تەڭشەلگەن — Authenticator ئۇلانغان. ھازىرچە كىرىشتە MFA مەجبۇرىي ئەمەس.", "ok");
+        setStatus("تەڭشەلگەن — دەلىللىگۈچ ئەپ ئۇلانغان. ھازىرچە كىرىشتە ئىككى باسقۇچلۇق دەلىللەش مەجبۇرىي ئەمەس.", "ok");
       } else if (unverified.length) {
         setStatus("تەڭشەلمىگەن — تاماملىنىپ بولمىغان تەڭشەك قالدى. تازىلاپ قايتا باشلىسىڭىز بولىدۇ.", "warn");
       } else {
-        setStatus("تەڭشەلمىگەن — Authenticator تېخى ئۇلانمىغان. Admin نورمال ئىشلەيدۇ.", "");
+        setStatus("تەڭشەلمىگەن — دەلىللىگۈچ ئەپ تېخى ئۇلانمىغان. باشقۇرغۇچى نورمال ئىشلەيدۇ.", "");
       }
       return statusKind(configured, unverified.length > 0);
     }
@@ -585,14 +585,14 @@
         renderState(classified);
         return classified;
       } catch (err) {
-        setStatus("MFA ھالىتى ئوقۇلمىدى. Admin كىرىش ئۆزگەرمىدى.", "warn");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش ھالىتى ئوقۇلمىدى. باشقۇرغۇچى كىرىش ئۆزگەرمىدى.", "warn");
         return null;
       }
     }
 
     async function unenrollIds(ids) {
       const api = resolveMfaApi(options.getDb);
-      if (!api || typeof api.unenroll !== "function") throw new Error("MFA API يوق");
+      if (!api || typeof api.unenroll !== "function") throw new Error("ئىككى باسقۇچلۇق دەلىللەش API يوق");
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
         if (!id) continue;
@@ -622,7 +622,7 @@
           await unenrollIds(before.unverified.map(factorId).filter(Boolean));
         }
         const api = resolveMfaApi(options.getDb);
-        if (!api || typeof api.enroll !== "function") throw new Error("MFA API يوق");
+        if (!api || typeof api.enroll !== "function") throw new Error("ئىككى باسقۇچلۇق دەلىللەش API يوق");
         const res = await api.enroll(enrollOptions());
         if (res && res.error) throw res.error;
         const data = (res && res.data) || {};
@@ -646,7 +646,7 @@
         if (otp) otp.value = "";
         const panel = $("#mfaEnrollPanel");
         if (panel) panel.hidden = false;
-        setStatus("Authenticator ئەپىدە QR نى سىكاننېرلاڭ ياكى كودنى كىرگۈزۈپ، 6 خانىلىق نومۇرنى يېزىڭ.", "ok");
+        setStatus("دەلىللىگۈچ ئەپتە QR نى سىكاننېرلاڭ ياكى كودنى كىرگۈزۈپ، 6 خانىلىق نومۇرنى يېزىڭ.", "ok");
       } catch (err) {
         clearDraftUi();
         setStatus("تەڭشەش باشلانمىدى: " + (err && err.message ? err.message : err), "error");
@@ -671,7 +671,7 @@
       const api = resolveMfaApi(options.getDb);
       const code = digitsOnly($("#mfaOtp") && $("#mfaOtp").value);
       if (!draft || !draft.factorId) {
-        setStatus("ئاۋۋال Authenticator تەڭشەشنى بېسىڭ.", "warn");
+        setStatus("ئاۋۋال «دەلىللىگۈچ ئەپ تەڭشەش» نى بېسىڭ.", "warn");
         return;
       }
       if (code.length !== 6) {
@@ -679,7 +679,7 @@
         return;
       }
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setStatus("MFA API يوق", "error");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       setBusy(true);

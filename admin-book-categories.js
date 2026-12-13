@@ -627,7 +627,7 @@
   }
   async function confirmMove() {
     if (state.busy || state.previewPending || !state.preview) {
-      status("ئالدى تەسىرگە ئۇچرايدىغانلىرىنى كۆرۈڭ.", "err");
+      status("ئالدى بىلەن تەسىرگە ئۇچرايدىغانلىرىنى كۆرۈڭ.", "err");
       return;
     }
     const destination = Number($("#bookCategoryMoveDestination").value);

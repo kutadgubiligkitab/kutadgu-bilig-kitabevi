@@ -917,7 +917,7 @@ test("session loss, account switch, and logout drop an in-flight country read", 
   await holdNextCountryRead(page);
   await page.evaluate(() => { window.__kutadguAllowAdmin = false; });
   await page.evaluate(() => window.__kutadguAdminTest.routeSession());
-  await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات Admin ھېسابى ئەمەس.");
+  await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
   expect(await page.evaluate(() => window.__kutadguAuthCalls.signOut)).toBe(0);
   await expect(page.locator("#analyticsVisitCountryTotals")).not.toContainText("فرانسىيە");
   await page.evaluate(() => window.__kutadguReleaseHeld());
