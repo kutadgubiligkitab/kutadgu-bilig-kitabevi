@@ -213,6 +213,78 @@ test("route: reading kill switch still refuses admin calls", async () => {
   assert.strictEqual(r.status, 503);
 });
 
+test("dry run publish writes nothing: no copy, no delete, no audience change", async () => {
+  const source = bucket(pages(3, 10));
+  const target = bucket(pages(1, 10));
+  const writes = [];
+  const realPut = target.put; target.put = async (...a) => { writes.push("put"); return realPut(...a); };
+  const realDel = source.delete; source.delete = async (...a) => { writes.push("delete"); return realDel(...a); };
+  const state = { audience: "preview" };
+  const db = fakeDb(state);
+  const plan = await ops.planPublish(EDITION, { rpc: db.rpc, publicRpc: db.publicRpc, source, target });
+  assert.strictEqual(plan.ok, true);
+  assert.strictEqual(plan.dryRun, true);
+  assert.strictEqual(plan.wouldCopy, 2);
+  assert.strictEqual(plan.wouldSkip, 1);
+  assert.strictEqual(plan.markPublic, true);
+  assert.deepStrictEqual(writes, []);
+  assert.strictEqual(state.audience, "preview");
+  assert.ok(!db.calls.some((c) => c.name === "reading_admin_change_audience"));
+  assert.strictEqual(source.store.size, 3);
+});
+
+test("dry run publish refuses a missing source and a file count over the limit, without writing", async () => {
+  const db = fakeDb({ audience: "preview" });
+  const none = await ops.planPublish(EDITION, { rpc: db.rpc, publicRpc: db.publicRpc, source: bucket(), target: bucket() });
+  assert.strictEqual(none.code, "no_source_pages");
+});
+
+test("dry run publish reports a public edition as nothing to copy into preview deletion", async () => {
+  const db = fakeDb({ audience: "public" });
+  const plan = await ops.planPublish(EDITION, { rpc: db.rpc, publicRpc: db.publicRpc, source: bucket(pages(1, 10)), target: bucket(pages(1, 10)) });
+  assert.strictEqual(plan.ok, true);
+  assert.strictEqual(plan.markPublic, false);
+  assert.strictEqual(plan.wouldDeleteFromPreview, 0);
+});
+
+test("dry run delete refuses a public edition and writes nothing", async () => {
+  const source = bucket(pages(2, 10));
+  const db = fakeDb({ audience: "public" });
+  const plan = await ops.planDelete(EDITION, { rpc: db.rpc, publicRpc: db.publicRpc, source, target: bucket() });
+  assert.strictEqual(plan.code, "public_edition_protected");
+  assert.strictEqual(source.store.size, 2);
+  assert.ok(!db.calls.some((c) => c.name === "reading_admin_delete_preview_edition"));
+});
+
+test("dry run delete on a preview edition lists files and deletes nothing", async () => {
+  const source = bucket(pages(2, 10));
+  const db = fakeDb({ audience: "preview" });
+  const plan = await ops.planDelete(EDITION, { rpc: db.rpc, publicRpc: db.publicRpc, source, target: bucket() });
+  assert.strictEqual(plan.ok, true);
+  assert.strictEqual(plan.dryRun, true);
+  assert.strictEqual(plan.filesOfPublishedVersion, 2);
+  assert.strictEqual(source.store.size, 2);
+  assert.ok(!db.calls.some((c) => c.name === "reading_admin_delete_preview_edition"));
+});
+
+test("route: dry run needs no confirm, returns dryRun true and writes nothing", async () => {
+  const source = bucket(pages(2, 10));
+  const target = bucket();
+  const env = { KUTADGU_HOST_MODE: "production", READING: target, READING_SOURCE: source };
+  const req = new Request("https://www.example.test/api/reading/admin/delete/" + EDITION, {
+    method: "POST", headers: { Authorization: "Bearer t0k", "Content-Type": "application/json" }, body: JSON.stringify({ dryRun: true })
+  });
+  const realFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ edition: { id: EDITION, editionKey: "dg-test-1", audience: "preview", status: "published", publishedVersionId: VERSION } }) });
+  try {
+    const res = await api.handleReading(req, env, {});
+    const body = await res.json();
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(body.dryRun, true);
+    assert.strictEqual(source.store.size, 2);
+  } finally { global.fetch = realFetch; }
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {

@@ -98,7 +98,8 @@ async function handleAdmin(request, env, deps, parts, method) {
   }
   let body = null;
   try { body = await request.json(); } catch (err) { body = null; }
-  if (!body || body.confirm !== true) return fail(400, "confirmation_required");
+  const dryRun = !!(body && body.dryRun === true);
+  if (!dryRun && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
   const ops = {
     rpc: function (name, args) { return rpc(fetchImpl, name, args, token); },
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
@@ -106,10 +107,10 @@ async function handleAdmin(request, env, deps, parts, method) {
     target: target,
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };
-  const result = parts[1] === "publish"
-    ? await readingAdminOps.publishEdition(parts[2], ops)
-    : await readingAdminOps.deletePreviewEdition(parts[2], ops);
-  if (result.ok) return json(200, { status: result.status, editionId: result.editionId, files: result.files, warning: result.warning || "" });
+  const result = dryRun
+    ? (parts[1] === "publish" ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.planDelete(parts[2], ops))
+    : (parts[1] === "publish" ? await readingAdminOps.publishEdition(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops));
+  if (result.ok) return json(200, { status: result.status, editionId: result.editionId, files: result.files, warning: result.warning || "", dryRun: dryRun });
   return json(adminStatus(result.code), { code: result.code, stage: result.stage || "" });
 }
 

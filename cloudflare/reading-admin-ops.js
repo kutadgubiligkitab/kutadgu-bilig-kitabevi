@@ -199,9 +199,57 @@ async function deletePreviewEdition(editionId, deps) {
   return { ok: true, status: "deleted", editionId: editionId, files: files };
 }
 
+/**
+ * Dry run of publish: reads the edition and lists what publish would copy and delete. Writes nothing: no copy, no delete,
+ * no audience change, no row change. The only call is the read-only reading_admin_get.
+ */
+async function planPublish(editionId, deps) {
+  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  const read = await readEdition(deps, editionId);
+  if (read.error) return read.error;
+  const e = read.edition;
+  if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
+  if (!e.publishedVersionId) return fail("no_published_version", "read");
+  if (e.status !== "published") return fail("not_published", "read");
+  const prefix = pagesPrefix(e.publishedVersionId);
+  const source = await listAll(deps.source, prefix);
+  const target = await listAll(deps.target, prefix);
+  const targetSizes = sizeMap(target);
+  const toCopy = source.filter(function (o) { return targetSizes.get(o.key) !== o.size; }).map(function (o) { return o.key; });
+  const pending = e.audience === "preview";
+  if (pending && source.length === 0) return fail("no_source_pages", "copy");
+  if (source.length > MAX_FILES) return fail("too_many_files", "copy", { files: source.length });
+  return {
+    ok: true, dryRun: true, status: "would_publish", editionId: editionId,
+    audience: e.audience, markPublic: pending,
+    wouldCopy: toCopy.length, wouldSkip: source.length - toCopy.length,
+    wouldDeleteFromPreview: pending ? source.length : 0,
+    files: source.length
+  };
+}
+
+/**
+ * Dry run of delete: refuses what delete would refuse and lists the preview files of the published version. The database
+ * row and any other version's files are not listed here, because finding them needs the delete call itself.
+ */
+async function planDelete(editionId, deps) {
+  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  const read = await readEdition(deps, editionId);
+  if (read.error) return read.error;
+  const e = read.edition;
+  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
+    return fail("public_edition_protected", "read", { status: 403 });
+  }
+  if (e.audience !== "preview") return fail("unexpected_audience", "read");
+  const files = e.publishedVersionId ? (await listAll(deps.source, pagesPrefix(e.publishedVersionId))).length : 0;
+  return { ok: true, dryRun: true, status: "would_delete", editionId: editionId, audience: e.audience, filesOfPublishedVersion: files };
+}
+
 module.exports = {
   publishEdition: publishEdition,
   deletePreviewEdition: deletePreviewEdition,
+  planPublish: planPublish,
+  planDelete: planDelete,
   pagesPrefix: pagesPrefix,
   missingFrom: missingFrom,
   PROTECTED_EDITION_KEYS: PROTECTED_EDITION_KEYS,
