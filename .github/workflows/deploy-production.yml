@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (aed2a065)'
+        description: 'Type the first 7 characters of the commit to deploy (c160440)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: aed2a065bb179a0bcd3c3e4d48d5601712ab1044
+  EXPECTED_SHA: c1604408107d17f062743c3a7517f285e97b619f
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: aed2a065bb179a0bcd3c3e4d48d5601712ab1044
+          ref: c1604408107d17f062743c3a7517f285e97b619f
           persist-credentials: false
           fetch-depth: 1
 
