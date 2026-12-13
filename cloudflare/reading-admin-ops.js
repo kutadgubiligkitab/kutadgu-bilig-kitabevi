@@ -89,10 +89,12 @@ function logOutcome(deps, action, editionId, outcome, detail) {
   log({ action: action, editionId: editionId, outcome: outcome, detail: detail || "", at: new Date().toISOString() });
 }
 
-async function verifyPublicListing(deps, editionKey) {
+// The public list shows editionId and the version label. (edition_id, version) is unique in the database, so the label
+// identifies the exact version that was copied. A different version on the list fails the check.
+async function verifyPublicListing(deps, editionKey, versionLabel) {
   const r = await deps.publicRpc("reading_public_editions", {});
   if (!r.ok || !Array.isArray(r.body)) return false;
-  return r.body.some(function (i) { return i && i.editionId === editionKey; });
+  return r.body.some(function (i) { return i && i.editionId === editionKey && i.version === versionLabel; });
 }
 
 async function loadState(deps, editionId) {
@@ -109,6 +111,8 @@ async function buildPlan(deps, edition, job) {
   const m = await deps.rpc("reading_admin_publish_manifest", { p_version_id: edition.publishedVersionId });
   if (!m.ok || !m.body) return { error: fail(rpcFailureCode(m), "manifest") };
   const prefix = pagesPrefix(edition.publishedVersionId);
+  const versionLabel = typeof m.body.version === "string" ? m.body.version : "";
+  if (!versionLabel) return { error: fail("source_incomplete", "manifest") };
   const pageKeys = Array.isArray(m.body.pageKeys) ? m.body.pageKeys : [];
   const keys = [];
   for (const k of pageKeys.concat([m.body.coverKey])) {
@@ -139,7 +143,7 @@ async function buildPlan(deps, edition, job) {
   // Public retry: every inventory file must exist in production with its stored size (live run: and its SHA-256).
   const verifyKeys = preview ? [] : keys;
   const cleanupKeys = keys.filter(function (k) { return sourceSizes.has(k); });
-  return { prefix: prefix, keys: keys, sourceSizes: sourceSizes, inventory: inventory, preview: preview,
+  return { prefix: prefix, versionLabel: versionLabel, keys: keys, sourceSizes: sourceSizes, inventory: inventory, preview: preview,
     copyKeys: copyKeys, skipKeys: skipKeys, verifyKeys: verifyKeys, cleanupKeys: cleanupKeys };
 }
 
@@ -276,7 +280,7 @@ async function runPublish(deps, editionId, edition, job, lease) {
     }
   }
 
-  const listed = await verifyPublicListing(deps, edition.editionKey);
+  const listed = await verifyPublicListing(deps, edition.editionKey, plan.versionLabel);
   if (!listed) {
     if (!plan.preview) return fail("public_listing_missing", "verify_public", { jobId: jobId, rolledBack: false });
     return revertAndReport(deps, editionId, jobId, lease);
@@ -320,7 +324,7 @@ async function planPublish(editionId, deps) {
   const job = st.state.job || null;
   const plan = await buildPlan(deps, { editionKey: e.editionKey, audience: e.audience, publishedVersionId: e.publishedVersionId }, job);
   if (plan.error) return plan.error;
-  const listed = await verifyPublicListing(deps, e.editionKey);
+  const listed = await verifyPublicListing(deps, e.editionKey, plan.versionLabel);
   return {
     ok: true, dryRun: true, status: "would_publish", editionId: editionId, editionKey: e.editionKey,
     audience: e.audience, alreadyPublicRetry: !plan.preview, markPublic: plan.preview,

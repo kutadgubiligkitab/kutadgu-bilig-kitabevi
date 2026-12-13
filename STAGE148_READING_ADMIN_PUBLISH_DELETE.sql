@@ -193,7 +193,7 @@ BEGIN
     UNION
     SELECT p.zoom_key FROM public.reading_pages p WHERE p.version_id = v.id AND p.zoom_key IS NOT NULL
   ) x;
-  RETURN jsonb_build_object('versionId', v.id, 'prefix', prefix, 'coverKey', prefix || 'cover.webp',
+  RETURN jsonb_build_object('versionId', v.id, 'version', v.version, 'prefix', prefix, 'coverKey', prefix || 'cover.webp',
                             'pageKeys', to_jsonb(keys), 'pageCount', v.page_count);
 END
 $$;
@@ -328,18 +328,19 @@ $$;
 CREATE OR REPLACE FUNCTION public.reading_publish_heartbeat(p_job_id uuid, p_lease uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-DECLARE j public.reading_publish_jobs; e public.reading_editions; until_at timestamptz;
+DECLARE until_at timestamptz;
 BEGIN
-  SELECT * INTO j FROM public.reading_publish_jobs WHERE id = p_job_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Publish job not found' USING errcode = 'P0002'; END IF;
-  PERFORM public._reading_lease_check(j.edition_id, p_lease);
-  SELECT * INTO e FROM public.reading_editions WHERE id = j.edition_id;
-  IF e.status <> 'published' OR e.published_version_id IS DISTINCT FROM j.version_id THEN
-    RAISE EXCEPTION 'The published version changed; this job is stale' USING errcode = '55006';
+  -- One conditional statement: renews only if the lease is still this token, not expired, and the job's version is still the
+  -- published one. No separate check-then-update, so a run that lost the lease cannot renew it.
+  UPDATE public.reading_edition_leases l SET until = now() + interval '15 minutes'
+    FROM public.reading_publish_jobs j, public.reading_editions e
+    WHERE j.id = p_job_id AND l.edition_id = j.edition_id AND l.token = p_lease AND l.until > now()
+      AND e.id = j.edition_id AND e.status = 'published' AND e.published_version_id = j.version_id
+    RETURNING l.until INTO until_at;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Publish lease lost, or the published version changed' USING errcode = '55P03';
   END IF;
-  UPDATE public.reading_edition_leases SET until = now() + interval '15 minutes'
-    WHERE edition_id = j.edition_id AND token = p_lease RETURNING until INTO until_at;
-  RETURN jsonb_build_object('jobId', j.id, 'until', until_at);
+  RETURN jsonb_build_object('jobId', p_job_id, 'until', until_at);
 END
 $$;
 

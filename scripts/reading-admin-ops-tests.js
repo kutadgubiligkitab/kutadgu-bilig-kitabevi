@@ -88,6 +88,7 @@ class FakeDb {
     this.writes = 0;
     this.events = events || [];
     this.publicListed = null;
+    this.publicVersionOverride = null; // when set, the public list shows this label instead of the live version
     this.revertNoop = false;
     this.revertRpcFails = false;
     this.failRpc = {};
@@ -98,10 +99,11 @@ class FakeDb {
     this.editions.set(e.id, Object.assign({ status: "published", publishedVersionId: VERSION, previousVersionId: null, kind: "digital", bookId: null, title: "T", author: "A", coverUrl: null }, e));
     return this;
   }
-  addManifest(versionId, pageKeys, coverKey) {
-    this.manifests.set(versionId, { versionId: versionId, prefix: "reading-pages/" + versionId + "/", coverKey: coverKey, pageKeys: pageKeys, pageCount: pageKeys.length });
+  addManifest(versionId, pageKeys, coverKey, label) {
+    this.manifests.set(versionId, { versionId: versionId, version: label, prefix: "reading-pages/" + versionId + "/", coverKey: coverKey, pageKeys: pageKeys, pageCount: pageKeys.length });
     return this;
   }
+  labelOf(versionId) { const m = this.manifests.get(versionId); return m ? m.version : null; }
   nid() { this.seq += 1; return "00000000-0000-4000-8000-" + String(this.seq).padStart(12, "0"); }
   err(status, code) { return { ok: false, status: status, body: { code: code } }; }
   ok(body) { return { ok: true, status: 200, body: body }; }
@@ -294,7 +296,8 @@ class FakeDb {
     return this.err(404, "unknown " + name);
   }
   async publicRpc() {
-    const list = [...this.editions.values()].filter((e) => e.audience === "public" && e.status === "published").map((e) => ({ editionId: e.editionKey }));
+    const list = [...this.editions.values()].filter((e) => e.audience === "public" && e.status === "published")
+      .map((e) => ({ editionId: e.editionKey, version: this.publicVersionOverride || this.labelOf(e.publishedVersionId) }));
     if (this.publicListed === false) return this.ok([]);
     return this.ok(list);
   }
@@ -305,9 +308,9 @@ function setup(opts) {
   const events = [];
   const db = new FakeDb(events);
   db.addEdition({ id: EDITION, editionKey: "dg-test-1", audience: o.audience || "preview", publishedVersionId: VERSION });
-  db.addManifest(VERSION, PAGE_KEYS, COVER);
+  db.addManifest(VERSION, PAGE_KEYS, COVER, "v1");
   db.addEdition({ id: PROTECTED_ID, editionKey: PROTECTED_KEY, audience: "public", publishedVersionId: PROTECTED_VERSION });
-  db.addManifest(PROTECTED_VERSION, ["reading-pages/" + PROTECTED_VERSION + "/p1.fit.webp"], "reading-pages/" + PROTECTED_VERSION + "/cover.webp");
+  db.addManifest(PROTECTED_VERSION, ["reading-pages/" + PROTECTED_VERSION + "/p1.fit.webp"], "reading-pages/" + PROTECTED_VERSION + "/cover.webp", "v-protected");
   db.versionEdition.set(VERSION, EDITION);
   db.versionEdition.set(PROTECTED_VERSION, PROTECTED_ID);
   const source = bucket(o.source || files(), events, "source");
@@ -471,6 +474,56 @@ test("3 lease expiry: the lease lapses mid-cleanup; no further preview file is d
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.source.store.size, 0);
   assert.strictEqual(s.db.jobs[0].state, "done");
+});
+
+test("3 renewal: a run whose lease was taken by another run cannot renew it; its next storage write is refused", async () => {
+  const s = setup();
+  const b = await s.db.rpc("reading_publish_begin", { p_edition_id: EDITION, p_expected_version_id: VERSION });
+  s.db.leases.set(EDITION, { token: "other-run", until: s.db.clock + LEASE_TTL });
+  const renew = await s.db.rpc("reading_publish_heartbeat", { p_job_id: b.body.jobId, p_lease: b.body.leaseToken });
+  assert.strictEqual(renew.body.code, "55P03", "renewal with the old token is refused");
+  assert.strictEqual(s.db.leases.get(EDITION).token, "other-run", "the other run keeps the lease");
+});
+
+test("3 renewal: during a live publish, another run taking the lease stops the copy with lease_lost", async () => {
+  const s = setup();
+  s.target.afterPut = () => { s.db.leases.set(EDITION, { token: "other-run", until: s.db.clock + LEASE_TTL }); };
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "lease_lost", JSON.stringify(r));
+  assert.strictEqual(s.target.puts, 1);
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+});
+
+test("3 SQL: renewal is one conditional UPDATE with RETURNING and a NOT FOUND refusal, with no separate check first", () => {
+  const body = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION public.reading_publish_heartbeat"));
+  const fn = body.slice(0, body.indexOf("$$;", body.indexOf("$$") + 2));
+  assert.match(fn, /UPDATE public\.reading_edition_leases l SET until = now\(\) \+ interval '15 minutes'/);
+  assert.match(fn, /AND l\.token = p_lease AND l\.until > now\(\)/);
+  assert.match(fn, /AND e\.published_version_id = j\.version_id/);
+  assert.match(fn, /RETURNING l\.until INTO until_at;\s*IF NOT FOUND THEN/);
+  assert.ok(!/_reading_lease_check/.test(fn), "no separate lease check in the renewal");
+});
+
+test("2 verification: the public list showing a different version fails the check; the edition is rolled back to preview", async () => {
+  const s = setup();
+  s.db.publicVersionOverride = "v-other";
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "public_verify_failed", JSON.stringify(r));
+  assert.strictEqual(r.rolledBack, true);
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+  assert.strictEqual(s.source.store.size, PAGE_KEYS.length + 1, "preview copy kept");
+});
+
+test("2 verification: the public list showing the copied version passes", async () => {
+  const s = setup();
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+});
+
+test("2 messages: the two new Uyghur messages are exactly the owner's text", () => {
+  const flow = fs.readFileSync(path.join(__dirname, "..", "admin-reading-flow.js"), "utf8");
+  assert.ok(flow.includes('lease_lost:"ئېلان قىلىش ۋاقتى توشۇپ، ئىش توختاپ قالدى. قايتا بېسىڭ، قالغان يېرىدىن داۋاملىشىدۇ."'), "lease_lost");
+  assert.ok(flow.includes('stale_job:"بۇ كىتابنىڭ نۇسخىسى ئۆزگىرىپتۇ. بەتنى يېڭىلاپ، قايتا سىناڭ."'), "stale_job");
 });
 
 test("3 batch resume: a run stopped mid-copy resumes; files already copied are not copied again", async () => {
@@ -791,12 +844,14 @@ test("SQL: the public switch requires a verified job with an inventory, the leas
 
 test("SQL: revert, record and heartbeat refuse a job whose version is no longer published", () => {
   const count = (sql.match(/The published version changed; this job is stale/g) || []).length;
-  assert.ok(count >= 3, "stale-job checks: " + count);
+  assert.ok(count >= 2, "record and revert stale-job checks: " + count);
+  const hb = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION public.reading_publish_heartbeat"));
+  assert.match(hb.slice(0, hb.indexOf("$$;", hb.indexOf("$$") + 2)), /or the published version changed/);
 });
 
 test("SQL: heartbeat renews the lease and is granted to service_role only", () => {
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.reading_publish_heartbeat/);
-  assert.match(sql, /UPDATE public\.reading_edition_leases SET until = now\(\) \+ interval '15 minutes'/);
+  assert.match(sql, /UPDATE public\.reading_edition_leases l SET until = now\(\) \+ interval '15 minutes'/);
   assert.ok(sql.includes("'public.reading_publish_heartbeat(uuid, uuid)'"));
 });
 
