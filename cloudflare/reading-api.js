@@ -80,6 +80,39 @@ async function handleHarness(request, env) {
   return { status: 200, body: await res.arrayBuffer(), headers };
 }
 
+// Admin publish and delete (POST /api/reading/admin/publish/:id and /admin/delete/:id). Production Worker only: it needs the preview
+// bucket bound as READING_SOURCE. Admin role and AAL2 are enforced by the database for every call; the body must say confirm: true.
+const readingAdminOps = require("./reading-admin-ops");
+const ADMIN_CODE_STATUS = { forbidden: 403, not_found: 404, public_edition_protected: 403, invalid_request: 400, unexpected_audience: 409,
+  not_published: 409, no_published_version: 409, no_source_pages: 409, too_many_files: 409, already_public_but_copy_incomplete: 409 };
+function adminStatus(code) { return ADMIN_CODE_STATUS[code] || 502; }
+async function handleAdmin(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const token = bearer(request);
+  if (!token) return fail(401, "unauthorized");
+  if (method !== "POST") return fail(405, "method_not_allowed");
+  if (parts.length !== 3 || (parts[1] !== "publish" && parts[1] !== "delete")) return fail(404, "not_found");
+  const target = readingBucket(env);
+  if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function") {
+    return fail(503, "reading_admin_unconfigured");
+  }
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  if (!body || body.confirm !== true) return fail(400, "confirmation_required");
+  const ops = {
+    rpc: function (name, args) { return rpc(fetchImpl, name, args, token); },
+    publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
+    source: env.READING_SOURCE,
+    target: target,
+    log: function (entry) { console.log(JSON.stringify(entry)); }
+  };
+  const result = parts[1] === "publish"
+    ? await readingAdminOps.publishEdition(parts[2], ops)
+    : await readingAdminOps.deletePreviewEdition(parts[2], ops);
+  if (result.ok) return json(200, { status: result.status, editionId: result.editionId, files: result.files, warning: result.warning || "" });
+  return json(adminStatus(result.code), { code: result.code, stage: result.stage || "" });
+}
+
 function json(status, payload, extra) {
   const headers = new Headers(extra || {});
   headers.set("Content-Type", "application/json; charset=utf-8");
@@ -589,6 +622,7 @@ async function handleReading(request, env, deps) {
   try {
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
+    if (decoded[0] === "admin") return await handleAdmin(request, env, deps, decoded, method);
     return fail(404, "not_found");
   } catch (err) {
     return fail(500, "internal_error");

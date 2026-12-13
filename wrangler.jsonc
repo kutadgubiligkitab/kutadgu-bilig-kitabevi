@@ -173,6 +173,10 @@
         {
           "binding": "READING",
           "bucket_name": "kutadgu-reading-production"
+        },
+        {
+          "binding": "READING_SOURCE",
+          "bucket_name": "kutadgu-reading-preview"
         }
       ],
       "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },

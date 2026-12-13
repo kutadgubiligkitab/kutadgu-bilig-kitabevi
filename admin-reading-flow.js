@@ -254,9 +254,43 @@
   // ------------------------------------------------------------------ the existing-books list (the only list)
   // One compact row per edition: cover, title, author, one status chip and the one applicable action:
   //   published -> «يوشۇرۇش»   hidden / prepared-but-not-shown -> «كۆرسىتىش» (with the rights tick when still missing)   failed -> «قايتا سىناش»
+  // Uyghur texts for the publish and delete actions. Error codes come from the reading admin endpoints.
+  const OPS_TXT={
+    publish:"ئېلان قىلىش",del:"ئۆچۈرۈش",
+    publishConfirm:"بۇ ئەسەرنى خېرىدارلارغا ئوچۇق قىلىسىزمۇ؟ سەھىپىلەر ئاساسىي مۇلازىمېتىرغا كۆچۈرۈلىدۇ، تەكشۈرۈلگەندىن كېيىن سىناق نۇسخىسى ئۆچۈرۈلىدۇ.",
+    deleteConfirm:"بۇ سىناق ئەسىرىنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
+    failed:"مەشغۇلات مەغلۇب بولدى. قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ.",
+    codes:{
+      forbidden:"ھوقۇق يوق ياكى كىرىش تەكشۈرۈشى تاماملانمىدى.",
+      reading_disabled:"ھەقسىز ئوقۇش ۋاقتىنچە تاقالغان.",
+      reading_admin_unconfigured:"ئېلان قىلىش مۇلازىمېتىرى تەڭشەلمىگەن.",
+      public_edition_protected:"ئوچۇق ئەسەرنى ئۆچۈرگىلى بولمايدۇ.",
+      copy_failed:"سەھىپىلەرنى كۆچۈرگەندە خاتالىق يۈز بەردى. ئەسەر ئوچۇق قىلىنمىدى، ئالدىنقى نۇسخا ساقلاندى.",
+      copy_verify_failed:"كۆچۈرۈلگەن سەھىپىلەر تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئوچۇق قىلىنمىدى، ئالدىنقى نۇسخا ساقلاندى.",
+      mark_public_failed:"ئەسەرنى ئوچۇق قىلالمىدى. ئالدىنقى نۇسخا ساقلاندى.",
+      public_verify_failed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئالدىنقى ھالەتكە قايتۇرۇلدى.",
+      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سىناق ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى.",
+      delete_failed:"ئۆچۈرگەندە خاتالىق يۈز بەردى."
+    }
+  };
+  async function callAdminOps(kind,id){
+    const A=api();
+    let token="";
+    try{const s=await A.db.auth.getSession();token=s&&s.data&&s.data.session?s.data.session.access_token:""}catch(e){}
+    if(!token)return OPS_TXT.failed;
+    let res;
+    try{
+      res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({confirm:true})});
+    }catch(e){return OPS_TXT.network}
+    let body=null;try{body=await res.json()}catch(e){}
+    if(res.ok)return "";
+    return OPS_TXT.codes[(body&&body.code)||""]||OPS_TXT.failed;
+  }
   function rowHtml(p){
     const d=Core.describe(p),v=p.version||{};
     const acts=[];
+    if(p.audience==="preview"&&p.status==="published"&&d.state==="published")acts.push('<button type="button" class="admin-primary" data-row="publish">'+OPS_TXT.publish+'</button>');
+    if(p.audience==="preview")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
     if(d.canHide)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     if(d.canShow){
       if(!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
@@ -289,6 +323,8 @@
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
+      if(act==="publish"&&!window.confirm(OPS_TXT.publishConfirm))return;
+      if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm))return;
       b.disabled=true;
       let err=null;
       try{
@@ -299,6 +335,10 @@
         }else if(act==="hide"){
           const res=await A.rpc("reading_admin_hide",{p_edition_id:id});
           if(res.error)err=res.error.message;
+        }else if(act==="publish"){
+          err=(await callAdminOps("publish",id))||null;
+        }else if(act==="delete-preview"){
+          err=(await callAdminOps("delete",id))||null;
         }else if(act==="retry"){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:b.getAttribute("data-v")});
           if(rr.error)err=rr.error.message;else{try{await A.http.post("/api/reading/prepare")}catch(e){/* the queue is durable */}}
