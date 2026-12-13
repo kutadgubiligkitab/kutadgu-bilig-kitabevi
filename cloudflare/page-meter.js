@@ -129,12 +129,25 @@ const isCounted = (c) => !!c && typeof c === "object" && typeof c.edition === "s
   Number.isInteger(c.minute) && Number.isInteger(c.hour) && isPageList(c.pages);
 
 class ReadingMeter {
-  constructor(ctx) {
+  constructor(ctx, env) {
     this.ctx = ctx;
+    this.env = env;
+    this.adminBusy = false;
     this.queue = Promise.resolve();
   }
   // Requests are handled one at a time, so the read-decide-write below cannot interleave with another request.
-  fetch(request) {
+  async fetch(request) {
+    // Separate per-edition object names reuse the existing Durable Object binding.
+    // The active request holds the lease through verification, rollback and cleanup.
+    if (new URL(request.url).hostname === "reading-admin.internal") {
+      if (this.adminBusy) return Response.json({ code: "edition_busy" }, { status: 409 });
+      this.adminBusy = true;
+      try {
+        return await require("./reading-api.js").handleReading(request, this.env, { insideReadingOperation: true });
+      } finally {
+        this.adminBusy = false;
+      }
+    }
     const run = this.queue.then(() => this.handle(request));
     this.queue = run.catch(() => undefined);
     return run;

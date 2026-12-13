@@ -90,7 +90,7 @@ async function handleAdmin(request, env, deps, parts, method) {
   const token = bearer(request);
   if (!token) return fail(401, "unauthorized");
   if (method !== "POST") return fail(405, "method_not_allowed");
-  if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
+  if (parts.length !== 3 || !Object.hasOwn(ADMIN_ACTIONS, parts[1])) return fail(404, "not_found");
   const target = readingBucket(env);
   if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function") {
     return fail(503, "reading_admin_unconfigured");
@@ -99,8 +99,33 @@ async function handleAdmin(request, env, deps, parts, method) {
   try { body = await request.json(); } catch (err) { body = null; }
   const dryRun = !!(body && body.dryRun === true);
   if (!dryRun && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
+  const authorization = await rpc(fetchImpl, "reading_admin_authorize_operations", {}, token);
+  if (!authorization.ok || authorization.body !== true) {
+    const denied = [401, 403].includes(authorization.status) || authorization.ok;
+    return fail(denied ? 403 : 503, denied ? "forbidden" : "reading_admin_unconfigured");
+  }
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceKey) return fail(503, "reading_admin_unconfigured");
+  const privilegedRpc = (name, args) => rpc(fetchImpl, name, args, serviceKey, serviceKey);
+  if (!dryRun && !(deps && deps.insideReadingOperation)) {
+    if (!env.READING_METER) return fail(503, "reading_admin_unconfigured");
+    let editionId = parts[2];
+    if (parts[1] === "cleanup") {
+      const lookup = await privilegedRpc("reading_storage_cleanup_get", { p_cleanup_id: editionId });
+      if (!lookup.ok || !lookup.body) return fail(lookup.status === 404 || lookup.body?.code === "P0002" ? 404 : 502, "cleanup_lookup_failed");
+      editionId = lookup.body.editionId;
+    }
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(editionId)) return fail(400, "invalid_request");
+    const namespace = env.READING_METER;
+    const stub = namespace.get(namespace.idFromName("admin-edition:" + editionId.toLowerCase()));
+    return stub.fetch(new Request("https://reading-admin.internal/api/reading/" + parts.join("/"), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true })
+    }));
+  }
   const ops = {
-    rpc: function (name, args) { return rpc(fetchImpl, name, args, token); },
+    rpc: (name, args) => name === "reading_admin_get" ? rpc(fetchImpl, name, args, token) : privilegedRpc(name, args),
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
     source: env.READING_SOURCE,
     target: target,
@@ -135,12 +160,12 @@ function bearer(request) {
   return m ? m[1] : "";
 }
 
-async function rpc(fetchImpl, name, args, token) {
+async function rpc(fetchImpl, name, args, token, apiKey = images.SUPABASE_PUBLISHABLE_KEY) {
   const response = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
     method: "POST",
     headers: {
-      apikey: images.SUPABASE_PUBLISHABLE_KEY,
-      Authorization: "Bearer " + (token || images.SUPABASE_PUBLISHABLE_KEY),
+      apikey: apiKey,
+      ...(apiKey.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + (token || apiKey) }),
       "Content-Type": "application/json",
       Accept: "application/json"
     },

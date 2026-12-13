@@ -8,7 +8,7 @@
 //   2. read the expected file list from the database (every page, zoom image and the cover) for the published version
 //   3. check every expected file exists in the preview bucket
 //   4. reading_publish_begin: starts or resumes the persisted publish job (writes no storage)
-//   5. preview only: copy the expected files that are missing or the wrong size; verify every one in production storage
+//   5. preview only: copy the expected files that are missing or the wrong checksum; verify every one in production storage
 //      (already public: verify production storage again, before anything else)
 //   6. reading_publish_mark_public: the only route to public; needs a verified job for the same published version
 //   7. verify the public edition list includes it; if not, reading_publish_revert, then confirm the edition is preview again
@@ -39,15 +39,15 @@ async function listAll(bucket, prefix) {
   let cursor;
   do {
     const page = await bucket.list({ prefix: prefix, cursor: cursor, limit: 1000 });
-    for (const o of page.objects || []) out.push({ key: o.key, size: Number(o.size) || 0 });
+    for (const o of page.objects || []) out.push({ key: o.key, checksum: String(o.etag || "").toLowerCase() });
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return out;
 }
 
-function sizeMap(list) {
+function checksumMap(list) {
   const m = new Map();
-  for (const o of list) m.set(o.key, o.size);
+  for (const o of list) m.set(o.key, o.checksum);
   return m;
 }
 
@@ -55,20 +55,20 @@ function fail(code, stage, extra) {
   return Object.assign({ ok: false, code: code, stage: stage || "", status: CODE_STATUS[code] || 502 }, extra || {});
 }
 
-/** Keys that are missing from the target or have a different size. */
-function missingFrom(expectedKeys, sourceSizes, targetSizes) {
+/** Keys that are missing from the target or have a different checksum. */
+function missingFrom(expectedKeys, inventory, targetChecksums) {
   const bad = [];
   for (const k of expectedKeys) {
-    if (!targetSizes.has(k) || targetSizes.get(k) !== sourceSizes.get(k)) bad.push(k);
+    if (!targetChecksums.has(k) || targetChecksums.get(k) !== inventory.get(k)) bad.push(k);
   }
   return bad;
 }
 
-async function copyObject(source, target, key) {
+async function copyObject(source, target, key, checksum) {
   const obj = await source.get(key);
   if (!obj) throw new Error("source_missing");
   const bytes = await obj.arrayBuffer();
-  await target.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
+  await target.put(key, bytes, { md5: checksum, httpMetadata: { contentType: "image/webp" } });
 }
 
 async function deleteKeys(bucket, keys) {
@@ -100,10 +100,10 @@ async function readEdition(deps, editionId) {
   return { edition: e };
 }
 
-async function verifyPublicListing(deps, editionKey) {
+async function verifyPublicListing(deps, editionKey, version) {
   const r = await deps.publicRpc("reading_public_editions", {});
   if (!r.ok || !Array.isArray(r.body)) return false;
-  return r.body.some(function (i) { return i && i.editionId === editionKey; });
+  return r.body.some(function (i) { return i && i.editionId === editionKey && i.version === version; });
 }
 
 /**
@@ -121,10 +121,24 @@ async function expectedFiles(deps, edition) {
     if (keys.indexOf(k) === -1) keys.push(k);
   }
   if (keys.length > MAX_FILES) return { error: fail("too_many_files", "manifest", { files: keys.length }) };
-  const sourceSizes = sizeMap(await listAll(deps.source, prefix));
-  const absent = keys.filter(function (k) { return !sourceSizes.has(k); });
-  if (absent.length) return { error: fail("source_incomplete", "source", { missing: absent.length }) };
-  return { prefix: prefix, keys: keys, sourceSizes: sourceSizes };
+  if (pageKeys.length < r.body.pageCount || !pageKeys.length) return { error: fail("source_incomplete", "manifest") };
+  const saved = await deps.rpc("reading_publish_inventory", {
+    p_edition_id: edition.id, p_version_id: edition.publishedVersionId
+  });
+  if (!saved.ok) return { error: fail(rpcFailureCode(saved), "inventory") };
+  const source = checksumMap(await listAll(deps.source, prefix));
+  const inventory = saved.body?.inventory ? new Map(Object.entries(saved.body.inventory)) : source;
+  // The page preparation uploads single-part objects. A multipart ETag cannot prove MD5 equality.
+  if (keys.some((key) => !/^[a-f0-9]{32}$/.test(inventory.get(key) || ""))) {
+    return { error: fail("source_incomplete", "source") };
+  }
+  const target = checksumMap(await listAll(deps.target, prefix));
+  const missing = missingFrom(keys, inventory, target);
+  const cleanupKeys = saved.body?.state === "done" ? [] : keys.filter((key) => source.get(key) === inventory.get(key));
+  return {
+    prefix, keys, version: r.body.version, inventory: new Map(keys.map((key) => [key, inventory.get(key)])),
+    missing, cleanupKeys, saved: saved.body, source
+  };
 }
 
 async function revertAndReport(deps, editionId, jobId, editionKey) {
@@ -146,9 +160,9 @@ async function revertAndReport(deps, editionId, jobId, editionKey) {
 async function cleanupPreview(deps, editionId, jobId, plan) {
   let left = plan.keys.length;
   try {
-    await deleteKeys(deps.source, plan.keys);
-    const after = sizeMap(await listAll(deps.source, plan.prefix));
-    left = plan.keys.filter(function (k) { return after.has(k); }).length;
+    await deleteKeys(deps.source, plan.cleanupKeys);
+    const after = checksumMap(await listAll(deps.source, plan.prefix));
+    left = plan.cleanupKeys.filter(function (k) { return after.has(k); }).length;
   } catch (err) {
     left = plan.keys.length;
   }
@@ -175,6 +189,7 @@ async function publishEdition(editionId, deps) {
   const read = await readEdition(deps, editionId);
   if (read.error) return read.error;
   const e = read.edition;
+  if (PROTECTED_EDITION_KEYS.includes(e.editionKey)) return fail("public_edition_protected", "read");
   if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
   if (e.status !== "published") return fail("not_published", "read");
   if (!e.publishedVersionId) return fail("no_published_version", "read");
@@ -188,44 +203,51 @@ async function publishEdition(editionId, deps) {
   const job = begin.body || {};
   const jobId = job.jobId;
 
+  if (job.state === "done") {
+    if (plan.missing.length) return fail("already_public_but_copy_incomplete", "verify_copy", { missing: plan.missing.length, jobId });
+    if (!(await verifyPublicListing(deps, e.editionKey, plan.version))) return fail("public_verify_failed", "verify_public", { jobId });
+    return { ok: true, status: "published", editionId, jobId, files: plan.keys.length };
+  }
+
+  const proof = Object.fromEntries(plan.inventory);
   if (job.audience === "preview") {
-    const have = sizeMap(await listAll(deps.target, plan.prefix));
     try {
-      for (const k of plan.keys) {
-        if (have.has(k) && have.get(k) === plan.sourceSizes.get(k)) continue;
-        await copyObject(deps.source, deps.target, k);
+      for (const key of plan.missing) {
+        if (plan.source.get(key) !== plan.inventory.get(key)) throw new Error("source_checksum_changed");
+        await copyObject(deps.source, deps.target, key, plan.inventory.get(key));
       }
     } catch (err) {
       await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "failed", p_detail: "copy", p_files: null });
-      logOutcome(deps, "publish", editionId, "failed", "copy");
-      return fail("copy_failed", "copy", { jobId: jobId });
+      return fail("copy_failed", "copy", { jobId });
     }
-    const after = sizeMap(await listAll(deps.target, plan.prefix));
-    const bad = missingFrom(plan.keys, plan.sourceSizes, after);
-    if (bad.length) {
+    const after = checksumMap(await listAll(deps.target, plan.prefix));
+    if (missingFrom(plan.keys, plan.inventory, after).length) {
       await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "failed", p_detail: "copy_verify", p_files: null });
-      logOutcome(deps, "publish", editionId, "failed", "copy_verify");
-      return fail("copy_verify_failed", "verify_copy", { missing: bad.length, jobId: jobId });
+      return fail("copy_verify_failed", "verify_copy", { jobId });
     }
-    // A retry that already has a verified job (for example after a failed mark-public) goes straight to mark-public.
     if (job.state !== "verified") {
-      const verified = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "verified", p_detail: "", p_files: plan.keys.length });
-      if (!verified.ok) return fail(rpcFailureCode(verified), "record", { jobId: jobId });
+      const verified = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "verified", p_detail: "", p_files: plan.keys.length, p_inventory: proof });
+      if (!verified.ok) return fail(rpcFailureCode(verified), "record", { jobId });
     }
     const marked = await deps.rpc("reading_publish_mark_public", { p_job_id: jobId });
-    if (!marked.ok) {
-      logOutcome(deps, "publish", editionId, "failed", "mark_public");
-      return fail("mark_public_failed", "mark_public", { jobId: jobId });
-    }
+    if (!marked.ok) return fail("mark_public_failed", "mark_public", { jobId });
   } else {
-    // Already public (a retry, or made public by an earlier run): verify production storage before anything else.
-    const after = sizeMap(await listAll(deps.target, plan.prefix));
-    const bad = missingFrom(plan.keys, plan.sourceSizes, after);
-    if (bad.length) return fail("already_public_but_copy_incomplete", "verify_copy", { missing: bad.length, jobId: jobId });
+    if (plan.missing.length) return fail("already_public_but_copy_incomplete", "verify_copy", { missing: plan.missing.length, jobId });
+    if (!plan.saved?.inventory) {
+      const recorded = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "public", p_detail: "", p_files: plan.keys.length, p_inventory: proof });
+      if (!recorded.ok) return fail(rpcFailureCode(recorded), "record", { jobId });
+    }
   }
 
-  const listed = await verifyPublicListing(deps, e.editionKey);
-  if (!listed) return revertAndReport(deps, editionId, jobId, e.editionKey);
+  if (!(await verifyPublicListing(deps, e.editionKey, plan.version))) {
+    // Cleanup may already have removed source files. Once authorized, never revert.
+    if (job.state === "cleanup_pending" || (job.audience === "public" && !job.promoted)) {
+      return fail("public_verify_failed", "verify_public", { jobId });
+    }
+    return revertAndReport(deps, editionId, jobId, e.editionKey);
+  }
+  const authorized = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "cleanup_pending", p_detail: "", p_files: null });
+  if (!authorized.ok) return fail(rpcFailureCode(authorized), "authorize_cleanup", { jobId });
 
   return cleanupPreview(deps, editionId, jobId, plan);
 }
@@ -236,6 +258,7 @@ async function planPublish(editionId, deps) {
   const read = await readEdition(deps, editionId);
   if (read.error) return read.error;
   const e = read.edition;
+  if (PROTECTED_EDITION_KEYS.includes(e.editionKey)) return fail("public_edition_protected", "read");
   if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
   if (e.status !== "published") return fail("not_published", "read");
   if (!e.publishedVersionId) return fail("no_published_version", "read");
@@ -245,11 +268,11 @@ async function planPublish(editionId, deps) {
   if (plan.keys.length > MAX_FILES) return fail("too_many_files", "copy", { files: plan.keys.length });
 
   const isPreview = e.audience === "preview";
-  const targetSizes = sizeMap(await listAll(deps.target, plan.prefix));
-  const copy = isPreview ? missingFrom(plan.keys, plan.sourceSizes, targetSizes) : [];
+  const copy = isPreview ? plan.missing : [];
   const skip = plan.keys.filter(function (k) { return copy.indexOf(k) === -1; });
-  const publicCopyBad = isPreview ? [] : missingFrom(plan.keys, plan.sourceSizes, targetSizes);
-  const listed = await verifyPublicListing(deps, e.editionKey);
+  const publicCopyBad = isPreview ? [] : plan.missing;
+  const listed = await verifyPublicListing(deps, e.editionKey, plan.version);
+  const cleanup = isPreview || (listed && !publicCopyBad.length) ? plan.cleanupKeys : [];
   return {
     ok: true, dryRun: true, status: "would_publish", editionId: editionId, editionKey: e.editionKey,
     audience: e.audience, alreadyPublicRetry: !isPreview,
@@ -260,41 +283,35 @@ async function planPublish(editionId, deps) {
       copy: copy.length,
       skip: skip.length,
       productionMissingOrWrong: publicCopyBad.length,
-      cleanupFromPreview: isPreview ? plan.keys.length : 0
+      cleanupFromPreview: cleanup.length
     },
     copyKeys: copy,
     skipKeys: skip,
-    cleanupKeys: isPreview ? plan.keys : [],
+    cleanupKeys: cleanup,
     files: plan.keys.length,
     writes: 0
   };
 }
 
-/**
- * Dry run of delete: writes nothing. Says whether delete would be refused, and lists the preview files of the published version.
- * Older versions of the edition are not listed (the admin read does not return them), and the response says so.
- */
+/** Dry run of delete uses the same SQL plan as the locked delete. */
 async function planDelete(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
-  const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
-  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
-    return fail("public_edition_protected", "read");
+  const result = await deps.rpc("reading_delete_plan", { p_edition_id: editionId });
+  if (!result.ok || !result.body) {
+    const code = rpcFailureCode(result);
+    return fail(code === "forbidden" ? "public_edition_protected" : code, "read");
   }
-  if (e.audience !== "preview") return fail("unexpected_audience", "read");
-  let keys = [];
-  if (e.publishedVersionId) {
-    const prefix = pagesPrefix(e.publishedVersionId);
-    keys = (await listAll(deps.source, prefix)).map(function (o) { return o.key; });
+  const plan = result.body;
+  const keys = [];
+  if (plan.state !== "done") {
+    for (const id of plan.versionIds) {
+      keys.push(...(await listAll(deps.source, pagesPrefix(id))).map((file) => file.key));
+    }
   }
   return {
-    ok: true, dryRun: true, status: "would_delete", editionId: editionId, editionKey: e.editionKey, audience: e.audience,
-    versionIds: e.publishedVersionId ? [e.publishedVersionId] : [],
-    cleanupKeys: keys,
-    counts: { cleanupFiles: keys.length, versionsListed: e.publishedVersionId ? 1 : 0 },
-    olderVersionsListed: false,
-    writes: 0
+    ok: true, dryRun: true, status: "would_delete", editionId, editionKey: plan.editionKey,
+    versionIds: plan.versionIds, cleanupId: plan.cleanupId, cleanupKeys: keys,
+    counts: { cleanupFiles: keys.length }, files: keys.length, writes: 0
   };
 }
 
@@ -332,20 +349,17 @@ async function cleanupTombstone(deps, cleanupId, versionIds, editionId) {
 async function deletePreviewEdition(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
   const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
-  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
-    logOutcome(deps, "delete", editionId, "refused", "public");
+  if (read.error && read.error.code !== "not_found") return read.error;
+  if (read.edition && (read.edition.audience === "public" || PROTECTED_EDITION_KEYS.includes(read.edition.editionKey))) {
     return fail("public_edition_protected", "read");
   }
-  if (e.audience !== "preview") return fail("unexpected_audience", "read");
-
   const r = await deps.rpc("reading_admin_delete_preview_edition", { p_edition_id: editionId });
   if (!r.ok) {
     logOutcome(deps, "delete", editionId, "failed", "db");
-    return fail(rpcFailureCode(r) === "forbidden" ? "forbidden" : "delete_failed", "db");
+    return fail(rpcFailureCode(r), "db");
   }
   const body = r.body || {};
+  if (body.state === "done") return { ok: true, status: "already_cleaned", editionId, cleanupId: body.cleanupId, files: 0 };
   const versionIds = Array.isArray(body.versionIds) ? body.versionIds : [];
   return cleanupTombstone(deps, body.cleanupId, versionIds, editionId);
 }

@@ -6,6 +6,8 @@
 // branch before it is applied anywhere.
 const assert = require("assert");
 const fs = require("fs");
+const { createHash } = require("node:crypto");
+const { ReadingMeter } = require("../cloudflare/page-meter.js");
 const path = require("path");
 const ops = require("../cloudflare/reading-admin-ops.js");
 const api = require("../cloudflare/reading-api.js");
@@ -27,9 +29,9 @@ function files(extra) {
 function bucket(initial, events, name) {
   const store = new Map(Object.entries(initial || {}));
   const b = {
-    store: store, writes: 0, failPutAt: -1, puts: 0, failDelete: false, wrongSizeOnPut: false,
+    store: store, writes: 0, failPutAt: -1, puts: 0, failDelete: false, wrongChecksumOnPut: false,
     async list(opts) {
-      const objects = [...store.keys()].filter((k) => k.startsWith(opts.prefix)).sort().map((key) => ({ key: key, size: store.get(key).length }));
+      const objects = [...store.keys()].filter((k) => k.startsWith(opts.prefix)).sort().map((key) => ({ key: key, etag: createHash("md5").update(store.get(key)).digest("hex") }));
       return { objects: objects, truncated: false };
     },
     async get(key) {
@@ -41,7 +43,7 @@ function bucket(initial, events, name) {
       b.puts += 1; b.writes += 1;
       if (b.failPutAt === b.puts) throw new Error("put failed");
       const data = Buffer.from(bytes);
-      store.set(key, b.wrongSizeOnPut ? Buffer.alloc(data.length + 3) : data);
+      store.set(key, b.wrongChecksumOnPut ? Buffer.alloc(data.length, 255) : data);
     },
     async delete(keys) {
       if (events) events.push((name || "bucket") + ":delete");
@@ -70,7 +72,7 @@ class FakeDb {
   }
   addEdition(e) { this.editions.set(e.id, Object.assign({ status: "published", publishedVersionId: VERSION }, e)); return this; }
   addManifest(versionId, pageKeys, coverKey) {
-    this.manifests.set(versionId, { versionId: versionId, prefix: "reading-pages/" + versionId + "/", coverKey: coverKey, pageKeys: pageKeys, pageCount: pageKeys.length });
+    this.manifests.set(versionId, { versionId: versionId, prefix: "reading-pages/" + versionId + "/", version: versionId, coverKey: coverKey, pageKeys: pageKeys, pageCount: pageKeys.length });
     return this;
   }
   nid() { this.seq += 1; return "00000000-0000-4000-8000-" + String(this.seq).padStart(12, "0"); }
@@ -83,7 +85,20 @@ class FakeDb {
     e.audience = next;
     return null;
   }
-  async rpc(name, args) {
+  async rpc(name, args, role = "service_role") {
+    if (/^(reading_publish_|reading_storage_cleanup_|reading_admin_publish_manifest|reading_admin_delete_preview_edition|reading_delete_plan)/.test(name) && role !== "service_role") return this.err(403, "42501");
+    if (["reading_admin_hide", "reading_admin_publish"].includes(name)) {
+      const e = this.editions.get(args.p_edition_id);
+      if (e.editionKey === PROTECTED_KEY) return this.err(403, "42501");
+      e.status = name === "reading_admin_hide" ? "hidden" : "published";
+      e.publishedVersionId = args.p_version_id || e.publishedVersionId;
+      return this.ok({});
+    }
+    if (name === "reading_publish_inventory") {
+      const j = this.jobs.findLast((x) => x.editionId === args.p_edition_id && x.versionId === args.p_version_id &&
+        x.inventory && ["verified", "public", "cleanup_pending", "done"].includes(x.state));
+      return this.ok(j ? { inventory: j.inventory, state: j.state } : null);
+    }
     this.calls.push(name);
     this.events.push("rpc:" + name);
     if (this.failRpc[name]) return { ok: false, status: 500, body: {} };
@@ -100,7 +115,7 @@ class FakeDb {
       const e = this.editions.get(args.p_edition_id);
       if (!e || e.status !== "published") return this.err(409, "55006");
       if (e.publishedVersionId !== args.p_expected_version_id) return this.err(409, "55006");
-      let j = this.jobs.find((x) => x.editionId === e.id && x.versionId === args.p_expected_version_id && ["copying", "verified", "public", "cleanup_pending", "failed"].includes(x.state));
+      let j = this.jobs.find((x) => x.editionId === e.id && x.versionId === args.p_expected_version_id && ["copying", "verified", "public", "cleanup_pending", "failed", "done"].includes(x.state));
       if (!j) { j = { id: this.nid(), editionId: e.id, versionId: args.p_expected_version_id, state: e.audience === "public" ? "public" : "copying", files: null, detail: "" }; this.jobs.push(j); this.writes += 1; }
       else if (j.state === "failed") { j.state = "copying"; }
       return this.ok({ jobId: j.id, state: j.state, editionKey: e.editionKey, audience: e.audience, versionId: e.publishedVersionId });
@@ -110,8 +125,9 @@ class FakeDb {
       if (!j) return this.err(404, "P0002");
       const s = j.state, t = args.p_state;
       const allowed = (t === "verified" && s === "copying") || (t === "failed" && ["copying", "verified"].includes(s)) ||
-        (t === "cleanup_pending" && ["public", "cleanup_pending"].includes(s)) || (t === "done" && ["public", "cleanup_pending"].includes(s));
+        (t === "public" && s === "public" && !j.inventory) || (t === "cleanup_pending" && ["public", "cleanup_pending"].includes(s)) || (t === "done" && ["public", "cleanup_pending"].includes(s));
       if (!allowed) return this.err(409, "55006");
+      if (args.p_inventory) j.inventory = args.p_inventory;
       j.state = t; j.detail = args.p_detail; if (args.p_files != null) j.files = args.p_files; this.writes += 1;
       return this.ok({ jobId: j.id, state: t });
     }
@@ -144,13 +160,25 @@ class FakeDb {
       const r = this.applyAudience(e, args.p_audience, false);
       return r || this.ok({});
     }
+    if (name === "reading_delete_plan") {
+      const e = this.editions.get(args.p_edition_id);
+      if (!e) {
+        const t = this.tombstones.find((x) => x.editionId === args.p_edition_id);
+        return t ? this.ok({ ...t, cleanupId: t.id }) : this.err(404, "P0002");
+      }
+      if (e.audience !== "preview" || e.editionKey === PROTECTED_KEY) return this.err(403, "42501");
+      return this.ok({ editionKey: e.editionKey, versionIds: [e.publishedVersionId] });
+    }
     if (name === "reading_admin_delete_preview_edition") {
       const e = this.editions.get(args.p_edition_id);
-      if (!e) return this.err(404, "P0002");
+      if (!e) {
+        const t = this.tombstones.find((x) => x.editionId === args.p_edition_id);
+        return t ? this.ok({ cleanupId: t.id, versionIds: t.versionIds, state: t.state }) : this.err(404, "P0002");
+      }
       if (e.editionKey === PROTECTED_KEY) return this.err(403, "42501");
       if (e.audience !== "preview") return this.err(409, "55006");
       const id = this.nid();
-      this.tombstones.push({ id: id, editionKey: e.editionKey, versionIds: [e.publishedVersionId], state: "pending", attempts: 0 });
+      this.tombstones.push({ id: id, editionId: e.id, editionKey: e.editionKey, versionIds: [e.publishedVersionId], state: "pending", attempts: 0 });
       this.events.push("tombstone");
       this.writes += 1;
       this.editions.delete(e.id);
@@ -174,7 +202,7 @@ class FakeDb {
     return this.err(404, "unknown");
   }
   async publicRpc() {
-    const list = [...this.editions.values()].filter((e) => e.audience === "public" && e.status === "published").map((e) => ({ editionId: e.editionKey }));
+    const list = [...this.editions.values()].filter((e) => e.audience === "public" && e.status === "published").map((e) => ({ editionId: e.editionKey, version: e.publishedVersionId }));
     if (this.publicListed === true) return this.ok([{ editionId: PROTECTED_KEY }].concat(list.filter((x) => x.editionId !== PROTECTED_KEY)));
     if (this.publicListed === false) return this.ok([]);
     return this.ok(list);
@@ -226,9 +254,9 @@ test("publish: a partial copy keeps the edition preview, keeps the preview copy,
   assert.strictEqual(s.db.jobs[0].state, "failed");
 });
 
-test("publish: a copy that does not verify (wrong size in production) stops before the edition is made public", async () => {
+test("publish: a copy that does not verify (same size but different checksum in production) stops before the edition is made public", async () => {
   const s = setup();
-  s.target.wrongSizeOnPut = true;
+  s.target.wrongChecksumOnPut = true;
   const r = await ops.publishEdition(EDITION, s.deps);
   assert.strictEqual(r.code, "copy_verify_failed");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -317,6 +345,9 @@ test("publish: cleanup failure after a verified public edition is a warning, the
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
   assert.strictEqual(s.db.jobs[0].state, "cleanup_pending");
   s.source.failDelete = false;
+  s.source.store.delete(PAGE_KEYS[0]); // first cleanup batch already removed this object
+  const dry = await ops.planPublish(EDITION, s.deps);
+  assert.strictEqual(dry.counts.cleanupFromPreview, PAGE_KEYS.length);
   const again = await ops.publishEdition(EDITION, s.deps);
   assert.strictEqual(again.ok, true);
   assert.strictEqual(s.db.jobs[0].state, "done");
@@ -345,7 +376,7 @@ test("protected edition: a direct delete through the SQL delete function is refu
   assert.strictEqual(s.db.writes, writesBefore);
 });
 
-test("protected edition: publish retry of the public edition only re-verifies; it never changes audience or reverts", async () => {
+test("protected edition: publish, hide and version changes are refused", async () => {
   const s = setup();
   const PROT_VERSION = "77777777-7777-4777-8777-777777777777";
   const protKeys = [PROT_VERSION].map((v) => "reading-pages/" + v + "/p1.fit.webp");
@@ -354,8 +385,14 @@ test("protected edition: publish retry of the public edition only re-verifies; i
   for (const k of protKeys.concat([protCover])) { s.source.store.set(k, Buffer.alloc(4)); s.target.store.set(k, Buffer.alloc(4)); }
   s.db.publicListed = true;
   const r = await ops.publishEdition(PROTECTED_ID, s.deps);
-  assert.strictEqual(r.ok, true, JSON.stringify(r));
-  assert.strictEqual(s.db.editions.get(PROTECTED_ID).audience, "public");
+  assert.strictEqual(r.code, "public_edition_protected");
+  const e = s.db.editions.get(PROTECTED_ID);
+  for (const name of ["reading_admin_hide", "reading_admin_publish"]) {
+    assert.strictEqual((await s.db.rpc(name, { p_edition_id: PROTECTED_ID, p_version_id: VERSION }, "authenticated")).status, 403);
+  }
+  assert.strictEqual(e.status, "published");
+  assert.strictEqual(e.publishedVersionId, PROT_VERSION);
+  assert.strictEqual(e.audience, "public");
   assert.ok(!s.db.calls.includes("reading_publish_revert"), "no revert for the protected edition");
   assert.ok(!s.db.calls.includes("reading_admin_set_audience"), "no audience change call");
 });
@@ -387,11 +424,14 @@ test("delete retry: failed file cleanup keeps the tombstone; a later retry remov
   assert.ok(!s.db.editions.has(EDITION), "row is gone");
   assert.strictEqual(s.db.tombstones[0].state, "pending");
   s.source.failDelete = false;
-  const again = await ops.retryStorageCleanup(r.cleanupId, s.deps);
+  const again = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(again.cleanupId, r.cleanupId);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.db.tombstones[0].state, "done");
   assert.strictEqual(s.source.store.size, 0);
-  const third = await ops.retryStorageCleanup(r.cleanupId, s.deps);
+  const third = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(third.cleanupId, r.cleanupId);
+  assert.strictEqual(s.db.tombstones.length, 1);
   assert.strictEqual(third.status, "already_cleaned");
 });
 
@@ -408,7 +448,7 @@ test("delete refuses a public edition before any write", async () => {
 
 test("dry run publish (preview): full plan with copy, skip and cleanup lists, and no writes anywhere", async () => {
   const s = setup();
-  s.target.store.set(PREFIX + "p1.fit.webp", Buffer.alloc(10, PREFIX.length)); // already copied and the same size
+  s.target.store.set(PREFIX + "p1.fit.webp", files()[PAGE_KEYS[0]]); // already copied with the same checksum
   const r = await ops.planPublish(EDITION, s.deps);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.dryRun, true);
@@ -423,19 +463,18 @@ test("dry run publish (preview): full plan with copy, skip and cleanup lists, an
   assert.strictEqual(s.target.writes, 0);
   assert.strictEqual(s.source.writes, 0);
   assert.strictEqual(s.db.writes, 0);
-  assert.ok(!s.db.calls.some((c) => c.startsWith("reading_publish_") && c !== "reading_publish_begin"), "no publish write call");
+  assert.ok(!s.db.calls.some((c) => c.startsWith("reading_publish_") && c !== "reading_publish_inventory"), "no publish write call");
   assert.ok(!s.db.calls.includes("reading_publish_begin"));
 });
 
-test("dry run publish (already public retry): reports no copy, no cleanup, and the production check", async () => {
-  const s = setup({ audience: "public" });
-  s.target.store.set(PREFIX + "p1.fit.webp", Buffer.alloc(1));
+test("dry run publish (already public retry): reports no copy, actual cleanup candidates, and the production check", async () => {
+  const s = setup({ audience: "public", target: files() });
   const r = await ops.planPublish(EDITION, s.deps);
   assert.strictEqual(r.alreadyPublicRetry, true);
   assert.strictEqual(r.markPublic, false);
   assert.deepStrictEqual(r.copyKeys, []);
-  assert.deepStrictEqual(r.cleanupKeys, []);
-  assert.strictEqual(r.counts.productionMissingOrWrong, PAGE_KEYS.length + 1, "the wrong-size file and the rest are all reported");
+  assert.strictEqual(r.cleanupKeys.length, PAGE_KEYS.length + 1);
+  assert.strictEqual(r.counts.productionMissingOrWrong, 0);
   assert.strictEqual(r.writes, 0);
   assert.strictEqual(s.db.writes, 0);
   assert.strictEqual(s.target.writes, 0, "dry run does not write to production");
@@ -447,7 +486,7 @@ test("dry run delete: lists the preview files and writes nothing; refuses public
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.writes, 0);
   assert.strictEqual(r.counts.cleanupFiles, PAGE_KEYS.length + 1);
-  assert.strictEqual(r.olderVersionsListed, false);
+  assert.deepStrictEqual(r.versionIds, [VERSION]);
   assert.strictEqual(s.db.writes, 0);
   assert.strictEqual(s.source.writes, 0);
   const pub = setup({ audience: "public" });
@@ -489,7 +528,7 @@ const sql = fs.existsSync(sqlPath) ? fs.readFileSync(sqlPath, "utf8") : "";
 
 test("SQL: a trigger on reading_editions protects dg-e52331f985 from delete and audience change", () => {
   assert.match(sql, /CREATE TRIGGER reading_editions_protect BEFORE UPDATE OR DELETE ON public\.reading_editions/);
-  assert.match(sql, /OLD\.edition_key = 'dg-e52331f985' AND NEW\.audience IS DISTINCT FROM OLD\.audience/);
+  assert.match(sql, /OLD\.edition_key = 'dg-e52331f985' AND NEW IS DISTINCT FROM OLD/);
   assert.match(sql, /IF OLD\.edition_key = 'dg-e52331f985' THEN RAISE EXCEPTION 'Protected public edition cannot be deleted'/);
 });
 
@@ -497,7 +536,7 @@ test("SQL: no free audience RPC is created; the only route to public needs a ver
   assert.ok(!/reading_admin_change_audience/.test(sql), "free audience RPC must not exist");
   assert.match(sql, /IF NEW\.audience = 'public' AND OLD\.audience IS DISTINCT FROM 'public' THEN/);
   assert.match(sql, /set_config\('kutadgu\.publish_job', j\.id::text, true\)/);
-  assert.match(sql, /IF j\.state NOT IN \('verified', 'public', 'cleanup_pending'\) THEN/);
+  assert.match(sql, /IF j\.inventory IS NULL OR j\.state NOT IN \('verified', 'public', 'cleanup_pending'\) THEN/);
   assert.match(sql, /IF e\.status <> 'published' OR e\.published_version_id IS DISTINCT FROM j\.version_id THEN/);
 });
 
@@ -507,19 +546,65 @@ test("SQL: the delete function writes the cleanup tombstone before it deletes th
   const insertAt = body.indexOf("INSERT INTO public.reading_storage_cleanup");
   const deleteAt = body.indexOf("DELETE FROM public.reading_editions");
   assert.ok(insertAt > -1 && deleteAt > -1 && insertAt < deleteAt, "tombstone before row delete");
-  assert.match(body, /IF e\.edition_key = 'dg-e52331f985' OR e\.audience <> 'preview' THEN/);
+  assert.match(sql, /IF e\.edition_key = 'dg-e52331f985' OR e\.audience <> 'preview' THEN/);
 });
 
-test("SQL: every new admin function requires the admin check and is closed to anon", () => {
-  const names = ["reading_admin_publish_manifest", "reading_publish_begin", "reading_publish_record", "reading_publish_mark_public",
-    "reading_publish_revert", "reading_admin_delete_preview_edition", "reading_storage_cleanup_get", "reading_storage_cleanup_done", "reading_storage_cleanup_failed"];
-  for (const n of names) {
-    const start = sql.indexOf("FUNCTION public." + n + "(");
-    assert.ok(start > -1, n + " defined");
-    const body = sql.slice(start, sql.indexOf("$$;", sql.indexOf("$$", start) + 2));
-    if (n !== "reading_admin_publish_manifest") assert.ok(/PERFORM public\._reading_require_admin\(\)/.test(body), n + " requires admin");
-    else assert.ok(/PERFORM public\._reading_require_admin\(\)/.test(body), n + " requires admin");
-    assert.ok(sql.includes("REVOKE ALL ON FUNCTION public." + n + "("), n + " revoked from anon");
+test("SQL: authorization checks the caller, but job and cleanup functions grant execute only to the server", async () => {
+  assert.match(sql, /FUNCTION public.reading_admin_authorize_operations[\s\S]*?PERFORM public\._reading_require_admin/);
+  assert.match(sql, /\nBEGIN;[\s\S]*\nCOMMIT;/);
+  const names = ["reading_admin_publish_manifest", "reading_publish_inventory", "reading_publish_begin", "reading_publish_record",
+    "reading_publish_mark_public", "reading_publish_revert", "reading_admin_delete_preview_edition", "reading_delete_plan",
+    "reading_storage_cleanup_get", "reading_storage_cleanup_done", "reading_storage_cleanup_failed"];
+  for (const name of names) {
+    assert.match(sql, new RegExp("REVOKE ALL ON FUNCTION public\\." + name + "\\([^;]+ FROM PUBLIC, anon, authenticated;"));
+    assert.match(sql, new RegExp("GRANT EXECUTE ON FUNCTION public\\." + name + "\\([^;]+ TO service_role;"));
+    assert.strictEqual((await setup().db.rpc(name, {}, "authenticated")).status, 403);
+  }
+});
+
+test("HTTP: denied callers never trigger a privileged request, and accepted dry runs split caller and service auth", async () => {
+  const env = { KUTADGU_HOST_MODE: "production", READING: bucket(), READING_SOURCE: bucket(files()), SUPABASE_SERVICE_ROLE_KEY: "mock-server-key" };
+  const req = () => new Request("https://example.test/api/reading/admin/publish/" + EDITION, {
+    method: "POST", headers: { Authorization: "Bearer mock-caller" }, body: '{"dryRun":true}'
+  });
+  const s = setup();
+  for (const allowed of [false, true]) {
+    const paths = [];
+    const r = await api.handleReading(req(), env, { fetchImpl: async (url, init) => {
+      const name = String(url).split("/").pop();
+      paths.push(name);
+      if (name === "reading_admin_authorize_operations") {
+        assert.strictEqual(init.headers.Authorization, "Bearer mock-caller");
+        return Response.json(allowed, { status: allowed ? 200 : 403 });
+      }
+      if (name.startsWith("reading_public_")) return Response.json([]);
+      assert.strictEqual(init.headers.Authorization, name === "reading_admin_get" ? "Bearer mock-caller" : "Bearer mock-server-key");
+      const reply = await s.db.rpc(name, JSON.parse(init.body));
+      return Response.json(reply.body, { status: reply.status });
+    } });
+    assert.strictEqual(r.status, allowed ? 200 : 403);
+    if (!allowed) assert.deepStrictEqual(paths, ["reading_admin_authorize_operations"]);
+    else assert.ok(paths.includes("reading_publish_inventory"));
+  }
+  assert.strictEqual(s.db.writes, 0);
+});
+
+test("edition lease: a concurrent undo or delete cannot enter while publish owns the object", async () => {
+  const original = api.handleReading;
+  let unblock;
+  const pending = new Promise((resolve) => { unblock = resolve; });
+  const obj = new ReadingMeter({}, {});
+  const req = (op) => new Request("https://reading-admin.internal/api/reading/admin/" + op + "/" + EDITION, { method: "POST" });
+  api.handleReading = async () => { await pending; return new Response(null, { status: 204 }); };
+  try {
+    const first = obj.fetch(req("publish"));
+    assert.strictEqual((await obj.fetch(req("delete"))).status, 409);
+    unblock();
+    assert.strictEqual((await first).status, 204);
+    assert.strictEqual((await obj.fetch(req("delete"))).status, 204);
+  } finally {
+    unblock();
+    api.handleReading = original;
   }
 });
 
