@@ -1603,7 +1603,7 @@ async function loadStats(opts){
       const dbCount=Number(all.error?NaN:all.count);
       if(!all.error&&dbCount===0&&STATIC.length){
         note.hidden=false;
-        note.textContent=`سانداندا ھازىر 0 كىتاب بار. تور بەت ${STATIC.length} دانە static catalog.js كىتابىنى كۆرسىتىدۇ. ئۇلارنى بۇ يەردە تەھرىرلىگىلى بولمايدۇ؛ CSV/Excel ئالدىن كۆرۈش ۋە جەزملەشتىن كېيىنلا ساندانغا كىرگۈزۈلىدۇ.`;
+        note.textContent=`سانداندا ھازىر 0 كىتاب بار. تور بەت ${STATIC.length} دانە ستاتىك كاتالوگ (catalog.js) كىتابىنى كۆرسىتىدۇ. ئۇلارنى بۇ يەردە تەھرىرلىگىلى بولمايدۇ؛ CSV/Excel ئالدىن كۆرۈش ۋە جەزملەشتىن كېيىنلا ساندانغا كىرگۈزۈلىدۇ.`;
       }else{
         note.hidden=true;
       }
@@ -6108,7 +6108,7 @@ async function deleteBook(id){
 }
 async function importStatic(){
   if(generatedAlwaysId){
-    alert("بۇ سانداندا كىتاب id نى ئۆزى ھاسىل قىلىدۇ. static catalog نى بىۋاسىتە ID بىلەن يازغىلى بولمايدۇ. CSV/Excel ئالدىن كۆرۈش ئارقىلىق كىرگۈزۈڭ.");
+    alert("بۇ سانداندا كىتاب id نى ئۆزى ھاسىل قىلىدۇ. ستاتىك كاتالوگنى بىۋاسىتە ID بىلەن يازغىلى بولمايدۇ. CSV/Excel ئالدىن كۆرۈش ئارقىلىق كىرگۈزۈڭ.");
     return;
   }
   if(!STATIC.length)return;
@@ -7744,12 +7744,13 @@ function bindMfaGate(){
     onNoFactor:()=>routeSession(),
     onRetry:()=>routeSession(),
     onLogout:()=>logout(),
-    onSessionInvalid:()=>{
+    onSessionInvalid:(category)=>{
       clearPendingSubmissionPrivate();
       user=null;
       show("loginPanel");
       $("#adminLogout").hidden=true;
-      status($("#loginStatus"),(Mfa.mfaGateMessage&&Mfa.mfaGateMessage("session"))||"كىرىش ۋاقتى توشتى. قايتا كىرىڭ.","error");
+      const reason=category==="tab_conflict"?"tab_conflict":"session";
+      status($("#loginStatus"),(Mfa.mfaGateMessage&&Mfa.mfaGateMessage(reason))||(reason==="tab_conflict"?"باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ":"كىرىش ۋاقتى توشتى. قايتا كىرىڭ."),"error");
     }
   });
 }
@@ -8255,7 +8256,7 @@ async function confirmImport(){
   }
   const actionable=importRows.filter(r=>ImportCovers.classifyImportRowAction(r,dupMode)!=="exclude");
   if(!actionable.length){status($("#importStatus"),"كىرگۈزۈشكە تەييار قۇر يوق.","error");return}
-  if(!confirm((CoverRepair.formatPlanText?CoverRepair.formatPlanText(CoverRepair.summarizeImportPlan(importRows,dupMode,ImportCovers.classifyImportRowAction)):"")+`\nچوڭ كىرگۈزۈشتىن بۇرۇن ساندان زاپاس قىلىڭ؛ Storage رەسىملىرى زاپاسقا كىرمەيدۇ.\nخاتا قۇرلار ئۆتكۈزۈلىدۇ. ئىسىم+ئاپتور تەكرار قۇرلار قوشۇلمايدۇ. مۇقاۋا رەسىملىرى پەقەت ماس كەلگەن قۇرلارغا يۈكلىنىدۇ. مۇقاۋا مەغلۇپ بولسا كىتاب ئۆچۈرۈلمەيدۇ — رېمونت بۆلىكىدىن قايتا باغلاڭ.`))return;
+  if(!confirm((CoverRepair.formatPlanText?CoverRepair.formatPlanText(CoverRepair.summarizeImportPlan(importRows,dupMode,ImportCovers.classifyImportRowAction)):"")+`\nچوڭ كىرگۈزۈشتىن بۇرۇن ساندان زاپاس قىلىڭ؛ ساقلاش ئامبىرىدىكى رەسىملەر زاپاسقا كىرمەيدۇ.\nخاتا قۇرلار ئۆتكۈزۈلىدۇ. ئىسىم+ئاپتور تەكرار قۇرلار قوشۇلمايدۇ. مۇقاۋا رەسىملىرى پەقەت ماس كەلگەن قۇرلارغا يۈكلىنىدۇ. مۇقاۋا مەغلۇپ بولسا كىتاب ئۆچۈرۈلمەيدۇ — رېمونت بۆلىكىدىن قايتا باغلاڭ.`))return;
   importRunning=true;
   if(Idle.noteActivity&&!(Idle.readState&&Idle.readState().locked))Idle.noteActivity({force:true});
   $("#confirmImportBtn").disabled=true;

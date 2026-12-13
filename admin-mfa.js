@@ -431,7 +431,7 @@
           warnMfaFailure(category, ready.error);
           setGateStatus(mfaGateMessage(category), "error");
           if ((category === "session" || category === "tab_conflict") && typeof options.onSessionInvalid === "function") {
-            await options.onSessionInvalid();
+            await options.onSessionInvalid(category);
           }
           return;
         }
@@ -473,10 +473,10 @@
           setGateStatus(mfaGateMessage("invalid_otp"), "error");
         } else if (classifiedErr.category === "tab_conflict") {
           setGateStatus(mfaGateMessage("tab_conflict"), "error");
-          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid();
+          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid("tab_conflict");
         } else if (classifiedErr.category === "session") {
           setGateStatus(mfaGateMessage("session"), "error");
-          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid();
+          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid("session");
         } else if (classifiedErr.category === "network") {
           setGateStatus(mfaGateMessage("network"), "error");
         } else {

@@ -429,7 +429,7 @@ test("J. overlapping ready calls share one inflight refresh and stay race-safe",
   assert.match(adminJs, /onAuthStateChange\(\(\)=>setTimeout\(routeSession,0\)\)/);
   const failBlock = route[0].slice(route[0].indexOf("if(!ready||!ready.ok)"), route[0].indexOf("const session=ready.session"));
   assert.doesNotMatch(failBlock, /signOut/);
-  assert.match(adminJs, /onSessionInvalid:\(\)=>\{/);
+  assert.match(adminJs, /onSessionInvalid:\(category\)=>\{/);
   const gateBind = adminJs.match(/function bindMfaGate\(\)\{[\s\S]*?async function loadMfaCard/);
   assert.doesNotMatch(gateBind[0], /signOut/);
 });
@@ -509,6 +509,15 @@ test("restored-session tests do not use production OTP, credentials, or MFA writ
   const src = read("scripts/admin-mfa-restored-session-tests.js");
   assert.doesNotMatch(src, /kutadgubilik\.com/);
   assert.doesNotMatch(src, /signInWithPassword\(\{email:"[^"]+@/);
+});
+
+test("login screen keeps the refresh-rejected message: the MFA gate passes its category to onSessionInvalid", () => {
+  const a = adminJs.replace(/\r\n/g, "\n");
+  const m = mfaJs.replace(/\r\n/g, "\n");
+  assert.match(m, /await options\.onSessionInvalid\(category\);/);
+  assert.match(m, /onSessionInvalid\("tab_conflict"\)/);
+  assert.match(a, /onSessionInvalid:\(category\)=>\{/);
+  assert.match(a, /Mfa\.mfaGateMessage\(reason\)\)\|\|\(reason==="tab_conflict"\?"باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ"/);
 });
 
 (async () => {
