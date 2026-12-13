@@ -1,37 +1,53 @@
 "use strict";
-// Admin publish and delete for free-reading editions. Runs only on the production Worker, which has the preview bucket bound as
-// READING_SOURCE (read, copy from, delete) and the production bucket as READING (copy to). Every database step is an RPC that runs
-// with the admin's own token, so the database enforces the Admin role, AAL2 and the protected-edition rules (see STAGE148).
+// Admin publish, delete and cleanup retry for free-reading editions. Runs only on the production Worker.
 //
-// Publish, in order. Stop at the first failure. The preview copy is deleted only after the public copy is verified.
-//   1. read the edition; it must be published, preview (or already public, for a retry)
-//   2. read the expected file list from the database (every page, zoom image and the cover) for the published version
-//   3. check every expected file exists in the preview bucket
-//   4. reading_publish_begin: starts or resumes the persisted publish job (writes no storage)
-//   5. preview only: copy the expected files that are missing or the wrong size; verify every one in production storage
-//      (already public: verify production storage again, before anything else)
-//   6. reading_publish_mark_public: the only route to public; needs a verified job for the same published version
-//   7. verify the public edition list includes it; if not, reading_publish_revert, then confirm the edition is preview again
-//   8. delete the expected preview files, verify none are left, record the job as done
-// Delete (preview editions only): refuse a public or protected edition; the database writes a cleanup tombstone and deletes the row;
-// then the preview files of its versions are removed. If file cleanup fails, the tombstone keeps the version ids for a retry.
+// Access: the Worker checks the caller is an admin with AAL2 (reading-api.js, using the caller's own token), then calls the database
+// with the server-side service key. Every database function used here is service_role only (STAGE148), so a browser token cannot call them.
+//
+// Both the dry run and the live run use buildPlan(): the same expected file list, the same copy, skip and cleanup lists.
+// The live run confirms every copy by SHA-256 (not by size). The verified inventory (key, size, sha256) is stored in the job.
+//
+// Publish (live), in order. Stop at the first failure. Preview files are deleted only after the public listing is verified.
+//   1. read the edition state (service read) and take the edition lease (one publish or delete per edition at a time)
+//   2. preview: copy every expected file that is missing or differs (checked by SHA-256 both ways); record the verified inventory
+//      already public: check production against the stored inventory before anything else
+//   3. mark public (needs the verified job, the lease, and the same published version)
+//   4. the public list must include the edition; if not, revert to preview (confirmed by reading the state again) and stop
+//   5. delete the preview files that remain (resumable: missing originals are fine), check none of the inventory is left, record done
+//   6. release the lease
+// Delete (live): refuses public and protected editions; the database writes a tombstone and deletes the row in one transaction;
+// then the preview files under its versions are removed. A repeat delete returns the same tombstone. Failed cleanup is retried by id.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Never changed or deleted by these operations, whatever its audience says.
 const PROTECTED_EDITION_KEYS = ["dg-e52331f985"];
-// One request handles up to this many files. A larger edition must be done in a separate, reviewed change.
 const MAX_FILES = 1500;
 const DELETE_BATCH = 500;
 
-// HTTP-style status for each failure code. Anything not listed is a 502 (backend) error.
 const CODE_STATUS = {
   invalid_request: 400, forbidden: 403, not_found: 404, public_edition_protected: 403, unexpected_audience: 409,
   not_published: 409, no_published_version: 409, no_source_pages: 409, source_incomplete: 409, too_many_files: 409,
-  state_changed: 409, already_public_but_copy_incomplete: 409, confirmation_required: 400
+  state_changed: 409, publish_busy: 409, already_public_but_copy_incomplete: 409, inventory_missing: 409, inventory_mismatch: 409,
+  confirmation_required: 400
 };
 
 function pagesPrefix(versionId) {
   return "reading-pages/" + versionId + "/";
+}
+
+function fail(code, stage, extra) {
+  return Object.assign({ ok: false, code: code, stage: stage || "", status: CODE_STATUS[code] || 502 }, extra || {});
+}
+
+function rpcFailureCode(r) {
+  if (!r) return "backend_error";
+  if (r.status === 401 || r.status === 403) return "forbidden";
+  if (r.status === 404) return "not_found";
+  const dbCode = r.body && typeof r.body.code === "string" ? r.body.code : "";
+  if (dbCode === "42501") return "forbidden";
+  if (dbCode === "55P03") return "publish_busy";
+  if (dbCode === "55006") return "state_changed";
+  if (dbCode === "P0002") return "not_found";
+  return "backend_error";
 }
 
 async function listAll(bucket, prefix) {
@@ -51,24 +67,15 @@ function sizeMap(list) {
   return m;
 }
 
-function fail(code, stage, extra) {
-  return Object.assign({ ok: false, code: code, stage: stage || "", status: CODE_STATUS[code] || 502 }, extra || {});
+async function sha256Hex(bytes) {
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
 }
 
-/** Keys that are missing from the target or have a different size. */
-function missingFrom(expectedKeys, sourceSizes, targetSizes) {
-  const bad = [];
-  for (const k of expectedKeys) {
-    if (!targetSizes.has(k) || targetSizes.get(k) !== sourceSizes.get(k)) bad.push(k);
-  }
-  return bad;
-}
-
-async function copyObject(source, target, key) {
-  const obj = await source.get(key);
-  if (!obj) throw new Error("source_missing");
-  const bytes = await obj.arrayBuffer();
-  await target.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
+async function readBytes(bucket, key) {
+  const obj = await bucket.get(key);
+  if (!obj) return null;
+  return obj.arrayBuffer();
 }
 
 async function deleteKeys(bucket, keys) {
@@ -82,59 +89,106 @@ function logOutcome(deps, action, editionId, outcome, detail) {
   log({ action: action, editionId: editionId, outcome: outcome, detail: detail || "", at: new Date().toISOString() });
 }
 
-function rpcFailureCode(r) {
-  if (r.status === 401 || r.status === 403) return "forbidden";
-  if (r.status === 404) return "not_found";
-  const dbCode = r.body && typeof r.body.code === "string" ? r.body.code : "";
-  if (dbCode === "42501") return "forbidden";
-  if (dbCode === "55006") return "state_changed";
-  if (dbCode === "P0002") return "not_found";
-  return "backend_error";
-}
-
-async function readEdition(deps, editionId) {
-  const r = await deps.rpc("reading_admin_get", { p_edition_id: editionId });
-  if (!r.ok) return { error: fail(rpcFailureCode(r), "read") };
-  const e = r.body && r.body.edition;
-  if (!e) return { error: fail("not_found", "read") };
-  return { edition: e };
-}
-
 async function verifyPublicListing(deps, editionKey) {
   const r = await deps.publicRpc("reading_public_editions", {});
   if (!r.ok || !Array.isArray(r.body)) return false;
   return r.body.some(function (i) { return i && i.editionId === editionKey; });
 }
 
+async function loadState(deps, editionId) {
+  const r = await deps.rpc("reading_publish_state", { p_edition_id: editionId });
+  if (!r.ok || !r.body || !r.body.edition) return { error: fail(rpcFailureCode(r), "read") };
+  return { state: r.body };
+}
+
 /**
- * Reads the expected file list for the published version and checks the preview bucket has every file.
- * Read-only: no writes to storage or the database.
+ * The one plan used by both the dry run and the live run. Read-only.
+ * Returns { prefix, keys, sourceSizes, inventory|null, copyKeys, skipKeys, cleanupKeys, verifyKeys } or { error }.
  */
-async function expectedFiles(deps, edition) {
-  const r = await deps.rpc("reading_admin_publish_manifest", { p_version_id: edition.publishedVersionId });
-  if (!r.ok || !r.body) return { error: fail(rpcFailureCode(r), "manifest") };
+async function buildPlan(deps, edition, job) {
+  const m = await deps.rpc("reading_admin_publish_manifest", { p_version_id: edition.publishedVersionId });
+  if (!m.ok || !m.body) return { error: fail(rpcFailureCode(m), "manifest") };
   const prefix = pagesPrefix(edition.publishedVersionId);
-  const pageKeys = Array.isArray(r.body.pageKeys) ? r.body.pageKeys : [];
+  const pageKeys = Array.isArray(m.body.pageKeys) ? m.body.pageKeys : [];
   const keys = [];
-  for (const k of pageKeys.concat([r.body.coverKey])) {
+  for (const k of pageKeys.concat([m.body.coverKey])) {
     if (typeof k !== "string" || k.indexOf(prefix) !== 0) return { error: fail("source_incomplete", "manifest") };
     if (keys.indexOf(k) === -1) keys.push(k);
   }
   if (keys.length > MAX_FILES) return { error: fail("too_many_files", "manifest", { files: keys.length }) };
   const sourceSizes = sizeMap(await listAll(deps.source, prefix));
-  const absent = keys.filter(function (k) { return !sourceSizes.has(k); });
-  if (absent.length) return { error: fail("source_incomplete", "source", { missing: absent.length }) };
-  return { prefix: prefix, keys: keys, sourceSizes: sourceSizes };
+  const inventoryReady = !!job && Array.isArray(job.inventory) && ["verified", "public", "cleanup_pending"].indexOf(job.state) !== -1;
+  let inventory = null;
+  if (inventoryReady) {
+    const invKeys = job.inventory.map(function (i) { return i.key; }).sort();
+    if (JSON.stringify(invKeys) !== JSON.stringify(keys.slice().sort())) return { error: fail("inventory_mismatch", "plan") };
+    inventory = job.inventory;
+  }
+  if (edition.audience === "preview" && !inventoryReady) {
+    const absent = keys.filter(function (k) { return !sourceSizes.has(k); });
+    if (absent.length) return { error: fail("source_incomplete", "source", { missing: absent.length }) };
+  }
+  if (edition.audience === "public" && !inventory) return { error: fail("inventory_missing", "plan") };
+  if (keys.length === 0 && edition.audience === "preview") return { error: fail("no_source_pages", "copy") };
+
+  const preview = edition.audience === "preview";
+  // Preview: the copy list is an estimate by size; the live run confirms each file by SHA-256 before it skips it.
+  const targetSizes = preview ? sizeMap(await listAll(deps.target, prefix)) : null;
+  const copyKeys = preview ? keys.filter(function (k) { return !targetSizes.has(k) || targetSizes.get(k) !== sourceSizes.get(k); }) : [];
+  const skipKeys = preview ? keys.filter(function (k) { return copyKeys.indexOf(k) === -1; }) : [];
+  // Public retry: every inventory file must exist in production with its stored size (live run: and its SHA-256).
+  const verifyKeys = preview ? [] : keys;
+  const cleanupKeys = keys.filter(function (k) { return sourceSizes.has(k); });
+  return { prefix: prefix, keys: keys, sourceSizes: sourceSizes, inventory: inventory, preview: preview,
+    copyKeys: copyKeys, skipKeys: skipKeys, verifyKeys: verifyKeys, cleanupKeys: cleanupKeys };
 }
 
-async function revertAndReport(deps, editionId, jobId, editionKey) {
-  const rv = await deps.rpc("reading_publish_revert", { p_job_id: jobId });
+/**
+ * Copies the files that are missing or wrong, checking SHA-256 on both sides. An earlier run's inventory is the reference when
+ * there is one; otherwise the source file is. Returns the verified inventory.
+ */
+async function copyAndVerify(deps, plan, job) {
+  const inventory = [];
+  for (const k of plan.keys) {
+    const srcBytes = await readBytes(deps.source, k);
+    if (!srcBytes) return { error: fail("source_incomplete", "copy", { missing: 1 }) };
+    const srcSha = await sha256Hex(srcBytes);
+    const expected = job && Array.isArray(job.inventory) ? job.inventory.find(function (i) { return i.key === k; }) : null;
+    if (expected && expected.sha256 !== srcSha) return { error: fail("inventory_mismatch", "copy") };
+    const want = expected ? expected.sha256 : srcSha;
+    const cur = await readBytes(deps.target, k);
+    if (!cur || (await sha256Hex(cur)) !== want) {
+      try {
+        await deps.target.put(k, srcBytes, { httpMetadata: { contentType: "image/webp" } });
+      } catch (err) {
+        return { error: fail("copy_failed", "copy") };
+      }
+      const after = await readBytes(deps.target, k);
+      if (!after || (await sha256Hex(after)) !== want) return { error: fail("copy_verify_failed", "verify_copy") };
+    }
+    inventory.push({ key: k, size: srcBytes.byteLength, sha256: want });
+  }
+  return { inventory: inventory };
+}
+
+/** Checks production against a stored inventory by SHA-256. Returns the keys that are missing or different. */
+async function verifyTarget(deps, inventory) {
+  const bad = [];
+  for (const item of inventory) {
+    const cur = await readBytes(deps.target, item.key);
+    if (!cur || (await sha256Hex(cur)) !== item.sha256) bad.push(item.key);
+  }
+  return bad;
+}
+
+async function revertAndReport(deps, editionId, jobId, lease) {
+  const rv = await deps.rpc("reading_publish_revert", { p_job_id: jobId, p_lease: lease });
   if (!rv.ok) {
     logOutcome(deps, "publish", editionId, "revert_failed", "rpc");
     return fail("revert_unconfirmed", "verify_public", { jobId: jobId });
   }
-  const again = await readEdition(deps, editionId);
-  if (again.error || again.edition.audience !== "preview") {
+  const again = await loadState(deps, editionId);
+  if (again.error || again.state.edition.audience !== "preview") {
     logOutcome(deps, "publish", editionId, "revert_unconfirmed", "audience");
     return fail("revert_unconfirmed", "verify_public", { jobId: jobId });
   }
@@ -142,154 +196,143 @@ async function revertAndReport(deps, editionId, jobId, editionKey) {
   return fail("public_verify_failed", "verify_public", { jobId: jobId, rolledBack: true });
 }
 
-/** Deletes the expected preview files and records the job done. Only called after the public listing was verified. */
-async function cleanupPreview(deps, editionId, jobId, plan) {
-  let left = plan.keys.length;
+/** Removes the preview files of the inventory that remain, then records done. Resumable: files already gone are fine. */
+async function cleanupPreview(deps, editionId, jobId, lease, plan) {
+  const inv = plan.inventory.map(function (i) { return i.key; });
+  let left = 0;
   try {
-    await deleteKeys(deps.source, plan.keys);
+    const present = inv.filter(function (k) { return plan.sourceSizes.has(k); });
+    await deleteKeys(deps.source, present);
     const after = sizeMap(await listAll(deps.source, plan.prefix));
-    left = plan.keys.filter(function (k) { return after.has(k); }).length;
+    left = inv.filter(function (k) { return after.has(k); }).length;
   } catch (err) {
-    left = plan.keys.length;
+    left = inv.length;
   }
   if (left) {
-    await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "cleanup_pending", p_detail: "preview_files_left", p_files: null });
+    await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "cleanup_pending", p_detail: "preview_files_left", p_files: null, p_inventory: null });
     logOutcome(deps, "publish", editionId, "cleanup_pending", "files_left " + left);
-    return { ok: true, status: "published", editionId: editionId, files: plan.keys.length, warning: "preview_cleanup_incomplete", jobId: jobId };
+    return { ok: true, status: "published", editionId: editionId, files: inv.length, warning: "preview_cleanup_incomplete", jobId: jobId };
   }
-  const done = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "done", p_detail: "", p_files: plan.keys.length });
+  const done = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "done", p_detail: "", p_files: inv.length, p_inventory: null });
   if (!done.ok) {
     logOutcome(deps, "publish", editionId, "ok", "done_not_recorded");
-    return { ok: true, status: "published", editionId: editionId, files: plan.keys.length, warning: "job_not_recorded", jobId: jobId };
+    return { ok: true, status: "published", editionId: editionId, files: inv.length, warning: "job_not_recorded", jobId: jobId };
   }
-  logOutcome(deps, "publish", editionId, "ok", "files " + plan.keys.length);
-  return { ok: true, status: "published", editionId: editionId, files: plan.keys.length, jobId: jobId };
+  logOutcome(deps, "publish", editionId, "ok", "files " + inv.length);
+  return { ok: true, status: "published", editionId: editionId, files: inv.length, jobId: jobId };
 }
 
-/**
- * Publish one edition. Idempotent: a retry resumes the same job, copies only what is missing, and re-verifies before any cleanup.
- * deps: { rpc(name,args) as the admin, publicRpc(name,args) anonymous, source, target, log? }
- */
-async function publishEdition(editionId, deps) {
-  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
-  const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
-  if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
-  if (e.status !== "published") return fail("not_published", "read");
-  if (!e.publishedVersionId) return fail("no_published_version", "read");
-
-  const plan = await expectedFiles(deps, e);
-  if (plan.error) return plan.error;
-  if (e.audience === "preview" && plan.keys.length === 0) return fail("no_source_pages", "copy");
-
-  const begin = await deps.rpc("reading_publish_begin", { p_edition_id: editionId, p_expected_version_id: e.publishedVersionId });
-  if (!begin.ok) return fail(rpcFailureCode(begin), "begin");
-  const job = begin.body || {};
+async function runPublish(deps, editionId, edition, job, lease) {
   const jobId = job.jobId;
-
-  if (job.audience === "preview") {
-    const have = sizeMap(await listAll(deps.target, plan.prefix));
-    try {
-      for (const k of plan.keys) {
-        if (have.has(k) && have.get(k) === plan.sourceSizes.get(k)) continue;
-        await copyObject(deps.source, deps.target, k);
+  const plan = await buildPlan(deps, edition, job);
+  if (plan.error) {
+    if (job.state === "copying") await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "failed", p_detail: plan.error.code, p_files: null, p_inventory: null });
+    return plan.error;
+  }
+  if (plan.preview) {
+    const copied = await copyAndVerify(deps, plan, job);
+    if (copied.error) {
+      if (job.state === "copying" || job.state === "failed") {
+        await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "failed", p_detail: copied.error.code, p_files: null, p_inventory: null });
       }
-    } catch (err) {
-      await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "failed", p_detail: "copy", p_files: null });
-      logOutcome(deps, "publish", editionId, "failed", "copy");
-      return fail("copy_failed", "copy", { jobId: jobId });
+      logOutcome(deps, "publish", editionId, "failed", copied.error.code);
+      return Object.assign(copied.error, { jobId: jobId });
     }
-    const after = sizeMap(await listAll(deps.target, plan.prefix));
-    const bad = missingFrom(plan.keys, plan.sourceSizes, after);
-    if (bad.length) {
-      await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "failed", p_detail: "copy_verify", p_files: null });
-      logOutcome(deps, "publish", editionId, "failed", "copy_verify");
-      return fail("copy_verify_failed", "verify_copy", { missing: bad.length, jobId: jobId });
+    if (job.state === "copying") {
+      const rec = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "verified", p_detail: "", p_files: plan.keys.length, p_inventory: copied.inventory });
+      if (!rec.ok) return fail(rpcFailureCode(rec), "record", { jobId: jobId });
     }
-    // A retry that already has a verified job (for example after a failed mark-public) goes straight to mark-public.
-    if (job.state !== "verified") {
-      const verified = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_state: "verified", p_detail: "", p_files: plan.keys.length });
-      if (!verified.ok) return fail(rpcFailureCode(verified), "record", { jobId: jobId });
-    }
-    const marked = await deps.rpc("reading_publish_mark_public", { p_job_id: jobId });
+    const marked = await deps.rpc("reading_publish_mark_public", { p_job_id: jobId, p_lease: lease });
     if (!marked.ok) {
       logOutcome(deps, "publish", editionId, "failed", "mark_public");
       return fail("mark_public_failed", "mark_public", { jobId: jobId });
     }
+    plan.inventory = copied.inventory;
   } else {
-    // Already public (a retry, or made public by an earlier run): verify production storage before anything else.
-    const after = sizeMap(await listAll(deps.target, plan.prefix));
-    const bad = missingFrom(plan.keys, plan.sourceSizes, after);
+    const bad = await verifyTarget(deps, plan.inventory);
     if (bad.length) return fail("already_public_but_copy_incomplete", "verify_copy", { missing: bad.length, jobId: jobId });
+    if (job.state === "verified") {
+      const marked = await deps.rpc("reading_publish_mark_public", { p_job_id: jobId, p_lease: lease });
+      if (!marked.ok) return fail("mark_public_failed", "mark_public", { jobId: jobId });
+    }
   }
 
-  const listed = await verifyPublicListing(deps, e.editionKey);
-  if (!listed) return revertAndReport(deps, editionId, jobId, e.editionKey);
-
-  return cleanupPreview(deps, editionId, jobId, plan);
+  const listed = await verifyPublicListing(deps, edition.editionKey);
+  if (!listed) {
+    if (!plan.preview) return fail("public_listing_missing", "verify_public", { jobId: jobId, rolledBack: false });
+    return revertAndReport(deps, editionId, jobId, lease);
+  }
+  return cleanupPreview(deps, editionId, jobId, lease, plan);
 }
 
-/** Dry run of publish: writes nothing. Lists exactly what a real publish would do, for the edition as it is now. */
-async function planPublish(editionId, deps) {
+/**
+ * Publish one edition. Idempotent and resumable: a retry resumes the same job and copies only what is missing.
+ * deps: { rpc(name,args) service-role, publicRpc(name,args) anonymous, source, target, log? }
+ */
+async function publishEdition(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
-  const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
+  const st = await loadState(deps, editionId);
+  if (st.error) return st.error;
+  const e = st.state.edition;
   if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
   if (e.status !== "published") return fail("not_published", "read");
   if (!e.publishedVersionId) return fail("no_published_version", "read");
-  const plan = await expectedFiles(deps, e);
-  if (plan.error) return plan.error;
-  if (e.audience === "preview" && plan.keys.length === 0) return fail("no_source_pages", "copy");
-  if (plan.keys.length > MAX_FILES) return fail("too_many_files", "copy", { files: plan.keys.length });
 
-  const isPreview = e.audience === "preview";
-  const targetSizes = sizeMap(await listAll(deps.target, plan.prefix));
-  const copy = isPreview ? missingFrom(plan.keys, plan.sourceSizes, targetSizes) : [];
-  const skip = plan.keys.filter(function (k) { return copy.indexOf(k) === -1; });
-  const publicCopyBad = isPreview ? [] : missingFrom(plan.keys, plan.sourceSizes, targetSizes);
+  const begin = await deps.rpc("reading_publish_begin", { p_edition_id: editionId, p_expected_version_id: e.publishedVersionId });
+  if (!begin.ok) return fail(rpcFailureCode(begin), "begin");
+  const job = begin.body || {};
+  const lease = job.leaseToken;
+  try {
+    return await runPublish(deps, editionId, { editionKey: e.editionKey, audience: job.audience, publishedVersionId: e.publishedVersionId }, job, lease);
+  } finally {
+    await deps.rpc("reading_publish_release", { p_job_id: job.jobId, p_lease: lease }).catch(function () {});
+  }
+}
+
+/** Dry run: the same plan as the live run, with no writes of any kind. */
+async function planPublish(editionId, deps) {
+  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  const st = await loadState(deps, editionId);
+  if (st.error) return st.error;
+  const e = st.state.edition;
+  if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
+  if (e.status !== "published") return fail("not_published", "read");
+  if (!e.publishedVersionId) return fail("no_published_version", "read");
+  const job = st.state.job || null;
+  const plan = await buildPlan(deps, { editionKey: e.editionKey, audience: e.audience, publishedVersionId: e.publishedVersionId }, job);
+  if (plan.error) return plan.error;
   const listed = await verifyPublicListing(deps, e.editionKey);
   return {
     ok: true, dryRun: true, status: "would_publish", editionId: editionId, editionKey: e.editionKey,
-    audience: e.audience, alreadyPublicRetry: !isPreview,
-    markPublic: isPreview,
-    publicListedNow: listed,
+    audience: e.audience, alreadyPublicRetry: !plan.preview, markPublic: plan.preview,
+    jobState: job ? job.state : "none", publicListedNow: listed, busy: !!st.state.leaseActive,
     counts: {
       expected: plan.keys.length,
-      copy: copy.length,
-      skip: skip.length,
-      productionMissingOrWrong: publicCopyBad.length,
-      cleanupFromPreview: isPreview ? plan.keys.length : 0
+      copy: plan.copyKeys.length,
+      skip: plan.skipKeys.length,
+      verifyProduction: plan.verifyKeys.length,
+      cleanupFromPreview: plan.cleanupKeys.length
     },
-    copyKeys: copy,
-    skipKeys: skip,
-    cleanupKeys: isPreview ? plan.keys : [],
+    copyKeys: plan.copyKeys,
+    skipKeys: plan.skipKeys,
+    cleanupKeys: plan.cleanupKeys,
     files: plan.keys.length,
     writes: 0
   };
 }
 
-/**
- * Dry run of delete: writes nothing. Says whether delete would be refused, and lists the preview files of the published version.
- * Older versions of the edition are not listed (the admin read does not return them), and the response says so.
- */
+/** Dry run of delete: no writes. Lists the preview files of the published version and whether delete would be refused. */
 async function planDelete(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
-  const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
-  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
-    return fail("public_edition_protected", "read");
-  }
+  const st = await loadState(deps, editionId);
+  if (st.error) return st.error;
+  const e = st.state.edition;
+  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) return fail("public_edition_protected", "read");
   if (e.audience !== "preview") return fail("unexpected_audience", "read");
-  let keys = [];
-  if (e.publishedVersionId) {
-    const prefix = pagesPrefix(e.publishedVersionId);
-    keys = (await listAll(deps.source, prefix)).map(function (o) { return o.key; });
-  }
+  const keys = e.publishedVersionId ? (await listAll(deps.source, pagesPrefix(e.publishedVersionId))).map(function (o) { return o.key; }) : [];
   return {
     ok: true, dryRun: true, status: "would_delete", editionId: editionId, editionKey: e.editionKey, audience: e.audience,
+    busy: !!st.state.leaseActive,
     versionIds: e.publishedVersionId ? [e.publishedVersionId] : [],
     cleanupKeys: keys,
     counts: { cleanupFiles: keys.length, versionsListed: e.publishedVersionId ? 1 : 0 },
@@ -298,7 +341,7 @@ async function planDelete(editionId, deps) {
   };
 }
 
-/** Deletes the preview files of the given versions, then records the cleanup as done. Safe to repeat. */
+/** Removes the preview files of the given versions and records the tombstone done. Deletes whatever remains; safe to repeat. */
 async function cleanupTombstone(deps, cleanupId, versionIds, editionId) {
   let files = 0;
   let incomplete = false;
@@ -308,8 +351,7 @@ async function cleanupTombstone(deps, cleanupId, versionIds, editionId) {
       const list = await listAll(deps.source, prefix);
       files += list.length;
       await deleteKeys(deps.source, list.map(function (o) { return o.key; }));
-      const left = await listAll(deps.source, prefix);
-      if (left.length) incomplete = true;
+      if ((await listAll(deps.source, prefix)).length) incomplete = true;
     } catch (err) {
       incomplete = true;
     }
@@ -328,29 +370,35 @@ async function cleanupTombstone(deps, cleanupId, versionIds, editionId) {
   return { ok: true, status: "deleted", editionId: editionId, files: files, cleanupId: cleanupId };
 }
 
-/** Delete one PREVIEW edition. A public or protected edition is always refused, before any write. */
+/** Delete one PREVIEW edition. Idempotent: a repeat returns the existing tombstone. Public and protected editions are refused. */
 async function deletePreviewEdition(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
-  const read = await readEdition(deps, editionId);
-  if (read.error) return read.error;
-  const e = read.edition;
-  if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
-    logOutcome(deps, "delete", editionId, "refused", "public");
-    return fail("public_edition_protected", "read");
+  const st = await loadState(deps, editionId);
+  if (!st.error) {
+    const e = st.state.edition;
+    if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {
+      logOutcome(deps, "delete", editionId, "refused", "public");
+      return fail("public_edition_protected", "read");
+    }
+    if (e.audience !== "preview") return fail("unexpected_audience", "read");
   }
-  if (e.audience !== "preview") return fail("unexpected_audience", "read");
-
   const r = await deps.rpc("reading_admin_delete_preview_edition", { p_edition_id: editionId });
   if (!r.ok) {
+    if (rpcFailureCode(r) === "not_found") return fail("not_found", "db");
     logOutcome(deps, "delete", editionId, "failed", "db");
-    return fail(rpcFailureCode(r) === "forbidden" ? "forbidden" : "delete_failed", "db");
+    return fail(rpcFailureCode(r) === "publish_busy" ? "publish_busy" : (rpcFailureCode(r) === "forbidden" ? "forbidden" : "delete_failed"), "db");
   }
   const body = r.body || {};
   const versionIds = Array.isArray(body.versionIds) ? body.versionIds : [];
+  if (PROTECTED_EDITION_KEYS.indexOf(body.editionKey) !== -1) return fail("public_edition_protected", "db");
+  if (body.repeat) {
+    const g = await deps.rpc("reading_storage_cleanup_get", { p_cleanup_id: body.cleanupId });
+    if (g.ok && g.body && g.body.state === "done") return { ok: true, status: "already_deleted", editionId: editionId, cleanupId: body.cleanupId, files: 0 };
+  }
   return cleanupTombstone(deps, body.cleanupId, versionIds, editionId);
 }
 
-/** Retries the file cleanup of a deleted preview edition. Uses the tombstone; the edition row is already gone. */
+/** Retries the file cleanup of a deleted preview edition, by tombstone id. */
 async function retryStorageCleanup(cleanupId, deps) {
   if (!UUID_RE.test(String(cleanupId || ""))) return fail("invalid_request", "input");
   const g = await deps.rpc("reading_storage_cleanup_get", { p_cleanup_id: cleanupId });
@@ -367,8 +415,9 @@ module.exports = {
   planPublish: planPublish,
   planDelete: planDelete,
   retryStorageCleanup: retryStorageCleanup,
+  buildPlan: buildPlan,
   pagesPrefix: pagesPrefix,
-  missingFrom: missingFrom,
+  sha256Hex: sha256Hex,
   PROTECTED_EDITION_KEYS: PROTECTED_EDITION_KEYS,
   MAX_FILES: MAX_FILES
 };

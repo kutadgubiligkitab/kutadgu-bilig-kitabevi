@@ -85,6 +85,19 @@ async function handleHarness(request, env) {
 // protected-edition rules for every call. A write needs a body with confirm: true; a dry run needs dryRun: true and writes nothing.
 const readingAdminOps = require("./reading-admin-ops");
 const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true };
+// Database calls for admin actions use the server-side service key (secret SUPABASE_SECRET_KEY). It is sent only to Supabase, never
+// returned, and never logged. The caller's own token is used for one check first: an admin read that requires AAL2.
+function serviceRpc(fetchImpl, name, args, serviceKey) {
+  return fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(args || {})
+  }).then(async function (response) {
+    let body = null;
+    try { body = await response.json(); } catch (err) { body = null; }
+    return { ok: response.ok, status: response.status, body: body };
+  });
+}
 async function handleAdmin(request, env, deps, parts, method) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const token = bearer(request);
@@ -92,15 +105,20 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (method !== "POST") return fail(405, "method_not_allowed");
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
-  if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function") {
+  const serviceKey = env.SUPABASE_SECRET_KEY;
+  if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function" || !serviceKey) {
     return fail(503, "reading_admin_unconfigured");
   }
   let body = null;
   try { body = await request.json(); } catch (err) { body = null; }
   const dryRun = !!(body && body.dryRun === true);
   if (!dryRun && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
+  // 1) the caller must be an admin with AAL2: an admin read run with the caller's own token.
+  const gate = await rpc(fetchImpl, "reading_admin_books", { p_limit: 1 }, token);
+  if (!gate.ok) return rpcFailure(gate);
+  // 2) everything after this uses the service key.
   const ops = {
-    rpc: function (name, args) { return rpc(fetchImpl, name, args, token); },
+    rpc: function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); },
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
     source: env.READING_SOURCE,
     target: target,
