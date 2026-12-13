@@ -168,7 +168,7 @@
     if (isAal2Error(error)) {
       return "بۇ مەشغۇلات ئۈچۈن 2-باسقۇچلۇق دەلىللەش (AAL2) كېرەك. قايتا كىرىپ قايتا سىناڭ.";
     }
-    return "Hero يېزىلمىدى: " + String((error && (error.message || error)) || "نامەلۇم خاتالىق");
+    return "باش بەت رەسىملىرى يېزىلمىدى: " + String((error && (error.message || error)) || "نامەلۇم خاتالىق");
   }
 
   function heroMutationRow(res) {
@@ -925,7 +925,7 @@
         statusFn(el("heroAdminStatus"), formatHeroError(slides.error), "error");
         return;
       }
-      statusFn(el("heroAdminStatus"), "Hero يۈكلەندى.", "ok");
+      statusFn(el("heroAdminStatus"), "باش بەت رەسىملىرى يۈكلەندى.", "ok");
     }
 
     HERO_SLOTS.forEach(function (meta) {
@@ -969,7 +969,7 @@
           else statusFn(el("heroAdminStatus"), (res.settings && res.settings.message) || formatHeroError(res.error), "error");
           return;
         }
-        statusFn(el("heroAdminStatus"), "Hero ساقلاندى.", "ok");
+        statusFn(el("heroAdminStatus"), "باش بەت رەسىملىرى ساقلاندى.", "ok");
       });
     }
 

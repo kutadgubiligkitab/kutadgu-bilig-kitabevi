@@ -206,7 +206,7 @@ test.describe("Admin MFA restored-session reliability", () => {
     await expect(page.locator("#loginPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
-    await expect(page.locator("#loginStatus")).toContainText("كىرىش ۋاقتى توشتى");
+    await expect(page.locator("#loginStatus")).toContainText("باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ");
     await expect(page.locator("#loginStatus")).not.toContainText("كود توغرا ئەمەس");
     const calls = await page.evaluate(() => window.__kutadguAuthCalls);
     expect(calls.challenge).toBe(0);

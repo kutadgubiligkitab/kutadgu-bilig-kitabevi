@@ -165,7 +165,7 @@
       var close = document.createElement("button");
       close.type = "button";
       close.id = "aboutEditClose";
-      close.setAttribute("aria-label", "ياپماق");
+      close.setAttribute("aria-label", "يېپىش");
       close.textContent = "×";
       head.appendChild(title);
       head.appendChild(close);
@@ -252,14 +252,14 @@
       var res = await ctl.load();
       writeForm(res.content);
       if (res.missing) {
-        setStatus("About جەدۋىلى تېخى قوشۇلمىغان. SQL نى قولدا ئىجرا قىلىڭ.", "error");
+        setStatus("«بىز ھەققىدە» جەدۋىلى تېخى قوشۇلمىغان. SQL نى قولدا ئىجرا قىلىڭ.", "error");
         return res;
       }
       if (!res.ok) {
-        setStatus("About خەتلىرى يۈكلەنمىدى. ھازىرچە باش بەت ئەسلى تېكىستنى كۆرسىتىدۇ.", "error");
+        setStatus("«بىز ھەققىدە» خەتلىرى يۈكلەنمىدى. ھازىرچە باش بەت ئەسلى تېكىستنى كۆرسىتىدۇ.", "error");
         return res;
       }
-      setStatus("About خەتلىرى يۈكلەندى.", "ok");
+      setStatus("«بىز ھەققىدە» خەتلىرى يۈكلەندى.", "ok");
       return res;
     }
 
@@ -287,7 +287,7 @@
         note();
         var res = await ctl.save(readForm());
         if (res.missing) {
-          setStatus("About جەدۋىلى تېخى قوشۇلمىغان. SQL نى قولدا ئىجرا قىلىڭ.", "error");
+          setStatus("«بىز ھەققىدە» جەدۋىلى تېخى قوشۇلمىغان. SQL نى قولدا ئىجرا قىلىڭ.", "error");
           return;
         }
         if (!res.ok) {
@@ -295,7 +295,7 @@
           return;
         }
         writeForm(res.content);
-        setStatus("About خەتلىرى ساقلاندى.", "ok");
+        setStatus("«بىز ھەققىدە» خەتلىرى ساقلاندى.", "ok");
         closeModal();
       });
     }

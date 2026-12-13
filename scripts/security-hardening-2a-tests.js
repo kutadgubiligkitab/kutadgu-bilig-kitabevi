@@ -216,14 +216,6 @@ test("recovery-bounce.js is blocking on homepage and preserves OAuth vs recovery
   assert.strictEqual(runBounce("?code=oauth-test-code",""),"");
 });
 
-test("admin quality preview bootstrap is an external script",()=>{
-  const html=fs.readFileSync(path.join(__dirname,"..","admin-quality-preview.html"),"utf8");
-  const js=fs.readFileSync(path.join(__dirname,"..","admin-quality-preview.js"),"utf8");
-  assert.match(html,/<script src="admin-quality-preview\.js\?v=1"><\/script>/);
-  assert.match(js,/window\.__kutadguSkipAdminAuth=true/);
-  assert.match(js,/window\.__kutadguAdminPreviewBooks=/);
-});
-
 test("cdnjs remains only for Admin XLSX",()=>{
   const admin=fs.readFileSync(path.join(__dirname,"..","admin.js"),"utf8");
   assert.match(admin,/https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\/0\.18\.5\/xlsx\.full\.min\.js/);

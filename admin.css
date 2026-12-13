@@ -283,7 +283,7 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .admin-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:20px}
 .admin-stat{background:#fffdf9;border:1px solid #e8dccb;border-radius:13px;padding:16px}
 .admin-stat strong{display:block;font-size:27px}
-.admin-stat span{font-size:12px;color:#806f62}
+.admin-stat span{font-size:14px;color:#5f4f44}
 .admin-maint-card.is-active{border-color:#c47a4a;background:#fff6ee;box-shadow:0 0 0 2px rgba(167,79,69,.12)}
 .admin-maint-card.is-inactive{border-color:#96b89e}
 .admin-maint-card.is-active #maintenanceToggleBtn{background:#a74f45}
@@ -313,16 +313,10 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .admin-hero-slot-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
 .admin-hero-file-label{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;cursor:pointer;max-width:100%;overflow:hidden}
 .admin-hero-file-label input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-.admin-hero-pending{font-size:12px;color:#a27647;overflow-wrap:anywhere}
+.admin-hero-pending{font-size:13px;color:#a27647;overflow-wrap:anywhere}
 @media(max-width:520px){
   .admin-hero-slot-row{grid-template-columns:minmax(0,1fr)}
   .admin-hero-slot-row img{width:100%;max-width:160px;height:90px}
-}
-@media(prefers-color-scheme:dark){
-  #heroAdminCard{background:#2b221c;border-color:#4a3b32;color:#f3e7d8}
-  #heroAdminCard .admin-help,#heroAdminCard .admin-book-meta{color:#cbb6a3}
-  #heroAdminCard input,#heroAdminCard textarea,#heroAdminCard select{background:#3a2e26;color:#f3e7d8;border-color:#5a463a}
-  .admin-hero-slot{background:#332820;border-color:#5a463a}
 }
 #shopHoursCard{min-width:0;overflow-x:hidden}
 #shopHoursStatus[hidden]{display:none!important}
@@ -416,6 +410,8 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .admin-gallery-remove svg{display:block;width:18px;height:18px;pointer-events:none}
 .admin-gallery-remove[disabled]{opacity:.45}
 .admin-help{color:#806f62;font-size:12px;line-height:1.8}
+#heroAdminCard .admin-help{font-size:14px;color:#5f4f44}
+#bookCategoryManager .book-category-meta{font-size:14px}
 #bookOriginalPriceStatus{overflow-wrap:anywhere}
 .admin-original-price-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px;min-width:0}
 .admin-original-price-row .admin-secondary{width:auto;min-height:36px;padding:6px 10px;font-size:12px}
@@ -1081,21 +1077,6 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
   .book-category-actions{display:grid;grid-template-columns:1fr}
   .book-category-actions button,.book-category-heading .admin-primary{width:100%}
 }
-@media(prefers-color-scheme:dark){
-  #bookCategoryManager .admin-card{background:#2b221c;border-color:#5a463a;color:#f6ecdf}
-  #bookCategoryManager .admin-help,#bookCategoryManager .book-category-meta{color:#f0e2d4}
-  #bookCategoryManager .book-category-form label,#bookCategoryManager .book-category-book{color:#f6ecdf}
-  #bookCategoryManager .book-category-manage{background:#241c17;border-color:#5a463a}
-  #bookCategoryManager .book-category-row{border-bottom-color:#5a463a}
-  #bookCategoryManager input,#bookCategoryManager textarea,#bookCategoryManager select{background:#3a2e26;color:#f6ecdf;border-color:#c3a48c}
-  #bookCategoryManager .admin-secondary{background:#4a3b32;color:#f6ecdf}
-  #bookCategoryManager .admin-status{background:#332820;border-color:#5a463a;color:#f6ecdf}
-  #bookCategoryManager .admin-status.err{background:#4a2420;border-color:#e0a197;color:#ffd7d0}
-  #bookCategoryManager .book-category-badge-open{background:#1d3b2c;color:#d9f5e3}
-  #bookCategoryManager .book-category-badge-hidden{background:#5c4318;color:#fff6df}
-  #bookCategoryManager .book-category-badge-retired{background:#5a2c28;color:#ffd7d0}
-  #bookCategoryManager button:focus,#bookCategoryManager input:focus,#bookCategoryManager textarea:focus,#bookCategoryManager select:focus{outline-color:#f0d8c0}
-}
 
 
 
@@ -1147,3 +1128,5 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .rf-chip[data-tone="busy"]{background:#e3effc;color:#1a4480}
 .rf-chip[data-tone="warn"]{background:#fde8e8;color:#7f1d1d}
 @media (max-width:560px){.rf-grid{grid-template-columns:1fr}}
+.rf-audience[data-audience="public"]{background:#e3f4e8;color:#1f6b35;border:1px solid #9fcfae}
+.rf-audience[data-audience="preview"]{background:#fff1d6;color:#7a4d00;border:1px solid #e0bd74}

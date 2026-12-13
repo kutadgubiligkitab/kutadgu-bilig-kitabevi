@@ -195,7 +195,7 @@ test("classifyMfaFailure separates OTP, session, network, and completion errors"
   assert.strictEqual(Mfa.classifyMfaFailure({ code: "mfa_verification_failed" }).category, "invalid_otp");
   assert.strictEqual(Mfa.classifyMfaFailure({ name: "AuthSessionMissingError" }).category, "session");
   assert.strictEqual(Mfa.classifyMfaFailure({ status: 401, message: "Invalid JWT" }).category, "session");
-  assert.strictEqual(Mfa.classifyMfaFailure({ message: "refresh_token not found" }).category, "session");
+  assert.strictEqual(Mfa.classifyMfaFailure({ message: "refresh_token not found" }).category, "tab_conflict");
   assert.strictEqual(Mfa.classifyMfaFailure({ name: "AuthRetryableFetchError" }).category, "network");
   assert.strictEqual(Mfa.classifyMfaFailure({ message: "Failed to fetch" }).category, "network");
   assert.strictEqual(Mfa.classifyMfaFailure({ message: "unexpected" }).category, "unknown");
@@ -269,7 +269,7 @@ test("C. unrestorable session does not open MFA or dashboard", async () => {
   });
   const ready = await Mfa.ensurePrimarySessionReady(() => db, { force: true });
   assert.strictEqual(ready.ok, false);
-  assert.ok(ready.reason === "refresh_failed" || ready.reason === "session_error");
+  assert.ok(ready.reason === "refresh_rejected" || ready.reason === "refresh_failed" || ready.reason === "session_error");
   const $ = makeGateDom("123456");
   let dashboard = 0;
   let login = 0;
@@ -284,7 +284,7 @@ test("C. unrestorable session does not open MFA or dashboard", async () => {
   assert.strictEqual(db.__state.challengeCount, 0);
   assert.strictEqual(dashboard, 0);
   assert.strictEqual(login, 1);
-  assert.match($.nodes.status.textContent, /كىرىش ۋاقتى توشتى/);
+  assert.match($.nodes.status.textContent, /باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ/);
   assert.doesNotMatch($.nodes.status.textContent, /كود توغرا ئەمەس/);
 });
 
@@ -429,7 +429,7 @@ test("J. overlapping ready calls share one inflight refresh and stay race-safe",
   assert.match(adminJs, /onAuthStateChange\(\(\)=>setTimeout\(routeSession,0\)\)/);
   const failBlock = route[0].slice(route[0].indexOf("if(!ready||!ready.ok)"), route[0].indexOf("const session=ready.session"));
   assert.doesNotMatch(failBlock, /signOut/);
-  assert.match(adminJs, /onSessionInvalid:\(\)=>\{/);
+  assert.match(adminJs, /onSessionInvalid:\(category\)=>\{/);
   const gateBind = adminJs.match(/function bindMfaGate\(\)\{[\s\S]*?async function loadMfaCard/);
   assert.doesNotMatch(gateBind[0], /signOut/);
 });
@@ -509,6 +509,15 @@ test("restored-session tests do not use production OTP, credentials, or MFA writ
   const src = read("scripts/admin-mfa-restored-session-tests.js");
   assert.doesNotMatch(src, /kutadgubilik\.com/);
   assert.doesNotMatch(src, /signInWithPassword\(\{email:"[^"]+@/);
+});
+
+test("login screen keeps the refresh-rejected message: the MFA gate passes its category to onSessionInvalid", () => {
+  const a = adminJs.replace(/\r\n/g, "\n");
+  const m = mfaJs.replace(/\r\n/g, "\n");
+  assert.match(m, /await options\.onSessionInvalid\(category\);/);
+  assert.match(m, /onSessionInvalid\("tab_conflict"\)/);
+  assert.match(a, /onSessionInvalid:\(category\)=>\{/);
+  assert.match(a, /Mfa\.mfaGateMessage\(reason\)\)\|\|\(reason==="tab_conflict"\?"باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ"/);
 });
 
 (async () => {

@@ -149,7 +149,7 @@ const noSleep = { sleep: async () => {} };
     const f = core.describe({ ...base, version: { status: "failed" } });
     assert.deepStrictEqual([f.state, f.tone, f.canRetry, f.canCancel], ["failed", "warn", true, true]);
     const pub = core.describe({ ...base, published: true, version: { status: "prepared", isPublished: true, verified: true } });
-    assert.deepStrictEqual([pub.state, pub.label], ["published", "ئوقۇشقا قوشۇلدى"]);
+    assert.deepStrictEqual([pub.state, pub.label], ["published", "ئېلان قىلىنغان"]);
     const r = core.describe({ ...base, intent: false, version: { status: "prepared", verified: true } });
     assert.deepStrictEqual([r.state, r.canFinish], ["ready", true]);
     assert.strictEqual(core.describe({ ...base, intent: false, version: { status: "prepared", verified: false } }).canFinish, false, "an unverified version can never be finished");

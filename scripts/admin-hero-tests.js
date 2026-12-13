@@ -260,7 +260,7 @@ test("Admin Hero UI is one compact card after announcement", () => {
   const h = adminHtml.indexOf('id="heroAdminCard"');
   const panel = adminHtml.indexOf('data-admin-section-panel="storefront"');
   assert.ok(a > panel && h > a);
-  assert.match(adminHtml, /🖼 باش بەت Hero باشقۇرۇش/);
+  assert.match(adminHtml, /🖼 باش بەت رەسىملىرىنى باشقۇرۇش/);
   assert.match(adminHtml, /id="announceInterval"/);
   assert.match(adminHtml, /id="heroForm"/);
   assert.match(adminHtml, /id="heroSlot1File"/);
@@ -270,7 +270,7 @@ test("Admin Hero UI is one compact card after announcement", () => {
   assert.match(adminHtml, /id="heroBody"/);
   assert.match(adminHtml, /id="heroRotation"/);
   assert.match(adminHtml, /id="heroSave"/);
-  assert.match(adminHtml, /Hero نى ساقلاش/);
+  assert.match(adminHtml, /باش بەت رەسىملىرىنى ساقلاش/);
   assert.strictEqual((adminHtml.match(/id="heroSave"/g) || []).length, 1);
   assert.doesNotMatch(adminHtml, /heroCampaign/);
   assert.doesNotMatch(adminHtml, /heroBookSearch/);
@@ -920,7 +920,7 @@ test("hero admin does not write Supabase Storage", () => {
   assert.doesNotMatch(heroJs, /storage\.from\(/);
   assert.match(heroJs, /\/api\/r2-cover-upload/);
   assert.match(heroJs, /\/api\/r2-hero-delete/);
-  assert.match(adminHtml, /admin-hero\.js\?v=7/);
+  assert.match(adminHtml, /admin-hero\.js\?v=8/);
 });
 
 Promise.all(asyncTests.filter(Boolean)).then(() => {
