@@ -80,18 +80,17 @@ async function handleHarness(request, env) {
   return { status: 200, body: await res.arrayBuffer(), headers };
 }
 
-// Admin publish and delete (POST /api/reading/admin/publish/:id and /admin/delete/:id). Production Worker only: it needs the preview
-// bucket bound as READING_SOURCE. Admin role and AAL2 are enforced by the database for every call; the body must say confirm: true.
+// Admin publish, delete and cleanup retry (POST /api/reading/admin/publish/:id, /admin/delete/:id, /admin/cleanup/:id).
+// Production Worker only: it needs the preview bucket bound as READING_SOURCE. The database enforces the Admin role, AAL2 and the
+// protected-edition rules for every call. A write needs a body with confirm: true; a dry run needs dryRun: true and writes nothing.
 const readingAdminOps = require("./reading-admin-ops");
-const ADMIN_CODE_STATUS = { forbidden: 403, not_found: 404, public_edition_protected: 403, invalid_request: 400, unexpected_audience: 409,
-  not_published: 409, no_published_version: 409, no_source_pages: 409, too_many_files: 409, already_public_but_copy_incomplete: 409 };
-function adminStatus(code) { return ADMIN_CODE_STATUS[code] || 502; }
+const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true };
 async function handleAdmin(request, env, deps, parts, method) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const token = bearer(request);
   if (!token) return fail(401, "unauthorized");
   if (method !== "POST") return fail(405, "method_not_allowed");
-  if (parts.length !== 3 || (parts[1] !== "publish" && parts[1] !== "delete")) return fail(404, "not_found");
+  if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function") {
     return fail(503, "reading_admin_unconfigured");
@@ -107,11 +106,16 @@ async function handleAdmin(request, env, deps, parts, method) {
     target: target,
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };
-  const result = dryRun
-    ? (parts[1] === "publish" ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.planDelete(parts[2], ops))
-    : (parts[1] === "publish" ? await readingAdminOps.publishEdition(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops));
-  if (result.ok) return json(200, { status: result.status, editionId: result.editionId, files: result.files, warning: result.warning || "", dryRun: dryRun });
-  return json(adminStatus(result.code), { code: result.code, stage: result.stage || "" });
+  let result;
+  if (parts[1] === "cleanup") {
+    result = dryRun ? { ok: false, code: "invalid_request", status: 400 } : await readingAdminOps.retryStorageCleanup(parts[2], ops);
+  } else if (parts[1] === "publish") {
+    result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops);
+  } else {
+    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops);
+  }
+  if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
+  return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
 }
 
 function json(status, payload, extra) {

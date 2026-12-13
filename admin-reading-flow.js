@@ -269,10 +269,21 @@
       copy_verify_failed:"كۆچۈرۈلگەن سەھىپىلەر تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئوچۇق قىلىنمىدى، ئالدىنقى نۇسخا ساقلاندى.",
       mark_public_failed:"ئەسەرنى ئوچۇق قىلالمىدى. ئالدىنقى نۇسخا ساقلاندى.",
       public_verify_failed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئالدىنقى ھالەتكە قايتۇرۇلدى.",
+      revert_unconfirmed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى، ئەمما ئالدىنقى ھالەتكە قايتۇرۇش جەزملەنمىدى. قولدا تەكشۈرۈڭ.",
+      source_incomplete:"ئالدىنقى سەھىپىلەر تولۇق ئەمەس (مۇقاۋا ياكى بەت يوق). ئەسەر ئوچۇق قىلىنمىدى.",
+      state_changed:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ قايتا سىناڭ.",
+      already_public_but_copy_incomplete:"ئەسەر ئوچۇق، ئەمما ئوچۇق ساقلاشتىكى سەھىپىلەر تولۇق ئەمەس. سىناق نۇسخىسى ساقلاندى.",
+      too_many_files:"سەھىپە سانى چەكتىن ئاشتى. بۇ ئەسەرنى بۇ يەردە ئېلان قىلغىلى بولمايدۇ.",
+      not_published:"ئەسەر ئېلان قىلىنمىغان. ئاۋال ئېلان قىلىڭ.",
+      no_published_version:"ئەسەرنىڭ ئېلان قىلىنغان نۇسخىسى يوق.",
+      no_source_pages:"سىناق سەھىپىلىرى تېپىلمىدى.",
+      confirmation_required:"جەزملەش تەلەپ قىلىنىدۇ.",
+      public_edition_protected:"بۇ ئەسەرنى ئۆزگەرتكىلى ياكى ئۆچۈرگىلى بولمايدۇ.",
       storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سىناق ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى.",
       delete_failed:"ئۆچۈرگەندە خاتالىق يۈز بەردى."
     }
   };
+  const OPS_WARN={preview_cleanup_incomplete:"ئوچۇق قىلىندى. ئەمما سىناق ھۆججەتلىرىنى تازىلاش تامام بولمىدى؛ قايتا ئېلان قىلىپ تازىلاڭ.",job_not_recorded:"ئوچۇق قىلىندى، ئەمما خاتىرىگە ئېلىنمىدى."};
   async function callAdminOps(kind,id){
     const A=api();
     let token="";
@@ -283,7 +294,8 @@
       res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({confirm:true})});
     }catch(e){return OPS_TXT.network}
     let body=null;try{body=await res.json()}catch(e){}
-    if(res.ok)return "";
+    if(res.ok)return body&&body.warning?"!"+(OPS_WARN[body.warning]||body.warning):"";
+    if(body&&body.rolledBack)return (OPS_TXT.codes[body.code]||OPS_TXT.failed);
     return OPS_TXT.codes[(body&&body.code)||""]||OPS_TXT.failed;
   }
   function rowHtml(p){
@@ -343,7 +355,7 @@
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:b.getAttribute("data-v")});
           if(rr.error)err=rr.error.message;else{try{await A.http.post("/api/reading/prepare")}catch(e){/* the queue is durable */}}
         }
-      }finally{await load();if(err){const c=host.querySelector('li[data-edition="'+id+'"] .rf-chip');if(c){c.textContent=err;c.dataset.tone="warn"}}}
+      }finally{await load();if(err){const c=host.querySelector('li[data-edition="'+id+'"] .rf-chip');if(c){c.textContent=String(err).replace(/^!/,"");c.dataset.tone="warn"}}}
     });
     return {load};
   }
