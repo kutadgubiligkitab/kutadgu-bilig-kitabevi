@@ -103,14 +103,16 @@ CREATE TRIGGER reading_editions_protect BEFORE UPDATE OR DELETE ON public.readin
 CREATE OR REPLACE FUNCTION public._reading_protect_versions()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public
 AS $$
-DECLARE k text;
+DECLARE k_old text; k_new text;
 BEGIN
-  SELECT e.edition_key INTO k FROM public.reading_editions e WHERE e.id = CASE WHEN TG_OP = 'DELETE' THEN OLD.edition_id ELSE NEW.edition_id END;
-  IF k IS DISTINCT FROM 'dg-e52331f985' THEN
-    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
-    RETURN NEW;
+  SELECT e.edition_key INTO k_old FROM public.reading_editions e WHERE e.id = OLD.edition_id;
+  IF TG_OP = 'DELETE' THEN
+    IF k_old = 'dg-e52331f985' THEN RAISE EXCEPTION 'Versions of the protected public edition cannot be deleted' USING errcode = '42501'; END IF;
+    RETURN OLD;
   END IF;
-  IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'Versions of the protected public edition cannot be deleted' USING errcode = '42501'; END IF;
+  SELECT e.edition_key INTO k_new FROM public.reading_editions e WHERE e.id = NEW.edition_id;
+  -- Checks both the old and the new parent: a version cannot be moved away from, or into, the protected edition.
+  IF k_old IS DISTINCT FROM 'dg-e52331f985' AND k_new IS DISTINCT FROM 'dg-e52331f985' THEN RETURN NEW; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status OR NEW.page_count IS DISTINCT FROM OLD.page_count OR NEW.version IS DISTINCT FROM OLD.version
      OR NEW.seq IS DISTINCT FROM OLD.seq OR NEW.edition_id IS DISTINCT FROM OLD.edition_id THEN
     RAISE EXCEPTION 'Versions of the protected public edition cannot be changed' USING errcode = '42501';
@@ -126,12 +128,16 @@ CREATE TRIGGER reading_versions_protect BEFORE UPDATE OR DELETE ON public.readin
 CREATE OR REPLACE FUNCTION public._reading_protect_pages()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public
 AS $$
-DECLARE vid uuid; hit boolean;
+DECLARE vids uuid[]; hit boolean;
 BEGIN
-  vid := CASE WHEN TG_OP = 'DELETE' THEN OLD.version_id ELSE NEW.version_id END;
+  -- Both the old and the new version are checked, so a page cannot be moved off the protected published version either.
+  IF TG_OP = 'INSERT' THEN vids := ARRAY[NEW.version_id];
+  ELSIF TG_OP = 'DELETE' THEN vids := ARRAY[OLD.version_id];
+  ELSE vids := ARRAY[OLD.version_id, NEW.version_id];
+  END IF;
   SELECT EXISTS (
     SELECT 1 FROM public.reading_editions e
-    WHERE e.edition_key = 'dg-e52331f985' AND e.published_version_id = vid
+    WHERE e.edition_key = 'dg-e52331f985' AND e.published_version_id = ANY (vids)
   ) INTO hit;
   IF hit THEN RAISE EXCEPTION 'Pages of the published protected public edition cannot be changed' USING errcode = '42501'; END IF;
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
@@ -211,6 +217,7 @@ BEGIN
     'edition', jsonb_build_object('id', e.id, 'editionKey', e.edition_key, 'audience', e.audience, 'status', e.status,
                                   'publishedVersionId', e.published_version_id),
     'job', job_json,
+    'versionIds', (SELECT coalesce(jsonb_agg(v.id ORDER BY v.seq), '[]'::jsonb) FROM public.reading_versions v WHERE v.edition_id = e.id),
     'leaseActive', live);
 END
 $$;
@@ -245,11 +252,15 @@ $$;
 CREATE OR REPLACE FUNCTION public.reading_publish_record(p_job_id uuid, p_lease uuid, p_state text, p_detail text, p_files integer, p_inventory jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-DECLARE j public.reading_publish_jobs;
+DECLARE j public.reading_publish_jobs; e public.reading_editions;
 BEGIN
   SELECT * INTO j FROM public.reading_publish_jobs WHERE id = p_job_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Publish job not found' USING errcode = 'P0002'; END IF;
   PERFORM public._reading_lease_check(j.edition_id, p_lease);
+  SELECT * INTO e FROM public.reading_editions WHERE id = j.edition_id;
+  IF e.status <> 'published' OR e.published_version_id IS DISTINCT FROM j.version_id THEN
+    RAISE EXCEPTION 'The published version changed; this job is stale' USING errcode = '55006';
+  END IF;
   IF NOT (
        (p_state = 'verified' AND j.state = 'copying' AND p_inventory IS NOT NULL AND jsonb_typeof(p_inventory) = 'array')
     OR (p_state = 'failed' AND j.state IN ('copying', 'verified'))
@@ -302,10 +313,33 @@ BEGIN
   IF j.state <> 'public' THEN RAISE EXCEPTION 'Only a public job can be reverted' USING errcode = '55006'; END IF;
   SELECT * INTO e FROM public.reading_editions WHERE id = j.edition_id FOR UPDATE;
   IF e.edition_key = 'dg-e52331f985' THEN RAISE EXCEPTION 'Protected public edition cannot be reverted' USING errcode = '42501'; END IF;
+  IF e.status <> 'published' OR e.published_version_id IS DISTINCT FROM j.version_id THEN
+    RAISE EXCEPTION 'The published version changed; this job is stale' USING errcode = '55006';
+  END IF;
   UPDATE public.reading_editions SET audience = 'preview', updated_at = now() WHERE id = e.id;
   PERFORM public._reading_event(e.id, j.version_id, 'audience_changed', jsonb_build_object('audience', 'preview', 'publishJob', j.id, 'reason', 'public_verify_failed'));
   UPDATE public.reading_publish_jobs SET state = 'rolled_back', detail = 'public verification failed', updated_at = now() WHERE id = j.id;
   RETURN jsonb_build_object('jobId', j.id, 'audience', 'preview', 'editionKey', e.edition_key);
+END
+$$;
+
+-- Renews the lease before every R2 write or delete. Refuses (55P03) if the lease expired or the token changed; refuses (55006)
+-- if the job's version is no longer the published one. The Worker stops its storage work on any refusal.
+CREATE OR REPLACE FUNCTION public.reading_publish_heartbeat(p_job_id uuid, p_lease uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+DECLARE j public.reading_publish_jobs; e public.reading_editions; until_at timestamptz;
+BEGIN
+  SELECT * INTO j FROM public.reading_publish_jobs WHERE id = p_job_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Publish job not found' USING errcode = 'P0002'; END IF;
+  PERFORM public._reading_lease_check(j.edition_id, p_lease);
+  SELECT * INTO e FROM public.reading_editions WHERE id = j.edition_id;
+  IF e.status <> 'published' OR e.published_version_id IS DISTINCT FROM j.version_id THEN
+    RAISE EXCEPTION 'The published version changed; this job is stale' USING errcode = '55006';
+  END IF;
+  UPDATE public.reading_edition_leases SET until = now() + interval '15 minutes'
+    WHERE edition_id = j.edition_id AND token = p_lease RETURNING until INTO until_at;
+  RETURN jsonb_build_object('jobId', j.id, 'until', until_at);
 END
 $$;
 
@@ -382,13 +416,20 @@ $$;
 
 -- ---------- grants: service_role only ----------
 
+-- Internal helpers: called only from the definer functions above. Never executable by a browser role.
+REVOKE EXECUTE ON FUNCTION public._reading_lease_take(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._reading_lease_check(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._reading_protect_editions() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._reading_protect_versions() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._reading_protect_pages() FROM PUBLIC, anon, authenticated;
+
 DO $$
 DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
     'public.reading_admin_publish_manifest(uuid)', 'public.reading_publish_state(uuid)',
     'public.reading_publish_begin(uuid, uuid)', 'public.reading_publish_record(uuid, uuid, text, text, integer, jsonb)',
-    'public.reading_publish_mark_public(uuid, uuid)', 'public.reading_publish_revert(uuid, uuid)', 'public.reading_publish_release(uuid, uuid)',
+    'public.reading_publish_mark_public(uuid, uuid)', 'public.reading_publish_revert(uuid, uuid)', 'public.reading_publish_release(uuid, uuid)', 'public.reading_publish_heartbeat(uuid, uuid)',
     'public.reading_admin_delete_preview_edition(uuid)', 'public.reading_storage_cleanup_get(uuid)',
     'public.reading_storage_cleanup_done(uuid)', 'public.reading_storage_cleanup_failed(uuid, text)'
   ] LOOP

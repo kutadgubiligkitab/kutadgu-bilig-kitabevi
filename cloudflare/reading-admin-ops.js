@@ -26,7 +26,7 @@ const DELETE_BATCH = 500;
 const CODE_STATUS = {
   invalid_request: 400, forbidden: 403, not_found: 404, public_edition_protected: 403, unexpected_audience: 409,
   not_published: 409, no_published_version: 409, no_source_pages: 409, source_incomplete: 409, too_many_files: 409,
-  state_changed: 409, publish_busy: 409, already_public_but_copy_incomplete: 409, inventory_missing: 409, inventory_mismatch: 409,
+  state_changed: 409, publish_busy: 409, lease_lost: 409, stale_job: 409, already_public_but_copy_incomplete: 409, inventory_missing: 409, inventory_mismatch: 409,
   confirmation_required: 400
 };
 
@@ -144,10 +144,20 @@ async function buildPlan(deps, edition, job) {
 }
 
 /**
+ * Lease fence: renews the lease (SQL refuses if it expired or the token changed, or if the job is stale). Called before every
+ * R2 write or delete, so a run that loses its lease stops at its next storage operation.
+ */
+async function fence(deps, jobId, lease) {
+  const r = await deps.rpc("reading_publish_heartbeat", { p_job_id: jobId, p_lease: lease });
+  if (r.ok) return null;
+  return fail(r.body && r.body.code === "55006" ? "stale_job" : "lease_lost", "fence", { jobId: jobId });
+}
+
+/**
  * Copies the files that are missing or wrong, checking SHA-256 on both sides. An earlier run's inventory is the reference when
  * there is one; otherwise the source file is. Returns the verified inventory.
  */
-async function copyAndVerify(deps, plan, job) {
+async function copyAndVerify(deps, plan, job, lease) {
   const inventory = [];
   for (const k of plan.keys) {
     const srcBytes = await readBytes(deps.source, k);
@@ -158,6 +168,8 @@ async function copyAndVerify(deps, plan, job) {
     const want = expected ? expected.sha256 : srcSha;
     const cur = await readBytes(deps.target, k);
     if (!cur || (await sha256Hex(cur)) !== want) {
+      const fenced = await fence(deps, job.jobId, lease);
+      if (fenced) return { error: fenced };
       try {
         await deps.target.put(k, srcBytes, { httpMetadata: { contentType: "image/webp" } });
       } catch (err) {
@@ -196,20 +208,27 @@ async function revertAndReport(deps, editionId, jobId, lease) {
   return fail("public_verify_failed", "verify_public", { jobId: jobId, rolledBack: true });
 }
 
-/** Removes the preview files of the inventory that remain, then records done. Resumable: files already gone are fine. */
+/**
+ * Removes the preview files of the inventory that remain. Records cleanup_pending (version-checked) BEFORE the first source delete.
+ * Each object is deleted under a fresh lease renewal, so a lost lease stops cleanup at once; a retry resumes from what remains.
+ */
 async function cleanupPreview(deps, editionId, jobId, lease, plan) {
   const inv = plan.inventory.map(function (i) { return i.key; });
-  let left = 0;
-  try {
-    const present = inv.filter(function (k) { return plan.sourceSizes.has(k); });
-    await deleteKeys(deps.source, present);
-    const after = sizeMap(await listAll(deps.source, plan.prefix));
-    left = inv.filter(function (k) { return after.has(k); }).length;
-  } catch (err) {
-    left = inv.length;
+  const pending = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "cleanup_pending", p_detail: "", p_files: null, p_inventory: null });
+  if (!pending.ok) return fail(rpcFailureCode(pending) === "state_changed" ? "stale_job" : "lease_lost", "cleanup", { jobId: jobId });
+  const present = inv.filter(function (k) { return plan.sourceSizes.has(k); });
+  for (const k of present) {
+    const fenced = await fence(deps, jobId, lease);
+    if (fenced) return fenced;
+    try {
+      await deps.source.delete([k]);
+    } catch (err) {
+      break;
+    }
   }
+  const after = sizeMap(await listAll(deps.source, plan.prefix));
+  const left = inv.filter(function (k) { return after.has(k); }).length;
   if (left) {
-    await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "cleanup_pending", p_detail: "preview_files_left", p_files: null, p_inventory: null });
     logOutcome(deps, "publish", editionId, "cleanup_pending", "files_left " + left);
     return { ok: true, status: "published", editionId: editionId, files: inv.length, warning: "preview_cleanup_incomplete", jobId: jobId };
   }
@@ -230,7 +249,7 @@ async function runPublish(deps, editionId, edition, job, lease) {
     return plan.error;
   }
   if (plan.preview) {
-    const copied = await copyAndVerify(deps, plan, job);
+    const copied = await copyAndVerify(deps, plan, job, lease);
     if (copied.error) {
       if (job.state === "copying" || job.state === "failed") {
         await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "failed", p_detail: copied.error.code, p_files: null, p_inventory: null });
@@ -308,11 +327,12 @@ async function planPublish(editionId, deps) {
     jobState: job ? job.state : "none", publicListedNow: listed, busy: !!st.state.leaseActive,
     counts: {
       expected: plan.keys.length,
-      copy: plan.copyKeys.length,
-      skip: plan.skipKeys.length,
+      copyEstimate: plan.copyKeys.length,
+      skipEstimate: plan.skipKeys.length,
       verifyProduction: plan.verifyKeys.length,
       cleanupFromPreview: plan.cleanupKeys.length
     },
+    estimateNote: "copyEstimate and skipEstimate are size-based. Each file is confirmed by SHA-256 during the live run.",
     copyKeys: plan.copyKeys,
     skipKeys: plan.skipKeys,
     cleanupKeys: plan.cleanupKeys,
@@ -329,14 +349,17 @@ async function planDelete(editionId, deps) {
   const e = st.state.edition;
   if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) return fail("public_edition_protected", "read");
   if (e.audience !== "preview") return fail("unexpected_audience", "read");
-  const keys = e.publishedVersionId ? (await listAll(deps.source, pagesPrefix(e.publishedVersionId))).map(function (o) { return o.key; }) : [];
+  const versionIds = Array.isArray(st.state.versionIds) ? st.state.versionIds : [];
+  const keys = [];
+  for (const vid of versionIds) {
+    for (const o of await listAll(deps.source, pagesPrefix(vid))) keys.push(o.key);
+  }
   return {
     ok: true, dryRun: true, status: "would_delete", editionId: editionId, editionKey: e.editionKey, audience: e.audience,
     busy: !!st.state.leaseActive,
-    versionIds: e.publishedVersionId ? [e.publishedVersionId] : [],
+    versionIds: versionIds,
     cleanupKeys: keys,
-    counts: { cleanupFiles: keys.length, versionsListed: e.publishedVersionId ? 1 : 0 },
-    olderVersionsListed: false,
+    counts: { cleanupFiles: keys.length, versionsListed: versionIds.length },
     writes: 0
   };
 }
