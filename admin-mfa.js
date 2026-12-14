@@ -92,6 +92,7 @@
   const MFA_GATE_MESSAGES = {
     invalid_otp: "كود توغرا ئەمەس ياكى ۋاقتى ئۆتۈپ كەتتى. يېڭى كود بىلەن قايتا سىناڭ.",
     session: "كىرىش ۋاقتى توشتى. قايتا كىرىڭ.",
+    tab_conflict: "باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ",
     network: "تور ياكى مۇلازىمېتېر ۋاقتىنچە ئىشلىمىدى. سەل تۇرۇپ قايتا سىناڭ.",
     aal: "دەلىللەش تامام بولمىدى. قايتا سىناڭ."
   };
@@ -153,8 +154,15 @@
     return status === 401 || status === 403;
   }
 
+  function isRefreshTokenRejected(err) {
+    const code = String((err && err.code) || "").toLowerCase();
+    if (code === "refresh_token_not_found" || code === "refresh_token_already_used" || code === "session_not_found") return true;
+    return /refresh.?token.*(not found|already used|revoked|invalid)|refresh token already used|session_not_found/i.test(errorText(err));
+  }
+
   function classifyMfaFailure(err) {
     if (isInvalidOtpError(err)) return { category: "invalid_otp" };
+    if (isRefreshTokenRejected(err)) return { category: "tab_conflict" };
     if (isRetryableAuthError(err)) return { category: "network" };
     if (isSessionAuthError(err)) return { category: "session" };
     return { category: "unknown" };
@@ -211,7 +219,7 @@
           if (result && result.error) {
             return {
               ok: false,
-              reason: isRetryableAuthError(result.error) ? "network" : "refresh_failed",
+              reason: isRetryableAuthError(result.error) ? "network" : isRefreshTokenRejected(result.error) ? "refresh_rejected" : "refresh_failed",
               error: result.error
             };
           }
@@ -410,7 +418,7 @@
       }
       const api = resolveMfaApi(options.getDb);
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setGateStatus("MFA API يوق", "error");
+        setGateStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       busy = true;
@@ -419,11 +427,11 @@
       try {
         const ready = await ensurePrimarySessionReady(options.getDb);
         if (!ready.ok) {
-          const category = ready.reason === "network" ? "network" : "session";
+          const category = ready.reason === "network" ? "network" : ready.reason === "refresh_rejected" ? "tab_conflict" : "session";
           warnMfaFailure(category, ready.error);
           setGateStatus(mfaGateMessage(category), "error");
-          if (category === "session" && typeof options.onSessionInvalid === "function") {
-            await options.onSessionInvalid();
+          if ((category === "session" || category === "tab_conflict") && typeof options.onSessionInvalid === "function") {
+            await options.onSessionInvalid(category);
           }
           return;
         }
@@ -435,7 +443,7 @@
         }
         const factor = chooseVerifiedTotp(classified.verified);
         if (!factor) {
-          setGateStatus("تەڭشەلگەن Authenticator تېپىلمىدى. Admin قۇلۇپلانمايدۇ.", "warn");
+          setGateStatus("تەڭشەلگەن دەلىللىگۈچ ئەپ تېپىلمىدى. باشقۇرغۇچى قۇلۇپلانمايدۇ.", "warn");
           if (typeof options.onNoFactor === "function") await options.onNoFactor();
           return;
         }
@@ -463,9 +471,12 @@
         warnMfaFailure(classifiedErr.category, err);
         if (classifiedErr.category === "invalid_otp") {
           setGateStatus(mfaGateMessage("invalid_otp"), "error");
+        } else if (classifiedErr.category === "tab_conflict") {
+          setGateStatus(mfaGateMessage("tab_conflict"), "error");
+          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid("tab_conflict");
         } else if (classifiedErr.category === "session") {
           setGateStatus(mfaGateMessage("session"), "error");
-          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid();
+          if (typeof options.onSessionInvalid === "function") await options.onSessionInvalid("session");
         } else if (classifiedErr.category === "network") {
           setGateStatus(mfaGateMessage("network"), "error");
         } else {
@@ -548,11 +559,11 @@
       if (confirmWrap) confirmWrap.hidden = true;
       removeArmed = false;
       if (configured) {
-        setStatus("تەڭشەلگەن — Authenticator ئۇلانغان. ھازىرچە كىرىشتە MFA مەجبۇرىي ئەمەس.", "ok");
+        setStatus("تەڭشەلگەن — دەلىللىگۈچ ئەپ ئۇلانغان. ھازىرچە كىرىشتە ئىككى باسقۇچلۇق دەلىللەش مەجبۇرىي ئەمەس.", "ok");
       } else if (unverified.length) {
         setStatus("تەڭشەلمىگەن — تاماملىنىپ بولمىغان تەڭشەك قالدى. تازىلاپ قايتا باشلىسىڭىز بولىدۇ.", "warn");
       } else {
-        setStatus("تەڭشەلمىگەن — Authenticator تېخى ئۇلانمىغان. Admin نورمال ئىشلەيدۇ.", "");
+        setStatus("تەڭشەلمىگەن — دەلىللىگۈچ ئەپ تېخى ئۇلانمىغان. باشقۇرغۇچى نورمال ئىشلەيدۇ.", "");
       }
       return statusKind(configured, unverified.length > 0);
     }
@@ -574,14 +585,14 @@
         renderState(classified);
         return classified;
       } catch (err) {
-        setStatus("MFA ھالىتى ئوقۇلمىدى. Admin كىرىش ئۆزگەرمىدى.", "warn");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش ھالىتى ئوقۇلمىدى. باشقۇرغۇچى كىرىش ئۆزگەرمىدى.", "warn");
         return null;
       }
     }
 
     async function unenrollIds(ids) {
       const api = resolveMfaApi(options.getDb);
-      if (!api || typeof api.unenroll !== "function") throw new Error("MFA API يوق");
+      if (!api || typeof api.unenroll !== "function") throw new Error("ئىككى باسقۇچلۇق دەلىللەش API يوق");
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
         if (!id) continue;
@@ -611,7 +622,7 @@
           await unenrollIds(before.unverified.map(factorId).filter(Boolean));
         }
         const api = resolveMfaApi(options.getDb);
-        if (!api || typeof api.enroll !== "function") throw new Error("MFA API يوق");
+        if (!api || typeof api.enroll !== "function") throw new Error("ئىككى باسقۇچلۇق دەلىللەش API يوق");
         const res = await api.enroll(enrollOptions());
         if (res && res.error) throw res.error;
         const data = (res && res.data) || {};
@@ -635,7 +646,7 @@
         if (otp) otp.value = "";
         const panel = $("#mfaEnrollPanel");
         if (panel) panel.hidden = false;
-        setStatus("Authenticator ئەپىدە QR نى سىكاننېرلاڭ ياكى كودنى كىرگۈزۈپ، 6 خانىلىق نومۇرنى يېزىڭ.", "ok");
+        setStatus("دەلىللىگۈچ ئەپتە QR نى سىكاننېرلاڭ ياكى كودنى كىرگۈزۈپ، 6 خانىلىق نومۇرنى يېزىڭ.", "ok");
       } catch (err) {
         clearDraftUi();
         setStatus("تەڭشەش باشلانمىدى: " + (err && err.message ? err.message : err), "error");
@@ -660,7 +671,7 @@
       const api = resolveMfaApi(options.getDb);
       const code = digitsOnly($("#mfaOtp") && $("#mfaOtp").value);
       if (!draft || !draft.factorId) {
-        setStatus("ئاۋۋال Authenticator تەڭشەشنى بېسىڭ.", "warn");
+        setStatus("ئاۋۋال «دەلىللىگۈچ ئەپ تەڭشەش» نى بېسىڭ.", "warn");
         return;
       }
       if (code.length !== 6) {
@@ -668,7 +679,7 @@
         return;
       }
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setStatus("MFA API يوق", "error");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       setBusy(true);

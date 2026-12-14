@@ -10,7 +10,7 @@
 <meta name="description" content="باشقۇرۇش تاختىسى — ئىزدەش نەتىجىسىگە چىقمىسۇن.">
 <meta name="robots" content="noindex, follow">
 
-  <link rel="stylesheet" href="admin.css?v=80">
+  <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
 </head>
 <body>
@@ -27,18 +27,18 @@
     <section id="setupPanel" class="admin-card admin-login" hidden>
       <h1>🔧 ئالدى بىلەن بىخەتەر مۇلازىمەتنى ئۇلاش كېرەك</h1>
       <div class="admin-status warn">
-        Admin كىرىشنى ئاددىي HTML پارولى بىلەن قىلمايمىز. بۇ بىخەتەر ئەمەس.
-        بۇ نۇسخا Supabase Auth + Database + Storage ئۈچۈن تەييارلانغان.
+        باشقۇرغۇچى كىرىشنى ئاددىي HTML پارولى بىلەن قىلمايمىز. بۇ بىخەتەر ئەمەس.
+        بۇ نۇسخا Supabase Auth + ساندان + Storage ئۈچۈن تەييارلانغان.
       </div>
       <p>`supabase-config.js?v=22` تېخى تولدۇرۇلمىغان. Supabase نى بىر قېتىم ئۇلىغاندىن كېيىن، پەقەت سىز كىرىپ كىتاب قوشالايسىز.</p>
       <p class="admin-help">ZIP ئىچىدە <b>SUPABASE_SETUP.sql</b> ۋە <b>STEP5_ADMIN_SETUP.md</b> تەييار. كود ئىزدەشنىڭ ھاجىتى يوق.</p>
     </section>
 
     <section id="loginPanel" class="admin-card admin-login" hidden>
-      <h1>🔐 Admin كىرىش</h1>
+      <h1>🔐 باشقۇرغۇچى كىرىش</h1>
       <div id="loginStatus" class="admin-status">پەقەت باشقۇرغۇچى ھېساباتى كىرەلەيدۇ.</div>
       <form id="loginForm" class="admin-form">
-        <label class="admin-wide"><span>Email</span><input id="adminEmail" type="email" autocomplete="username" required></label>
+        <label class="admin-wide"><span>ئېلخەت</span><input id="adminEmail" type="email" autocomplete="username" required></label>
         <label class="admin-wide"><span>پارول</span><input id="adminPassword" type="password" autocomplete="current-password" required></label>
         <button class="admin-primary admin-wide" type="submit">كىرىش</button>
         <button class="admin-secondary admin-wide" id="forgotPasswordBtn" type="button">🔑 پارولنى ئۇنتۇپ قالدىڭىزمۇ؟</button>
@@ -47,7 +47,7 @@
 
     <section id="mfaGatePanel" class="admin-card admin-login" hidden>
       <h1>🔐 2 باسقۇچلۇق دەلىللەش</h1>
-      <div id="mfaGateStatus" class="admin-status">Authenticator دىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
+      <div id="mfaGateStatus" class="admin-status">دەلىللىگۈچ ئەپتىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
       <form id="mfaGateForm" class="admin-form">
         <label class="admin-wide"><span>6 خانىلىق كود</span><input id="mfaGateOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" required></label>
         <button class="admin-primary admin-wide" id="mfaGateSubmit" type="submit">جەزملەش</button>
@@ -56,8 +56,8 @@
     </section>
 
     <section id="idleLockPanel" class="admin-card admin-login" hidden>
-      <h1>🔐 Admin قۇلۇپلانغان</h1>
-      <div id="idleLockStatus" class="admin-status">Authenticator دىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
+      <h1>🔐 باشقۇرغۇچى قۇلۇپلانغان</h1>
+      <div id="idleLockStatus" class="admin-status">دەلىللىگۈچ ئەپتىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
       <form id="idleLockForm" class="admin-form">
         <label class="admin-wide"><span>6 خانىلىق كود</span><input id="idleLockOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" required></label>
         <button class="admin-primary admin-wide" id="idleLockSubmit" type="submit">ئېچىش</button>
@@ -77,7 +77,7 @@
           <button type="button" class="admin-nav-item" data-admin-section="reviews">📝 كىتاب ئىنكاسلىرى</button>
           <button type="button" class="admin-nav-item" data-admin-section="feedback">💬 پىكىرلەر</button>
           <button type="button" class="admin-nav-item" data-admin-section="overview">📊 ئومۇمىي كۆرۈنۈش</button>
-          <button type="button" class="admin-nav-item" data-admin-section="storefront">📢 توربەت مەزمۇنى</button>
+          <button type="button" class="admin-nav-item" data-admin-section="storefront">📢 تور بەت مەزمۇنى</button>
           <button type="button" class="admin-nav-item" data-admin-section="import-covers">📥 ئىمپورت ۋە مۇقاۋا</button>
           <button type="button" class="admin-nav-item" data-admin-section="insights">📈 ستاتىستىكا</button>
           <button type="button" class="admin-nav-item" data-admin-section="customers">👥 ئەزالار</button>
@@ -96,7 +96,7 @@
               <option value="reviews">📝 كىتاب ئىنكاسلىرى</option>
               <option value="feedback">💬 پىكىرلەر</option>
               <option value="overview">📊 ئومۇمىي كۆرۈنۈش</option>
-              <option value="storefront">📢 توربەت مەزمۇنى</option>
+              <option value="storefront">📢 تور بەت مەزمۇنى</option>
               <option value="import-covers">📥 ئىمپورت ۋە مۇقاۋا</option>
               <option value="insights">📈 ستاتىستىكا</option>
               <option value="customers">👥 ئەزالار</option>
@@ -118,7 +118,7 @@
           <form id="bookCategoryCreate" class="book-category-form" hidden>
             <label>تۈر نامى<input id="bookCategoryLabel" maxlength="80" autocomplete="off"></label>
             <label>چوڭ گۇرۇپپا<select id="bookCategoryGroup"></select></label>
-            <label>قىسقىچە، ئىختىيارى<textarea id="bookCategorySummary" maxlength="240" rows="2"></textarea></label>
+            <label>قىسقىچە، ئىختىيارىي<textarea id="bookCategorySummary" maxlength="240" rows="2"></textarea></label>
             <div class="book-category-actions">
               <button class="admin-primary" type="submit">ساقلاش</button>
               <button class="admin-secondary" id="bookCategoryCreateCancel" type="button">بىكار قىلىش</button>
@@ -143,10 +143,10 @@
         </section>
       </div>
       <div id="overviewSection" data-admin-section-panel="overview" hidden>
-      <div id="adminStatus" class="admin-status ok">Admin ھالىتى تەييار.</div>
+      <div id="adminStatus" class="admin-status ok">باشقۇرغۇچى ھالىتى تەييار.</div>
 
       <section class="admin-stats">
-        <div class="admin-stat"><strong id="statAll">0</strong><span>Database دىكى كىتاب</span></div>
+        <div class="admin-stat"><strong id="statAll">0</strong><span>سانداندىكى كىتاب</span></div>
         <div class="admin-stat"><strong id="statActive">0</strong><span>كۆرۈنىدىغان كىتاب</span></div>
         <div class="admin-stat"><strong id="statRecommended">0</strong><span>تەۋسىيە قىلىنغان</span></div>
         <div class="admin-stat" data-book-col="stock"><strong id="statStock">0</strong><span>جەمئىي ئامبار سانى</span></div>
@@ -160,28 +160,28 @@
       <div data-admin-section-panel="system" hidden>
       <section class="admin-card admin-maint-card is-inactive" id="maintenanceCard">
         <h2>🛠 تور بەت ئاسراش ھالىتى</h2>
-        <p class="admin-help">ئاسراش ئوچۇق بولسا ئادەتتىكى زىيارەتچى ۋە ئەزالار كاتالوگنى كۆرەلمەيدۇ. پەقەت ھەقىقىي Admin ھېساباتى تور بەتنى نورمال كۆرەلەيدۇ. بۇ تەڭشەك Database دا ساقلىنىدۇ؛ قايتا ئېلان قىلىش ھاجەتسىز.</p>
+        <p class="admin-help">ئاسراش ئوچۇق بولسا ئادەتتىكى زىيارەتچى ۋە ئەزالار كاتالوگنى كۆرەلمەيدۇ. پەقەت ھەقىقىي باشقۇرغۇچى ھېساباتى تور بەتنى نورمال كۆرەلەيدۇ. بۇ تەڭشەك سانداندا ساقلىنىدۇ؛ قايتا ئېلان قىلىش ھاجەتسىز.</p>
         <div id="maintenanceStatus" class="admin-status">ئاسراش ھالىتى تەكشۈرۈلىۋاتىدۇ...</div>
         <button class="admin-primary" id="maintenanceToggleBtn" type="button" disabled>ئاسراشنى باشلاش</button>
       </section>
       <section class="admin-card" id="mfaCard">
         <h2>🔐 2 باسقۇچلۇق قوغداش</h2>
-        <p class="admin-help">Authenticator ئەپى بىلەن قوشۇمچە قوغداش. تەڭشەلگەن ھېسابات كىرىشتە 6 خانىلىق كود تەلەپ قىلىدۇ. تەڭشەلمىگەن Admin ھازىرچە قۇلۇپلانمايدۇ. پارول ئەسلىگە كەلتۈرۈش ۋە Google كىرىش ئۆزگەرمەيدۇ.</p>
-        <div id="mfaStatus" class="admin-status">تەڭشەلمىگەن — Authenticator تېخى ئۇلانمىغان. Admin نورمال ئىشلەيدۇ.</div>
+        <p class="admin-help">دەلىللىگۈچ ئەپ بىلەن قوشۇمچە قوغداش. تەڭشەلگەن ھېسابات كىرىشتە 6 خانىلىق كود تەلەپ قىلىدۇ. تەڭشەلمىگەن باشقۇرغۇچى ھازىرچە قۇلۇپلانمايدۇ. پارول ئەسلىگە كەلتۈرۈش ۋە Google كىرىش ئۆزگەرمەيدۇ.</p>
+        <div id="mfaStatus" class="admin-status">تەڭشەلمىگەن — دەلىللىگۈچ ئەپ تېخى ئۇلانمىغان. باشقۇرغۇچى نورمال ئىشلەيدۇ.</div>
         <div class="admin-toolbar-group">
-          <button class="admin-primary" id="mfaSetupBtn" type="button">Authenticator تەڭشەش</button>
+          <button class="admin-primary" id="mfaSetupBtn" type="button">دەلىللىگۈچ ئەپ تەڭشەش</button>
           <button class="admin-secondary" id="mfaCleanupBtn" type="button" hidden>قالدۇق تەڭشەكنى تازىلاش</button>
-          <button class="admin-danger" id="mfaRemoveBtn" type="button" hidden>Authenticator نى ئېلىش</button>
+          <button class="admin-danger" id="mfaRemoveBtn" type="button" hidden>دەلىللىگۈچ ئەپنى ئېلىش</button>
         </div>
         <div id="mfaRemoveConfirm" class="admin-mfa-confirm" hidden>
-          <p class="admin-help">راستىنلا ئۆچۈرەمسىز؟ ھازىرچە MFA مەجبۇرىي ئەمەس؛ ئۆچۈرسىڭىزمۇ Admin كىرەلەيسىز.</p>
+          <p class="admin-help">راستىنلا ئۆچۈرەمسىز؟ ھازىرچە ئىككى باسقۇچلۇق دەلىللەش مەجبۇرىي ئەمەس؛ ئۆچۈرسىڭىزمۇ باشقۇرۇش بېتىگە كىرەلەيسىز.</p>
           <div class="admin-toolbar-group">
             <button class="admin-danger" id="mfaRemoveConfirmBtn" type="button">جەزملەش</button>
             <button class="admin-secondary" id="mfaRemoveCancelBtn" type="button">بىكار قىلىش</button>
           </div>
         </div>
         <div id="mfaEnrollPanel" class="admin-mfa-enroll" hidden>
-          <img id="mfaQr" alt="Authenticator QR" width="180" height="180" hidden>
+          <img id="mfaQr" alt="دەلىللىگۈچ ئەپ QR" width="180" height="180" hidden>
           <div class="admin-mfa-enroll-fields">
             <p class="admin-help">ئەپتە قولدا كىرگۈزۈش كودى پەقەت بۇ ئېكراندا. ساقلانمايدۇ.</p>
             <code id="mfaSecret" dir="ltr"></code>
@@ -195,9 +195,9 @@
       </section>
       <section class="admin-card" id="bookStaffCard">
         <h2>👤 كىتاب قوشۇش خادىملىرى</h2>
-        <p class="admin-help">خادىم ئاۋۋال شۇ Email بىلەن نورمال تىزىملاتقان بولۇشى كېرەك. بۇ يەرگە قوشۇش پەقەت چەكلىك «كىتاب قوشۇش خادىمى» ھوقۇقى بېرىدۇ؛ تولۇق Admin قىلمايدۇ.</p>
+        <p class="admin-help">خادىم ئاۋۋال شۇ ئېلخەت بىلەن نورمال تىزىملاتقان بولۇشى كېرەك. بۇ يەرگە قوشۇش پەقەت چەكلىك «كىتاب قوشۇش خادىمى» ھوقۇقى بېرىدۇ؛ تولۇق باشقۇرغۇچى قىلمايدۇ.</p>
         <form id="bookStaffAddForm" class="admin-form">
-          <label class="admin-wide"><span>Email</span><input id="bookStaffEmail" type="email" dir="ltr" autocomplete="off" inputmode="email" placeholder="staff@example.com"></label>
+          <label class="admin-wide"><span>ئېلخەت</span><input id="bookStaffEmail" type="email" dir="ltr" autocomplete="off" inputmode="email" placeholder="staff@example.com"></label>
           <div class="admin-wide"><button class="admin-primary" id="bookStaffAddBtn" type="submit">قوشۇش</button></div>
         </form>
         <div id="bookStaffStatus" class="admin-status">كىتاب قوشۇش خادىملىرى يۈكلىنىدۇ.</div>
@@ -208,7 +208,7 @@
       <div data-admin-section-panel="storefront" hidden>
       <section class="admin-card" id="announcementCard">
         <h2>📢 ئېلان بالدىقى</h2>
-        <p class="admin-help">بۇ يەردىكى ئېلانلار تور بەتنىڭ چوققىسىدىكى قوڭۇر header نىڭ ئاستىدا كۆرۈنىدۇ. پەقەت قوزغىتىلغان ۋە ۋاقتى كەلگەن ئېلانلار ئايلىنىدۇ. بوش قالسا بالداق كۆرۈنمەيدۇ.</p>
+        <p class="admin-help">بۇ يەردىكى ئېلانلار تور بەتنىڭ چوققىسىدىكى قوڭۇر ئۈستۈنكى بالداقنىڭ ئاستىدا كۆرۈنىدۇ. پەقەت قوزغىتىلغان ۋە ۋاقتى كەلگەن ئېلانلار ئايلىنىدۇ. بوش قالسا بالداق كۆرۈنمەيدۇ.</p>
         <div id="announcementStatus" class="admin-status">ئېلانلار تەكشۈرۈلىۋاتىدۇ...</div>
         <form id="announcementSettingsForm" class="admin-form admin-announce-settings">
           <label>
@@ -250,11 +250,11 @@
       </section>
 
       <section class="admin-card" id="heroAdminCard">
-        <h2>🖼 باش بەت Hero باشقۇرۇش</h2>
-        <div id="heroAdminStatus" class="admin-status">Hero تەڭشىكى تەكشۈرۈلىۋاتىدۇ...</div>
+        <h2>🖼 باش بەت رەسىملىرىنى باشقۇرۇش</h2>
+        <div id="heroAdminStatus" class="admin-status">باش بەت رەسىملىرى تەڭشىكى تەكشۈرۈلىۋاتىدۇ...</div>
         <form id="heroForm" class="admin-form admin-hero-form">
           <div class="admin-hero-slots admin-wide">
-            <p class="admin-hero-group-label">Hero رەسىملىرى</p>
+            <p class="admin-hero-group-label">باش بەت رەسىملىرى</p>
             <div class="admin-hero-slot" data-hero-slot="1">
               <p class="admin-hero-slot-title">رەسىم 1</p>
               <div class="admin-hero-slot-row">
@@ -307,7 +307,7 @@
             </select>
           </label>
           <div class="admin-wide">
-            <button class="admin-primary" id="heroSave" type="submit">Hero نى ساقلاش</button>
+            <button class="admin-primary" id="heroSave" type="submit">باش بەت رەسىملىرىنى ساقلاش</button>
           </div>
         </form>
       </section>
@@ -351,7 +351,7 @@
             <button class="admin-primary" id="newBookBtn" type="button">➕ يېڭى كىتاب قوشۇش</button>
             <button class="admin-secondary" id="importCsvBtn" type="button">📄 CSV / Excel كىرگۈزۈش</button>
             <a class="admin-secondary" id="downloadImportTemplate" href="admin-import-template.csv" download>⬇️ ئۆرنەك CSV</a>
-            <button class="admin-secondary" id="importStaticBtn" type="button">📥 ھازىرقى كىتابلارنى Database قا كىرگۈزۈش</button>
+            <button class="admin-secondary" id="importStaticBtn" type="button">📥 ھازىرقى كىتابلارنى ساندانغا كىرگۈزۈش</button>
           </div>
         </div>
         <div class="admin-filter-row">
@@ -573,7 +573,7 @@
         <h2>🚩 دوكلات قىلىنغان مەزمۇنلار</h2>
         <p class="admin-help">ئەزالار دوكلات قىلغان ئىنكاس ۋە جاۋابلار. «مەزمۇننى يوشۇرۇش» مەزمۇننى ئاممىغا كۆرسەتمەيدۇ؛ ئىنكاس ۋە ئەزا ھېسابى ئۆچمەيدۇ. بۇ تىزىملىك پەقەت 2-باسقۇچلۇق دەلىللەنگەن باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
         <div class="admin-review-filters" role="group" aria-label="دوكلات ھالىتى">
-          <button type="button" data-report-status="open" aria-pressed="true">ئېچىق</button>
+          <button type="button" data-report-status="open" aria-pressed="true">ئوچۇق</button>
           <button type="button" data-report-status="resolved" aria-pressed="false">بىر تەرەپ قىلىنغان</button>
         </div>
         <p id="contentReportsRetention" class="admin-help" role="status"></p>
@@ -589,7 +589,7 @@
 
       <section class="admin-card" id="websiteFeedbackCard" data-admin-section-panel="feedback" hidden>
         <h2>💬 پىكىرلەر</h2>
-        <p class="admin-help">ئەزالار يوللىغان توربەت پىكرى. بۇ تىزىملىك پەقەت باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
+        <p class="admin-help">ئەزالار يوللىغان تور بەت پىكرى. بۇ تىزىملىك پەقەت باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
         <div id="websiteFeedbackStatus" class="admin-status" role="status"></div>
         <div id="websiteFeedbackList"></div>
         <button id="websiteFeedbackRetry" class="admin-secondary" type="button" hidden>قايتا سىناش</button>
@@ -632,7 +632,7 @@
             <h2 class="admin-section-title">تور بەت ئىشلىتىش سانلىق مەلۇماتى</h2>
           </div>
           <div class="admin-toolbar-group">
-            <select id="analyticsRange" class="admin-search" aria-label="Analytics ۋاقىت دائىرىسى">
+            <select id="analyticsRange" class="admin-search" aria-label="ستاتىستىكا ۋاقىت دائىرىسى">
               <option value="7">ئاخىرقى 7 كۈن</option>
               <option value="30" selected>ئاخىرقى 30 كۈن</option>
               <option value="90">ئاخىرقى 90 كۈن</option>
@@ -686,7 +686,7 @@
         <p class="admin-help" id="analyticsZeroSearchesNote" hidden></p>
         <p class="admin-help admin-analytics-sub">بەت زىيارىتى: <strong id="analyticsPageViews">—</strong> — ھەر بەت ئېچىلىشى؛ سېتىش ئەمەس. <span id="analyticsUnknownSearches"></span></p>
         <div class="admin-analytics-funnel" id="analyticsFunnel" aria-label="ئىشلىتىش يولى">
-          <h3 id="analyticsFunnelTitle">يوسۇن (Views → سېۋەت → WhatsApp چېكىش)</h3>
+          <h3 id="analyticsFunnelTitle">يوسۇن (كۆرۈش → سېۋەت → WhatsApp چېكىش)</h3>
           <div class="admin-analytics-funnel-steps" id="analyticsFunnelSteps"></div>
           <p class="admin-help" id="analyticsFunnelNote">WhatsApp چېكىش = زاكاز مەقسىتى. تاماملانغان سېتىش ئەمەس.</p>
         </div>
@@ -1260,21 +1260,23 @@
       <h2>📄 توپلام كىرگۈزۈش</h2>
       <button id="closeImportModal" type="button">✕</button>
     </div>
-    <p class="admin-help">Excel/CSV دا پەقەت كىتاب ئۇچۇرى بولىدۇ. <strong>cover_file</strong> ستونىغا رەسىمنىڭ ھۆججەت نامى يېزىلىدۇ (مەسىلەن 001.jpg) — رەسىمنى Excel ئىچىگە قىستۇرماڭ. مۇقاۋا رەسىملىرىنى تۆۋەندىن ئايرىم، كۆپ تاللاڭ؛ ھۆججەت نامى جەدۋەلدىكى cover_file بىلەن ئوخشاش بولسۇن. جەزملەشتۈرمىگۈچە Database غا يېزىلمايدۇ ۋە رەسىم يۈكلەنمەيدۇ. ISBN تەكرار بولسا تاللىشىڭىز بويىچە؛ ئىسىم+ئاپتور تەكرار بولسا يېڭى كىتاب قوشۇلمايدۇ.</p>
+    <p class="admin-help">Excel/CSV دا پەقەت كىتاب ئۇچۇرى بولىدۇ. <strong>cover_file</strong> ستونىغا رەسىمنىڭ ھۆججەت نامى يېزىلىدۇ (مەسىلەن 001.jpg) — رەسىمنى Excel ئىچىگە قىستۇرماڭ. مۇقاۋا رەسىملىرىنى تۆۋەندىن ئايرىم، كۆپ تاللاڭ؛ ھۆججەت نامى جەدۋەلدىكى cover_file بىلەن ئوخشاش بولسۇن. جەزملەشتۈرمىگۈچە ساندانغا يېزىلمايدۇ ۋە رەسىم يۈكلەنمەيدۇ. ISBN تەكرار بولسا تاللىشىڭىز بويىچە؛ ئىسىم+ئاپتور تەكرار بولسا يېڭى كىتاب قوشۇلمايدۇ.</p>
     <div id="importStatus" class="admin-status">CSV ياكى Excel (.xlsx) تاللاڭ.</div>
     <div id="importUnsupportedNote" class="admin-status warn" hidden></div>
     <div class="admin-toolbar-group">
-      <input id="importFile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      <label class="admin-secondary admin-hero-file-label admin-import-file-label">ھۆججەت تاللاش<input id="importFile" type="file" data-file-status="importFileStatus" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <span id="importFileStatus" class="admin-book-meta">ھۆججەت تاللانمىدى</span>
       <a class="admin-secondary" href="admin-import-template.csv" download>⬇️ ئۆرنەك CSV</a>
     </div>
     <label class="admin-wide" style="margin-top:12px"><span>مۇقاۋا رەسىملىرى (كۆپ ھۆججەت، پەقەت رەسىم)</span>
-      <input id="importCoverFiles" type="file" accept="image/*" multiple>
+      <label class="admin-secondary admin-hero-file-label admin-import-file-label">ھۆججەت تاللاش<input id="importCoverFiles" type="file" data-file-status="importCoverFilesStatus" accept="image/*" multiple></label>
+      <span id="importCoverFilesStatus" class="admin-book-meta">ھۆججەت تاللانمىدى</span>
     </label>
     <p class="admin-help">ئالدىن كۆرۈشتە ھەر قۇرنىڭ مۇقاۋا ھالىتى كۆرۈنىدۇ: ماس كەلدى / رەسىم تېپىلمىدى / تەكرار نام / تەلەپ قىلىنمىدى.</p>
-    <div id="importBackupNote" class="admin-status warn">چوڭ كىرگۈزۈشتىن بۇرۇن Database زاپاس قىلىڭ. Database زاپىسىدا Supabase Storage مۇقاۋا رەسىملىرى بولمايدۇ — ئەسلى رەسىملەرنى ئايرىم ساقلاڭ. بۇ ئەسكەرتىش پەقەت ئۇچۇر؛ زاپاس تەكشۈرۈلمەيدۇ.</div>
+    <div id="importBackupNote" class="admin-status warn">چوڭ كىرگۈزۈشتىن بۇرۇن ساندان زاپاس قىلىڭ. ساندان زاپىسىدا Supabase Storage مۇقاۋا رەسىملىرى بولمايدۇ — ئەسلى رەسىملەرنى ئايرىم ساقلاڭ. بۇ ئەسكەرتىش پەقەت ئۇچۇر؛ زاپاس تەكشۈرۈلمەيدۇ.</div>
     <label class="admin-wide" style="margin-top:12px"><span>ISBN تەكرار بولسا</span>
       <select id="importDupIsbn">
-        <option value="skip">ئۆتكۈزۈش (Skip)</option>
+        <option value="skip">ئۆتكۈزۈۋېتىش</option>
         <option value="new">يېڭى كىتاب قىلىپ كىرگۈزۈش</option>
         <option value="update">مەۋجۇت كىتابنى يېڭىلاش (ISBN توغرا ماسلاشسا)</option>
       </select>
@@ -1319,10 +1321,10 @@
 <script defer src="kutadgu-stock.js?v=4"></script>
 <script defer src="admin-book-write.js?v=2"></script>
 <script defer src="admin-book-quality.js?v=2"></script>
-<script defer src="admin-catalog-productivity.js?v=6"></script>
+<script defer src="admin-catalog-productivity.js?v=7"></script>
 <script defer src="admin-bulk-price.js?v=3"></script>
 <script defer src="admin-original-price.js?v=5"></script>
-<script defer src="admin-price-history.js?v=3"></script>
+<script defer src="admin-price-history.js?v=4"></script>
 <script defer src="catalog-bibliography.js?v=3"></script>
 <script defer src="catalog-credits.js?v=3"></script>
 <script defer src="kutadgu-analytics-core.js?v=15"></script>
@@ -1330,26 +1332,26 @@
 <script defer src="admin-import-covers.js?v=1"></script>
 <script defer src="admin-cover-repair.js?v=2"></script>
 <script defer src="admin-import-intake.js?v=1"></script>
-<script defer src="admin-mfa.js?v=4"></script>
-<script defer src="admin-idle.js?v=6"></script>
+<script defer src="admin-mfa.js?v=7"></script>
+<script defer src="admin-idle.js?v=8"></script>
 <script defer src="kutadgu-shop-hours.js?v=1"></script>
 <script defer src="admin-shop-hours.js?v=1"></script>
-<script defer src="admin-hero.js?v=7"></script>
+<script defer src="admin-hero.js?v=8"></script>
 <script defer src="kutadgu-book-entry-suggest.js?v=2"></script>
 <script defer src="admin-save-guard.js?v=1"></script>
 <script defer src="kutadgu-cover-availability.js?v=1"></script><script defer src="kutadgu-cover-variants.js?v=5"></script><script defer src="kutadgu-cover-image.js?v=5"></script>
   <script defer src="admin-book-reviews.js?v=7"></script>
   <script defer src="admin-feedback.js?v=2"></script>
-  <script defer src="admin-content-reports.js?v=1"></script>
-  <script defer src="kutadgu-book-categories.js?v=1"></script>
-  <script defer src="admin-book-categories.js?v=8"></script>
+  <script defer src="admin-content-reports.js?v=2"></script>
+  <script defer src="kutadgu-book-categories.js?v=2"></script>
+  <script defer src="admin-book-categories.js?v=9"></script>
   <script defer src="admin-volume-groups.js?v=17"></script>
   <script defer src="kutadgu-member-page-label.js?v=1"></script>
   <script defer src="kutadgu-reading-admin-core.js?v=5"></script>
   <script defer src="kutadgu-search-rank.js?v=1"></script>
-  <script defer src="admin-reading-flow.js?v=7"></script>
+  <script defer src="admin-reading-flow.js?v=8"></script>
   <script defer src="admin-reading.js?v=5"></script>
-  <script defer src="admin.js?v=132"></script>
+  <script defer src="admin.js?v=136"></script>
   <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

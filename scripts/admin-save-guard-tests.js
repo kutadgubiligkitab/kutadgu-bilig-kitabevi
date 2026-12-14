@@ -115,7 +115,7 @@ test("save UI names the steps and does not retry a timed-out write", () => {
   assert.match(adminHtml, /id="bookSaveStatus"/);
   assert.match(adminHtml, /admin-save-guard\.js\?v=1/);
   const save = slice(adminJs, "async function saveBook(e){", "async function toggleActive(id){");
-  assert.match(save, /if\(saveInFlight\)return/);
+  assert.match(save, /if\(saveInFlight\|\|bookDescriptionValidation\)return/);
   assert.match(save, /const attempt=\+\+saveAttempt/);
   assert.match(save, /coverFormEpoch!==coverEpochAtSave/);
   assert.match(save, /live===coverFile/);
@@ -131,9 +131,12 @@ test("save UI names the steps and does not retry a timed-out write", () => {
   assert.match(confirmFn, /ئوخشاش مۇقاۋا جەزملەنمىسى كۈتۈلىۋاتىدۇ/);
   assert.match(save, /BOOK_WRITE_MS,"write"/);
   assert.doesNotMatch(save, /isSaveTimeout\([^)]*\)[\s\S]{0,80}runPersist/);
-  const releaseAt = save.indexOf("releaseSaveUi();\n    await refreshCatalogAfterSave(attempt);");
-  const failedAt = save.indexOf("ساقلاش مەغلۇپ بولدى");
-  assert.ok(releaseAt > 0 && failedAt > releaseAt);
+  const saveLf = save.replace(/\r\n/g, "\n");
+  const releaseAt = saveLf.indexOf("releaseSaveUi();\n    if(attempt!==saveAttempt)return;");
+  const refreshAt = saveLf.indexOf("await refreshCatalogAfterSave(attempt);");
+  const failedAt = saveLf.lastIndexOf("ساقلاش مەغلۇپ بولدى");
+  assert.ok(releaseAt > 0 && refreshAt > releaseAt);
+  assert.ok(failedAt > releaseAt);
   const refresh = slice(adminJs, "async function refreshCatalogAfterSave(attempt){", "async function saveBook(e){");
   assert.match(refresh, /loadBooks\(\{signal,reportFailure:true\}\)/);
   assert.match(refresh, /loadStats\(\{signal,reportFailure:true\}\)/);

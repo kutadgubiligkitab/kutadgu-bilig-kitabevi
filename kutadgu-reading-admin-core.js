@@ -110,7 +110,7 @@
     else if(st==="prepared"&&p.intent)state="publishing";
     else if(st==="prepared")state="ready";
     else state="empty";
-    const labels={published:"ئوقۇشقا قوشۇلدى",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — كۆرسىتىلمىدى",hidden:"يوشۇرۇلغان",empty:"PDF يوق"};
+    const labels={published:"ئېلان قىلىنغان",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — كۆرسىتىلمىدى",hidden:"يوشۇرۇلغان",empty:"PDF يوق"};
     const tones={published:"ok",working:"busy",publishing:"busy",failed:"warn",ready:"idle",hidden:"idle",empty:"idle"};
     return {state,tone:tones[state],label:labels[state],
       canRetry:state==="failed"&&st==="failed",

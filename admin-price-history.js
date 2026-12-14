@@ -18,7 +18,7 @@ const WRONG_BOOK_ERROR="تارىخ قۇرى بۇ كىتابقا تەۋە ئەم�
 const INVALID_ROLLBACK_ERROR="قايتۇرۇلىدىغان باھا ئىناۋەتسىز.";
 const MISSING_HISTORY_ERROR="تارىخ قۇرى تېپىلمىدى.";
 const MISSING_BOOK_ERROR="كىتاب تېپىلمىدى.";
-const MISSING_TABLE_ERROR="باھا تارىخى جەدۋىلى تېخى Database دا يوق. STAGE65_PRICE_HISTORY.sql نى Supabase SQL Editor دا Run قىلىڭ.";
+const MISSING_TABLE_ERROR="باھا تارىخى جەدۋىلى تېخى سانداندا يوق. STAGE65_PRICE_HISTORY.sql نى Supabase SQL Editor دا ئىجرا قىلىڭ.";
 const HISTORY_COLUMNS=["id","book_id","old_price","new_price","change_kind","changed_at"];
 
 function roundMoney(value){

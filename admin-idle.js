@@ -251,7 +251,7 @@
         : (options.getDb && options.getDb() && options.getDb().auth && options.getDb().auth.mfa) ||
           (typeof globalThis !== "undefined" ? globalThis.__kutadguMfaApi : null);
       if (!api || typeof api.challengeAndVerify !== "function") {
-        setStatus("MFA API يوق", "error");
+        setStatus("ئىككى باسقۇچلۇق دەلىللەش API يوق", "error");
         return;
       }
       busy = true;
@@ -261,7 +261,7 @@
         if (typeof Mfa.ensurePrimarySessionReady === "function") {
           const ready = await Mfa.ensurePrimarySessionReady(options.getDb);
           if (!ready.ok) {
-            const category = ready.reason === "network" ? "network" : "session";
+            const category = ready.reason === "network" ? "network" : ready.reason === "refresh_rejected" ? "tab_conflict" : "session";
             const msg = typeof Mfa.mfaGateMessage === "function"
               ? Mfa.mfaGateMessage(category)
               : (category === "network"
@@ -281,7 +281,7 @@
         const factor = typeof choose === "function" ? choose(classified.verified) : (classified.verified && classified.verified[0]) || null;
         const factorId = Mfa.factorId || function (f) { return String((f && (f.id || f.factorId)) || ""); };
         if (!factor || !factorId(factor)) {
-          setStatus("تەڭشەلگەن Authenticator تېپىلمىدى. چىقىش ياكى قايتا كىرىڭ.", "warn");
+          setStatus("تەڭشەلگەن دەلىللىگۈچ ئەپ تېپىلمىدى. چىقىش ياكى قايتا كىرىڭ.", "warn");
           return;
         }
         const res = await api.challengeAndVerify({ factorId: factorId(factor), code: code });
@@ -309,6 +309,8 @@
           : { category: "invalid_otp" };
         if (classifiedErr.category === "invalid_otp") {
           setStatus("كود توغرا ئەمەس. قايتا سىناڭ — سىز چىقىرىلمايسىز.", "error");
+        } else if (classifiedErr.category === "tab_conflict") {
+          setStatus(typeof Mfa.mfaGateMessage === "function" ? Mfa.mfaGateMessage("tab_conflict") : "باشقا كۆزنەكلەرنى تاقاپ، قايتا كىرىڭ", "error");
         } else if (classifiedErr.category === "session") {
           setStatus(typeof Mfa.mfaGateMessage === "function" ? Mfa.mfaGateMessage("session") : "كىرىش ۋاقتى توشتى. قايتا كىرىڭ.", "error");
         } else if (classifiedErr.category === "network") {

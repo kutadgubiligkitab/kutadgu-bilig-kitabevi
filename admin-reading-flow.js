@@ -9,7 +9,7 @@
   const TXT={
     pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"ۋاز كېچىش",retry:"قايتا سىناش",view:"كۆرۈش",
     matches:"دۇكاندا بار كىتابلار",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
-    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇتۇشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
+    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
     uploading:"يۈكلىنىۋاتىدۇ",preparing:"تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ئالىدۇ، بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",publishing:"ئېلان قىلىنىۋاتىدۇ…",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
     queueNext:"كېيىنكى ھۆججەت:",queueDone:"ھەممە ھۆججەت يوللىنىپ بولدى.",
@@ -258,7 +258,7 @@
   const OPS_TXT={
     publish:"ئېلان قىلىش",del:"ئۆچۈرۈش",
     publishConfirm:"بۇ ئەسەرنى خېرىدارلارغا ئوچۇق قىلىسىزمۇ؟ سەھىپىلەر ئاساسىي مۇلازىمېتىرغا كۆچۈرۈلىدۇ، تەكشۈرۈلگەندىن كېيىن سىناق نۇسخىسى ئۆچۈرۈلىدۇ.",
-    deleteConfirm:"بۇ سىناق ئەسىرىنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
+    deleteConfirm:"\"TITLE\" ناملىق سىناق ئەسەرنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
     failed:"مەشغۇلات مەغلۇب بولدى. قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ.",
     codes:{
       forbidden:"ھوقۇق يوق ياكى كىرىش تەكشۈرۈشى تاماملانمىدى.",
@@ -286,6 +286,7 @@
       confirmation_required:"جەزملەش تەلەپ قىلىنىدۇ.",
       public_edition_protected:"بۇ ئەسەرنى ئۆزگەرتكىلى ياكى ئۆچۈرگىلى بولمايدۇ.",
       storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سىناق ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى.",
+      reading_admin_service_key_missing:"ئۆچۈرۈش مۇلازىمېتىرىدا مەخپىي ئاچقۇچ تەڭشەلمىگەن (SUPABASE_SECRET_KEY). ئەسەر ئۆچۈرۈلمىدى.",
       delete_failed:"ئۆچۈرگەندە خاتالىق يۈز بەردى."
     }
   };
@@ -301,11 +302,15 @@
     }catch(e){return OPS_TXT.network}
     let body=null;try{body=await res.json()}catch(e){}
     if(res.ok)return body&&body.warning?"!"+(OPS_WARN[body.warning]||body.warning):"";
-    if(body&&body.rolledBack)return (OPS_TXT.codes[body.code]||OPS_TXT.failed);
-    return OPS_TXT.codes[(body&&body.code)||""]||OPS_TXT.failed;
+    // The Worker sends the reason in "error" for admin refusals and in "code" for database results; show whichever is set.
+    const code=(body&&(body.code||body.error))||"";
+    if(body&&body.rolledBack)return (OPS_TXT.codes[code]||OPS_TXT.failed);
+    return OPS_TXT.codes[code]||OPS_TXT.failed;
   }
+  var AUDIENCE_LABELS={preview:"سىناق (پەقەت سىناق مۇلازىمېتىرىدا)",public:"ئوچۇق (خېرىدارلار كۆرەلەيدۇ)"};
   function rowHtml(p){
     const d=Core.describe(p),v=p.version||{};
+    const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
     if(p.audience==="preview"&&p.status==="published"&&d.state==="published")acts.push('<button type="button" class="admin-primary" data-row="publish">'+OPS_TXT.publish+'</button>');
     if(p.audience==="preview")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
@@ -318,9 +323,24 @@
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small></span>'+
       '<span class="rf-chip" data-tone="'+d.tone+'">'+esc(d.label)+'</span>'+
+      (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[audience])+'</span>':'')+
       '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
+  // Edition covers are not stored on the edition: when the edition has no cover of its own, use the linked book's catalog cover.
+  async function fillMissingCovers(list){
+    const A=api();
+    const missing=(list||[]).filter(function(p){return p&&!p.cover&&p.bookId});
+    if(!missing.length||!A||!A.db)return;
+    const ids=Array.from(new Set(missing.map(function(p){return String(p.bookId)})));
+    try{
+      const r=await A.db.from("books").select("id,image_url").in("id",ids);
+      if(r.error||!Array.isArray(r.data))return;
+      const byId={};
+      r.data.forEach(function(b){if(b&&b.image_url)byId[String(b.id)]=b.image_url});
+      missing.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
+    }catch(e){}
+  }
   function createList(host,opts){
     const A=api();let timer=null,rows=[];
     async function load(){
@@ -329,6 +349,7 @@
       const r=opts&&opts.editionId?await A.rpc("reading_admin_progress",{p_edition_id:opts.editionId}):await A.rpc("reading_admin_books",{p_limit:200});
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.errorText(r.error.code==="42501"?"forbidden":""))+'</p>';return}
       rows=opts&&opts.editionId?[r.data]:(r.data||[]);
+      await fillMissingCovers(rows);
       const title=opts&&opts.editionId?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       host.innerHTML=rows.length?title+'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':title+'<p class="admin-help">'+TXT.noQueue+'</p>';
       if(rows.some(p=>["working","publishing"].includes(Core.describe(p).state)))timer=setTimeout(load,6000);
@@ -342,7 +363,7 @@
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
       if(act==="publish"&&!window.confirm(OPS_TXT.publishConfirm))return;
-      if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm))return;
+      if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm.replace("TITLE",p.title||"")))return;
       b.disabled=true;
       let err=null;
       try{

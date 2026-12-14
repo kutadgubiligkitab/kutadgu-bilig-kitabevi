@@ -36,7 +36,7 @@
     other: "باشقا"
   };
   var STATUS_LABELS = {
-    open: "ئېچىق",
+    open: "ئوچۇق",
     dismissed: "رەت قىلىنغان (مەزمۇن قالدى)",
     content_removed: "مەزمۇن يوشۇرۇلدى",
     author_restricted: "مەزمۇن يوشۇرۇلدى، ئاپتور چەكلەندى"

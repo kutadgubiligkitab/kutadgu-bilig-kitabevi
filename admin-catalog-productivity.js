@@ -260,7 +260,7 @@ function buildBulkPatch(action,values,opts={}){
   }else if(act==="stock_status"){
     return {ok:false,error:"ئامبار ھالىتى ساقلىمايدۇ؛ پەقەت ئامبار سانىدىن ھاسىل قىلىنىدۇ."};
   }else if(act==="stock"){
-    if(!present.has("stock")&&opts.stockSupported!==true)return {ok:false,error:"stock يوق"};
+    if(!present.has("stock")&&opts.stockSupported!==true)return {ok:false,error:"ئامبار سانى يوق"};
     const parsed=Stock.parseAdminStock?Stock.parseAdminStock(values&&values.stock):null;
     if(parsed){
       if(!parsed.ok)return parsed;
@@ -274,7 +274,7 @@ function buildBulkPatch(action,values,opts={}){
       valueLabel=String(n);
     }
   }else if(act==="publisher"){
-    if(!present.has("publisher")&&opts.publisherSupported!==true)return {ok:false,error:"publisher يوق"};
+    if(!present.has("publisher")&&opts.publisherSupported!==true)return {ok:false,error:"نەشرىيات يوق"};
     patch={publisher:String(values&&values.publisher||"").trim()};
     valueLabel=patch.publisher||"(بوش)";
   }else if(act==="recommended_on"){patch={is_recommended:true};valueLabel="قوزغىتىلغان"}

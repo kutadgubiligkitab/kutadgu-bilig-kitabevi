@@ -106,9 +106,13 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   const serviceKey = env.SUPABASE_SECRET_KEY;
-  if (isPreviewWorker(env) || !target || !env.READING_SOURCE || typeof env.READING_SOURCE.list !== "function" || !serviceKey) {
-    return fail(503, "reading_admin_unconfigured");
-  }
+  // Preview may run only delete, for its own preview editions (the owner's manual test). Publish and cleanup stay refused on preview.
+  // On preview the preview bucket is also the source for the delete's file cleanup.
+  const previewDelete = isPreviewWorker(env) && parts[1] === "delete";
+  if (isPreviewWorker(env) && !previewDelete) return fail(503, "reading_admin_unconfigured");
+  const source = previewDelete ? target : env.READING_SOURCE;
+  if (!target || !source || typeof source.list !== "function") return fail(503, "reading_admin_unconfigured");
+  if (!serviceKey) return fail(503, "reading_admin_service_key_missing");
   let body = null;
   try { body = await request.json(); } catch (err) { body = null; }
   const dryRun = !!(body && body.dryRun === true);
@@ -120,7 +124,7 @@ async function handleAdmin(request, env, deps, parts, method) {
   const ops = {
     rpc: function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); },
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
-    source: env.READING_SOURCE,
+    source: source,
     target: target,
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };

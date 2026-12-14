@@ -23,7 +23,7 @@ const RUNNER_TOKEN = "e2e-runner-token-0123456789abcdef0123456789";
 const DISPATCH_SECRET = "mock-dispatch-token-not-a-real-secret";
 const PREVIEW_KEY = "e2e-preview-key-0123456789abcdef0123456789";
 const ADMIN = "22222222-2222-4222-8222-222222222222";
-const DONE = "ئوقۇشقا قوشۇلدى";
+const DONE = "ئېلان قىلىنغان";
 const results = [];
 const pass = (name, detail) => { results.push(name); console.log("PASS " + name + (detail ? " — " + detail : "")); };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-d", DB, "-tA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();

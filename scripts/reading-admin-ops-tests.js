@@ -809,6 +809,20 @@ test("7 route: publish needs confirm; preview refuses; GET refused; cleanup retr
   assert.strictEqual((await api.handleReading(mk({ confirm: true }, "POST", cleanupUrl), { ...env, READING_DISABLED: "1" }, { fetchImpl })).status, 503);
 });
 
+test("8 preview: delete passes the preview guard and reaches the admin check; publish stays refused; missing service key has its own reason", async () => {
+  const previewEnv = { KUTADGU_HOST_MODE: "preview", READING: bucket(), SUPABASE_SECRET_KEY: "k" };
+  const mk = (body, url) => new Request(url, { method: "POST", headers: { Authorization: "Bearer t0k", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const delUrl = "https://www.example.test/api/reading/admin/delete/" + EDITION;
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({ code: "42501" }) });
+  // Before the fix this returned 503 reading_admin_unconfigured for every preview admin action.
+  const r = await api.handleReading(mk({ confirm: true }, delUrl), previewEnv, { fetchImpl: denied });
+  assert.strictEqual(r.status, 403, "preview delete reaches the admin check instead of a 503");
+  assert.strictEqual((await api.handleReading(mk({ confirm: true }, "https://www.example.test/api/reading/admin/publish/" + EDITION), previewEnv, { fetchImpl: denied })).status, 503, "publish stays off on preview");
+  const noKey = await api.handleReading(mk({ confirm: true }, delUrl), { ...previewEnv, SUPABASE_SECRET_KEY: undefined }, { fetchImpl: denied });
+  assert.strictEqual(noKey.status, 503);
+  assert.strictEqual((await noKey.json()).error, "reading_admin_service_key_missing");
+});
+
 // SQL rules: the migration file contains each rule.
 const sql = fs.readFileSync(path.join(__dirname, "..", "STAGE148_READING_ADMIN_PUBLISH_DELETE.sql"), "utf8");
 
