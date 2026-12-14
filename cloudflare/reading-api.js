@@ -104,6 +104,8 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (!token) return fail(401, "unauthorized");
   if (method !== "POST") return fail(405, "method_not_allowed");
   if (parts.length === 2 && parts[1] === "sign-covers") return await handleSignCovers(request, env, fetchImpl, token);
+  if (parts.length === 2 && parts[1] === "lock") return await handleAdminLock(request, env, fetchImpl, token);
+  if (parts.length === 2 && parts[1] === "notice") return await handleAdminNotice(request, env, fetchImpl, token);
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   const serviceKey = env.SUPABASE_SECRET_KEY;
@@ -212,7 +214,10 @@ function summaryOf(item, base) {
     bookId: item.bookId == null ? null : item.bookId,
     pageCount: item.pageCount,
     // When the edition was first published (Stage 147). Null until that stage is applied: the app then shows no 'new' label.
-    firstPublishedAt: typeof item.firstPublishedAt === "string" ? item.firstPublishedAt : null
+    firstPublishedAt: typeof item.firstPublishedAt === "string" ? item.firstPublishedAt : null,
+    // Stage 149: a locked edition stays in the list (so the app can show it with a lock) but its pages are refused with 423.
+    locked: item.locked === true,
+    lockedNote: item.locked === true ? (String(item.lockedNote || "").trim() || null) : null
   };
 }
 
@@ -481,6 +486,7 @@ async function handlePublic(request, env, deps, parts, method) {
     const r = await editionRead(fetchImpl, pk, "edition", { p_key: pk, p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
+    if (r.body.locked === true) return fail(423, "edition_locked");
     const signedIds = (r.body.pages || []).slice(0, MANIFEST_SIGNED_PAGES).map((p) => p.id);
     const limited = await meterPages(env, request, parts[1], signedIds);
     if (limited) return limited;
@@ -496,6 +502,7 @@ async function handlePublic(request, env, deps, parts, method) {
     const r = await editionRead(fetchImpl, pk, "edition", { p_key: pk, p_edition_key: parts[1] });
     if (!r.ok) return fail(502, "backend_error");
     if (!r.body) return fail(404, "not_found");
+    if (r.body.locked === true) return fail(423, "edition_locked");
     const windowIds = (r.body.pages || []).filter((p) => p.number >= from && p.number <= to).map((p) => p.id);
     const limited = await meterPages(env, request, parts[1], windowIds);
     if (limited) return limited;
@@ -656,6 +663,65 @@ async function handleStaff(request, env, deps, parts, method) {
   return fail(404, "not_found");
 }
 
+// ---- Stage 149: notice, reader counts, lock ----------------------------------------------------------------------------------
+async function handleNotice(request, env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const method = String(request.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return fail(405, "method_not_allowed");
+  const r = await rpc(fetchImpl, "reading_public_notice", {}, null);
+  if (!r.ok || !r.body || typeof r.body !== "object") return fail(502, "backend_error");
+  const text = typeof r.body.message === "string" ? r.body.message.trim().slice(0, 500) : "";
+  const shown = r.body.active === true && text !== "";
+  const cache = previewKeyOf(env) ? "private, no-store" : "public, max-age=60";
+  return json(200, { active: shown, message: shown ? text : null }, { "Cache-Control": cache });
+}
+
+// One reader view per device per edition per UTC day. The stored key is an HMAC of (device, edition, day) under the Worker's
+// signing secret: the raw device id is never written, and the key cannot be reversed or linked across days.
+async function handleView(request, env, deps, editionKey) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const now = (deps && deps.now) ? deps.now() : Date.now();
+  const method = String(request.method || "GET").toUpperCase();
+  if (method !== "POST") return fail(405, "method_not_allowed");
+  if (!ID_RE.test(editionKey)) return fail(404, "not_found");
+  const device = request.headers.get("X-Reading-Device") || "";
+  if (!DEVICE_RE.test(device)) return fail(400, "bad_device");
+  const secret = urlSecretOf(env);
+  const nothing = new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  if (!secret) return nothing;
+  // A loose per-address cap on counting only (a counted read is never shown to the reader). Failure to count is silent.
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const day = new Date(now).toISOString().slice(0, 10);
+  const sessionHash = await hmacHex(secret, "view|" + editionKey + "|" + day + "|" + device);
+  const limit = await meterCall(env, "v:" + ip, { owner: globalThis.crypto.randomUUID(), edition: editionKey, pages: [sessionHash], minuteLimit: 30, hourLimit: 300 });
+  if (!limit.ok) return nothing;
+  await rpc(fetchImpl, "reading_record_view", { p_edition_key: editionKey, p_session_hash: sessionHash }, null);
+  return nothing;
+}
+
+async function handleAdminLock(request, env, fetchImpl, token) {
+  if (isPreviewWorker(env)) return fail(503, "reading_admin_unconfigured");
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  const note = body && body.note != null ? String(body.note) : null;
+  if (!body || typeof body.editionId !== "string" || !UUID_RE.test(body.editionId) || typeof body.locked !== "boolean" || (note !== null && note.length > 200)) {
+    return fail(400, "invalid_request");
+  }
+  const r = await rpc(fetchImpl, "reading_admin_lock", { p_edition_id: body.editionId, p_locked: body.locked, p_note: note }, token);
+  if (!r.ok) return rpcFailure(r);
+  return json(200, r.body);
+}
+
+async function handleAdminNotice(request, env, fetchImpl, token) {
+  if (isPreviewWorker(env)) return fail(503, "reading_admin_unconfigured");
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  if (!body || typeof body.active !== "boolean" || typeof body.body !== "string" || body.body.length > 500) return fail(400, "invalid_request");
+  const r = await rpc(fetchImpl, "reading_admin_set_notice", { p_active: body.active, p_body: body.body }, token);
+  if (!r.ok) return rpcFailure(r);
+  return json(200, r.body);
+}
+
 // Kill switch: the Worker variable or secret READING_DISABLED set to "1" or "true" turns every /api/reading route off. It is checked
 // before any other reading logic (no meter, no R2, no signing). Unset or any other value leaves reading on.
 function readingDisabled(env) {
@@ -681,6 +747,8 @@ async function handleReading(request, env, deps) {
     return fail(503, "reading_disabled");
   }
   try {
+    if (decoded.length === 1 && decoded[0] === "notice") return await handleNotice(request, env, deps);
+    if (decoded.length === 3 && decoded[0] === "editions" && decoded[2] === "view") return await handleView(request, env, deps, decoded[1]);
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
     if (decoded[0] === "admin") return await handleAdmin(request, env, deps, decoded, method);

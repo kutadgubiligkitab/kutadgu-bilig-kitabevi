@@ -13,6 +13,8 @@
     uploading:"يۈكلىنىۋاتىدۇ",preparing:"تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ئالىدۇ، بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",publishing:"ئېلان قىلىنىۋاتىدۇ…",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
     queueNext:"كېيىنكى ھۆججەت:",queueDone:"ھەممە ھۆججەت يوللىنىپ بولدى.",
+    lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
+    noticeTitle:"ئوقۇش بەتكۈسىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلاش مەغلۇب بولدى",
     listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق."
   };
   const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -319,10 +321,15 @@
       if(!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
       acts.push('<button type="button" class="admin-primary" data-row="show"'+(p.permissionConfirmed?"":" disabled")+'>'+TXT.show+'</button>');
     }
+    const isLocked=p.locked===true;
+    acts.push('<input type="text" maxlength="200" data-row="lock-note" class="rf-lock-note" placeholder="'+TXT.lockNote+'" value="'+esc(p.lockedNote||"")+'">');
+    acts.push('<button type="button" class="admin-secondary" data-row="lock" data-locked="'+(isLocked?"0":"1")+'">'+(isLocked?TXT.unlock:TXT.lock)+'</button>');
     if(d.canRetry&&active.id!==p.editionId)acts.push('<button type="button" class="admin-secondary" data-row="retry" data-v="'+esc(v.id)+'">'+TXT.retry+'</button>');
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small></span>'+
       '<span class="rf-chip" data-tone="'+d.tone+'">'+esc(d.label)+'</span>'+
+      '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
+      (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
       (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[audience])+'</span>':'')+
       '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
@@ -369,7 +376,15 @@
       await fillMissingCovers(rows);
       await signAdminCovers(rows);
       const title=opts&&opts.editionId?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
-      host.innerHTML=rows.length?title+'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':title+'<p class="admin-help">'+TXT.noQueue+'</p>';
+      let notice="";
+      if(!(opts&&opts.editionId)){
+        const n=await A.rpc("reading_admin_notice");
+        const cur=n.data&&typeof n.data==="object"?n.data:{active:false,body:""};
+        notice='<section class="rf-notice"><h3>'+esc(TXT.noticeTitle)+'</h3><label><input type="checkbox" data-notice="active"'+(cur.active?" checked":"")+'> '+esc(TXT.noticeOn)+'</label>'+
+          '<textarea data-notice="body" maxlength="500" rows="2">'+esc(cur.body||"")+'</textarea>'+
+          '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
+      }
+      host.innerHTML=notice+(rows.length?title+'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':title+'<p class="admin-help">'+TXT.noQueue+'</p>');
       if(rows.some(p=>["working","publishing"].includes(Core.describe(p).state)))timer=setTimeout(load,6000);
     }
     host.addEventListener("change",ev=>{
@@ -377,6 +392,15 @@
       const li=c.closest("li"),b=li&&li.querySelector('[data-row="show"]');if(b)b.disabled=!c.checked;
     });
     host.addEventListener("click",async ev=>{
+      const nb=ev.target.closest&&ev.target.closest('[data-notice="save"]');
+      if(nb){
+        const box=nb.closest(".rf-notice"),status=box.querySelector('[data-notice="status"]');
+        nb.disabled=true;
+        const res=await A.rpc("reading_admin_set_notice",{p_active:!!box.querySelector('[data-notice="active"]').checked,p_body:box.querySelector('[data-notice="body"]').value});
+        nb.disabled=false;
+        status.textContent=res.error?TXT.noticeFail:TXT.noticeSaved;
+        return;
+      }
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
@@ -385,7 +409,11 @@
       b.disabled=true;
       let err=null;
       try{
-        if(act==="show"){
+        if(act==="lock"){
+          const note=li.querySelector('[data-row="lock-note"]');
+          const res=await A.rpc("reading_admin_lock",{p_edition_id:id,p_locked:b.getAttribute("data-locked")==="1",p_note:note?note.value:null});
+          if(res.error)err=res.error.message;
+        }else if(act==="show"){
           const ok=li.querySelector('[data-row="confirm"]');
           const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:!!(ok&&ok.checked)||p.permissionConfirmed});
           if(res.error)err=res.error.message;
