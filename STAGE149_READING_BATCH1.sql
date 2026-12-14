@@ -51,7 +51,7 @@ ALTER TABLE public.reading_editions
   ADD COLUMN locked_by uuid;
 
 CREATE OR REPLACE FUNCTION public._reading_protect_editions()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public
 AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
@@ -220,47 +220,21 @@ AS $$
   FROM public.reading_editions e WHERE e.id = p_edition_id
 $$;
 
--- ---------------------------------------------------------------------------------------------------------------------------
--- 5) Public and preview edition RPCs gain locked/lockedNote (always) and readerCount (only when > 50).
--- ---------------------------------------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.reading_public_editions()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
   SELECT coalesce(jsonb_agg(item ORDER BY (item->>'publishedAt') DESC), '[]'::jsonb) FROM (
     SELECT jsonb_build_object(
       'editionId', e.edition_key, 'version', v.version, 'title', m->>'title', 'author', m->>'author', 'cover', m->>'cover',
-      'bookId', m->'bookId', 'pageCount', v.page_count, 'publishedAt', e.published_at,
+      'bookId', m->'bookId', 'pageCount', v.page_count, 'publishedAt', e.published_at, 'firstPublishedAt', e.first_published_at,
       'locked', e.locked, 'lockedNote', e.locked_note
-    ) || CASE WHEN coalesce(s.total_readers, 0) > 50 THEN jsonb_build_object('readerCount', s.total_readers) ELSE '{}'::jsonb END AS item
+    ) || CASE WHEN coalesce(rs.total_readers, 0) > 50 THEN jsonb_build_object('readerCount', rs.total_readers) ELSE '{}'::jsonb END AS item
     FROM public.reading_editions e
     JOIN public.reading_versions v ON v.id = e.published_version_id
+    LEFT JOIN public.reading_view_stats rs ON rs.edition_id = e.id
     CROSS JOIN LATERAL (SELECT public._reading_meta(e) AS m) x
-    LEFT JOIN public.reading_view_stats s ON s.edition_id = e.id
-    WHERE e.status = 'published' AND v.status = 'prepared' AND v.verified_at IS NOT NULL AND x.m IS NOT NULL
+    WHERE e.status = 'published' AND e.audience = 'public' AND v.status = 'prepared' AND v.verified_at IS NOT NULL AND x.m IS NOT NULL
   ) s
-$$;
-
-CREATE OR REPLACE FUNCTION public.reading_public_edition(p_edition_key text)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
-AS $$
-DECLARE e public.reading_editions; v public.reading_versions; m jsonb; readers bigint;
-BEGIN
-  SELECT * INTO e FROM public.reading_editions WHERE edition_key = p_edition_key AND status = 'published';
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  SELECT * INTO v FROM public.reading_versions WHERE id = e.published_version_id AND status = 'prepared' AND verified_at IS NOT NULL;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  m := public._reading_meta(e);
-  IF m IS NULL THEN RETURN NULL; END IF;
-  SELECT total_readers INTO readers FROM public.reading_view_stats WHERE edition_id = e.id;
-  RETURN jsonb_build_object(
-    'editionId', e.edition_key, 'version', v.version, 'title', m->>'title', 'author', m->>'author', 'cover', m->>'cover', 'bookId', m->'bookId', 'pageCount', v.page_count,
-    'locked', e.locked, 'lockedNote', e.locked_note
-  ) || CASE WHEN coalesce(readers, 0) > 50 THEN jsonb_build_object('readerCount', readers) ELSE '{}'::jsonb END
-    || jsonb_build_object('pages', coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.page_id, 'number', p.number, 'blank', p.blank,
-                         'fit', jsonb_build_object('w', p.fit_width, 'h', p.fit_height),
-                         'zoom', CASE WHEN p.zoom_key IS NULL THEN NULL ELSE jsonb_build_object('w', p.zoom_width, 'h', p.zoom_height) END) ORDER BY p.ord)
-                       FROM public.reading_pages p WHERE p.version_id = v.id), '[]'::jsonb));
-END
 $$;
 
 CREATE OR REPLACE FUNCTION public.reading_preview_editions(p_key text)
@@ -269,76 +243,56 @@ AS $$
   SELECT coalesce(jsonb_agg(item ORDER BY (item->>'publishedAt') DESC), '[]'::jsonb) FROM (
     SELECT jsonb_build_object(
       'editionId', e.edition_key, 'version', v.version, 'title', m->>'title', 'author', m->>'author', 'cover', m->>'cover',
-      'bookId', m->'bookId', 'pageCount', v.page_count, 'publishedAt', e.published_at,
+      'bookId', m->'bookId', 'pageCount', v.page_count, 'publishedAt', e.published_at, 'firstPublishedAt', e.first_published_at,
       'locked', e.locked, 'lockedNote', e.locked_note
-    ) || CASE WHEN coalesce(s.total_readers, 0) > 50 THEN jsonb_build_object('readerCount', s.total_readers) ELSE '{}'::jsonb END AS item
+    ) || CASE WHEN coalesce(rs.total_readers, 0) > 50 THEN jsonb_build_object('readerCount', rs.total_readers) ELSE '{}'::jsonb END AS item
     FROM public.reading_editions e
     JOIN public.reading_versions v ON v.id = e.published_version_id
+    LEFT JOIN public.reading_view_stats rs ON rs.edition_id = e.id
     CROSS JOIN LATERAL (SELECT public._reading_meta(e) AS m) x
-    LEFT JOIN public.reading_view_stats s ON s.edition_id = e.id
     WHERE e.status = 'published' AND e.audience = 'preview' AND public._reading_preview_ok(p_key) AND v.status = 'prepared' AND v.verified_at IS NOT NULL AND x.m IS NOT NULL
   ) s
 $$;
 
-CREATE OR REPLACE FUNCTION public.reading_preview_edition(p_key text, p_edition_key text)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
-AS $$
-DECLARE e public.reading_editions; v public.reading_versions; m jsonb; readers bigint;
-BEGIN
-  IF NOT public._reading_preview_ok(p_key) THEN RETURN NULL; END IF;
-  SELECT * INTO e FROM public.reading_editions WHERE edition_key = p_edition_key AND status = 'published' AND audience = 'preview';
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  SELECT * INTO v FROM public.reading_versions WHERE id = e.published_version_id AND status = 'prepared' AND verified_at IS NOT NULL;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  m := public._reading_meta(e);
-  IF m IS NULL THEN RETURN NULL; END IF;
-  SELECT total_readers INTO readers FROM public.reading_view_stats WHERE edition_id = e.id;
-  RETURN jsonb_build_object(
-    'editionId', e.edition_key, 'version', v.version, 'title', m->>'title', 'author', m->>'author', 'cover', m->>'cover', 'bookId', m->'bookId', 'pageCount', v.page_count,
-    'locked', e.locked, 'lockedNote', e.locked_note
-  ) || CASE WHEN coalesce(readers, 0) > 50 THEN jsonb_build_object('readerCount', readers) ELSE '{}'::jsonb END
-    || jsonb_build_object('pages', coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.page_id, 'number', p.number, 'blank', p.blank,
-                         'fit', jsonb_build_object('w', p.fit_width, 'h', p.fit_height),
-                         'zoom', CASE WHEN p.zoom_key IS NULL THEN NULL ELSE jsonb_build_object('w', p.zoom_width, 'h', p.zoom_height) END) ORDER BY p.ord)
-                       FROM public.reading_pages p WHERE p.version_id = v.id), '[]'::jsonb));
-END
-$$;
-
--- reading_admin_books picks up locked/lockedNote/totalReaders automatically through _reading_progress_json; no change needed.
-
--- A locked edition serves no image for any caller. The Worker refuses its manifest and page windows with 423 before it signs
--- anything; these two functions are the backstop that refuses the bytes themselves (the asset route then answers 404).
+-- A locked edition serves no image for any caller except its cover (a cover is not content). The Worker refuses its manifest and
+-- page windows with 423 before it signs anything; these functions refuse its page images, and the asset route then answers 404.
 CREATE OR REPLACE FUNCTION public.reading_public_asset(p_edition_key text, p_version text, p_page_id text, p_variant text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-  SELECT CASE p_variant WHEN 'fit' THEN p.fit_key WHEN 'zoom' THEN p.zoom_key END
+  SELECT CASE WHEN p_variant = 'cover' THEN v.cover_key ELSE CASE p_variant WHEN 'fit' THEN p.fit_key WHEN 'zoom' THEN p.zoom_key END END
   FROM public.reading_editions e
   JOIN public.reading_versions v ON v.edition_id = e.id AND v.version = p_version
-  JOIN public.reading_pages p ON p.version_id = v.id AND p.page_id = p_page_id
+  LEFT JOIN public.reading_pages p ON p.version_id = v.id AND p.page_id = p_page_id AND p_variant <> 'cover'
   WHERE e.edition_key = p_edition_key
     AND e.status = 'published'
-    AND e.locked = false
     AND e.audience = 'public'
+    AND (e.locked = false OR p_variant = 'cover')
     AND v.status = 'prepared' AND v.verified_at IS NOT NULL
     AND (v.id = e.published_version_id OR (v.id = e.previous_version_id AND v.superseded_at > now() - interval '1 hour'))
     AND public._reading_meta(e) IS NOT NULL
+    AND ((p_variant = 'cover' AND v.cover_key IS NOT NULL) OR (p_variant <> 'cover' AND p.page_id IS NOT NULL))
 $$;
+REVOKE ALL ON FUNCTION public.reading_public_asset(text, text, text, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.reading_public_asset(text, text, text, text) TO anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.reading_preview_asset(p_key text, p_edition_key text, p_version text, p_page_id text, p_variant text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-  SELECT CASE p_variant WHEN 'fit' THEN p.fit_key WHEN 'zoom' THEN p.zoom_key END
+  SELECT CASE WHEN p_variant = 'cover' THEN v.cover_key ELSE CASE p_variant WHEN 'fit' THEN p.fit_key WHEN 'zoom' THEN p.zoom_key END END
   FROM public.reading_editions e
   JOIN public.reading_versions v ON v.edition_id = e.id AND v.version = p_version
-  JOIN public.reading_pages p ON p.version_id = v.id AND p.page_id = p_page_id
+  LEFT JOIN public.reading_pages p ON p.version_id = v.id AND p.page_id = p_page_id AND p_variant <> 'cover'
   WHERE e.edition_key = p_edition_key
     AND e.status = 'published'
-    AND e.locked = false
     AND e.audience = 'preview' AND public._reading_preview_ok(p_key)
+    AND (e.locked = false OR p_variant = 'cover')
     AND v.status = 'prepared' AND v.verified_at IS NOT NULL
     AND (v.id = e.published_version_id OR (v.id = e.previous_version_id AND v.superseded_at > now() - interval '1 hour'))
     AND public._reading_meta(e) IS NOT NULL
+    AND ((p_variant = 'cover' AND v.cover_key IS NOT NULL) OR (p_variant <> 'cover' AND p.page_id IS NOT NULL))
 $$;
+REVOKE ALL ON FUNCTION public.reading_preview_asset(text, text, text, text, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.reading_preview_asset(text, text, text, text, text) TO anon, authenticated;
 
 COMMIT;
 
