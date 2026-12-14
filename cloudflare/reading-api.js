@@ -103,6 +103,7 @@ async function handleAdmin(request, env, deps, parts, method) {
   const token = bearer(request);
   if (!token) return fail(401, "unauthorized");
   if (method !== "POST") return fail(405, "method_not_allowed");
+  if (parts.length === 2 && parts[1] === "sign-covers") return await handleSignCovers(request, env, fetchImpl, token);
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   const serviceKey = env.SUPABASE_SECRET_KEY;
@@ -257,6 +258,31 @@ async function assetSignatureValid(secret, editionId, version, pageId, exp, sig,
   if (!/^[0-9]{9,12}$/.test(String(exp || "")) || !/^[0-9a-f]{64}$/.test(String(sig || ""))) return false;
   if (Number(exp) <= Math.floor(nowMs / 1000)) return false;
   return sameString(await hmacHex(secret, editionId + "/" + version + "/" + pageId + "/" + exp), String(sig));
+}
+
+// Admin only. The admin list reads each edition's cover from the database as an unsigned asset path, which the asset route refuses,
+// so the thumbnails broke. This signs those paths for the admin list. The caller's own token is checked first (an admin read that
+// needs AAL2). Only /api/reading/asset/<key>/<version>/<page>/fit.webp paths are signed. Nothing is read or written.
+const ADMIN_COVER_PATH = /^\/api\/reading\/asset\/([^/?#]+)\/([^/?#]+)\/([^/?#]+)\/fit\.webp$/;
+async function handleSignCovers(request, env, fetchImpl, token) {
+  const gate = await rpc(fetchImpl, "reading_admin_books", { p_limit: 1 }, token);
+  if (!gate.ok) return rpcFailure(gate);
+  const secret = urlSecretOf(env);
+  if (!secret) return fail(503, "reading_signing_unconfigured");
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  const urls = body && Array.isArray(body.urls) ? body.urls.slice(0, 200) : [];
+  const signed = {};
+  const nowMs = Date.now();
+  for (const raw of urls) {
+    if (typeof raw !== "string") continue;
+    const path = raw.split("?")[0];
+    const m = ADMIN_COVER_PATH.exec(path);
+    if (!m) continue;
+    const q = await signAssets(secret, decodeURIComponent(m[1]), decodeURIComponent(m[2]), decodeURIComponent(m[3]), nowMs);
+    signed[raw] = path + "?exp=" + q.exp + "&sig=" + q.sig;
+  }
+  return json(200, { urls: signed });
 }
 
 /** Covers served by this Worker (generated covers and the first-page fallback) carry the same signature as the page images. */

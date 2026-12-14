@@ -341,6 +341,23 @@
       missing.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
     }catch(e){}
   }
+  // The database gives each edition's cover as an unsigned asset path, which the image route refuses. The server signs those paths
+  // for this admin list (the signing secret never reaches the browser). Unsigned or failed paths are left as they are.
+  async function signAdminCovers(list){
+    const A=api();
+    const paths=Array.from(new Set((list||[]).map(function(p){return p&&typeof p.cover==="string"?p.cover:""}).filter(function(u){return u.indexOf("/api/reading/asset/")===0})));
+    if(!paths.length||!A)return;
+    let token="";
+    try{const s=await A.db.auth.getSession();token=s&&s.data&&s.data.session?s.data.session.access_token:""}catch(e){}
+    if(!token)return;
+    try{
+      const res=await fetch("/api/reading/admin/sign-covers",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({urls:paths})});
+      if(!res.ok)return;
+      const body=await res.json();
+      const signed=(body&&body.urls)||{};
+      (list||[]).forEach(function(p){if(p&&typeof p.cover==="string"&&signed[p.cover])p.cover=signed[p.cover]});
+    }catch(e){}
+  }
   function createList(host,opts){
     const A=api();let timer=null,rows=[];
     async function load(){
@@ -350,6 +367,7 @@
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.errorText(r.error.code==="42501"?"forbidden":""))+'</p>';return}
       rows=opts&&opts.editionId?[r.data]:(r.data||[]);
       await fillMissingCovers(rows);
+      await signAdminCovers(rows);
       const title=opts&&opts.editionId?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       host.innerHTML=rows.length?title+'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':title+'<p class="admin-help">'+TXT.noQueue+'</p>';
       if(rows.some(p=>["working","publishing"].includes(Core.describe(p).state)))timer=setTimeout(load,6000);
