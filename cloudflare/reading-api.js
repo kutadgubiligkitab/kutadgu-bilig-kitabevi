@@ -262,8 +262,8 @@ async function assetSignatureValid(secret, editionId, version, pageId, exp, sig,
 
 // Admin only. The admin list reads each edition's cover from the database as an unsigned asset path, which the asset route refuses,
 // so the thumbnails broke. This signs those paths for the admin list. The caller's own token is checked first (an admin read that
-// needs AAL2). Only /api/reading/asset/<key>/<version>/<page>/fit.webp|zoom.webp|cover.webp paths are signed. Nothing is read or written.
-const ADMIN_COVER_PATH = /^\/api\/reading\/asset\/([^/?#]+)\/([^/?#]+)\/([^/?#]+)\/(?:fit|zoom|cover)\.webp$/;
+// needs AAL2). Only /api/reading/asset/<key>/<version>/<page>/fit.webp or cover.webp paths are signed. Nothing is read or written.
+const ADMIN_COVER_PATH = /^\/api\/reading\/asset\/([^/?#]+)\/([^/?#]+)\/([^/?#]+)\/(?:fit|cover)\.webp$/;
 async function handleSignCovers(request, env, fetchImpl, token) {
   const gate = await rpc(fetchImpl, "reading_admin_books", { p_limit: 1 }, token);
   if (!gate.ok) return rpcFailure(gate);
