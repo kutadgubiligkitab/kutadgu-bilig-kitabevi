@@ -1128,5 +1128,10 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .rf-chip[data-tone="busy"]{background:#e3effc;color:#1a4480}
 .rf-chip[data-tone="warn"]{background:#fde8e8;color:#7f1d1d}
 @media (max-width:560px){.rf-grid{grid-template-columns:1fr}}
+/* Disabled admin buttons: readable grey, never the red text on red. Overrides the red variants above. */
+button.admin-primary:disabled,button.admin-secondary:disabled,button.admin-danger:disabled,#bookCategoryManager button.admin-danger:disabled{background:#e4ddd5!important;color:#6f625a!important;border-color:#cbbfb2!important;opacity:1!important;cursor:not-allowed!important;box-shadow:none}
 .rf-audience[data-audience="public"]{background:#e3f4e8;color:#1f6b35;border:1px solid #9fcfae}
 .rf-audience[data-audience="preview"]{background:#fff1d6;color:#7a4d00;border:1px solid #e0bd74}
+
+/* Enabled red buttons: white text for readable contrast (line 660 set dark red text on red). */
+button.admin-danger:not(:disabled),#bookCategoryManager button.admin-danger:not(:disabled){color:#fff!important;background:#a74f45!important;border-color:#8f3f36!important}

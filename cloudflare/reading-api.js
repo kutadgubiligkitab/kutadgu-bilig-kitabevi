@@ -80,6 +80,66 @@ async function handleHarness(request, env) {
   return { status: 200, body: await res.arrayBuffer(), headers };
 }
 
+// Admin publish, delete and cleanup retry (POST /api/reading/admin/publish/:id, /admin/delete/:id, /admin/cleanup/:id).
+// Production Worker only: it needs the preview bucket bound as READING_SOURCE. The database enforces the Admin role, AAL2 and the
+// protected-edition rules for every call. A write needs a body with confirm: true; a dry run needs dryRun: true and writes nothing.
+const readingAdminOps = require("./reading-admin-ops");
+const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true };
+// Database calls for admin actions use the server-side service key (secret SUPABASE_SECRET_KEY). It is sent only to Supabase, never
+// returned, and never logged. The caller's own token is used for one check first: an admin read that requires AAL2.
+function serviceRpc(fetchImpl, name, args, serviceKey) {
+  return fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(args || {})
+  }).then(async function (response) {
+    let body = null;
+    try { body = await response.json(); } catch (err) { body = null; }
+    return { ok: response.ok, status: response.status, body: body };
+  });
+}
+async function handleAdmin(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const token = bearer(request);
+  if (!token) return fail(401, "unauthorized");
+  if (method !== "POST") return fail(405, "method_not_allowed");
+  if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
+  const target = readingBucket(env);
+  const serviceKey = env.SUPABASE_SECRET_KEY;
+  // Preview may run only delete, for its own preview editions (the owner's manual test). Publish and cleanup stay refused on preview.
+  // On preview the preview bucket is also the source for the delete's file cleanup.
+  const previewDelete = isPreviewWorker(env) && parts[1] === "delete";
+  if (isPreviewWorker(env) && !previewDelete) return fail(503, "reading_admin_unconfigured");
+  const source = previewDelete ? target : env.READING_SOURCE;
+  if (!target || !source || typeof source.list !== "function") return fail(503, "reading_admin_unconfigured");
+  if (!serviceKey) return fail(503, "reading_admin_service_key_missing");
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  const dryRun = !!(body && body.dryRun === true);
+  if (!dryRun && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
+  // 1) the caller must be an admin with AAL2: an admin read run with the caller's own token.
+  const gate = await rpc(fetchImpl, "reading_admin_books", { p_limit: 1 }, token);
+  if (!gate.ok) return rpcFailure(gate);
+  // 2) everything after this uses the service key.
+  const ops = {
+    rpc: function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); },
+    publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
+    source: source,
+    target: target,
+    log: function (entry) { console.log(JSON.stringify(entry)); }
+  };
+  let result;
+  if (parts[1] === "cleanup") {
+    result = dryRun ? { ok: false, code: "invalid_request", status: 400 } : await readingAdminOps.retryStorageCleanup(parts[2], ops);
+  } else if (parts[1] === "publish") {
+    result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops);
+  } else {
+    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops);
+  }
+  if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
+  return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
+}
+
 function json(status, payload, extra) {
   const headers = new Headers(extra || {});
   headers.set("Content-Type", "application/json; charset=utf-8");
@@ -589,6 +649,7 @@ async function handleReading(request, env, deps) {
   try {
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
+    if (decoded[0] === "admin") return await handleAdmin(request, env, deps, decoded, method);
     return fail(404, "not_found");
   } catch (err) {
     return fail(500, "internal_error");
