@@ -664,7 +664,6 @@ function readingDisabled(env) {
 }
 
 async function handleReading(request, env, deps) {
-  if (readingDisabled(env)) return fail(503, "reading_disabled");
   const url = new URL(request.url);
   const method = String(request.method || "GET").toUpperCase();
   const parts = url.pathname.replace(/^\/api\/reading\/?/, "").split("/").filter(Boolean);
@@ -672,6 +671,15 @@ async function handleReading(request, env, deps) {
   let decoded;
   try { decoded = parts.map(decodeURIComponent); } catch (err) { return fail(404, "not_found"); }
   if (decoded.some(function (p) { return p.indexOf("/") !== -1 || p.indexOf("..") !== -1; })) return fail(404, "not_found");
+  if (readingDisabled(env)) {
+    // Kill switch: every route stays off (503) except the bare editions list, which answers like an empty catalog (200 []) so the
+    // app's existing "nothing published" screen shows instead of a generic error. Nothing else here changes: asset, manifest,
+    // page-window, staff and admin routes all still refuse with 503 while the switch is on.
+    if (decoded.length === 1 && decoded[0] === "editions" && (method === "GET" || method === "HEAD")) {
+      return json(200, [], { "Cache-Control": "private, no-store" });
+    }
+    return fail(503, "reading_disabled");
+  }
   try {
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);

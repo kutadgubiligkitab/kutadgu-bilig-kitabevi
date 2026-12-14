@@ -354,9 +354,13 @@ jobs.push(test("READING_DISABLED turns off reading only: the homepage, redirects
   const idxOn = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), {}, deps);
   assert.strictEqual(idx.status, idxOn.status, "the redirect is the same with the kill switch on");
   assert.strictEqual(idx.headers.get("location"), idxOn.headers.get("location"), "and points to the same place");
+  // The bare editions list is the one exception to the kill switch: it answers like an empty catalog (200 []), not an error.
   const reading = await preview.dispatch(request("http://127.0.0.1:8787/api/reading/editions"), off, deps);
-  assert.strictEqual(reading.status, 503, "reading is refused with the kill switch on");
-  assert.strictEqual((await reading.json()).error, "reading_disabled");
+  assert.strictEqual(reading.status, 200, "the editions list answers 200 with the kill switch on");
+  assert.deepStrictEqual(await reading.json(), []);
+  const manifest = await preview.dispatch(request("http://127.0.0.1:8787/api/reading/editions/bk-1"), off, deps);
+  assert.strictEqual(manifest.status, 503, "a single edition's manifest is still refused with the kill switch on");
+  assert.strictEqual((await manifest.json()).error, "reading_disabled");
 }));
 
 jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay intact", async () => {
