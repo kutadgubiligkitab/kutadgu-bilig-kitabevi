@@ -703,6 +703,17 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(listed[0].lockedNote, null);
   }
 
+  // --- Stage 149: a cover is not content, so a locked edition still serves its cover (the page images stay refused by the database)
+  {
+    const T = 1700000000000;
+    const cb = backend({ editions: [{ ...PUB, locked: true, lockedNote: "x" }], manifest: {}, assets: { "bk-1/v3/cover/cover": "reading-pages/V/cover.webp" }, upload: null });
+    const cbucket = fakeBucket({ "reading-pages/V/cover.webp": "IMG" });
+    const cenv = { READING: cbucket, READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T) };
+    const cr = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/cover/cover.webp", T)), cenv, { fetchImpl: cb.fetchImpl, now: () => T });
+    assert.strictEqual(cr.status, 200, "a locked edition's signed cover is served");
+    assert.strictEqual(cr.headers.get("content-type"), "image/webp");
+  }
+
   // --- Stage 149: the notice is its own endpoint, object-shaped, and never added to the editions list
   {
     const notice = (body) => async (url) => { if (String(url).endsWith("/rpc/reading_public_notice")) return { ok: true, status: 200, json: async () => body }; throw new Error("unexpected " + url); };
