@@ -600,13 +600,23 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     const meterTrap = { idFromName() { touched += 1; throw new Error("touched"); }, get() { touched += 1; throw new Error("touched"); } };
     for (const v of ["1", "true", "TRUE"]) {
       const env = { READING_DISABLED: v, READING: boom, READING_METER: meterTrap, READING_URL_SECRET: SIGN_KEY };
-      for (const path of ["/api/reading/editions", "/api/reading/editions/bk-1", "/api/reading/asset/bk-1/v3/p1/fit.webp", "/api/reading/upload/x"]) {
+      // The bare editions list is the one exception: it answers like an empty catalog instead of 503 (see below). Every other
+      // route, including a single edition's manifest, still refuses.
+      for (const path of ["/api/reading/editions/bk-1", "/api/reading/asset/bk-1/v3/p1/fit.webp", "/api/reading/upload/x"]) {
         const r = await kill.handleReading(new Request("https://www.kutadgubilik.com" + path, { method: "GET", headers: { "X-Reading-Device": "device-kill0001" } }), env, { fetchImpl: async () => { touched += 1; throw new Error("touched"); } });
         assert.strictEqual(r.status, 503, v + " " + path + " is refused");
         assert.strictEqual((await r.json()).error, "reading_disabled", v + " " + path + " says why");
       }
+      for (const method of ["GET", "HEAD"]) {
+        const r = await kill.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions", { method }), env, { fetchImpl: async () => { touched += 1; throw new Error("touched"); } });
+        assert.strictEqual(r.status, 200, v + " editions list " + method + " answers 200");
+        assert.strictEqual(r.headers.get("Cache-Control"), "private, no-store");
+        if (method === "GET") assert.deepStrictEqual(await r.json(), [], v + " editions list is an empty array, not an error");
+      }
+      const posted = await kill.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions", { method: "POST" }), env, { fetchImpl: async () => { touched += 1; throw new Error("touched"); } });
+      assert.strictEqual(posted.status, 503, v + " a POST to editions still refuses (the exception is GET/HEAD only)");
     }
-    assert.strictEqual(touched, 0, "a disabled reader touches no meter, no R2 and no origin");
+    assert.strictEqual(touched, 0, "a disabled reader touches no meter, no R2 and no origin, including the softened editions list");
     const onEnv = { READING_DISABLED: "0", READING: { get: async () => null, head: async () => null }, READING_METER: meterTrap };
     const off = await kill.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/nope"), onEnv, { fetchImpl: async () => { throw new Error("no origin"); } });
     assert.notStrictEqual((await off.json()).error, "reading_disabled", "READING_DISABLED=0 leaves reading on");
