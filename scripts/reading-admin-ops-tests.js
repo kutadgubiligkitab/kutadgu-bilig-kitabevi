@@ -831,11 +831,13 @@ test("9 sign-covers: admin only; signs only asset cover paths; refused without t
   const denied = async () => ({ ok: false, status: 403, json: async () => ({ code: "42501" }) });
   assert.strictEqual((await api.handleReading(mk({ urls: [] }), env, { fetchImpl: denied })).status, 403, "a non-admin gets no signatures");
   const good = "/api/reading/asset/dg-e52331f985/v1/a1/fit.webp";
-  const r = await api.handleReading(mk({ urls: [good, "https://evil.example/x.webp", good + "/../x"] }), env, { fetchImpl: ok });
+  const goodCover = "/api/reading/asset/dg-e52331f985/v1/cover/cover.webp";
+  const r = await api.handleReading(mk({ urls: [good, goodCover, "https://evil.example/x.webp", good + "/../x"] }), env, { fetchImpl: ok });
   assert.strictEqual(r.status, 200);
   const signed = (await r.json()).urls;
-  assert.deepStrictEqual(Object.keys(signed), [good], "only the asset cover path is signed");
+  assert.deepStrictEqual(Object.keys(signed), [good, goodCover], "only the asset cover paths are signed");
   assert.match(signed[good], /^\/api\/reading\/asset\/dg-e52331f985\/v1\/a1\/fit\.webp\?exp=\d+&sig=[0-9a-f]{64}$/);
+  assert.match(signed[goodCover], /^\/api\/reading\/asset\/dg-e52331f985\/v1\/cover\/cover\.webp\?exp=\d+&sig=[0-9a-f]{64}$/);
   const noSecret = await api.handleReading(mk({ urls: [good] }), { ...env, READING_URL_SECRET: undefined }, { fetchImpl: ok });
   assert.strictEqual(noSecret.status, 503, "without the URL secret nothing is signed");
 });
