@@ -104,7 +104,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   let r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   let j = await r.json();
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2, firstPublishedAt: null });
+  assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2, firstPublishedAt: null, locked: false, lockedNote: null });
   assert.ok(b.calls.every((c) => c.auth.includes("sb_publishable")), "public routes must not use a user token");
   r = await api.handleReading(req("/api/reading/editions/bk-1"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   j = await r.json();
@@ -673,6 +673,109 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual((await rr.json()).error, "meter_unavailable");
     assert.deepStrictEqual(meter.store.get("d:device-throw0001").mseen, [], "the device's pages were given back after the IP meter threw");
     assert.deepStrictEqual(meter.store.get("d:device-throw0001").mown, {}, "no ownership is left behind");
+  }
+
+  // --- Stage 149: a locked edition is listed with locked:true, refused with 423 before any signature or count, and its assets are refused
+  {
+    const T = 1700000000000;
+    const pages = [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600 }, zoom: null }];
+    const lockedManifest = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "https://x/c.webp", bookId: 1, pageCount: 1, locked: true, lockedNote: "  يېقىندا  ", pages };
+    const fb = backend({ editions: [{ ...PUB, locked: true, lockedNote: "  يېقىندا  " }], manifest: { "bk-1": lockedManifest }, assets: {}, upload: null });
+    const meter = fakeMeter(() => T);
+    const env = { READING: fakeBucket({}), READING_URL_SECRET: SIGN_KEY, READING_METER: meter };
+    const list = await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: fb.fetchImpl, now: () => T });
+    const items = await list.json();
+    assert.strictEqual(items.length, 1, "a locked edition still appears in the list");
+    assert.strictEqual(items[0].locked, true);
+    assert.strictEqual(items[0].lockedNote, "يېقىندا", "the note is trimmed and carried");
+    const manifest = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "X-Reading-Device": "device-lock0001" } }), env, { fetchImpl: fb.fetchImpl, now: () => T });
+    assert.strictEqual(manifest.status, 423, "a locked manifest is refused");
+    assert.strictEqual((await manifest.json()).error, "edition_locked");
+    const win = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/pages?from=1&to=1", { headers: { "X-Reading-Device": "device-lock0001" } }), env, { fetchImpl: fb.fetchImpl, now: () => T });
+    assert.strictEqual(win.status, 423, "a locked page window is refused");
+    assert.strictEqual(meter.store.get("d:device-lock0001"), undefined, "a refused locked request is never counted against the reader's page limit");
+    const unlocked = { ...lockedManifest, locked: false, lockedNote: null };
+    const fu = backend({ editions: [PUB], manifest: { "bk-1": unlocked }, assets: {}, upload: null });
+    const ok = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1", { headers: { "X-Reading-Device": "device-lock0002" } }), env, { fetchImpl: fu.fetchImpl, now: () => T });
+    assert.strictEqual(ok.status, 200, "an unlocked edition opens as before");
+    const listed = await (await api.handleReading(req("/api/reading/editions"), env, { fetchImpl: fu.fetchImpl, now: () => T })).json();
+    assert.strictEqual(listed[0].locked, false, "the list says locked:false when the edition is not locked");
+    assert.strictEqual(listed[0].lockedNote, null);
+  }
+
+  // --- Stage 149: a cover is not content, so a locked edition still serves its cover (the page images stay refused by the database)
+  {
+    const T = 1700000000000;
+    const cb = backend({ editions: [{ ...PUB, locked: true, lockedNote: "x" }], manifest: {}, assets: { "bk-1/v3/cover/cover": "reading-pages/V/cover.webp" }, upload: null });
+    const cbucket = fakeBucket({ "reading-pages/V/cover.webp": "IMG" });
+    const cenv = { READING: cbucket, READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T) };
+    const cr = await api.handleReading(req(await signedAsset("/api/reading/asset/bk-1/v3/cover/cover.webp", T)), cenv, { fetchImpl: cb.fetchImpl, now: () => T });
+    assert.strictEqual(cr.status, 200, "a locked edition's signed cover is served");
+    assert.strictEqual(cr.headers.get("content-type"), "image/webp");
+  }
+
+  // --- Stage 149: the notice is its own endpoint, object-shaped, and never added to the editions list
+  {
+    const notice = (body) => async (url) => { if (String(url).endsWith("/rpc/reading_public_notice")) return { ok: true, status: 200, json: async () => body }; throw new Error("unexpected " + url); };
+    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => 1000) };
+    const on = await api.handleReading(req("/api/reading/notice"), env, { fetchImpl: notice({ active: true, message: "  سالام  " }) });
+    assert.strictEqual(on.status, 200);
+    assert.deepStrictEqual(await on.json(), { active: true, message: "سالام" });
+    const off = await api.handleReading(req("/api/reading/notice"), env, { fetchImpl: notice({ active: false, message: "old" }) });
+    assert.deepStrictEqual(await off.json(), { active: false, message: null }, "an inactive notice never sends its text");
+    const empty = await api.handleReading(req("/api/reading/notice"), env, { fetchImpl: notice({ active: true, message: "" }) });
+    assert.deepStrictEqual(await empty.json(), { active: false, message: null }, "an active notice with no text is not shown");
+    const post = await api.handleReading(req("/api/reading/notice", { method: "POST" }), env, { fetchImpl: notice({}) });
+    assert.strictEqual(post.status, 405);
+  }
+
+  // --- Stage 149: a reader view is recorded as an opaque HMAC, one per device per edition per day, never the raw device id
+  {
+    const T = 1700000000000;
+    const calls = [];
+    const fetchImpl = async (url, init) => { calls.push({ name: String(url).split("/rpc/")[1], args: JSON.parse(init.body || "{}") }); return { ok: true, status: 200, json: async () => null }; };
+    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T) };
+    const view = (device) => new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { method: "POST", headers: { "X-Reading-Device": device, "cf-connecting-ip": "198.51.100.20" } });
+    const r = await api.handleReading(view("device-view0001"), env, { fetchImpl, now: () => T });
+    assert.strictEqual(r.status, 204, "a view answers 204 with no body");
+    const rec = calls.find((c) => c.name === "reading_record_view");
+    assert.ok(rec, "the view is recorded through the RPC");
+    assert.match(rec.args.p_session_hash, /^[0-9a-f]{64}$/);
+    assert.ok(!JSON.stringify(calls).includes("device-view0001"), "the raw device id is never sent to the database");
+    await api.handleReading(view("device-view0001"), env, { fetchImpl, now: () => T + 60000 });
+    const again = calls.filter((c) => c.name === "reading_record_view").map((c) => c.args.p_session_hash);
+    assert.strictEqual(again[0], again[1], "the same device on the same day gives the same key (the database de-duplicates it)");
+    await api.handleReading(view("device-view0001"), env, { fetchImpl, now: () => T + 86400000 });
+    const nextDay = calls.filter((c) => c.name === "reading_record_view").map((c) => c.args.p_session_hash);
+    assert.notStrictEqual(nextDay[2], nextDay[0], "the key changes the next UTC day, so it cannot be linked across days");
+    const bad = await api.handleReading(view("x"), env, { fetchImpl, now: () => T });
+    assert.strictEqual(bad.status, 400, "a malformed device id is refused");
+    const getView = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { headers: { "X-Reading-Device": "device-view0001" } }), env, { fetchImpl, now: () => T });
+    assert.strictEqual(getView.status, 405, "a view is recorded only by POST");
+  }
+
+  // --- Stage 149: admin lock and notice use the caller's own token, refuse invalid bodies, and are never served by the preview Worker
+  {
+    const calls = [];
+    const fetchImpl = async (url, init) => { const name = String(url).split("/rpc/")[1]; calls.push({ name, auth: init.headers.Authorization, args: JSON.parse(init.body || "{}") }); return { ok: true, status: 200, json: async () => ({ locked: true }) }; };
+    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => 1000) };
+    const lockReq = (body) => new Request("https://www.kutadgubilik.com/api/reading/admin/lock", { method: "POST", headers: { Authorization: "Bearer STAFF", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const id = "5f9c1b2e-1111-4222-8333-444455556666";
+    const ok = await api.handleReading(lockReq({ editionId: id, locked: true, note: "يېقىندا" }), env, { fetchImpl });
+    assert.strictEqual(ok.status, 200);
+    const lock = calls.find((c) => c.name === "reading_admin_lock");
+    assert.strictEqual(lock.auth, "Bearer STAFF", "the lock RPC runs with the caller's own token, never the service key");
+    assert.deepStrictEqual(lock.args, { p_edition_id: id, p_locked: true, p_note: "يېقىندا" });
+    assert.strictEqual((await api.handleReading(lockReq({ editionId: "nope", locked: true }), env, { fetchImpl })).status, 400, "a bad edition id is refused");
+    assert.strictEqual((await api.handleReading(lockReq({ editionId: id, locked: "yes" }), env, { fetchImpl })).status, 400, "a non-boolean lock is refused");
+    assert.strictEqual((await api.handleReading(lockReq({ editionId: id, locked: true, note: "x".repeat(201) }), env, { fetchImpl })).status, 400, "a note over 200 characters is refused");
+    const anon = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/admin/lock", { method: "POST", body: "{}" }), env, { fetchImpl });
+    assert.strictEqual(anon.status, 401, "lock without a token is refused before any call");
+    const preview = await api.handleReading(lockReq({ editionId: id, locked: true }), { ...env, KUTADGU_HOST_MODE: "preview", READING_PREVIEW_KEY: PKEY }, { fetchImpl });
+    assert.strictEqual(preview.status, 503, "the preview Worker never changes a lock");
+    const n = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/admin/notice", { method: "POST", headers: { Authorization: "Bearer STAFF" }, body: JSON.stringify({ active: true, body: "سالام" }) }), env, { fetchImpl });
+    assert.strictEqual(n.status, 200);
+    assert.deepStrictEqual(calls.find((c) => c.name === "reading_admin_set_notice").args, { p_active: true, p_body: "سالام" });
   }
 
 console.log("reading api tests: PASS");
