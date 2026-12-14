@@ -823,6 +823,23 @@ test("8 preview: delete passes the preview guard and reaches the admin check; pu
   assert.strictEqual((await noKey.json()).error, "reading_admin_service_key_missing");
 });
 
+test("9 sign-covers: admin only; signs only asset cover paths; refused without the URL secret", async () => {
+  const env = { KUTADGU_HOST_MODE: "production", READING: bucket(), READING_SOURCE: bucket(files()), SUPABASE_SECRET_KEY: "k", READING_URL_SECRET: "s".repeat(40) };
+  const url = "https://www.example.test/api/reading/admin/sign-covers";
+  const mk = (body) => new Request(url, { method: "POST", headers: { Authorization: "Bearer t0k", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const ok = async () => ({ ok: true, status: 200, json: async () => [] });
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({ code: "42501" }) });
+  assert.strictEqual((await api.handleReading(mk({ urls: [] }), env, { fetchImpl: denied })).status, 403, "a non-admin gets no signatures");
+  const good = "/api/reading/asset/dg-e52331f985/v1/a1/fit.webp";
+  const r = await api.handleReading(mk({ urls: [good, "https://evil.example/x.webp", good + "/../x"] }), env, { fetchImpl: ok });
+  assert.strictEqual(r.status, 200);
+  const signed = (await r.json()).urls;
+  assert.deepStrictEqual(Object.keys(signed), [good], "only the asset cover path is signed");
+  assert.match(signed[good], /^\/api\/reading\/asset\/dg-e52331f985\/v1\/a1\/fit\.webp\?exp=\d+&sig=[0-9a-f]{64}$/);
+  const noSecret = await api.handleReading(mk({ urls: [good] }), { ...env, READING_URL_SECRET: undefined }, { fetchImpl: ok });
+  assert.strictEqual(noSecret.status, 503, "without the URL secret nothing is signed");
+});
+
 // SQL rules: the migration file contains each rule.
 const sql = fs.readFileSync(path.join(__dirname, "..", "STAGE148_READING_ADMIN_PUBLISH_DELETE.sql"), "utf8");
 
