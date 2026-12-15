@@ -42,4 +42,10 @@ data must be kept.
 The pin was the reviewed content commit `ccf24d56d19c7b20606d4275e5f4290232577672` (the head of PR #353 before this workflow edit). **Merge PR #353 with a merge commit, not a squash**, so that commit stays in `main`'s history; the workflow checks it out by SHA. If the policy text changes again, repin `EXPECTED_SHA` (both occurrences) and the confirmation text in a new reviewed commit.
 
 ## Current pin
-The pin is `a4d4b58e66a7d56c2258cb43e178d36e279f89d7`, the homepage App Store announcement with the standard spelling قولىڭىزدا (`index.html`). The previous pin was `89d4a8b` (announcement block; production main tip at last deploy was `0ed8e6be`). The post-deploy comparison still checks `home-app-store-announcement.css`, and also checks that the live homepage contains قولىڭىزدا and not قولۇڭىزدا.
+The pin is `71a16e2ad0805883f12142ca553e2c33ff8757b3`, the merge commit of PR #382 (free reading batch 1: per-edition lock, reading notice, reader counts), pinned by PR #383 (merge `413aff0a`).
+
+## Production record (2026-12-14)
+- Production Worker version: `c84837e5-ca5d-4a97-abc8-3086a30b9481`, from deploy run `49396951127` (confirm `71a16e2`).
+- Rollback target (version before that run): `38af634a-33df-4ece-b48c-fab7a3e1c8f1`.
+- Stage 149 (`STAGE149_READING_BATCH1.sql`) is applied to the production database. Its rollback file is `STAGE149_READING_BATCH1_ROLLBACK.sql`; it has not been run.
+- That run's post-deploy comparison failed once on `admin.html` while edge propagation was still in progress. The live file matched the reviewed commit when checked directly, and the smoke tests passed. The comparison step now retries up to five times, 30 seconds apart, before it fails.

@@ -118,15 +118,17 @@ jobs:
 
       - name: Compare the live pages with the reviewed commit
         run: |
-          set -euo pipefail
-          fail=0
-          # The production Worker injects this exact snippet right after <head> into every public HTML page it serves
-          # (observed 2026-11-28 on /privacy, /delete-account and /returns; 152 bytes). It is removed (once, exact match)
-          # before comparing, so any other difference still fails.
-          SNIPPET='<meta name="kutadgu-r2-read" content="production"><script src="/kutadgu-image-storage.js"></script><script src="/kutadgu-preview-r2-images.js"></script>'
-          export SNIPPET
-          strip_injected() {
-            python3 - "$1" <<'PY'
+          set -uo pipefail
+          # Edge propagation after a deploy can briefly serve the previous bytes. Retry the whole comparison before failing.
+          compare_live() {
+            local fail=0
+            # The production Worker injects this exact snippet right after <head> into every public HTML page it serves
+            # (observed 2026-11-28 on /privacy, /delete-account and /returns; 152 bytes). It is removed (once, exact match)
+            # before comparing, so any other difference still fails.
+            SNIPPET='<meta name="kutadgu-r2-read" content="production"><script src="/kutadgu-image-storage.js"></script><script src="/kutadgu-preview-r2-images.js"></script>'
+            export SNIPPET
+            strip_injected() {
+              python3 - "$1" <<'PY'
           import os, sys
           path = sys.argv[1]
           data = open(path, "rb").read()
@@ -135,31 +137,42 @@ jobs:
               data = data.replace(snippet, b"", 1)
           open(path, "wb").write(data)
           PY
+            }
+            # The pages this deployment changes, served by their public routes (/privacy -> privacy.html, /delete-account -> delete-account.html).
+            for pair in "privacy:privacy.html" "delete-account:delete-account.html"; do
+              route="${pair%%:*}"; f="${pair#*:}"
+              curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$route" -o "$RUNNER_TEMP/live-$f"
+              strip_injected "$RUNNER_TEMP/live-$f"
+              if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
+                echo "match: /$route (after removing the Worker's injected <head> snippet)"
+              else
+                echo "::error::Live /$route differs from the reviewed $f"; fail=1
+              fi
+            done
+            # Files this deployment does not change must still match the reviewed commit (regression check).
+            for f in admin.html admin.js admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css; do
+              curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
+              strip_injected "$RUNNER_TEMP/live-$f"
+              if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
+                echo "match: $f"
+              else
+                echo "::error::Live $f differs from the reviewed commit"; fail=1
+              fi
+            done
+            # Homepage announcement spelling this deployment changes (index.html is not compared byte-for-byte; the Worker injects extra markup on /).
+            curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/" -o "$RUNNER_TEMP/live-index.html"
+            grep -q 'قولىڭىزدا' "$RUNNER_TEMP/live-index.html" || { echo "::error::corrected spelling missing from live homepage"; fail=1; }
+            if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
+            grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
+            return $fail
           }
-          # The pages this deployment changes, served by their public routes (/privacy -> privacy.html, /delete-account -> delete-account.html).
-          for pair in "privacy:privacy.html" "delete-account:delete-account.html"; do
-            route="${pair%%:*}"; f="${pair#*:}"
-            curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$route" -o "$RUNNER_TEMP/live-$f"
-            strip_injected "$RUNNER_TEMP/live-$f"
-            if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
-              echo "match: /$route (after removing the Worker's injected <head> snippet)"
-            else
-              echo "::error::Live /$route differs from the reviewed $f"; fail=1
+          for attempt in 1 2 3 4 5; do
+            if compare_live; then
+              echo "live comparison matches the reviewed commit (attempt $attempt)"
+              exit 0
             fi
+            echo "::warning::live comparison did not match on attempt $attempt; waiting 30s for edge propagation"
+            sleep 30
           done
-          # Files this deployment does not change must still match the reviewed commit (regression check).
-          for f in admin.html admin.js admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css; do
-            curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
-            strip_injected "$RUNNER_TEMP/live-$f"
-            if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
-              echo "match: $f"
-            else
-              echo "::error::Live $f differs from the reviewed commit"; fail=1
-            fi
-          done
-          # Homepage announcement spelling this deployment changes (index.html is not compared byte-for-byte; the Worker injects extra markup on /).
-          curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/" -o "$RUNNER_TEMP/live-index.html"
-          grep -q 'قولىڭىزدا' "$RUNNER_TEMP/live-index.html" || { echo "::error::corrected spelling missing from live homepage"; fail=1; }
-          if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
-          grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
-          exit $fail
+          echo "::error::live comparison still differs after 5 attempts"
+          exit 1
