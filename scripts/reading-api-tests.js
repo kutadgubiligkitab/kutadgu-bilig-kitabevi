@@ -703,6 +703,25 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(listed[0].lockedNote, null);
   }
 
+  // --- Stage 149: readerCount reaches the app only when the database sends it (above 50); below that the field is absent
+  {
+    const counted = (n) => backend({ editions: [{ ...PUB, readerCount: n }], manifest: {}, assets: {}, upload: null });
+    for (const n of [51, 500]) {
+      const cb = counted(n);
+      api.__resetGateMemo();
+      const r = await api.handleReading(req("/api/reading/editions"), cfg({}), { fetchImpl: cb.fetchImpl });
+      const j = await r.json();
+      assert.strictEqual(j[0].readerCount, n, "a count above 50 is passed through");
+    }
+    for (const n of [undefined, null, 50, 0, -3, 2.5, "120"]) {
+      const cb = counted(n);
+      api.__resetGateMemo();
+      const r = await api.handleReading(req("/api/reading/editions"), cfg({}), { fetchImpl: cb.fetchImpl });
+      const j = await r.json();
+      assert.ok(!("readerCount" in j[0]), "no readerCount is sent for " + String(n));
+    }
+  }
+
   // --- Stage 149: a cover is not content, so a locked edition still serves its cover (the page images stay refused by the database)
   {
     const T = 1700000000000;
