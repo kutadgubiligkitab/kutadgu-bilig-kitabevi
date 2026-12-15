@@ -38,6 +38,24 @@ function fail(code, stage, extra) {
   return Object.assign({ ok: false, code: code, stage: stage || "", status: CODE_STATUS[code] || 502 }, extra || {});
 }
 
+/**
+ * True only when the source and the output are two different buckets that the Worker can prove are different.
+ * Fail closed: an explicit READING_SAME_BUCKET "true", a missing bucket name, equal names, or the same binding object all mean
+ * one bucket. In one bucket publish copies nothing and deletes nothing.
+ */
+function bucketsDistinct(env, source, target) {
+  if (!source || !target || source === target) return false;
+  if (!env || env.READING_SAME_BUCKET === "true") return false;
+  const a = typeof env.READING_BUCKET_NAME === "string" ? env.READING_BUCKET_NAME : "";
+  const b = typeof env.READING_SOURCE_BUCKET_NAME === "string" ? env.READING_SOURCE_BUCKET_NAME : "";
+  return a !== "" && b !== "" && a !== b;
+}
+
+/** Copy and delete are allowed only with two distinct buckets (the hard guard, checked again where the delete happens). */
+function isDistinct(deps) {
+  return deps.distinctBuckets === true && deps.source !== deps.target;
+}
+
 function rpcFailureCode(r) {
   if (!r) return "backend_error";
   if (r.status === 401 || r.status === 403) return "forbidden";
@@ -120,6 +138,7 @@ async function buildPlan(deps, edition, job) {
     if (keys.indexOf(k) === -1) keys.push(k);
   }
   if (keys.length > MAX_FILES) return { error: fail("too_many_files", "manifest", { files: keys.length }) };
+  const distinct = isDistinct(deps);
   const sourceSizes = sizeMap(await listAll(deps.source, prefix));
   const inventoryReady = !!job && Array.isArray(job.inventory) && ["verified", "public", "cleanup_pending"].indexOf(job.state) !== -1;
   let inventory = null;
@@ -128,22 +147,26 @@ async function buildPlan(deps, edition, job) {
     if (JSON.stringify(invKeys) !== JSON.stringify(keys.slice().sort())) return { error: fail("inventory_mismatch", "plan") };
     inventory = job.inventory;
   }
-  if (edition.audience === "preview" && !inventoryReady) {
-    const absent = keys.filter(function (k) { return !sourceSizes.has(k); });
+  const preview = edition.audience === "preview";
+  // Two buckets: the originals are in the source, so the source is checked. One bucket: the output is the only copy, so it is checked.
+  const targetSizes = preview ? sizeMap(await listAll(deps.target, prefix)) : null;
+  const presentSizes = distinct ? sourceSizes : targetSizes;
+  if (preview && !inventoryReady) {
+    const absent = keys.filter(function (k) { return !presentSizes.has(k); });
     if (absent.length) return { error: fail("source_incomplete", "source", { missing: absent.length }) };
   }
   if (edition.audience === "public" && !inventory) return { error: fail("inventory_missing", "plan") };
   if (keys.length === 0 && edition.audience === "preview") return { error: fail("no_source_pages", "copy") };
 
-  const preview = edition.audience === "preview";
-  // Preview: the copy list is an estimate by size; the live run confirms each file by SHA-256 before it skips it.
-  const targetSizes = preview ? sizeMap(await listAll(deps.target, prefix)) : null;
-  const copyKeys = preview ? keys.filter(function (k) { return !targetSizes.has(k) || targetSizes.get(k) !== sourceSizes.get(k); }) : [];
+  // Two buckets: the copy list is an estimate by size; the live run confirms each file by SHA-256 before it skips it.
+  // One bucket: nothing is copied.
+  const copyKeys = preview && distinct ? keys.filter(function (k) { return !targetSizes.has(k) || targetSizes.get(k) !== sourceSizes.get(k); }) : [];
   const skipKeys = preview ? keys.filter(function (k) { return copyKeys.indexOf(k) === -1; }) : [];
   // Public retry: every inventory file must exist in production with its stored size (live run: and its SHA-256).
   const verifyKeys = preview ? [] : keys;
-  const cleanupKeys = keys.filter(function (k) { return sourceSizes.has(k); });
-  return { prefix: prefix, versionLabel: versionLabel, keys: keys, sourceSizes: sourceSizes, inventory: inventory, preview: preview,
+  // Cleanup removes source originals only in two-bucket mode. One bucket: never.
+  const cleanupKeys = distinct ? keys.filter(function (k) { return sourceSizes.has(k); }) : [];
+  return { prefix: prefix, versionLabel: versionLabel, keys: keys, sourceSizes: sourceSizes, inventory: inventory, preview: preview, distinct: distinct,
     copyKeys: copyKeys, skipKeys: skipKeys, verifyKeys: verifyKeys, cleanupKeys: cleanupKeys };
 }
 
@@ -187,6 +210,23 @@ async function copyAndVerify(deps, plan, job, lease) {
   return { inventory: inventory };
 }
 
+/**
+ * One bucket: the output already holds the files, so nothing is copied or deleted. Each file is read and its SHA-256 recorded
+ * (checked against the stored inventory when there is one). A missing file stops the publish before anything is marked public.
+ */
+async function verifyInPlace(deps, plan, job) {
+  const inventory = [];
+  for (const k of plan.keys) {
+    const bytes = await readBytes(deps.target, k);
+    if (!bytes) return { error: fail("source_incomplete", "copy", { missing: 1 }) };
+    const sha = await sha256Hex(bytes);
+    const expected = job && Array.isArray(job.inventory) ? job.inventory.find(function (i) { return i.key === k; }) : null;
+    if (expected && expected.sha256 !== sha) return { error: fail("inventory_mismatch", "copy") };
+    inventory.push({ key: k, size: bytes.byteLength, sha256: sha });
+  }
+  return { inventory: inventory };
+}
+
 /** Checks production against a stored inventory by SHA-256. Returns the keys that are missing or different. */
 async function verifyTarget(deps, inventory) {
   const bad = [];
@@ -218,6 +258,16 @@ async function revertAndReport(deps, editionId, jobId, lease) {
  */
 async function cleanupPreview(deps, editionId, jobId, lease, plan) {
   const inv = plan.inventory.map(function (i) { return i.key; });
+  // Hard guard: nothing is deleted unless the buckets are proven distinct. One bucket: the public files are the output; record done.
+  if (!isDistinct(deps)) {
+    const recorded = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "done", p_detail: "", p_files: inv.length, p_inventory: null });
+    if (!recorded.ok) {
+      logOutcome(deps, "publish", editionId, "ok", "done_not_recorded");
+      return { ok: true, status: "published", editionId: editionId, files: inv.length, warning: "job_not_recorded", jobId: jobId };
+    }
+    logOutcome(deps, "publish", editionId, "ok", "single_bucket " + inv.length);
+    return { ok: true, status: "published", editionId: editionId, files: inv.length, jobId: jobId, storage: "single_bucket" };
+  }
   const pending = await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "cleanup_pending", p_detail: "", p_files: null, p_inventory: null });
   if (!pending.ok) return fail(rpcFailureCode(pending) === "state_changed" ? "stale_job" : "lease_lost", "cleanup", { jobId: jobId });
   const present = inv.filter(function (k) { return plan.sourceSizes.has(k); });
@@ -253,7 +303,7 @@ async function runPublish(deps, editionId, edition, job, lease) {
     return plan.error;
   }
   if (plan.preview) {
-    const copied = await copyAndVerify(deps, plan, job, lease);
+    const copied = isDistinct(deps) ? await copyAndVerify(deps, plan, job, lease) : await verifyInPlace(deps, plan, job);
     if (copied.error) {
       if (job.state === "copying" || job.state === "failed") {
         await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "failed", p_detail: copied.error.code, p_files: null, p_inventory: null });
@@ -328,6 +378,7 @@ async function planPublish(editionId, deps) {
   return {
     ok: true, dryRun: true, status: "would_publish", editionId: editionId, editionKey: e.editionKey,
     audience: e.audience, alreadyPublicRetry: !plan.preview, markPublic: plan.preview,
+    storage: plan.distinct ? "two_buckets" : "single_bucket",
     jobState: job ? job.state : "none", publicListedNow: listed, busy: !!st.state.leaseActive,
     counts: {
       expected: plan.keys.length,
@@ -445,6 +496,8 @@ module.exports = {
   buildPlan: buildPlan,
   pagesPrefix: pagesPrefix,
   sha256Hex: sha256Hex,
+  bucketsDistinct: bucketsDistinct,
+  isDistinct: isDistinct,
   PROTECTED_EDITION_KEYS: PROTECTED_EDITION_KEYS,
   MAX_FILES: MAX_FILES
 };

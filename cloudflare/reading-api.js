@@ -146,6 +146,8 @@ async function handleAdmin(request, env, deps, parts, method) {
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
     source: source,
     target: target,
+    // Copy and delete run only when the two buckets are proven distinct (see reading-admin-ops.js bucketsDistinct).
+    distinctBuckets: readingAdminOps.bucketsDistinct(env, source, target),
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };
   let result;
