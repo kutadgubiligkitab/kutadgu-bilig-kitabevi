@@ -44,7 +44,7 @@ test("least privilege and a shared lock on the bucket", () => {
 test("scheduled run is inert without secrets and idle ticks install nothing", () => {
   assert.match(prep, /configured=false/);
   const idx = (needle) => prep.indexOf(needle);
-  assert.ok(idx("reading_runner_pending") > 0 && idx("reading_runner_pending") < idx("apt-get install"), "idle check must run before any install");
+  assert.ok(idx("reading_runner_pending") > 0 && idx("reading_runner_pending") < idx("apt-get"), "idle check must run before any install");
   for (const step of ["actions/checkout", "actions/setup-python", "Install poppler", "python3 runner.py"]) {
     const at = idx(step); assert.ok(at > 0, step);
     const start = Math.max(prep.lastIndexOf("\n      - ", at), 0), end = prep.indexOf("\n      - ", at);

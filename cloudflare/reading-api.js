@@ -23,19 +23,21 @@ const PAGE_CACHE_SECONDS = 300;
 
 const gateMemo = new Map();
 
-// Automatic preparation dispatch (preview Worker only). The preparation runner is a GitHub Actions workflow that starts on a push of its
-// trigger file to the feature branch. This Worker holds the credential for that push as the secret READING_DISPATCH_TOKEN (a fine-grained
-// GitHub token, never sent to a browser). Without the secret the feature is off, so the production Worker can never dispatch.
+// Automatic preparation dispatch. The preparation runner is a GitHub Actions workflow.
+//  - Production: this Worker calls workflow_dispatch for reading-prepare.yml on main. It needs the secret READING_WORKFLOW_TOKEN (a
+//    fine-grained GitHub token for this repository only, Actions: write, never sent to a browser or logged). Without it: off.
+//  - Preview: a push of the trigger file to the feature branch, using the secret READING_DISPATCH_TOKEN (contents: write).
 const DISPATCH_REPO = "kutadgubiligkitab/kutadgu-bilig-kitabevi";
 const DISPATCH_BRANCH = "claude/free-reading-backend";
 const DISPATCH_PATH = ".github/reading-preview/prepare.trigger";
+const PRODUCTION_PREPARE_WORKFLOW = "reading-prepare.yml";
+const PRODUCTION_PREPARE_REF = "main";
 const DISPATCH_MIN_GAP_MS = 15 * 1000;
 let lastDispatchAt = 0;
 
 async function dispatchPrepare(env, fetchImpl, userToken) {
-  // Preview only: production never dispatches a preparation run, even if a dispatch token is set on the Worker.
-  if (!isPreviewWorker(env)) return { status: 501, body: { error: "dispatch_unconfigured" } };
-  const secret = env && env.READING_DISPATCH_TOKEN;
+  const production = !isPreviewWorker(env);
+  const secret = env && (production ? env.READING_WORKFLOW_TOKEN : env.READING_DISPATCH_TOKEN);
   if (!secret) return { status: 501, body: { error: "dispatch_unconfigured" } };
   // Only a signed-in AAL2 admin may ask; the RPC refuses everyone else. It also tells us whether any job is waiting.
   const pending = await rpc(fetchImpl, "reading_admin_pending_jobs", {}, userToken);
@@ -45,8 +47,23 @@ async function dispatchPrepare(env, fetchImpl, userToken) {
   const now = Date.now();
   if (now - lastDispatchAt < DISPATCH_MIN_GAP_MS) return { status: 200, body: { dispatched: false, pending: waiting, throttled: true } };
   const base = String((env && env.READING_DISPATCH_API) || "https://api.github.com").replace(/\/+$/, "");
-  const url = base + "/repos/" + DISPATCH_REPO + "/contents/" + DISPATCH_PATH;
   const headers = { Authorization: "Bearer " + secret, Accept: "application/vnd.github+json", "User-Agent": "kutadgu-reading-preview", "X-GitHub-Api-Version": "2022-11-28" };
+  if (production) {
+    // workflow_dispatch answers 204 No Content when the run is queued. Nothing from GitHub is returned to the browser.
+    try {
+      const run = await fetchImpl(base + "/repos/" + DISPATCH_REPO + "/actions/workflows/" + PRODUCTION_PREPARE_WORKFLOW + "/dispatches", {
+        method: "POST",
+        headers: Object.assign({ "Content-Type": "application/json" }, headers),
+        body: JSON.stringify({ ref: PRODUCTION_PREPARE_REF })
+      });
+      if (!run.ok) return { status: 502, body: { error: "dispatch_failed" } };
+    } catch (err) {
+      return { status: 502, body: { error: "dispatch_failed" } };
+    }
+    lastDispatchAt = now;
+    return { status: 200, body: { dispatched: true, pending: waiting } };
+  }
+  const url = base + "/repos/" + DISPATCH_REPO + "/contents/" + DISPATCH_PATH;
   try {
     const cur = await fetchImpl(url + "?ref=" + encodeURIComponent(DISPATCH_BRANCH), { headers });
     let sha;

@@ -1,12 +1,15 @@
 # Prepares uploaded reading PDFs (page images, blank detection, stable page ids). Runs only when a job is queued.
+# Triggers: the production Worker dispatches this workflow right after an upload is queued (workflow_dispatch, on main); the
+# schedule below is the backup. Each run drains every queued job (bounded by the runner's job cap and time budget).
 # Needs repository secrets (see docs/FREE_READING_BACKEND.md): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, READING_RUNNER_TOKEN,
-# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_BUCKET. Without them it stops before doing anything.
+# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_SOURCE_BUCKET (uploaded PDFs), READING_OUTPUT_BUCKET (pages).
+# Without them it stops before doing anything.
 name: reading-prepare
 on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch: {}
-# One run at a time against the reading bucket (shared with reading-retention.yml). A queued tick waits instead of racing.
+# One run at a time against the reading buckets (shared with reading-retention.yml). A queued tick waits instead of racing.
 concurrency:
   group: reading-bucket
   cancel-in-progress: false
@@ -14,8 +17,7 @@ permissions:
   contents: read
 jobs:
   prepare:
-    # Production never prepares: scheduled and manual runs from main are skipped. Preview preparation is reading-prepare-preview.yml.
-    if: github.ref != 'refs/heads/main'
+    # Preview preparation is reading-prepare-preview.yml; this workflow prepares production (main) and runs only when configured.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -23,9 +25,10 @@ jobs:
         id: cfg
         env:
           TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
-          BUCKET: ${{ secrets.READING_BUCKET }}
+          SOURCE_BUCKET: ${{ secrets.READING_SOURCE_BUCKET }}
+          OUTPUT_BUCKET: ${{ secrets.READING_OUTPUT_BUCKET }}
         run: |
-          if [ -z "$TOKEN" ] || [ -z "$BUCKET" ]; then echo "configured=false" >> "$GITHUB_OUTPUT"; echo "Reading preparation is not configured; nothing to do."; else echo "configured=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -z "$TOKEN" ] || [ -z "$SOURCE_BUCKET" ] || [ -z "$OUTPUT_BUCKET" ]; then echo "configured=false" >> "$GITHUB_OUTPUT"; echo "Reading preparation is not configured; nothing to do."; else echo "configured=true" >> "$GITHUB_OUTPUT"; fi
       # Read-only idle check: nothing is installed (and no minute is spent installing) when no job can be claimed.
       - name: Is there a job to prepare?
         id: pending
@@ -47,10 +50,21 @@ jobs:
         if: steps.pending.outputs.work == 'true'
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/reading-prepare/requirements.txt
+      # poppler's .deb files are kept between runs, so a warm run skips the download. Only the package archive is cached.
+      - name: Restore apt packages
+        if: steps.pending.outputs.work == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-poppler-${{ runner.os }}-ubuntu24-v1
       - name: Install poppler and Python packages
         if: steps.pending.outputs.work == 'true'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update -qq
+          sudo apt-get -o Dir::Cache::Archives="$HOME/apt-archives" install -y -qq --no-install-recommends poppler-utils
           pip install -r tools/reading-prepare/requirements.txt
       - name: Prepare queued jobs
         if: steps.pending.outputs.work == 'true'
@@ -62,5 +76,6 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          READING_BUCKET: ${{ secrets.READING_BUCKET }}
+          READING_SOURCE_BUCKET: ${{ secrets.READING_SOURCE_BUCKET }}
+          READING_OUTPUT_BUCKET: ${{ secrets.READING_OUTPUT_BUCKET }}
         run: python3 runner.py
