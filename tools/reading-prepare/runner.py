@@ -3,7 +3,10 @@
 Environment (all provisioned outside the repository; none are ever printed):
   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY   public API endpoint and key (the runner holds NO service_role key)
   READING_RUNNER_TOKEN                     long random token; the database stores only its SHA-256
-  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_BUCKET   S3-compatible access to the PRIVATE reading bucket
+  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY                  S3-compatible access to the PRIVATE buckets
+  READING_SOURCE_BUCKET   the bucket holding uploaded source PDFs (read, and the source deleted after success)
+  READING_OUTPUT_BUCKET   the bucket the page images and cover are written to (the bucket the Worker serves from)
+  READING_BUCKET          legacy single bucket: used for either role when its own variable is not set (the preview workflow)
 
 Exit code 0 also when the queue is empty, so a scheduled workflow stays green.
 """
@@ -15,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -22,6 +26,10 @@ import prepare as P
 
 MIN_FREE_BYTES = 1024 * 1024 * 1024
 UPLOAD_WORKERS = 8
+# A run claims jobs until the queue is empty, but never more than MAX_JOBS_PER_RUN jobs or after JOB_BUDGET_SECONDS, so it always ends
+# before the workflow's 90-minute limit (a job that is still running at the budget finishes; no new one is claimed).
+MAX_JOBS_PER_RUN = 25
+JOB_BUDGET_SECONDS = 60 * 60
 
 
 class Rpc:
@@ -80,7 +88,9 @@ def page_keys(result):
         yield result["cover"]["key"], result["cover"]["bytes"]
 
 
-def run_once(rpc, storage, workdir=None, log=print):
+def run_once(rpc, storage, workdir=None, log=print, source=None):
+    """Claims and prepares one job. `storage` is the output bucket; `source` (default: the same bucket) holds the uploaded PDF."""
+    source = source or storage
     job = rpc.call("reading_runner_claim", {"p_runner": os.environ.get("GITHUB_RUN_ID", "local")})
     if not job:
         log("no queued reading job")
@@ -103,7 +113,7 @@ def run_once(rpc, storage, workdir=None, log=print):
         src = os.path.join(work, "source.pdf")
         if shutil.disk_usage(work).free < MIN_FREE_BYTES + 10 * int(job.get("sourceBytes") or 0):
             raise P.PrepareError("Not enough free disk space on the runner", retryable=False)
-        storage.download(job["sourceKey"], src)
+        source.download(job["sourceKey"], src)
         if os.path.getsize(src) != int(job["sourceBytes"]):
             raise P.PrepareError("Downloaded size differs from the recorded size", retryable=True)
         out = os.path.join(work, "out")
@@ -132,7 +142,7 @@ def run_once(rpc, storage, workdir=None, log=print):
         # The edition is fully verified and complete: the private source PDF is no longer needed. Deleted only here, after success;
         # a failed or unverified preparation keeps it so the job can be retried. A failed delete is logged and left to retention.
         try:
-            storage.delete(job["sourceKey"])
+            source.delete(job["sourceKey"])
             log("source PDF deleted after a verified preparation")
         except Exception as e:  # noqa: BLE001
             log("source PDF not deleted (%s); retention will remove it" % type(e).__name__)
@@ -152,6 +162,19 @@ def run_once(rpc, storage, workdir=None, log=print):
     finally:
         stop.set()
         shutil.rmtree(work, ignore_errors=True)
+
+
+def drain(rpc, storage, source=None, log=print, clock=time.monotonic, max_jobs=MAX_JOBS_PER_RUN, budget=JOB_BUDGET_SECONDS):
+    """Prepares queued jobs one after another until the queue is empty or a limit is reached. One failed job never stops the rest."""
+    started = clock()
+    counts = {"done": 0, "failed": 0}
+    while counts["done"] + counts["failed"] < max_jobs and clock() - started < budget:
+        outcome = run_once(rpc, storage, log=log, source=source)
+        if outcome == "idle":
+            break
+        counts[outcome] += 1
+    log("run finished: %d prepared, %d failed" % (counts["done"], counts["failed"]))
+    return counts
 
 
 def _scrub(message):
@@ -178,15 +201,23 @@ def _discard(storage, keys):
 
 def main():
     env = {k: v.strip() for k, v in os.environ.items()}   # a pasted secret often carries a trailing newline, which breaks request signing
-    for name in ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "READING_BUCKET"):
-        if not env.get(name):
+    source_bucket = env.get("READING_SOURCE_BUCKET") or env.get("READING_BUCKET")
+    output_bucket = env.get("READING_OUTPUT_BUCKET") or env.get("READING_BUCKET")
+    required = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]
+    missing = [name for name in required if not env.get(name)]
+    if not source_bucket:
+        missing.append("READING_SOURCE_BUCKET")
+    if not output_bucket:
+        missing.append("READING_OUTPUT_BUCKET")
+    if missing:
+        for name in missing:
             print("missing required setting: %s" % name, file=sys.stderr)
-            return 2
+        return 2
     rpc = Rpc(env["SUPABASE_URL"], env["SUPABASE_PUBLISHABLE_KEY"], env["READING_RUNNER_TOKEN"])
-    storage = R2Storage(env["R2_ACCOUNT_ID"], env["R2_ACCESS_KEY_ID"], env["R2_SECRET_ACCESS_KEY"], env["READING_BUCKET"])
-    handled = 0
-    while handled < 3 and run_once(rpc, storage) != "idle":   # drain a few jobs per run
-        handled += 1
+    keys = (env["R2_ACCOUNT_ID"], env["R2_ACCESS_KEY_ID"], env["R2_SECRET_ACCESS_KEY"])
+    storage = R2Storage(*keys, output_bucket)
+    source = storage if source_bucket == output_bucket else R2Storage(*keys, source_bucket)
+    drain(rpc, storage, source=source)
     return 0
 
 

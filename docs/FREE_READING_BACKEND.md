@@ -275,9 +275,12 @@ shared project with explicit approval, or (B) create a Supabase branch and point
 5. **Runner token**: `T=$(openssl rand -hex 32)`; keep it in a shell variable only; insert `printf %s "$T" | sha256sum` into
    `public.reading_runner_tokens (label, token_sha256)`; put `$T` into the `READING_RUNNER_TOKEN` secret; never paste it in chat/SQL consoles.
 6. **GitHub secrets** (names only): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `READING_RUNNER_TOKEN`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY`, `READING_BUCKET`. Without the token or bucket the workflow stops at once.
-7. **Workflows on `main`**: `reading-prepare.yml` (schedule runs only from the default branch; use `workflow_dispatch` for the first run) and
-   `reading-retention.yml` (manual only).
+   `R2_SECRET_ACCESS_KEY`, `READING_SOURCE_BUCKET` (uploaded PDFs), `READING_OUTPUT_BUCKET` (page images, the bucket production serves).
+   Without the token or a bucket the workflow stops at once. `READING_BUCKET` still works for the preview workflow only.
+7. **Workflows on `main`**: `reading-prepare.yml` runs on `workflow_dispatch` (the production Worker calls it right after an upload is queued)
+   and on a 10-minute schedule as a backup. Each run drains the queue (at most 25 jobs or one hour). `reading-retention.yml` (manual only).
+   **Worker secret** `READING_WORKFLOW_TOKEN` (production Worker only): a fine-grained GitHub token for this repository only, with
+   `Actions: write`. Without it the production Worker does not dispatch and the schedule is the only trigger.
 8. **Rights**: no signed document is required; admins record the basis (own right, licensed, written letter, oral permission, supplied by author,
    supplied by publisher, public domain) with a note.
 

@@ -169,5 +169,94 @@ class Runner(unittest.TestCase):
         self.assertIn("SUPABASE_URL", err.getvalue()); self.assertNotIn("do-not-print", err.getvalue())
 
 
+class QueueRpc:
+    """Hands out the given jobs one by one, then reports an empty queue. Completion and failure are accepted and recorded."""
+    def __init__(self, jobs):
+        self.jobs = list(jobs); self.calls = []
+
+    def call(self, name, args):
+        self.calls.append((name, args))
+        if name == "reading_runner_claim":
+            return self.jobs.pop(0) if self.jobs else None
+        return None
+
+    def names(self):
+        return [c[0] for c in self.calls]
+
+
+class SplitBuckets(unittest.TestCase):
+    setUp = Runner.setUp
+    tearDown = Runner.tearDown
+
+    def job_for(self, n):
+        j = dict(self.job); j["jobId"] = "J%d" % n; j["versionId"] = "VER%d" % n
+        j["sourceKey"] = "reading-source/E/VER%d.pdf" % n
+        return j
+
+    def test_source_is_read_and_deleted_in_the_source_bucket_and_pages_go_to_the_output_bucket(self):
+        job = self.job_for(1)
+        src = FakeStorage({job["sourceKey"]: self.data})
+        out = FakeStorage({})
+        self.assertEqual(runner.run_once(QueueRpc([job]), out, log=lambda *_: None, source=src), "done")
+        self.assertIn(job["sourceKey"], src.deleted, "the uploaded PDF is deleted from the source bucket after success")
+        self.assertTrue(any(k.startswith("reading-pages/") for k in out.o), "page images are written to the output bucket")
+        self.assertEqual(out.deleted, [], "nothing is deleted from the output bucket on success")
+        self.assertFalse(any(k.startswith("reading-pages/") for k in src.o), "no page image is written to the source bucket")
+
+    def test_drain_prepares_every_queued_job_in_one_run(self):
+        jobs = [self.job_for(n) for n in (1, 2, 3)]
+        src = FakeStorage({j["sourceKey"]: self.data for j in jobs})
+        out = FakeStorage({})
+        rpc = QueueRpc(jobs)
+        counts = runner.drain(rpc, out, source=src, log=lambda *_: None)
+        self.assertEqual(counts, {"done": 3, "failed": 0})
+        self.assertEqual(rpc.names().count("reading_runner_complete"), 3)
+        self.assertEqual(rpc.names()[-1], "reading_runner_claim", "the last claim found the queue empty")
+
+    def test_one_failed_job_does_not_stop_the_queue(self):
+        good = self.job_for(2)
+        bad = self.job_for(1)            # its source is not in the source bucket: the download fails
+        src = FakeStorage({good["sourceKey"]: self.data})
+        out = FakeStorage({})
+        rpc = QueueRpc([bad, good])
+        counts = runner.drain(rpc, out, source=src, log=lambda *_: None)
+        self.assertEqual(counts, {"done": 1, "failed": 1})
+        self.assertIn("reading_runner_fail", rpc.names())
+
+    def test_a_run_never_claims_more_than_the_job_cap(self):
+        jobs = [self.job_for(n) for n in (1, 2, 3, 4)]
+        src = FakeStorage({j["sourceKey"]: self.data for j in jobs})
+        rpc = QueueRpc(jobs)
+        counts = runner.drain(rpc, FakeStorage({}), source=src, log=lambda *_: None, max_jobs=2)
+        self.assertEqual(counts, {"done": 2, "failed": 0})
+        self.assertEqual(rpc.names().count("reading_runner_claim"), 2)
+        self.assertEqual(len(rpc.jobs), 2, "the jobs over the cap stay queued for the next run")
+
+    def test_a_run_stops_claiming_after_its_time_budget(self):
+        jobs = [self.job_for(n) for n in (1, 2)]
+        src = FakeStorage({j["sourceKey"]: self.data for j in jobs})
+        ticks = iter([0, 0, 4000, 4000])          # the clock reads past the budget before the second claim
+        rpc = QueueRpc(jobs)
+        counts = runner.drain(rpc, FakeStorage({}), source=src, log=lambda *_: None, clock=lambda: next(ticks), budget=3600)
+        self.assertEqual(counts, {"done": 1, "failed": 0})
+        self.assertEqual(len(rpc.jobs), 1)
+
+    def test_missing_buckets_are_named_without_any_secret_value(self):
+        import contextlib, io as _io
+        err = _io.StringIO()
+        old = dict(os.environ)
+        try:
+            for k in ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "READING_RUNNER_TOKEN", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "READING_BUCKET", "READING_SOURCE_BUCKET", "READING_OUTPUT_BUCKET"):
+                os.environ.pop(k, None)
+            os.environ.update({"SUPABASE_URL": "https://x.test", "SUPABASE_PUBLISHABLE_KEY": "pub", "READING_RUNNER_TOKEN": "tok-do-not-print",
+                               "R2_ACCOUNT_ID": "acct", "R2_ACCESS_KEY_ID": "kid", "R2_SECRET_ACCESS_KEY": "sec-do-not-print"})
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(runner.main(), 2)
+        finally:
+            os.environ.clear(); os.environ.update(old)
+        self.assertIn("READING_SOURCE_BUCKET", err.getvalue()); self.assertIn("READING_OUTPUT_BUCKET", err.getvalue())
+        self.assertNotIn("do-not-print", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

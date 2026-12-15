@@ -264,6 +264,50 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(r.status, 405);
   }
 
+  // production preparation dispatch: the reading-prepare workflow on main, through its own token secret (never the preview token)
+  {
+    const gh = []; let pendingJobs = 2;
+    const mk = () => async (url, init) => {
+      if (String(url).includes("/rpc/")) {
+        const staff = init.headers.Authorization === "Bearer STAFF";
+        return { ok: staff, status: staff ? 200 : 403, json: async () => (staff ? pendingJobs : { code: "42501" }) };
+      }
+      gh.push({ url: String(url), method: (init && init.method) || "GET", auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null });
+      return { ok: true, status: 204, json: async () => ({}) };
+    };
+    const call = (env, token) => api.handleReading(req("/api/reading/prepare", { method: "POST", headers: token ? { authorization: "Bearer " + token } : {} }), env, { fetchImpl: mk() });
+    const penv = { READING: bucket, READING_WORKFLOW_TOKEN: "ghp_prod_workflow_value", READING_DISPATCH_API: "https://gh.test", KUTADGU_HOST_MODE: "production" };
+    api.__resetGateMemo();
+    // only the preview token present: production still does nothing
+    r = await call(Object.assign({}, penv, { READING_WORKFLOW_TOKEN: undefined, READING_DISPATCH_TOKEN: "ghp_preview_only" }), "STAFF");
+    assert.strictEqual(r.status, 501, "production never uses the preview token"); assert.strictEqual(gh.length, 0);
+    // a non-admin cannot start it
+    r = await call(penv, "USER");
+    assert.strictEqual(r.status, 403); assert.strictEqual(gh.length, 0);
+    // nothing queued: nothing sent
+    pendingJobs = 0;
+    r = await call(penv, "STAFF");
+    assert.deepStrictEqual(await r.json(), { dispatched: false, pending: 0 }); assert.strictEqual(gh.length, 0);
+    // queued: one workflow_dispatch on main, no commit to any branch
+    pendingJobs = 2;
+    r = await call(penv, "STAFF");
+    assert.deepStrictEqual(await r.json(), { dispatched: true, pending: 2 });
+    assert.strictEqual(gh.length, 1, "exactly one request to GitHub: the workflow dispatch");
+    assert.strictEqual(gh[0].method, "POST");
+    assert.strictEqual(gh[0].url, "https://gh.test/repos/kutadgubiligkitab/kutadgu-bilig-kitabevi/actions/workflows/reading-prepare.yml/dispatches");
+    assert.deepStrictEqual(gh[0].body, { ref: "main" });
+    assert.strictEqual(gh[0].auth, "Bearer ghp_prod_workflow_value");
+    assert.ok(!gh.some((g) => /contents\//.test(g.url)), "production never commits the preview trigger file");
+    // throttled right after
+    r = await call(penv, "STAFF");
+    assert.strictEqual((await r.json()).throttled, true); assert.strictEqual(gh.length, 1);
+    // a failed dispatch is reported as a bad gateway without the token
+    pendingJobs = 2; api.__resetGateMemo();
+    const failing = async (url, init) => (String(url).includes("/rpc/") ? { ok: true, status: 200, json: async () => 2 } : { ok: false, status: 422, json: async () => ({ message: "no" }) });
+    r = await api.handleReading(req("/api/reading/prepare", { method: "POST", headers: { authorization: "Bearer STAFF" } }), penv, { fetchImpl: failing });
+    assert.strictEqual(r.status, 502); assert.ok(!(await r.text()).includes("ghp_prod_workflow_value"));
+  }
+
   // reader browser harness: preview Worker only
   {
     const fs = require("fs"), path = require("path");
