@@ -217,7 +217,9 @@ function summaryOf(item, base) {
     firstPublishedAt: typeof item.firstPublishedAt === "string" ? item.firstPublishedAt : null,
     // Stage 149: a locked edition stays in the list (so the app can show it with a lock) but its pages are refused with 423.
     locked: item.locked === true,
-    lockedNote: item.locked === true ? (String(item.lockedNote || "").trim() || null) : null
+    lockedNote: item.locked === true ? (String(item.lockedNote || "").trim() || null) : null,
+    // Stage 149: the reader count is sent only when the database sends it (it does so only above 50). Never a zero or a guess.
+    ...(Number.isSafeInteger(item.readerCount) && item.readerCount > 50 ? { readerCount: item.readerCount } : {})
   };
 }
 
