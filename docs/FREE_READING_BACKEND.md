@@ -415,7 +415,7 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 
 ## 17. Batch 1: lock, notice, reader counts (2026-12-14)
 
-- Production Worker `c84837e5-ca5d-4a97-abc8-3086a30b9481` (deploy run `49396951127`, pin `71a16e2`); rollback target `38af634a-33df-4ece-b48c-fab7a3e1c8f1`.
+- Production Worker `ea8e6cd7-d4e5-433e-8f46-2046676ea020` (deploy run `49644464434`, pin `a564842`), replacing `c84837e5-ca5d-4a97-abc8-3086a30b9481` (deploy run `49396951127`, pin `71a16e2`). Rollback target: `c84837e5-ca5d-4a97-abc8-3086a30b9481`.
 - `STAGE149_READING_BATCH1.sql` applied to the production database. Verified read-only: 4 `locked*` columns on `reading_editions`, 5 new functions, `dg-e52331f985` listed with `locked: false`. Rollback file `STAGE149_READING_BATCH1_ROLLBACK.sql` not run.
 - A locked edition is listed with `locked: true`. Its manifest and page windows return 423 `edition_locked`, its page images are refused by the asset functions, and its cover stays served.
 - Reader counts are stored as one hash per edition, hashed session and UTC day in `private.reading_view_sessions`; `public.reading_view_stats` keeps the total. `readerCount` appears in the public list only above 50.
