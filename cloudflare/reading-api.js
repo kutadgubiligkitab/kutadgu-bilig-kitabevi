@@ -104,6 +104,26 @@ const readingAdminOps = require("./reading-admin-ops");
 const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true };
 // Database calls for admin actions use the server-side service key (secret SUPABASE_SECRET_KEY). It is sent only to Supabase, never
 // returned, and never logged. The caller's own token is used for one check first: an admin read that requires AAL2.
+/**
+ * Other editions (not editionId) whose published version is one of versionIds. Service read, used before a preview delete.
+ * Invalid ids are refused without a query.
+ */
+function serviceEditionRefs(fetchImpl, versionIds, editionId, serviceKey) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!Array.isArray(versionIds) || !versionIds.every(function (v) { return uuid.test(String(v)); }) || !uuid.test(String(editionId))) {
+    return Promise.resolve({ ok: false, status: 400, body: null });
+  }
+  const query = "select=edition_key,published_version_id&published_version_id=in.(" + versionIds.join(",") + ")&id=neq." + editionId;
+  return fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/reading_editions?" + query, {
+    method: "GET",
+    headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, Accept: "application/json" }
+  }).then(async function (response) {
+    let body = null;
+    try { body = await response.json(); } catch (err) { body = null; }
+    return { ok: response.ok, status: response.status, body: body };
+  });
+}
+
 function serviceRpc(fetchImpl, name, args, serviceKey) {
   return fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -148,6 +168,8 @@ async function handleAdmin(request, env, deps, parts, method) {
     target: target,
     // Copy and delete run only when the two buckets are proven distinct (see reading-admin-ops.js bucketsDistinct).
     distinctBuckets: readingAdminOps.bucketsDistinct(env, source, target),
+    // Before a preview delete: refuses if another edition's published version is one of this edition's versions.
+    publishedRefs: function (versionIds, editionId) { return serviceEditionRefs(fetchImpl, versionIds, editionId, serviceKey); },
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };
   let result;

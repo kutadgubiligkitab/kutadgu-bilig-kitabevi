@@ -318,7 +318,11 @@ function setup(opts) {
   const logs = [];
   // Two buckets by default, so the earlier tests keep their meaning. A test passes distinct: false (or deletes the flag) for one bucket.
   const distinct = o.distinct === undefined ? true : o.distinct;
-  const deps = { rpc: (n, a) => db.rpc(n, a), publicRpc: (n, a) => db.publicRpc(n, a), source: source, target: target, log: (e) => logs.push(e), distinctBuckets: distinct };
+  // Same question the Worker asks Supabase: other editions whose published version is one of these ids.
+  const publishedRefs = async (ids, editionId) => ({ ok: true, status: 200, body: [...db.editions.values()]
+    .filter((e) => e.id !== editionId && ids.includes(e.publishedVersionId))
+    .map((e) => ({ edition_key: e.editionKey, published_version_id: e.publishedVersionId })) });
+  const deps = { rpc: (n, a) => db.rpc(n, a), publicRpc: (n, a) => db.publicRpc(n, a), source: source, target: target, log: (e) => logs.push(e), distinctBuckets: distinct, publishedRefs: publishedRefs };
   return { db: db, source: source, target: target, deps: deps, events: events, logs: logs };
 }
 
@@ -1052,6 +1056,62 @@ test("8 wiring: production sets the one-bucket names and flag; the Worker passes
   assert.ok(w.indexOf('"READING_SOURCE_BUCKET_NAME": "kutadgu-reading-production"') > envProd);
   const api = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
   assert.match(api, /distinctBuckets: readingAdminOps\.bucketsDistinct\(env, source, target\)/);
+});
+
+// 9. Preview delete never deletes a version another edition publishes.
+const OTHER_EDITION = "55555555-5555-4555-8555-555555555555";
+test("9 delete guard: a version another edition publishes is refused; nothing is deleted or tombstoned", async () => {
+  const s = setup();
+  s.db.addEdition({ id: OTHER_EDITION, editionKey: "dg-other-1", audience: "public", publishedVersionId: VERSION });
+  const before = new Map(s.source.store);
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, "version_in_use");
+  assert.ok(s.db.editions.has(EDITION), "edition row kept");
+  assert.strictEqual(s.db.tombstones.length, 0, "no tombstone");
+  assert.strictEqual(s.source.deleteCalls, 0, "no file deleted");
+  assert.deepStrictEqual(new Map(s.source.store), before);
+});
+
+test("9 delete guard: the dry run reports the same refusal and writes nothing", async () => {
+  const s = setup();
+  s.db.addEdition({ id: OTHER_EDITION, editionKey: "dg-other-1", audience: "public", publishedVersionId: VERSION });
+  const dry = await ops.planDelete(EDITION, s.deps);
+  assert.strictEqual(dry.code, "version_in_use");
+  assert.strictEqual(s.db.writes, 0);
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: if the check cannot answer, the delete is refused (fail closed)", async () => {
+  const s = setup();
+  s.deps.publishedRefs = async () => ({ ok: false, status: 503, body: null });
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "backend_error");
+  assert.ok(s.db.editions.has(EDITION));
+  assert.strictEqual(s.db.tombstones.length, 0);
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: the check is missing entirely, so the delete is refused", async () => {
+  const s = setup();
+  delete s.deps.publishedRefs;
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "backend_error");
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: the edition's own published version does not block its own preview delete", async () => {
+  const s = setup();  // EDITION is the only edition that publishes VERSION
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(s.source.store.size, 0, "its own files removed");
+});
+
+test("9 SQL/route: the Worker query excludes the edition itself and asks by published_version_id", () => {
+  const api = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
+  assert.match(api, /published_version_id=in\.\(/);
+  assert.match(api, /id=neq\./);
+  assert.match(api, /publishedRefs: function \(versionIds, editionId\)/);
 });
 
 (async () => {

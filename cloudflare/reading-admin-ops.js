@@ -24,7 +24,7 @@ const MAX_FILES = 1500;
 const DELETE_BATCH = 500;
 
 const CODE_STATUS = {
-  invalid_request: 400, forbidden: 403, not_found: 404, public_edition_protected: 403, unexpected_audience: 409,
+  invalid_request: 400, forbidden: 403, not_found: 404, public_edition_protected: 403, unexpected_audience: 409, version_in_use: 409,
   not_published: 409, no_published_version: 409, no_source_pages: 409, source_incomplete: 409, too_many_files: 409,
   state_changed: 409, publish_busy: 409, lease_lost: 409, stale_job: 409, already_public_but_copy_incomplete: 409, inventory_missing: 409, inventory_mismatch: 409,
   confirmation_required: 400
@@ -396,6 +396,18 @@ async function planPublish(editionId, deps) {
   };
 }
 
+/**
+ * Refuses a preview delete when another edition's published version is one of these versions. Fails closed: if the check cannot
+ * run or answer clearly, the delete is refused. Returns null when the delete may continue.
+ */
+async function refusedByPublished(deps, editionId, versionIds) {
+  if (!versionIds.length) return null;
+  if (typeof deps.publishedRefs !== "function") return fail("backend_error", "refs");
+  const r = await deps.publishedRefs(versionIds, editionId);
+  if (!r || !r.ok || !Array.isArray(r.body)) return fail("backend_error", "refs");
+  return r.body.length ? fail("version_in_use", "refs") : null;
+}
+
 /** Dry run of delete: no writes. Lists the preview files of the published version and whether delete would be refused. */
 async function planDelete(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
@@ -405,6 +417,8 @@ async function planDelete(editionId, deps) {
   if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) return fail("public_edition_protected", "read");
   if (e.audience !== "preview") return fail("unexpected_audience", "read");
   const versionIds = Array.isArray(st.state.versionIds) ? st.state.versionIds : [];
+  const blocked = await refusedByPublished(deps, editionId, versionIds);
+  if (blocked) return blocked;
   const keys = [];
   for (const vid of versionIds) {
     for (const o of await listAll(deps.source, pagesPrefix(vid))) keys.push(o.key);
@@ -459,6 +473,12 @@ async function deletePreviewEdition(editionId, deps) {
       return fail("public_edition_protected", "read");
     }
     if (e.audience !== "preview") return fail("unexpected_audience", "read");
+    // A version that another edition publishes must never be deleted. Checked before the row and its versions are removed.
+    const blocked = await refusedByPublished(deps, editionId, Array.isArray(st.state.versionIds) ? st.state.versionIds : []);
+    if (blocked) {
+      logOutcome(deps, "delete", editionId, "refused", blocked.code);
+      return blocked;
+    }
   }
   const r = await deps.rpc("reading_admin_delete_preview_edition", { p_edition_id: editionId });
   if (!r.ok) {
