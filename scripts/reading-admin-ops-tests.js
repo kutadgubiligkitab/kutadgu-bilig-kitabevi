@@ -316,7 +316,13 @@ function setup(opts) {
   const source = bucket(o.source || files(), events, "source");
   const target = bucket(o.target || {}, events, "target");
   const logs = [];
-  const deps = { rpc: (n, a) => db.rpc(n, a), publicRpc: (n, a) => db.publicRpc(n, a), source: source, target: target, log: (e) => logs.push(e) };
+  // Two buckets by default, so the earlier tests keep their meaning. A test passes distinct: false (or deletes the flag) for one bucket.
+  const distinct = o.distinct === undefined ? true : o.distinct;
+  // Same question the Worker asks Supabase: other editions whose published version is one of these ids.
+  const publishedRefs = async (ids, editionId) => ({ ok: true, status: 200, body: [...db.editions.values()]
+    .filter((e) => e.id !== editionId && ids.includes(e.publishedVersionId))
+    .map((e) => ({ edition_key: e.editionKey, published_version_id: e.publishedVersionId })) });
+  const deps = { rpc: (n, a) => db.rpc(n, a), publicRpc: (n, a) => db.publicRpc(n, a), source: source, target: target, log: (e) => logs.push(e), distinctBuckets: distinct, publishedRefs: publishedRefs };
   return { db: db, source: source, target: target, deps: deps, events: events, logs: logs };
 }
 
@@ -900,6 +906,212 @@ test("SQL: the delete is idempotent by edition and writes the tombstone before t
   assert.ok(body.indexOf("INSERT INTO public.reading_storage_cleanup") < body.indexOf("DELETE FROM public.reading_editions"));
   assert.match(body, /repeat/);
   assert.match(sql, /edition_id uuid NOT NULL UNIQUE/);
+});
+
+// 8. Cover path (Stage 150) and one-bucket mode (the same-bucket guard).
+const A1_PREFIX = PREFIX + "a1/";
+const A1_COVER = A1_PREFIX + "cover.webp";
+const A1_PAGES = [A1_PREFIX + "p1.fit.webp", A1_PREFIX + "p2.fit.webp"];
+// The prepare run wrote the files under a1/. The manifest is set to the path under test.
+function a1Setup(o) {
+  const s = setup({ source: files(A1_PAGES.concat([A1_COVER])), target: o.target, distinct: o.distinct });
+  s.db.addManifest(VERSION, A1_PAGES, o.coverKey || A1_COVER, "v1");
+  return s;
+}
+// One bucket: the shared object is both the source and the output.
+function oneBucket(s) {
+  s.deps.target = s.source;
+  s.deps.distinctBuckets = false;
+  return s.source;
+}
+
+test("8 cover: the stored a1 cover is found, copied and published (two buckets); originals are removed after the public listing", async () => {
+  const s = a1Setup({ target: {} });
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.storage, undefined, "two buckets: the normal path");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+  assert.ok(s.target.store.has(A1_COVER), "cover copied to the output");
+  assert.strictEqual(s.source.store.size, 0, "originals removed after the verified listing");
+});
+
+test("8 cover: the old root cover path is refused before any copy or delete; the edition stays preview", async () => {
+  const s = a1Setup({ target: {}, coverKey: COVER });
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, "source_incomplete");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+  assert.strictEqual(s.target.puts, 0, "no copy");
+  assert.strictEqual(s.source.deleteCalls, 0, "no delete");
+  assert.strictEqual(s.source.store.size, A1_PAGES.length + 1, "originals untouched");
+});
+
+test("8 one bucket: publish copies nothing, deletes nothing, and marks public when the output already holds every file", async () => {
+  const s = a1Setup({});
+  const shared = oneBucket(s);
+  const before = new Map(shared.store);
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.storage, "single_bucket");
+  assert.strictEqual(shared.puts, 0, "no copy");
+  assert.strictEqual(shared.deleteCalls, 0, "no delete");
+  assert.ok(!s.events.some((e) => e.endsWith(":delete")), "no delete event");
+  assert.deepStrictEqual(new Map(shared.store), before, "every file is still there, unchanged");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+  assert.strictEqual(s.db.jobs[0].state, "done");
+});
+
+test("8 one bucket: a file missing from the output stops the publish; nothing is written or deleted", async () => {
+  const s = a1Setup({});
+  const shared = oneBucket(s);
+  shared.store.delete(A1_PAGES[1]);
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, "source_incomplete");
+  assert.strictEqual(shared.puts, 0);
+  assert.strictEqual(shared.deleteCalls, 0);
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+});
+
+test("8 guard: a missing flag or missing bucket names means one bucket, so source files are never deleted", async () => {
+  const s = a1Setup({ target: files(A1_PAGES.concat([A1_COVER])) });  // a separate output that already holds the files
+  delete s.deps.distinctBuckets;
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.storage, "single_bucket");
+  assert.strictEqual(s.source.deleteCalls, 0, "source never deleted");
+  assert.strictEqual(s.source.store.size, A1_PAGES.length + 1, "source untouched");
+  assert.strictEqual(s.target.puts, 0, "no copy");
+});
+
+test("8 guard: the same object is one bucket even when the flag says two", async () => {
+  const s = a1Setup({});
+  const shared = oneBucket(s);
+  s.deps.distinctBuckets = true;  // flag says two; the objects say one
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.storage, "single_bucket");
+  assert.strictEqual(shared.deleteCalls, 0);
+  assert.strictEqual(shared.puts, 0);
+});
+
+test("8 dry run: one bucket reports no copy and no cleanup, and writes nothing", async () => {
+  const s = a1Setup({});
+  const shared = oneBucket(s);
+  const dry = await ops.planPublish(EDITION, s.deps);
+  assert.strictEqual(dry.ok, true, JSON.stringify(dry));
+  assert.strictEqual(dry.storage, "single_bucket");
+  assert.strictEqual(dry.counts.copyEstimate, 0);
+  assert.strictEqual(dry.counts.cleanupFromPreview, 0);
+  assert.strictEqual(dry.writes, 0);
+  assert.strictEqual(shared.puts + shared.deleteCalls, 0);
+});
+
+test("8 dry run: two buckets reports the copy and the cleanup, as before", async () => {
+  const s = a1Setup({ target: {} });
+  const dry = await ops.planPublish(EDITION, s.deps);
+  assert.strictEqual(dry.storage, "two_buckets");
+  assert.strictEqual(dry.counts.copyEstimate, A1_PAGES.length + 1);
+  assert.strictEqual(dry.counts.cleanupFromPreview, A1_PAGES.length + 1);
+});
+
+test("8 bucketsDistinct: only two different, named buckets with two objects count as distinct", () => {
+  const a = {}, b = {};
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x", READING_SOURCE_BUCKET_NAME: "y" }, a, b), true);
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x", READING_SOURCE_BUCKET_NAME: "y", READING_SAME_BUCKET: "true" }, a, b), false, "explicit flag");
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x", READING_SOURCE_BUCKET_NAME: "x" }, a, b), false, "same name");
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x" }, a, b), false, "source name missing");
+  assert.strictEqual(ops.bucketsDistinct({}, a, b), false, "no names");
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x", READING_SOURCE_BUCKET_NAME: "y" }, a, a), false, "same object");
+  assert.strictEqual(ops.bucketsDistinct({ READING_BUCKET_NAME: "x", READING_SOURCE_BUCKET_NAME: "y" }, a, null), false, "no output bucket");
+});
+
+test("8 SQL: Stage 150 changes only the publish manifest; the cover is the stored cover_key with the old path as fallback", () => {
+  const m = fs.readFileSync(path.join(__dirname, "..", "STAGE150_READING_PUBLISH_COVER_KEY.sql"), "utf8");
+  assert.match(m, /^BEGIN;/m);
+  assert.match(m, /^COMMIT;/m);
+  assert.strictEqual((m.match(/CREATE OR REPLACE FUNCTION/g) || []).length, 1, "one function");
+  assert.match(m, /CREATE OR REPLACE FUNCTION public\.reading_admin_publish_manifest\(p_version_id uuid\)/);
+  assert.doesNotMatch(m, /\b(ALTER|GRANT|REVOKE|DROP|INSERT|UPDATE|DELETE|TRIGGER|CREATE TABLE|CREATE INDEX)\b/);
+  assert.match(m, /cover := v\.cover_key/);
+  assert.match(m, /left\(v\.cover_key, length\(prefix\)\) = prefix/);
+  assert.match(m, /'coverKey', cover/);
+  assert.match(m, /IF NOT FOUND OR v\.status <> 'prepared'/, "same checks as before");
+});
+
+test("8 SQL rollback: restores the previous root cover path; one function; no cover_key", () => {
+  const rb = fs.readFileSync(path.join(__dirname, "..", "STAGE150_READING_PUBLISH_COVER_KEY_ROLLBACK.sql"), "utf8");
+  assert.strictEqual((rb.match(/CREATE OR REPLACE FUNCTION/g) || []).length, 1);
+  assert.match(rb, /'coverKey', prefix \|\| 'cover\.webp'/);
+  assert.doesNotMatch(rb, /cover_key/);
+  assert.match(rb, /^COMMIT;/m);
+});
+
+test("8 wiring: production sets the one-bucket names and flag; the Worker passes the distinct check to the ops", () => {
+  const w = fs.readFileSync(path.join(__dirname, "..", "wrangler.jsonc"), "utf8");
+  const envProd = w.search(/"production"\s*:\s*\{/);
+  assert.ok(envProd > 0, "production env block");
+  assert.ok(w.indexOf('"READING_SAME_BUCKET": "true"') > envProd, "flag inside production");
+  assert.ok(w.indexOf('"READING_BUCKET_NAME": "kutadgu-reading-production"') > envProd);
+  assert.ok(w.indexOf('"READING_SOURCE_BUCKET_NAME": "kutadgu-reading-production"') > envProd);
+  const api = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
+  assert.match(api, /distinctBuckets: readingAdminOps\.bucketsDistinct\(env, source, target\)/);
+});
+
+// 9. Preview delete never deletes a version another edition publishes.
+const OTHER_EDITION = "55555555-5555-4555-8555-555555555555";
+test("9 delete guard: a version another edition publishes is refused; nothing is deleted or tombstoned", async () => {
+  const s = setup();
+  s.db.addEdition({ id: OTHER_EDITION, editionKey: "dg-other-1", audience: "public", publishedVersionId: VERSION });
+  const before = new Map(s.source.store);
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, "version_in_use");
+  assert.ok(s.db.editions.has(EDITION), "edition row kept");
+  assert.strictEqual(s.db.tombstones.length, 0, "no tombstone");
+  assert.strictEqual(s.source.deleteCalls, 0, "no file deleted");
+  assert.deepStrictEqual(new Map(s.source.store), before);
+});
+
+test("9 delete guard: the dry run reports the same refusal and writes nothing", async () => {
+  const s = setup();
+  s.db.addEdition({ id: OTHER_EDITION, editionKey: "dg-other-1", audience: "public", publishedVersionId: VERSION });
+  const dry = await ops.planDelete(EDITION, s.deps);
+  assert.strictEqual(dry.code, "version_in_use");
+  assert.strictEqual(s.db.writes, 0);
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: if the check cannot answer, the delete is refused (fail closed)", async () => {
+  const s = setup();
+  s.deps.publishedRefs = async () => ({ ok: false, status: 503, body: null });
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "backend_error");
+  assert.ok(s.db.editions.has(EDITION));
+  assert.strictEqual(s.db.tombstones.length, 0);
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: the check is missing entirely, so the delete is refused", async () => {
+  const s = setup();
+  delete s.deps.publishedRefs;
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "backend_error");
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("9 delete guard: the edition's own published version does not block its own preview delete", async () => {
+  const s = setup();  // EDITION is the only edition that publishes VERSION
+  const r = await ops.deletePreviewEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(s.source.store.size, 0, "its own files removed");
+});
+
+test("9 SQL/route: the Worker query excludes the edition itself and asks by published_version_id", () => {
+  const api = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
+  assert.match(api, /published_version_id=in\.\(/);
+  assert.match(api, /id=neq\./);
+  assert.match(api, /publishedRefs: function \(versionIds, editionId\)/);
 });
 
 (async () => {
