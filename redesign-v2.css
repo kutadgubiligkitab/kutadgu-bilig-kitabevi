@@ -39,12 +39,21 @@ html.kt-v2 :focus-visible { outline: 2px solid var(--kt-lapis); outline-offset: 
 }
 
 /* ---------- Hidden above-the-fold promos (kept in DOM for JS) ---------- */
-html.kt-v2 .home-bookstore-hero,
-html.kt-v2 .home-app-announce,
-html.kt-v2 .home-search-card > .home-search-heading,
-html.kt-v2 .home-search-card > .search-box,
-html.kt-v2 .home-trust-order .home-order-process,
+html.kt-v2.kt-home .home-search-card > .home-search-heading,
+html.kt-v2.kt-home .home-search-card > .search-box,
 html.kt-v2 .home-heading-icon { display: none !important; }
+
+/* About page: readable column, same light system */
+.kt-about-page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--kt-space-5) var(--kt-space-4) var(--kt-space-7);
+  display: grid;
+  gap: var(--kt-space-5);
+}
+.kt-about-page .home-trust-order { padding: 0; }
+.kt-about-page .about,
+.kt-about-page .contact { margin: 0 !important; }
 
 /* ---------- Header ---------- */
 html.kt-v2 body.has-kutadgu-public-header > header.kutadgu-public-header,
@@ -882,3 +891,17 @@ html.kt-v2 .home-trust-strip { max-width: none !important; width: 100%; margin-i
 html.kt-v2 .kt-main > * { margin-inline: 0 !important; }
 html.kt-v2 .about.about-pro,
 html.kt-v2 .contact.contact-pro { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
+
+/* About page text colours (inherited light text was unreadable on cream) */
+html.kt-v2 .kt-about-page .about p,
+html.kt-v2 .kt-about-page .about-intro,
+html.kt-v2 .kt-about-page .about-closing,
+html.kt-v2 .kt-about-page .contact p,
+html.kt-v2 .kt-about-page .section-copy p,
+html.kt-v2 .kt-about-page .contact-card small,
+html.kt-v2 .kt-about-page .about-service-chip { color: var(--kt-ink-soft) !important; }
+html.kt-v2 .kt-about-page .about-story p,
+html.kt-v2 .kt-about-page .about-intro { color: var(--kt-ink) !important; }
+html.kt-v2 .kt-about-page .about-service-chip { color: var(--kt-lapis) !important; background: var(--kt-bg) !important; }
+html.kt-v2 .kt-about-page .contact-card strong,
+html.kt-v2 .kt-about-page .contact-card { color: var(--kt-ink) !important; }

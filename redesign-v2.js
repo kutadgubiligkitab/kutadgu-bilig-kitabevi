@@ -294,11 +294,21 @@
     logo.parentNode.insertBefore(tag, logo.nextSibling);
   }
 
+  /* ---------- 7b. About/Contact live on /about.html now ---------- */
+  function routeAboutLinks() {
+    document.querySelectorAll("a[href]").forEach(function (a) {
+      var h = a.getAttribute("href");
+      if (h === "#about" || h === "/#about") a.setAttribute("href", "/about.html");
+      else if (h === "#contact" || h === "/#contact") a.setAttribute("href", "/about.html#contact");
+    });
+  }
+
   /* ---------- 8. Scheduling: run after DOM mutations, coalesced ---------- */
   var pending = false;
   function runAll() {
     pending = false;
     addHeaderTag();
+    routeAboutLinks();
     buildLayout();
     var toc = document.querySelector(".kt-toc"), cats = document.getElementById("bookCategories");
     if (toc && cats && !toc.contains(cats)) toc.appendChild(cats);
