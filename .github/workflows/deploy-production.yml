@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 8f970f09924aba23994cf5e3c91fcfc04b18a925
+  EXPECTED_SHA: 30ad6780251a4f49cc0450fd2ec3ddf05ad3e92b
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 8f970f09924aba23994cf5e3c91fcfc04b18a925
+          ref: 30ad6780251a4f49cc0450fd2ec3ddf05ad3e92b
           persist-credentials: false
           fetch-depth: 1
 
