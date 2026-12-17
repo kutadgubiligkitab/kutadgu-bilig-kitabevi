@@ -156,22 +156,20 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   font-variant-numeric: tabular-nums;
 }
 
+/* Sold-out notice only. There is no in-stock badge. */
 .kt-stock {
   display: inline-block;
   margin: 0 0 4px;
   padding: 4px 14px;
-  border: 1px solid var(--green);
+  border: 1px solid var(--hair);
   border-radius: 999px;
   font-size: 14px;
   line-height: 1.6;
-  color: var(--green);
+  color: var(--ink-3);
   background: transparent;
 }
 
-.kt-stock--out {
-  border-color: var(--hair);
-  color: var(--ink-3);
-}
+.kt-stock[hidden] { display: none; }
 
 /* ---------- Actions ---------- */
 

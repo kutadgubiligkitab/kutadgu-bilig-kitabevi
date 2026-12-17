@@ -1158,6 +1158,18 @@ function canonicalId(id){
   const book=find(id);
   return book?.id||String(id||"");
 }
+function storefrontPreviewHost(){
+  const host=String(location.hostname||"");
+  return /\.pages\.dev$/i.test(host)||host==="localhost"||host==="127.0.0.1";
+}
+function catalogBooksHref(){
+  return storefrontPreviewHost()?"books.html":"/books";
+}
+function cartBookHref(id){
+  const raw=String(id||"").trim();
+  if(storefrontPreviewHost()&&/^\d+$/.test(raw))return `/book-shell.html?id=${encodeURIComponent(raw)}`;
+  return bookDetailHref(raw,"");
+}
 const HOMEPAGE_DOCUMENT_TITLE="قۇتادغۇبىلىك كىتابخانىسى";
 function bookDetailHref(id, fallbackHref){
   const Seo=window.KutadguBookSeo||{};
@@ -2692,6 +2704,7 @@ function ensureDesktopShopNav(){
   document.documentElement.classList.add("kutadgu-desktop-header-shop");
 }
 function injectFloat(){
+  if(document.querySelector("#cartItems"))return;
   if(!document.querySelector(".shop-floating")){
     let d=document.createElement("div");
     d.className="shop-floating";
@@ -5047,7 +5060,7 @@ function cartPage(){
   }
 
   if(!items.length&&!setItems.length&&!unsupportedSets.length){
-    host.innerHTML=`<div class="empty-state"><span aria-hidden="true">🛒</span><h2>سېۋەت ھازىرچە بوش</h2><p>ياقتۇرغان كىتابلىرىڭىزنى تاللاپ سېۋەتكە قوشۇڭ.</p><a class="empty-state-button" href="index.html#books">كىتابلارنى كۆرۈش</a></div>`;
+    host.innerHTML=`<div class="empty-state cart-empty-state"><h2>سېۋەت ھازىرچە بوش</h2><p>ياقتۇرغان كىتابلىرىڭىزنى تاللاپ سېۋەتكە قوشۇڭ.</p><a class="empty-state-button" href="${escapeAttr(catalogBooksHref())}">كىتابلارنى كۆرۈش</a></div>`;
     if(summaryHost)summaryHost.innerHTML="";
     if(layout)layout.setAttribute("data-empty","true");
     if(aside)aside.hidden=true;
@@ -5075,7 +5088,7 @@ function cartPage(){
         ${wrapCoverHtml(x.b,coverImgHtml(x.b,{width:100,height:127,loading:index<2?"eager":"lazy"}))}
       </div>
       <div class="cart-item-body">
-        <div class="cart-title">${escapeHtml(x.b.title)}</div>
+        <a class="cart-title" href="${escapeAttr(cartBookHref(x.b.id))}">${escapeHtml(x.b.title)}</a>
         <div class="cart-meta">${escapeHtml(x.b.author)} · ${escapeHtml(x.b.category)}</div>
         <div class="cart-stock">${visible?stockBadge(x.b):`<span class="stock-badge stock-out">ھازىرچە تەمىنلەنمەيدۇ</span>`}${visible&&stock.canBuy&&Number.isFinite(stock.qty)&&x.qty>stock.qty?`<span class="stock-badge stock-low">ئامبار سانى يېتەرسىز</span>`:""}</div>
         ${out?`<p class="cart-stock-remove-hint">بۇ كىتاب تۈگەپ كەتتى. زاكاز قىلىشتىن بۇرۇن ئۇنى سېۋەتتىن ئۆچۈرۈڭ.</p>`:""}
@@ -5148,9 +5161,9 @@ function cartPage(){
        ${setBlocked&&!preview&&!quotePending&&!readFailed?`<p class="cart-stock-block-note" role="status">سېۋەتتە تۈگەپ كەتكەن ياكى تەمىنلەنمەيدىغان كىتاب بار. زاكاز قىلىشتىن بۇرۇن ئۇنى ئۆچۈرۈڭ.</p>`:""}
        <div class="cart-total"><span>كىتاب جەمئىي</span><strong>${amountLabel}</strong></div>
        <div class="cart-summary-actions">
-         ${blocked?"":`<button type="button" class="checkout-secondary" id="scrollCheckout">📦 زاكاز ئۇچۇرىنى تولدۇرۇش</button>`}
-         ${cartShareVisible()?`<button type="button" class="checkout-secondary" id="shareCart">📤 سېۋەتنى ھەمبەھىرلەش</button>`:""}
-         <button type="button" class="clear-cart" id="clearCart">🗑️ سېۋەتنى تازىلاش</button>
+         ${blocked?"":`<button type="button" class="checkout-secondary" id="scrollCheckout">زاكاز ئۇچۇرىنى تولدۇرۇش</button>`}
+         ${cartShareVisible()?`<button type="button" class="checkout-secondary" id="shareCart">سېۋەتنى ھەمبەھىرلەش</button>`:""}
+         <button type="button" class="clear-cart" id="clearCart">سېۋەتنى تازىلاش</button>
        </div>
      </div>`;
   if(preview){
@@ -5438,7 +5451,7 @@ async function showOrderPreview(){
     wrap.hidden=false;
     wrap.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
-  toast("زاكاز ئۇچۇرى تەييار بولدى ✅");
+  toast("زاكاز ئۇچۇرى تەييار بولدى");
   return o;
 }
 
@@ -5447,7 +5460,7 @@ async function copyOrder(){
   try{
     if(navigator.clipboard)await navigator.clipboard.writeText(o.text);
     else throw new Error();
-    toast("زاكاز ئۇچۇرى كۆچۈرۈلدى 📋");
+    toast("زاكاز ئۇچۇرى كۆچۈرۈلدى");
   }catch(e){
     let ta=document.createElement("textarea");
     ta.value=o.text;
@@ -5455,7 +5468,7 @@ async function copyOrder(){
     ta.select();
     document.execCommand("copy");
     ta.remove();
-    toast("زاكاز ئۇچۇرى كۆچۈرۈلدى 📋");
+    toast("زاكاز ئۇچۇرى كۆچۈرۈلدى");
   }
 }
 
@@ -5464,10 +5477,10 @@ async function shareOrder(){
   try{
     if(navigator.share){
       await navigator.share({title:"قۇتادغۇبىلىك كىتابخانىسى — زاكاز",text:o.text});
-      toast("زاكاز ھەمبەھىرلەندى 📤");
+      toast("زاكاز ھەمبەھىرلەندى");
     }else{
       await copyOrder();
-      toast("ھەمبەھىرلەش يوق؛ زاكاز كۆچۈرۈلدى 📋");
+      toast("ھەمبەھىرلەش يوق؛ زاكاز كۆچۈرۈلدى");
     }
   }catch(e){}
 }
@@ -5632,7 +5645,7 @@ function syncCartShareButton(){
   button.type="button";
   button.className="checkout-secondary";
   button.id="shareCart";
-  button.textContent="📤 سېۋەتنى ھەمبەھىرلەش";
+  button.textContent="سېۋەتنى ھەمبەھىرلەش";
   button.addEventListener("click",()=>{shareCartLink()});
   const clear=actions.querySelector("#clearCart");
   if(clear)actions.insertBefore(button,clear);
@@ -7054,6 +7067,7 @@ function whenPublicHeaderScript(){
   });
 }
 function loadPublicHeader(){
+  if(document.querySelector("#cartItems"))return Promise.resolve();
   return whenPublicHeaderScript().then(()=>{
     if(window.KutadguPublicHeader&&typeof window.KutadguPublicHeader.ensure==="function")window.KutadguPublicHeader.ensure();
   }).catch(error=>console.warn(error));
@@ -7090,7 +7104,7 @@ function ensureStage4b2HomepageDiscoveryCss(){
     el.dataset.kutadguStage4b2HomepageDiscovery="1";
   }
   document.head.appendChild(el);
-  ensurePremiumCartRowAlignmentCss();
+  if(!document.querySelector("#cartItems"))ensurePremiumCartRowAlignmentCss();
 }
 function ensurePremiumCartRowAlignmentCss(){
   let el=document.querySelector("link[data-kutadgu-premium-cart-row-alignment]");
@@ -7154,6 +7168,7 @@ function ensureCompactFilterCss(){
 }
 function loadPremiumUX(){
   ensureCompactFilterCss();
+  if(document.querySelector("#cartItems"))return Promise.resolve();
   if(!document.querySelector('link[data-kutadgu-premium-ux]')){
     const link=document.createElement("link");link.rel="stylesheet";link.href="/premium-ux.css?v=10";link.dataset.kutadguPremiumUx="1";document.head.appendChild(link);
   }
@@ -7264,6 +7279,7 @@ async function boot(){
   document.dispatchEvent(new CustomEvent("kutadgu:catalog-ready",{detail:{count:C.length}}));
   if(isBookDetailDocument())await settleBoot(savedWork);
   try{await loadPremiumUX()}catch(error){console.warn(error)}
+  if(document.querySelector("#cartItems"))return;
   ensureCoverSystemCss();
   ensureStage4b2HomepageDiscoveryCss();
   ensurePremiumCartRowAlignmentCss();

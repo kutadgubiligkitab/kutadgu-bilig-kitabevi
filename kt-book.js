@@ -238,10 +238,11 @@
     }
 
     var state = stockState(row);
+    /* Only the sold-out notice is shown; an in-stock badge is not displayed. */
     var stock = $("#ktBookStock");
-    if (stock) {
-      stock.textContent = state === "out" ? "تۈگەپ كەتتى" : "ئىسكىلاتتا بار";
-      stock.className = "kt-stock" + (state === "out" ? " kt-stock--out" : "");
+    if (stock && state === "out") {
+      stock.textContent = "تۈگەپ كەتتى";
+      stock.className = "kt-stock kt-stock--out";
       stock.hidden = false;
     }
 
