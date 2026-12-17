@@ -1,0 +1,328 @@
+/*
+  kt-book.css — book detail page (/book/<id>), loaded AFTER kt-home.css.
+  Same palette and header/shelf/plank system as the homepage. No legacy store CSS.
+  Also hides the legacy purchase/related markup that shop.js injects, so only the
+  new layout is visible while the existing cart and WhatsApp logic keeps working.
+*/
+
+:root {
+  --green: #2F5D50;
+}
+
+[hidden] { display: none !important; }
+
+html { background: var(--ivory); }
+
+.kt-book-body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  font-family: "UKIJ CJK", "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Legacy markup injected by shop.js on book pages: hidden, the new layout replaces it. */
+.kt-book-body .detail-actions,
+.kt-book-body .detail-purchase-panel,
+.kt-book-body .detail-price,
+.kt-book-body .add-to-cart,
+.kt-book-body .favorite-button,
+.kt-book-body .share-button,
+.kt-book-body .detail-extra-sections,
+.kt-book-body .detail-service-list,
+.kt-book-body .cover-view-hint,
+.kt-book-body .book-cover-unavailable,
+.kt-book-body .detail-brand,
+.kt-book-body .back-link,
+.kt-book-body .detail-topbar,
+.kt-book-body .detail-boot-notice,
+.kt-book-body .shop-floating,
+.kt-book-body .site-footer,
+.kt-book-body [class*="toast"],
+.kt-book-body [class*="kutadgu-header-"] {
+  display: none !important;
+}
+
+/* public-header.js (loaded by shop.js) tags our header and paints its own dark
+   background inline. The new header stays on the ivory palette. */
+html body.kt-book-body header.kt-header {
+  background: var(--ivory) !important;
+  color: var(--ink) !important;
+  border-bottom: 0 !important;
+}
+
+/* Only our header row stays inside the header; injected rows are removed from view. */
+html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
+  display: none !important;
+}
+
+/* ---------- Page frame: full width, no narrow container ---------- */
+
+.kt-book-page {
+  padding: 24px 24px 56px;
+  min-width: 0;
+}
+
+.kt-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.kt-crumbs li + li::before {
+  content: "/";
+  margin-inline-end: 8px;
+  color: var(--ink-3);
+}
+
+.kt-crumbs a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.kt-crumbs a:hover { color: var(--lapis); }
+
+.kt-crumbs [aria-current="page"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- Two columns: cover on the right (RTL start), details on the left ---------- */
+
+.kt-book-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.kt-book-cover .book-cover-box {
+  width: 100%;
+}
+
+.kt-book-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06), 0 22px 32px -18px rgba(45, 28, 16, 0.55);
+  background: var(--cream);
+}
+
+.kt-book-main {
+  min-width: 0;
+}
+
+.kt-book-main h1 {
+  margin: 0 0 10px;
+  font-size: 34px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kt-book-main .book-author {
+  margin: 0 0 22px;
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+.kt-book-price {
+  margin: 0 0 12px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--lapis);
+  font-variant-numeric: tabular-nums;
+}
+
+.kt-stock {
+  display: inline-block;
+  margin: 0 0 4px;
+  padding: 4px 14px;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--green);
+  background: transparent;
+}
+
+.kt-stock--out {
+  border-color: var(--hair);
+  color: var(--ink-3);
+}
+
+/* ---------- Actions ---------- */
+
+.kt-book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 26px 0 0;
+}
+
+.kt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 0 28px;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.kt-btn--primary {
+  border: 1px solid var(--lapis);
+  background: var(--lapis);
+  color: var(--cream);
+}
+
+.kt-btn--primary:hover:not(:disabled) { background: #173052; border-color: #173052; }
+
+.kt-btn--outline {
+  border: 1px solid var(--lapis);
+  background: transparent;
+  color: var(--lapis);
+}
+
+.kt-btn--outline:hover { background: var(--cream); }
+
+.kt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kt-btn:focus-visible {
+  outline: 2px solid var(--lapis);
+  outline-offset: 3px;
+}
+
+.kt-cart-msg {
+  min-height: 22px;
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* ---------- Bibliographic rows: only fields that exist ---------- */
+
+.kt-book-main .book-meta {
+  margin-top: 30px;
+  border-top: 1px solid var(--hair);
+}
+
+.kt-book-main .book-meta:empty { display: none; }
+
+.kt-book-main .book-meta-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.kt-book-main .book-meta-label {
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.kt-book-main .book-meta-value {
+  font-size: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Description: calm cream block with a gold hairline ---------- */
+
+.kt-book-main .dynamic-book-description {
+  margin-top: 36px;
+  padding: 24px 28px;
+  border: 1px solid var(--hair);
+  background: var(--cream);
+}
+
+.kt-book-main .dynamic-book-description h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.kt-book-main .dynamic-book-description p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 2;
+  color: var(--ink-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Related books: the same walnut shelf as the homepage ---------- */
+
+.kt-book-related {
+  margin-top: 64px;
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 768px) {
+  .kt-book-page {
+    padding: 16px 16px 104px;
+  }
+
+  .kt-book-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .kt-book-cover {
+    width: min(220px, 62%);
+    margin-inline: auto;
+  }
+
+  .kt-book-main h1 {
+    font-size: 26px;
+    text-align: start;
+  }
+
+  .kt-book-price {
+    font-size: 26px;
+  }
+
+  .kt-book-actions .kt-btn {
+    flex: 1 1 100%;
+  }
+
+  .kt-book-main .dynamic-book-description {
+    padding: 20px 18px;
+  }
+
+  .kt-book-main .book-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .kt-book-related {
+    margin-top: 44px;
+  }
+}
+
+/* shop.js adds a category chip above the title on book pages: the new breadcrumb replaces it. */
+.kt-book-body .detail-category-badge {
+  display: none !important;
+}
