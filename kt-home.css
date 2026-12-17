@@ -780,7 +780,7 @@ ul, ol { list-style: none; }
 /* Desktop shelves: a fixed grid of whole books, so no book or price is cut
    at an edge. Books beyond the column count are hidden. */
 @media (min-width: 769px) {
-  :root { --cols: 7; }
+  :root { --cols: 6; --gap: 36px; }
   .kt-stage { width: 100%; min-width: 0; }
   .kt-shelf-scroll { overflow: hidden; margin-inline: -20px; padding-inline: 20px; }
   .kt-covers,
@@ -791,11 +791,11 @@ ul, ol { list-style: none; }
     width: 100%;
     min-width: 0;
   }
-  .kt-covers { padding: 10px 0 0; }
-  .kt-meta { padding: 12px 0 0; }
+  .kt-covers { padding: 10px 28px 0; }
+  .kt-meta { padding: 12px 28px 0; }
   .kt-cover-item,
   .kt-meta-item { flex: none; width: auto; }
-  .kt-cover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+  .kt-cover { width: min(100%, 150px); margin-inline: auto; height: auto; aspect-ratio: 2 / 3; }
 }
 
 @media (min-width: 769px) and (max-width: 1099px) {
@@ -813,22 +813,16 @@ ul, ol { list-style: none; }
   .kt-meta > li:nth-child(n+6) { display: none; }
 }
 
-@media (min-width: 1280px) and (max-width: 1599px) {
-  :root { --cols: 7; }
+@media (min-width: 1280px) and (max-width: 1679px) {
+  :root { --cols: 6; }
+  .kt-covers > li:nth-child(n+7),
+  .kt-meta > li:nth-child(n+7) { display: none; }
+}
+
+@media (min-width: 1680px) {
+  :root { --cols: 7; --gap: 40px; }
   .kt-covers > li:nth-child(n+8),
   .kt-meta > li:nth-child(n+8) { display: none; }
-}
-
-@media (min-width: 1600px) and (max-width: 1799px) {
-  :root { --cols: 8; }
-  .kt-covers > li:nth-child(n+9),
-  .kt-meta > li:nth-child(n+9) { display: none; }
-}
-
-@media (min-width: 1800px) {
-  :root { --cols: 9; }
-  .kt-covers > li:nth-child(n+10),
-  .kt-meta > li:nth-child(n+10) { display: none; }
 }
 
 /* ---------- Mobile (<= 768px) ---------- */
