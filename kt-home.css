@@ -88,7 +88,18 @@ ul, ol { list-style: none; }
   background: rgba(246, 242, 233, 0.96);
   backdrop-filter: saturate(1.2) blur(8px);
   -webkit-backdrop-filter: saturate(1.2) blur(8px);
-  border-bottom: 1px solid var(--hair);
+}
+
+/* Antique-gold double hairline under the header (two 1px lines, 2px apart). */
+.kt-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 4px;
+  background: linear-gradient(to bottom, var(--hair) 0 1px, transparent 1px 3px, var(--hair) 3px 4px);
+  pointer-events: none;
 }
 
 .kt-header-inner {
@@ -222,6 +233,26 @@ ul, ol { list-style: none; }
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Desktop: labelled cart and account pills, matching the mockup. */
+.kt-icon-label { display: none; }
+
+@media (min-width: 769px) {
+  .kt-icon--labeled {
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 999px;
+  }
+  .kt-icon-label {
+    display: inline;
+    font-size: 14px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
 }
 
 .kt-cart-count {
