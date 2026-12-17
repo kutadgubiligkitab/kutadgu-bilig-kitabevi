@@ -42,7 +42,7 @@
   var CREDIT_ROLES = ["author", "translator", "publisher"];
   var CREDIT_NAMES = { author: "ئاپتور", translator: "تەرجىمان", publisher: "نەشرىيات" };
   /* Columns per shelf row at each viewport width; mirrors kt-catalog.css. */
-  var COLUMN_BREAKS = [[1680, 6], [1280, 5], [769, 4]];
+  var COLUMN_BREAKS = [[1560, 6], [1240, 5], [1024, 4], [769, 3]];
   var PHONE_COLUMNS = 3;
   var DIRECT_ORDER = {
     "new": "created_at.desc.nullslast,id.desc",

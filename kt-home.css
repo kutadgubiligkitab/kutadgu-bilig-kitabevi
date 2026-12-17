@@ -103,7 +103,8 @@ ul, ol { list-style: none; }
 
 .kt-header-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 500px) auto;
+  /* Brand and actions share the outer columns equally, so the search sits centred. */
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 500px) minmax(0, 1fr);
   align-items: center;
   gap: 24px;
   min-height: var(--header-h);
@@ -145,7 +146,7 @@ ul, ol { list-style: none; }
 }
 
 @media (max-width: 1360px) {
-  .kt-header-inner { grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr) auto; }
+  .kt-header-inner { grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr) minmax(0, 1fr); }
   .kt-tag { display: none; }
 }
 

@@ -8,9 +8,9 @@
 /* ---------- Container ---------- */
 
 .kt-cat-wrap {
-  max-width: 1440px;
+  max-width: 1580px;
   margin: 0 auto;
-  padding: 26px var(--pad) 72px;
+  padding: 26px 36px 72px;
   min-width: 0;
 }
 
@@ -77,6 +77,7 @@
 
 .kt-cat-pills {
   display: flex;
+  flex-wrap: nowrap;
   gap: 10px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -85,6 +86,14 @@
   -ms-overflow-style: none;
 }
 .kt-cat-pills::-webkit-scrollbar { display: none; }
+
+/* Desktop: pills wrap onto more lines so every category stays visible. */
+@media (min-width: 769px) {
+  .kt-cat-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
 
 .kt-cat-pill {
   flex: 0 0 auto;
@@ -107,25 +116,25 @@
 
 /* ---------- Shelf rows ---------- */
 
-/* Desktop breakpoints mirror kt-home.css: 6 / 5 / 4 books per row. */
+/* Books per row: 3 (769–1023px), 4 (1024–1239), 5 (1240–1559), 6 (1560px+). Mirrored in kt-catalog.js. */
 .kt-cat-list {
-  --cols: 4;
-  --cover-w: 164px;
-  --gap: 26px;
+  --cols: 3;
+  --cover-w: 172px;
+  --gap: 32px;
   --overlap: 10px;
   margin-top: 30px;
   min-width: 0;
   scroll-margin-top: calc(var(--header-h) + 16px);
 }
 
-@media (min-width: 1100px) {
-  .kt-cat-list { --cols: 4; --cover-w: 164px; --gap: 36px; }
+@media (min-width: 1024px) {
+  .kt-cat-list { --cols: 4; --cover-w: 172px; --gap: 36px; }
 }
-@media (min-width: 1280px) {
-  .kt-cat-list { --cols: 5; --cover-w: 176px; --gap: 36px; }
+@media (min-width: 1240px) {
+  .kt-cat-list { --cols: 5; --cover-w: 184px; --gap: 40px; }
 }
-@media (min-width: 1680px) {
-  .kt-cat-list { --cols: 6; --cover-w: 192px; --gap: 40px; }
+@media (min-width: 1560px) {
+  .kt-cat-list { --cols: 6; --cover-w: 196px; --gap: 44px; }
 }
 
 .kt-cat-row {
