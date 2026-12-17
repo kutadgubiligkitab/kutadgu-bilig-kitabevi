@@ -115,9 +115,16 @@
     return /^https:\/\//i.test(u) || /^\/(?!\/)/.test(u);
   }
 
+  /* Static preview hosts (*.pages.dev, localhost) have no Worker rewrite for /book/<id>,
+     so they open the shell directly with ?id=. Production keeps /book/<id>. */
+  function isStaticPreviewHost() {
+    var h = String(location.hostname || "").toLowerCase();
+    return /\.pages\.dev$/.test(h) || h === "localhost" || h === "127.0.0.1";
+  }
+
   function bookHref(id) {
     var s = String(id == null ? "" : id).trim();
-    if (/^\d+$/.test(s)) return "/book/" + s;
+    if (/^\d+$/.test(s)) return isStaticPreviewHost() ? "/book-shell.html?id=" + s : "/book/" + s;
     return "book.html?id=" + encodeURIComponent(s);
   }
 

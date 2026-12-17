@@ -67,8 +67,14 @@
     return /^[a-z0-9-]+\.html$/i.test(String(source || ""));
   }
 
+  /* Static preview hosts have no Worker rewrite for /book/<id>; use the shell directly. */
+  function isStaticPreviewHost() {
+    var h = String(location.hostname || "").toLowerCase();
+    return /\.pages\.dev$/.test(h) || h === "localhost" || h === "127.0.0.1";
+  }
+
   function bookHref(id) {
-    return "/book/" + String(id);
+    return isStaticPreviewHost() ? "/book-shell.html?id=" + String(id) : "/book/" + String(id);
   }
 
   /* 280 -> "280 ₺"; 324.9 -> "324,90 ₺"; 1200 -> "1.200 ₺" */
@@ -342,6 +348,73 @@
     });
   }
 
+  /* ---------- Full fill when the server did not pre-render the shell (static preview) ---------- */
+
+  var PLACEHOLDER_TITLE = "كىتاب";
+
+  function isPrefilled() {
+    var h1 = $(".book-detail-info h1");
+    return !!h1 && h1.textContent.trim() !== "" && h1.textContent.trim() !== PLACEHOLDER_TITLE;
+  }
+
+  function metaRow(label, value) {
+    var text = value === null || value === undefined ? "" : String(value).trim();
+    if (!text) return null;
+    var row = document.createElement("div");
+    row.className = "book-meta-row";
+    var l = document.createElement("div");
+    l.className = "book-meta-label";
+    l.textContent = label;
+    var v = document.createElement("div");
+    v.className = "book-meta-value";
+    v.textContent = text;
+    row.appendChild(l);
+    row.appendChild(v);
+    return row;
+  }
+
+  function fillFromRow(row) {
+    var title = String(row.title || "").trim();
+    var h1 = $(".book-detail-info h1");
+    if (h1 && title) h1.textContent = title;
+    if (title) document.title = title + " - قۇتادغۇبىلىك كىتابخانىسى";
+
+    var author = $(".book-detail-info .book-author");
+    if (author && row.author) {
+      author.textContent = String(row.author);
+      author.hidden = false;
+    }
+
+    var img = $(".book-cover-box img");
+    if (img && isSafeCover(row.image_url)) {
+      img.src = String(row.image_url);
+      img.alt = title + " كىتاب مۇقاۋىسى";
+      img.hidden = false;
+    }
+
+    var meta = $(".book-detail-info .book-meta");
+    if (meta) {
+      var rows = [
+        metaRow("ئاپتورى", row.author),
+        metaRow("تەرجىمە قىلغۇچى", row.translator),
+        metaRow("نەشرىيات", row.publisher),
+        metaRow("نەشر يىلى", row.publish_year),
+        metaRow("ISBN", row.isbn),
+        metaRow("بەت سانى", row.pages)
+      ].filter(Boolean);
+      meta.textContent = "";
+      rows.forEach(function (r) { meta.appendChild(r); });
+    }
+
+    var desc = String(row.description || "").trim();
+    var section = $(".dynamic-book-description");
+    if (section && desc) {
+      var p = section.querySelector("p");
+      if (p) p.textContent = desc;
+      section.hidden = false;
+    }
+  }
+
   /* ---------- Boot ---------- */
 
   function bookIdFromPage() {
@@ -358,11 +431,13 @@
     var id = bookIdFromPage();
     if (!id) return;
 
-    sbGet("books?select=id,title,author,price,image_url,source,stock,stock_status,is_active" +
-      "&id=eq." + encodeURIComponent(id) + "&limit=1")
+    var columns = "id,title,author,price,image_url,source,stock,stock_status,is_active," +
+      "description,publisher,translator,publish_year,isbn,pages";
+    sbGet("books?select=" + columns + "&id=eq." + encodeURIComponent(id) + "&limit=1")
       .then(function (rows) {
         var row = Array.isArray(rows) ? rows[0] : null;
         if (!row || row.is_active === false) return;
+        if (!isPrefilled()) fillFromRow(row);
         renderRow(id, row);
         loadRelated(id, row);
       })
