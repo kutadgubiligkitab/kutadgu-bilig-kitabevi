@@ -186,7 +186,13 @@ async function fence(deps, jobId, lease) {
  */
 async function copyAndVerify(deps, plan, job, lease) {
   const inventory = [];
-  for (const k of plan.keys) {
+  for (let n = 0; n < plan.keys.length; n++) {
+    const k = plan.keys[n];
+    // Long loop: renew the lease every 50 files, so a slow copy cannot outlive it (writes are fenced separately below).
+    if (n > 0 && n % 50 === 0) {
+      const renewed = await fence(deps, job.jobId, lease);
+      if (renewed) return { error: renewed };
+    }
     const srcBytes = await readBytes(deps.source, k);
     if (!srcBytes) return { error: fail("source_incomplete", "copy", { missing: 1 }) };
     const srcSha = await sha256Hex(srcBytes);
@@ -211,24 +217,38 @@ async function copyAndVerify(deps, plan, job, lease) {
 }
 
 /**
- * One bucket: the output already holds the files, so nothing is copied or deleted. Each file is read and its SHA-256 recorded
- * (checked against the stored inventory when there is one). A missing file stops the publish before anything is marked public.
+ * One bucket: the output already holds the files, so nothing is copied or deleted, and nothing is downloaded.
+ * Limits: reading and hashing each file is one subrequest per object (579 for bk-457) and tens of MB of work in one request, which
+ * died mid-verification. One listing gives every key and its size in a single subrequest. The bytes were written and verified by
+ * prepare; a file is present when it is listed with the size the inventory expects (or, on the first run, the size is recorded).
+ * The lease is renewed after the listing, before the mark-public write.
  */
-async function verifyInPlace(deps, plan, job) {
+async function verifyInPlace(deps, plan, job, lease) {
+  const sizes = sizeMap(await listAll(deps.target, plan.prefix));
+  const expectedByKey = new Map();
+  if (job && Array.isArray(job.inventory)) for (const i of job.inventory) expectedByKey.set(i.key, i);
   const inventory = [];
   for (const k of plan.keys) {
-    const bytes = await readBytes(deps.target, k);
-    if (!bytes) return { error: fail("source_incomplete", "copy", { missing: 1 }) };
-    const sha = await sha256Hex(bytes);
-    const expected = job && Array.isArray(job.inventory) ? job.inventory.find(function (i) { return i.key === k; }) : null;
-    if (expected && expected.sha256 !== sha) return { error: fail("inventory_mismatch", "copy") };
-    inventory.push({ key: k, size: bytes.byteLength, sha256: sha });
+    if (!sizes.has(k)) return { error: fail("source_incomplete", "copy", { missing: 1 }) };
+    const size = sizes.get(k);
+    const expected = expectedByKey.get(k);
+    if (expected && Number(expected.size) !== size) return { error: fail("inventory_mismatch", "copy") };
+    inventory.push({ key: k, size: size, sha256: expected && expected.sha256 ? expected.sha256 : null });
   }
+  const fenced = await fence(deps, job.jobId, lease);
+  if (fenced) return { error: fenced };
   return { inventory: inventory };
 }
 
-/** Checks production against a stored inventory by SHA-256. Returns the keys that are missing or different. */
-async function verifyTarget(deps, inventory) {
+/**
+ * Checks production against a stored inventory. Two buckets: by SHA-256 (one read per file). One bucket: one listing, presence and
+ * size only, so a large publish cannot exceed the request limits. Returns the keys that are missing or different.
+ */
+async function verifyTarget(deps, inventory, prefix) {
+  if (!isDistinct(deps)) {
+    const sizes = sizeMap(await listAll(deps.target, prefix));
+    return inventory.filter(function (item) { return !sizes.has(item.key) || sizes.get(item.key) !== Number(item.size); }).map(function (i) { return i.key; });
+  }
   const bad = [];
   for (const item of inventory) {
     const cur = await readBytes(deps.target, item.key);
@@ -303,7 +323,7 @@ async function runPublish(deps, editionId, edition, job, lease) {
     return plan.error;
   }
   if (plan.preview) {
-    const copied = isDistinct(deps) ? await copyAndVerify(deps, plan, job, lease) : await verifyInPlace(deps, plan, job);
+    const copied = isDistinct(deps) ? await copyAndVerify(deps, plan, job, lease) : await verifyInPlace(deps, plan, job, lease);
     if (copied.error) {
       if (job.state === "copying" || job.state === "failed") {
         await deps.rpc("reading_publish_record", { p_job_id: jobId, p_lease: lease, p_state: "failed", p_detail: copied.error.code, p_files: null, p_inventory: null });
@@ -322,7 +342,7 @@ async function runPublish(deps, editionId, edition, job, lease) {
     }
     plan.inventory = copied.inventory;
   } else {
-    const bad = await verifyTarget(deps, plan.inventory);
+    const bad = await verifyTarget(deps, plan.inventory, plan.prefix);
     if (bad.length) return fail("already_public_but_copy_incomplete", "verify_copy", { missing: bad.length, jobId: jobId });
     if (job.state === "verified") {
       const marked = await deps.rpc("reading_publish_mark_public", { p_job_id: jobId, p_lease: lease });
@@ -357,6 +377,11 @@ async function publishEdition(editionId, deps) {
   const lease = job.leaseToken;
   try {
     return await runPublish(deps, editionId, { editionKey: e.editionKey, audience: job.audience, publishedVersionId: e.publishedVersionId }, job, lease);
+  } catch (err) {
+    // The request did not finish. The job stays in its state (copying or verified) and the lease expires on its own, so the next
+    // press resumes the same job. Return a structured error instead of letting the request die silently.
+    logOutcome(deps, "publish", editionId, "interrupted", String(err && err.message || err).slice(0, 200));
+    return fail("backend_error", "publish", { jobId: job.jobId });
   } finally {
     await deps.rpc("reading_publish_release", { p_job_id: job.jobId, p_lease: lease }).catch(function () {});
   }

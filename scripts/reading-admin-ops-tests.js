@@ -1114,6 +1114,110 @@ test("9 SQL/route: the Worker query excludes the edition itself and asks by publ
   assert.match(api, /publishedRefs: function \(versionIds, editionId\)/);
 });
 
+// 10. Limits, lease renewal and resume (one-bucket publish of a large edition).
+function bigSetup() {
+  const pages = [];
+  for (let i = 1; i <= 289; i++) { pages.push(A1_PREFIX + "p" + i + ".fit.webp"); pages.push(A1_PREFIX + "p" + i + ".zoom.webp"); }
+  const s = setup({ source: files(pages.concat([A1_COVER])) });
+  s.db.addManifest(VERSION, pages, A1_COVER, "v1");
+  return { s: s, pages: pages };
+}
+function countCalls(obj, names, counts) {
+  for (const n of names) {
+    const f = obj[n];
+    obj[n] = async (...args) => { counts[n] += 1; return f.apply(obj, args); };
+  }
+}
+
+test("10 limits: a 579-object one-bucket publish reads no object, writes nothing, and makes a few listings and database calls", async () => {
+  const { s } = bigSetup();
+  const shared = oneBucket(s);
+  const counts = { get: 0, list: 0, put: 0, delete: 0, rpc: 0 };
+  countCalls(shared, ["get", "list", "put", "delete"], counts);
+  const rpc = s.deps.rpc;
+  s.deps.rpc = async (n, a) => { counts.rpc += 1; return rpc(n, a); };
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.files, 579);
+  assert.strictEqual(counts.get, 0, "no object is downloaded");
+  assert.strictEqual(counts.put + counts.delete, 0, "nothing written or deleted");
+  assert.ok(counts.list <= 4, "a few listings: " + counts.list);
+  assert.ok(counts.rpc <= 12, "a few database calls: " + counts.rpc);
+  assert.strictEqual(s.db.jobs[0].state, "done");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+});
+
+test("10 limits: already-public retry in one bucket checks presence and size only (no reads)", async () => {
+  const { s } = bigSetup();
+  const shared = oneBucket(s);
+  const first = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(first.ok, true, JSON.stringify(first));
+  s.db.jobs[0].state = "cleanup_pending";
+  s.db.editions.get(EDITION).audience = "public";
+  const counts = { get: 0, list: 0, put: 0, delete: 0, rpc: 0 };
+  countCalls(shared, ["get", "list"], counts);
+  const again = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(again.ok, true, JSON.stringify(again));
+  assert.strictEqual(counts.get, 0);
+});
+
+test("10 lease: during a one-bucket publish the lease is renewed before the mark-public write (a slow listing does not lose it)", async () => {
+  const { s } = bigSetup();
+  const shared = oneBucket(s);
+  const origList = shared.list;
+  let n = 0;
+  shared.list = async (o) => { n += 1; if (n === 3) s.db.clock += LEASE_TTL - 5; return origList(o); };  // the verify listing is slow
+  const heartbeats = { n: 0 };
+  const hb = s.deps.rpc;
+  s.deps.rpc = async (name, a) => { if (name === "reading_publish_heartbeat") heartbeats.n += 1; return hb(name, a); };
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.ok(heartbeats.n >= 1, "renewed");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+});
+
+test("10 lease: if the lease really lapses during the slow step, the publish stops before mark-public and the edition stays preview", async () => {
+  const { s } = bigSetup();
+  const shared = oneBucket(s);
+  const origList = shared.list;
+  let n = 0;
+  shared.list = async (o) => { n += 1; if (n === 3) s.db.clock += LEASE_TTL + 5; return origList(o); };
+  const r = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, false);
+  assert.ok(["lease_lost", "stale_job"].includes(r.code), r.code);
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+  assert.ok(["copying", "failed"].includes(s.db.jobs[0].state), "not marked public, still resumable: " + s.db.jobs[0].state);
+});
+
+test("10 resume: a request that dies mid-verification (and cannot release) leaves a resumable job; the next press resumes it after the lease lapses", async () => {
+  const { s } = bigSetup();
+  const shared = oneBucket(s);
+  const origList = shared.list;
+  let n = 0;
+  shared.list = async (o) => { n += 1; if (n === 3) throw new Error("request died"); return origList(o); };
+  const origRpc = s.deps.rpc;
+  s.deps.rpc = async (name, a) => { if (name === "reading_publish_release") throw new Error("release died too"); return origRpc(name, a); };
+  const dead = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(dead.ok, false);
+  assert.strictEqual(dead.code, "backend_error", "a structured error, not a silent death");
+  assert.strictEqual(s.db.jobs.length, 1);
+  assert.strictEqual(s.db.jobs[0].state, "copying", "job left in copying");
+  assert.ok(s.db.leaseLive(EDITION), "lease still held until it lapses");
+  // Before the lease lapses, a press is refused as busy, not as a new job.
+  s.deps.rpc = origRpc; shared.list = origList;
+  const busy = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(busy.code, "publish_busy");
+  assert.strictEqual(s.db.jobs.length, 1, "no second job");
+  // After it lapses, the same job resumes and finishes.
+  s.db.clock += LEASE_TTL + 1;
+  const resumed = await ops.publishEdition(EDITION, s.deps);
+  assert.strictEqual(resumed.ok, true, JSON.stringify(resumed));
+  assert.strictEqual(s.db.jobs.length, 1, "same job, not a new one");
+  assert.strictEqual(resumed.jobId, dead.jobId);
+  assert.strictEqual(s.db.jobs[0].state, "done");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {
