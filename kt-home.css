@@ -23,8 +23,7 @@
   --hair: rgba(176, 141, 60, 0.55);
   --line: rgba(30, 27, 24, 0.10);
   --header-h: 76px;
-  --cover-w: 140px;
-  --cover-h: 210px;
+  --cover-w: 164px;
   --overlap: 10px;
   --gap: 26px;
   --pad: clamp(16px, 2.5vw, 32px);
@@ -480,7 +479,8 @@ ul, ol { list-style: none; }
   display: block;
   position: relative;
   width: var(--cover-w);
-  height: var(--cover-h);
+  height: auto;
+  aspect-ratio: 1 / 1.45;
   overflow: hidden;
   background: #EDE5D4;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 12px 10px -9px rgba(30, 27, 24, 0.6);
@@ -490,6 +490,7 @@ ul, ol { list-style: none; }
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
 }
 .kt-cover:hover { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 16px 24px -12px rgba(30, 27, 24, 0.55); }
 
@@ -780,7 +781,7 @@ ul, ol { list-style: none; }
 /* Desktop shelves: a fixed grid of whole books, so no book or price is cut
    at an edge. Books beyond the column count are hidden. */
 @media (min-width: 769px) {
-  :root { --cols: 6; --gap: 36px; }
+  :root { --cols: 6; --gap: 36px; --cover-w: 164px; }
   .kt-stage { width: 100%; min-width: 0; }
   .kt-shelf-scroll { overflow: hidden; margin-inline: -20px; padding-inline: 20px; }
   .kt-covers,
@@ -797,13 +798,11 @@ ul, ol { list-style: none; }
   .kt-meta-item { flex: none; width: auto; }
   /* Covers are shown whole: contain (never stretched or side-cropped), bottom-aligned on the plank. */
   .kt-cover {
-    width: min(100%, 195px);
-    height: var(--cover-h-desk, 270px);
+    width: var(--cover-w);
     margin-inline: auto;
-    background: transparent;
-    box-shadow: none;
+    border-radius: 2px;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 14px 14px -12px rgba(30, 27, 24, 0.6);
   }
-  .kt-cover img { object-fit: contain; object-position: bottom center; }
   .kt-cover--blank { background: linear-gradient(180deg, #F3ECDD, #E9DFCB); }
   .kt-meta-item { display: flex; flex-direction: column; }
   .kt-meta-link { display: flex; flex-direction: column; flex: 1 1 auto; }
@@ -813,7 +812,7 @@ ul, ol { list-style: none; }
 }
 
 @media (min-width: 769px) and (max-width: 1099px) {
-  :root { --cols: 6; }
+  :root { --cols: 6; --cover-w: 164px; }
   .kt-layout { grid-template-columns: minmax(0, 1fr); }
   .kt-toc { order: 2; position: static; }
   .kt-main { order: 1; }
@@ -822,19 +821,19 @@ ul, ol { list-style: none; }
 }
 
 @media (min-width: 1100px) and (max-width: 1279px) {
-  :root { --cols: 4; --cover-h-desk: 240px; }
+  :root { --cols: 4; --cover-w: 164px; }
   .kt-covers > li:nth-child(n+5),
   .kt-meta > li:nth-child(n+5) { display: none; }
 }
 
 @media (min-width: 1280px) and (max-width: 1679px) {
-  :root { --cols: 5; --cover-h-desk: 270px; }
+  :root { --cols: 5; --cover-w: 176px; }
   .kt-covers > li:nth-child(n+6),
   .kt-meta > li:nth-child(n+6) { display: none; }
 }
 
 @media (min-width: 1680px) {
-  :root { --cols: 6; --gap: 40px; --cover-h-desk: 285px; }
+  :root { --cols: 6; --gap: 40px; --cover-w: 192px; }
   .kt-covers > li:nth-child(n+7),
   .kt-meta > li:nth-child(n+7) { display: none; }
 }
@@ -845,7 +844,6 @@ ul, ol { list-style: none; }
   :root {
     --header-h: 0px;
     --cover-w: 105px;
-    --cover-h: 158px;
     --overlap: 7px;
     --gap: 18px;
     --pad: 14px;
