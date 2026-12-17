@@ -313,32 +313,6 @@ html.kt-v2 #newBooksCarousel .home-carousel-tabs { width: 100%; flex-wrap: wrap 
 html.kt-v2 .home-carousel-head { flex-direction: column; align-items: stretch; }
 html.kt-v2 #carouselPrev, html.kt-v2 #carouselNext { display: none !important; }
 
-/* Toggle pill: مۇقاۋا | ئومۇرتقا (left-aligned in RTL view = inline-start) */
-.kt-view-toggle {
-  order: 1;
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--kt-line);
-  border-radius: var(--kt-radius-pill);
-  background: var(--kt-surface);
-  gap: 2px;
-}
-.kt-view-toggle button {
-  border: 0;
-  border-radius: var(--kt-radius-pill);
-  background: transparent;
-  color: var(--kt-ink-soft);
-  font: inherit;
-  font-size: var(--kt-size-xs);
-  line-height: 1.6;
-  padding: 2px var(--kt-space-3);
-  cursor: pointer;
-}
-.kt-view-toggle button[aria-pressed="true"] {
-  background: var(--kt-lapis);
-  color: #fff;
-}
-
 /* Shelf row: covers stand on the ledge */
 html.kt-v2 .home-featured-row,
 html.kt-v2 .home-carousel-track,
@@ -440,62 +414,6 @@ html.kt-v2 .home-feature-heart {
   height: 32px;
   color: var(--kt-lapis);
 }
-
-/* Spine mode: vertical spines generated from title + palette */
-.kt-spine { display: none; }
-html.kt-v2 .kt-spine-mode .home-feature-card {
-  flex-basis: 84px;
-}
-html.kt-v2 .kt-spine-mode .home-feature-cover-frame { display: none; }
-html.kt-v2 .kt-spine-mode .home-feature-cover {
-  height: clamp(190px, 26vw, 264px) !important;
-  max-height: none;
-  display: flex;
-  align-items: flex-end;
-}
-html.kt-v2 .kt-spine-mode .kt-spine {
-  display: flex;
-  position: relative;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  padding: var(--kt-space-3) 0;
-  background: var(--kt-spine-bg, #3D4E62);
-  color: var(--kt-spine-fg, #FBF9F5);
-  border-radius: 2px 3px 3px 2px;
-  box-shadow: inset 4px 0 0 rgba(255,255,255,0.12), inset -3px 0 0 rgba(0,0,0,0.18), var(--kt-shadow-card);
-  overflow: hidden;
-}
-html.kt-v2 .kt-spine-mode .kt-spine::before {
-  content: "";
-  position: absolute;
-  inset-inline: 6px;
-  top: 8px;
-  bottom: 8px;
-  border-top: 1px solid var(--kt-spine-line, rgba(176,141,60,0.8));
-  border-bottom: 1px solid var(--kt-spine-line, rgba(176,141,60,0.8));
-}
-html.kt-v2 .kt-spine-mode .kt-spine span {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: var(--kt-size-sm);
-  font-weight: 700;
-  line-height: 1.5;
-  max-height: 92%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html.kt-v2 .kt-spine-mode .home-carousel-card { flex-basis: 84px; }
-html.kt-v2 .kt-spine-mode .home-carousel-cover { height: clamp(190px, 26vw, 264px) !important; min-height: 0; max-height: none; aspect-ratio: auto; display: flex; align-items: flex-end; box-shadow: none; background: transparent; }
-html.kt-v2 .kt-spine-mode .home-carousel-cover img { display: none; }
-html.kt-v2 .kt-spine-mode .home-carousel-cover .kt-spine { display: flex; }
-html.kt-v2 .home-carousel-cover .kt-spine { display: none; }
-html.kt-v2 .kt-spine-mode .home-feature-info .home-feature-title,
-html.kt-v2 .kt-spine-mode .home-feature-info .home-feature-author { display: none; }
-html.kt-v2 .kt-spine-mode .home-feature-cover::after { display: block; }
-html.kt-v2 .kt-spine-mode .home-feature-cover .kt-spine { }
 
 /* Carousel (recommended/bestseller/newest) shares the shelf look */
 html.kt-v2 .home-carousel-track {
@@ -809,8 +727,6 @@ html.kt-v2 .detail-section-heading {
     flex-basis: calc((100% - 8 * var(--kt-shelf-gap)) / 9);
   }
 }
-html.kt-v2 .kt-spine-mode .home-feature-card,
-html.kt-v2 .kt-spine-mode .home-carousel-card { flex-basis: 84px; }
 
 /* ---------- Mobile (≤ 760px) ---------- */
 @media (max-width: 760px) {
@@ -826,8 +742,7 @@ html.kt-v2 .kt-spine-mode .home-carousel-card { flex-basis: 84px; }
   html.kt-v2 .home-carousel-track { gap: var(--kt-space-4); padding-inline: var(--kt-space-3); }
   html.kt-v2 .home-feature-card,
   html.kt-v2 .home-carousel-card { flex-basis: 128px; }
-  html.kt-v2 .kt-spine-mode .home-feature-card { flex-basis: 76px; }
-  html.kt-v2 .home-trust-strip { grid-template-columns: 1fr; }
+    html.kt-v2 .home-trust-strip { grid-template-columns: 1fr; }
   html.kt-v2 .home-trust-order { padding: 0 var(--kt-space-3); }
   html.kt-v2 .about,
   html.kt-v2 .contact { margin-inline: var(--kt-space-3); padding: var(--kt-space-5) var(--kt-space-4); }
@@ -1016,3 +931,153 @@ html.kt-v2 .kt-page-title {
   line-height: 1.6;
 }
 html.kt-v2 .kt-main > .kt-page-title { padding: var(--kt-space-1) 0 0; }
+
+/* =========================================================
+   Shelf v3 — books stand on a walnut ledge, no boxed cards
+   ========================================================= */
+:root {
+  --kt-cover-w: min(150px, calc((100% - 6 * var(--kt-shelf-gap)) / 7));
+  --kt-ledge-h: 14px;
+}
+@media (max-width: 760px) {
+  :root { --kt-cover-w: 112px; }
+}
+
+/* Shelf rows: books sit on the wall, no card chrome */
+html.kt-v2 #homeFeaturedBooks .home-featured-track,
+html.kt-v2 #newBooksCarousel .home-carousel-track {
+  gap: var(--kt-shelf-gap);
+  padding: var(--kt-space-4) 4px 0;
+  align-items: flex-end;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html.kt-v2 .home-feature-card,
+html.kt-v2 .home-carousel-card {
+  flex: 0 0 var(--kt-cover-w) !important;
+  width: var(--kt-cover-w) !important;
+  max-width: var(--kt-cover-w) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+/* Remove the floating heart and the bulky cart pill from shelf items */
+html.kt-v2 .home-feature-heart,
+html.kt-v2 .home-feature-cart,
+html.kt-v2 .home-carousel-cart,
+html.kt-v2 .home-carousel-gift-request,
+html.kt-v2 .home-feature-card .mini-heart,
+html.kt-v2 .home-carousel-card .mini-heart { display: none !important; }
+
+/* Cover: upright, uniform 2:3, with room below for the ledge */
+html.kt-v2 .home-feature-cover,
+html.kt-v2 .home-carousel-cover {
+  position: relative;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 var(--kt-ledge-h) !important;
+  overflow: visible !important;
+}
+html.kt-v2 .home-feature-cover-frame,
+html.kt-v2 .home-carousel-cover > img,
+html.kt-v2 .home-carousel-cover > a > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  height: auto;
+  object-fit: cover;
+  border-radius: 2px 4px 4px 2px;
+  box-shadow: 0 10px 14px -8px rgba(30, 27, 24, 0.45), 0 1px 2px rgba(30, 27, 24, 0.12);
+  background: var(--kt-surface);
+}
+html.kt-v2 .home-feature-cover-frame { height: auto; }
+html.kt-v2 .home-feature-cover::after,
+html.kt-v2 .home-carousel-cover::after {
+  display: block !important;
+  content: "";
+  position: absolute;
+  inset-inline: -10px;
+  bottom: 0;
+  height: var(--kt-ledge-h);
+  background: linear-gradient(to bottom, #7A5640 0, #5A3E2B 3px, #4A3222 100%);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 12px -8px rgba(30, 27, 24, 0.55);
+  z-index: 1;
+}
+
+/* Title, author and price BELOW the ledge */
+html.kt-v2 .home-feature-info,
+html.kt-v2 .home-carousel-info {
+  padding: var(--kt-space-3) 2px 0 !important;
+  text-align: start;
+  color: var(--kt-ink);
+}
+html.kt-v2 .home-feature-title,
+html.kt-v2 .home-carousel-title {
+  color: var(--kt-ink) !important;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+html.kt-v2 .home-feature-author,
+html.kt-v2 .home-carousel-author {
+  color: var(--kt-ink-soft) !important;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.kt-v2 .home-feature-price,
+html.kt-v2 .home-carousel-price {
+  display: block;
+  color: var(--kt-lapis) !important;
+  font-size: 15px;
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-top: 2px;
+}
+html.kt-v2 .home-feature-bottom { display: block; margin-top: 0; }
+
+/* Shelf header: framed label right, "ھەممىسىنى كۆرۈش" left, with side padding */
+html.kt-v2 #homeFeaturedBooks .home-featured-head {
+  padding: 0 4px;
+  margin-bottom: var(--kt-space-4);
+}
+html.kt-v2 #homeFeaturedBooks .home-featured-head > div:first-child { order: 1; }
+html.kt-v2 #homeFeaturedBooks .home-featured-all { order: 2; margin-inline-start: auto; white-space: nowrap; }
+/* Shelf rows span the full width (the grid was shrinking them to content) */
+html.kt-v2 #homeFeaturedBooks .home-featured-grid { display: block; width: 100%; }
+html.kt-v2 #homeFeaturedBooks .home-featured-row { display: block; width: 100%; }
+/* Specific overrides: the shelves sit on the ivory wall, no card chrome */
+html.kt-v2 #homeFeaturedBooks .home-featured-section,
+html.kt-v2 #newBooksCarousel,
+html.kt-v2 #newBooksCarousel .home-carousel-inner {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+html.kt-v2 #homeFeaturedBooks .home-feature-cart,
+html.kt-v2 #homeFeaturedBooks .home-feature-heart,
+html.kt-v2 #newBooksCarousel .home-carousel-cart,
+html.kt-v2 #newBooksCarousel .home-carousel-gift-request { display: none !important; }
+html.kt-v2 #homeFeaturedBooks .home-feature-cover-frame,
+html.kt-v2 #newBooksCarousel .home-carousel-cover {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}

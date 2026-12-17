@@ -151,72 +151,6 @@
     insertVerse(main);
   }
 
-  /* ---------- 4. Shelves: cover/spine toggle + generated spines ---------- */
-  var SPINE_PALETTE = [
-    { bg: "#1F3A5F", fg: "#FBF9F5", line: "rgba(176,141,60,0.85)" },
-    { bg: "#5A3E2B", fg: "#FBF9F5", line: "rgba(176,141,60,0.85)" },
-    { bg: "#2F5D50", fg: "#FBF9F5", line: "rgba(176,141,60,0.85)" },
-    { bg: "#8A6A2E", fg: "#FBF9F5", line: "rgba(251,249,245,0.5)" },
-    { bg: "#6B2E33", fg: "#FBF9F5", line: "rgba(176,141,60,0.85)" },
-    { bg: "#D9CBB0", fg: "#1E1B18", line: "rgba(90,62,43,0.6)" },
-    { bg: "#4A5763", fg: "#FBF9F5", line: "rgba(176,141,60,0.85)" }
-  ];
-  function hashStr(s) {
-    var h = 0;
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return h;
-  }
-  function ensureSpines() {
-    document.querySelectorAll(".home-feature-card, .home-carousel-card").forEach(function (card) {
-      if (card.classList.contains("is-skeleton") || card.querySelector(":scope > .kt-spine, .kt-spine")) return;
-      var titleEl = card.querySelector(".home-feature-title, .home-carousel-title, h3, h4");
-      var title = titleEl ? titleEl.textContent.trim() : "";
-      if (!title) return;
-      var cover = card.querySelector(".home-feature-cover, .home-carousel-cover");
-      if (!cover) return;
-      var pal = SPINE_PALETTE[hashStr(title) % SPINE_PALETTE.length];
-      var spine = document.createElement("div");
-      spine.className = "kt-spine";
-      spine.setAttribute("aria-hidden", "true");
-      spine.style.setProperty("--kt-spine-bg", pal.bg);
-      spine.style.setProperty("--kt-spine-fg", pal.fg);
-      spine.style.setProperty("--kt-spine-line", pal.line);
-      var span = document.createElement("span");
-      span.textContent = title;
-      spine.appendChild(span);
-      cover.appendChild(spine);
-    });
-  }
-  function ensureToggles() {
-    var shelves = [
-      { head: "#homeFeaturedBooks .home-featured-head", shelf: "#homeFeaturedBooks .home-featured-section" },
-      { head: "#newBooksCarousel .home-carousel-head", shelf: "#newBooksCarousel" }
-    ];
-    shelves.forEach(function (s) {
-      var head = document.querySelector(s.head);
-      var shelf = document.querySelector(s.shelf);
-      if (!head || !shelf || head.querySelector(".kt-view-toggle")) return;
-      var wrap = document.createElement("div");
-      wrap.className = "kt-view-toggle";
-      wrap.setAttribute("role", "group");
-      wrap.setAttribute("aria-label", "مۇقاۋا ياكى ئومۇرتقا");
-      wrap.innerHTML =
-        '<button type="button" data-kt-mode="cover" aria-pressed="true">مۇقاۋا</button>' +
-        '<button type="button" data-kt-mode="spine" aria-pressed="false">ئومۇرتقا</button>';
-      head.appendChild(wrap);
-      wrap.addEventListener("click", function (e) {
-        var b = e.target.closest("button[data-kt-mode]");
-        if (!b) return;
-        var spine = b.getAttribute("data-kt-mode") === "spine";
-        shelf.classList.toggle("kt-spine-mode", spine);
-        wrap.querySelectorAll("button").forEach(function (x) {
-          x.setAttribute("aria-pressed", x === b ? "true" : "false");
-        });
-        if (spine) ensureSpines();
-      });
-    });
-  }
-
   /* ---------- 5. Bottom nav (5 items) ---------- */
   function buildBottomNav() {
     var existing = document.querySelector(".mobile-bottom-nav");
@@ -438,8 +372,6 @@
     var toc = document.querySelector(".kt-toc"), cats = document.getElementById("bookCategories");
     if (toc && cats && !toc.contains(cats)) toc.appendChild(cats);
     scanEmoji(document.body);
-    ensureToggles();
-    ensureSpines();
     buildBottomNav();
     if (document.querySelector(".book-detail-page")) buildBreadcrumb();
   }
