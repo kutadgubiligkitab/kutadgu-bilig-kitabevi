@@ -462,9 +462,11 @@ ul, ol { list-style: none; }
   z-index: 1;
   display: block;
   width: 100%;
-  height: 36px;
+  height: 32px;
+  border-radius: 3px;
+  overflow: hidden;
   background: url("assets/shelf-walnut.webp") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 4px 3px rgba(30, 27, 24, 0.22));
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, 0.25), 0 8px 16px -6px rgba(45, 28, 16, 0.32);
   pointer-events: none;
   user-select: none;
 }
@@ -780,7 +782,7 @@ ul, ol { list-style: none; }
 @media (min-width: 769px) {
   :root { --cols: 7; }
   .kt-stage { width: 100%; min-width: 0; }
-  .kt-shelf-scroll { overflow: hidden; }
+  .kt-shelf-scroll { overflow: hidden; margin-inline: -20px; padding-inline: 20px; }
   .kt-covers,
   .kt-meta {
     display: grid;
@@ -871,7 +873,7 @@ ul, ol { list-style: none; }
   .kt-couplet-text { font-size: 17px; }
 
   .kt-shelf-group { margin-bottom: 34px; }
-  .kt-plank { height: 26px; }
+  .kt-plank { height: 24px; }
   .kt-covers > li:nth-child(n+8),
   .kt-meta > li:nth-child(n+8) { display: none; }
   .kt-shelf-label { font-size: 15px; padding: 6px 14px; }
