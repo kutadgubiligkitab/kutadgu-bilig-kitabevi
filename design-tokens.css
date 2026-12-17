@@ -1,0 +1,56 @@
+/* =========================================================
+   قۇتادغۇبىلىك كىتابخانىسى — design tokens (light mode)
+   Loaded only by pages that opt in with <html class="kt-v2">.
+   ========================================================= */
+
+:root {
+  /* Palette */
+  --kt-bg: #F6F2E9;          /* warm ivory paper */
+  --kt-surface: #FBF9F5;     /* soft cream */
+  --kt-ink: #1E1B18;         /* deep charcoal ink */
+  --kt-ink-soft: #5E574E;    /* secondary text */
+  --kt-lapis: #1F3A5F;       /* primary accent */
+  --kt-lapis-hover: #172D4B;
+  --kt-walnut: #5A3E2B;      /* shelf wood */
+  --kt-green: #2F5D50;       /* stock badge */
+  --kt-gold: #B08D3C;        /* hairlines & double frames only */
+  --kt-line: rgba(176, 141, 60, 0.42); /* gold hairline */
+
+  /* Spacing scale (4px base) */
+  --kt-space-1: 4px;
+  --kt-space-2: 8px;
+  --kt-space-3: 12px;
+  --kt-space-4: 16px;
+  --kt-space-5: 24px;
+  --kt-space-6: 32px;
+  --kt-space-7: 48px;
+
+  /* Radii */
+  --kt-radius-sm: 4px;
+  --kt-radius-md: 8px;
+  --kt-radius-lg: 12px;
+  --kt-radius-pill: 999px;
+
+  /* Elevation (soft, no heavy dark fills) */
+  --kt-shadow-cover: 0 10px 18px -12px rgba(30, 27, 24, 0.45), 0 2px 4px rgba(30, 27, 24, 0.10);
+  --kt-shadow-card: 0 1px 2px rgba(30, 27, 24, 0.06);
+
+  /* Typography (Uyghur Arabic script) */
+  --kt-font: "UKIJ Primary", "UKIJCJK", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  --kt-leading: 1.8;
+  --kt-size-xs: 0.8125rem;
+  --kt-size-sm: 0.9375rem;
+  --kt-size-md: 1rem;
+  --kt-size-lg: 1.125rem;
+  --kt-size-xl: 1.375rem;
+  --kt-size-2xl: 1.75rem;
+  --kt-size-3xl: 2.25rem;
+
+  /* Layout */
+  --kt-maxw: none;
+  --kt-shelf-gap: 20px;
+  --kt-cover-basis: clamp(120px, 11vw, 150px);
+  --kt-sidebar-w: 280px;
+  --kt-header-h: 64px;
+  --kt-bottomnav-h: 64px;
+}

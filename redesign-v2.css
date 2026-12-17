@@ -1,0 +1,1083 @@
+/* =========================================================
+   قۇتادغۇبىلىك كىتابخانىسى — redesign v2
+   All rules are scoped to html.kt-v2 so pages that have not
+   opted in keep their existing styling.
+   ========================================================= */
+
+html.kt-v2 { background: var(--kt-bg); }
+
+html.kt-v2 body {
+  background: var(--kt-bg);
+  color: var(--kt-ink);
+  font-family: var(--kt-font);
+  font-size: var(--kt-size-md);
+  line-height: var(--kt-leading);
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+html.kt-v2 body *,
+html.kt-v2 body *::before,
+html.kt-v2 body *::after { font-style: normal; box-sizing: border-box; }
+html.kt-v2 em,
+html.kt-v2 i,
+html.kt-v2 cite { font-style: normal; }
+html.kt-v2 :focus-visible { outline: 2px solid var(--kt-lapis); outline-offset: 2px; }
+
+/* ---------- Icons (thin-stroke SVG, replace emoji) ---------- */
+.kt-ico {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: 0 0 auto;
+}
+
+/* ---------- Hidden above-the-fold promos (kept in DOM for JS) ---------- */
+html.kt-v2.kt-home .home-search-card > .home-search-heading,
+html.kt-v2.kt-home .home-search-card > .search-box,
+html.kt-v2 .home-heading-icon { display: none !important; }
+
+/* About page: readable column, same light system */
+.kt-about-page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--kt-space-5) var(--kt-space-4) var(--kt-space-7);
+  display: grid;
+  gap: var(--kt-space-5);
+}
+.kt-about-page .home-trust-order { padding: 0; }
+.kt-about-page .about,
+.kt-about-page .contact { margin: 0 !important; }
+
+/* ---------- Header ---------- */
+html.kt-v2 body.has-kutadgu-public-header > header.kutadgu-public-header,
+html.kt-v2 header.kutadgu-public-header {
+  background-color: var(--kt-surface) !important;
+  color: var(--kt-ink) !important;
+  border-bottom: 1px solid var(--kt-line);
+  box-shadow: none !important;
+  min-height: var(--kt-header-h);
+}
+html.kt-v2 header.kutadgu-public-header .kutadgu-public-nav a,
+html.kt-v2 header.kutadgu-public-header .kutadgu-public-nav button,
+html.kt-v2 header.kutadgu-public-header .kutadgu-header-search {
+  background: transparent !important;
+  border: 1px solid var(--kt-line);
+}
+html.kt-v2 header.kutadgu-public-header .kutadgu-public-nav a,
+html.kt-v2 header.kutadgu-public-header .kutadgu-public-nav button { color: var(--kt-ink) !important; }
+html.kt-v2 header.kutadgu-public-header .kutadgu-public-nav a .cart-count {
+  background: var(--kt-lapis);
+  color: #fff;
+}
+html.kt-v2 .home-search-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+html.kt-v2 header .logo,
+html.kt-v2 header .kutadgu-brand-text,
+html.kt-v2 header a.logo {
+  color: var(--kt-lapis) !important;
+  font-weight: 700;
+  font-size: var(--kt-size-lg);
+  text-decoration: none;
+}
+html.kt-v2 header a { color: var(--kt-ink); }
+html.kt-v2 header button,
+html.kt-v2 header .kutadgu-header-search-submit {
+  background: transparent;
+  color: var(--kt-ink);
+  border-color: var(--kt-line);
+}
+html.kt-v2 header input[type="search"],
+html.kt-v2 header input[type="text"] {
+  background: var(--kt-bg);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-pill);
+  color: var(--kt-ink);
+}
+html.kt-v2 .kt-header-tag {
+  display: inline-block;
+  margin-inline-start: var(--kt-space-2);
+  padding: 2px var(--kt-space-3);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-pill);
+  color: var(--kt-ink-soft);
+  font-size: var(--kt-size-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* ---------- Verse strip (بۈگۈنكى بېيىت) ---------- */
+.kt-verse {
+  max-width: none;
+  margin: var(--kt-space-3) 0 var(--kt-space-4);
+  padding: var(--kt-space-3) var(--kt-space-5);
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-gold);
+  border-radius: var(--kt-radius-md);
+  box-shadow: inset 0 0 0 3px var(--kt-surface), inset 0 0 0 4px rgba(176, 141, 60, 0.55);
+  display: flex;
+  align-items: center;
+  gap: var(--kt-space-4);
+  flex-wrap: wrap;
+}
+.kt-verse-label {
+  color: var(--kt-lapis);
+  font-weight: 700;
+  font-size: var(--kt-size-sm);
+  white-space: nowrap;
+}
+.kt-verse-text {
+  flex: 1 1 360px;
+  margin: 0;
+  color: var(--kt-ink);
+  font-size: var(--kt-size-md);
+  line-height: var(--kt-leading);
+}
+.kt-verse-source {
+  color: var(--kt-ink-soft);
+  font-size: var(--kt-size-xs);
+  white-space: nowrap;
+}
+
+/* ---------- Page layout: main column + TOC sidebar ---------- */
+.kt-layout {
+  max-width: none;
+  margin: 0;
+  padding: var(--kt-space-3) var(--kt-space-4) var(--kt-space-6);
+  display: grid;
+  grid-template-columns: var(--kt-sidebar-w) minmax(0, 1fr);
+  gap: var(--kt-space-4);
+}
+.kt-main { min-width: 0; }
+
+/* TOC sidebar (desktop, right side in RTL) */
+.kt-toc {
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-gold);
+  border-radius: var(--kt-radius-md);
+  padding: var(--kt-space-4);
+  align-self: start;
+}
+.kt-toc-title {
+  display: flex;
+  align-items: center;
+  gap: var(--kt-space-2);
+  margin: 0 0 var(--kt-space-3);
+  padding-bottom: var(--kt-space-2);
+  border-bottom: 1px solid var(--kt-line);
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-lg);
+  font-weight: 700;
+}
+
+/* The existing category nav is re-skinned as a table of contents */
+html.kt-v2 #bookCategories.category-nav {
+  display: block;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+html.kt-v2 #bookCategories .category-nav-toggle { display: none; }
+html.kt-v2 #bookCategories .category-nav-panel {
+  display: block !important;
+  position: static;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  max-height: none;
+}
+html.kt-v2 #bookCategories .category-nav-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+html.kt-v2 #bookCategories .category-nav-group,
+html.kt-v2 #bookCategories .category-nav-all,
+html.kt-v2 #bookCategories .category-nav-leaf {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--kt-space-2) 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted rgba(30, 27, 24, 0.22);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--kt-ink);
+  font-size: var(--kt-size-sm);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+html.kt-v2 #bookCategories .category-nav-group::after,
+html.kt-v2 #bookCategories .category-nav-all::after,
+html.kt-v2 #bookCategories .category-nav-leaf::after {
+  content: "";
+  flex: 1 1 auto;
+  order: 1;
+  margin-inline: var(--kt-space-2);
+  border-bottom: 1px dotted rgba(30, 27, 24, 0.35);
+  transform: translateY(-4px);
+}
+html.kt-v2 #bookCategories .category-nav-group.is-selected,
+html.kt-v2 #bookCategories .category-nav-all.is-selected,
+html.kt-v2 #bookCategories .category-nav-leaf.is-selected {
+  color: var(--kt-lapis);
+  font-weight: 700;
+}
+html.kt-v2 #bookCategories .category-nav-leaves {
+  margin-top: var(--kt-space-2);
+}
+html.kt-v2 #bookCategories .category-nav-back,
+html.kt-v2 #bookCategories .category-nav-close {
+  background: transparent;
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-pill);
+  color: var(--kt-lapis);
+  padding: 2px var(--kt-space-3);
+  font-size: var(--kt-size-xs);
+}
+
+/* ---------- Walnut shelves (كىتاب جازىسى) ---------- */
+html.kt-v2 .home-featured-section,
+html.kt-v2 .home-carousel-inner {
+  max-width: none;
+  padding: 0;
+  margin: 0 0 var(--kt-space-6);
+}
+html.kt-v2 .home-carousel-head,
+html.kt-v2 .home-featured-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kt-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--kt-space-4);
+}
+html.kt-v2 .home-featured-head h3,
+html.kt-v2 .home-carousel-tabs {
+  margin: 0;
+  display: inline-flex;
+}
+html.kt-v2 .home-featured-head h3 {
+  order: 2;
+  padding: var(--kt-space-2) var(--kt-space-4);
+  border: 1px solid var(--kt-gold);
+  border-radius: var(--kt-radius-sm);
+  background: var(--kt-surface);
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-lg);
+  font-weight: 700;
+  line-height: 1.6;
+}
+html.kt-v2 .home-featured-all {
+  order: 3;
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-sm);
+  text-decoration: none;
+}
+html.kt-v2 .home-carousel-tabs {
+  flex-wrap: wrap;
+  gap: var(--kt-space-2);
+}
+html.kt-v2 .home-carousel-tab {
+  padding: var(--kt-space-1) var(--kt-space-3);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-pill);
+  background: var(--kt-surface);
+  color: var(--kt-ink-soft);
+  font-size: var(--kt-size-sm);
+  line-height: 1.6;
+}
+html.kt-v2 .home-carousel-tab.is-active {
+  background: var(--kt-lapis);
+  border-color: var(--kt-lapis);
+  color: #fff;
+}
+html.kt-v2 .home-carousel-controls { display: none !important; }
+html.kt-v2 .home-carousel-tabs,
+html.kt-v2 #newBooksCarousel .home-carousel-tabs { width: 100%; flex-wrap: wrap !important; overflow: visible !important; }
+html.kt-v2 .home-carousel-head { flex-direction: column; align-items: stretch; }
+html.kt-v2 #carouselPrev, html.kt-v2 #carouselNext { display: none !important; }
+
+/* Shelf row: covers stand on the ledge */
+html.kt-v2 .home-featured-row,
+html.kt-v2 .home-carousel-track,
+html.kt-v2 .home-featured-track {
+  direction: rtl;
+}
+html.kt-v2 .home-featured-row {
+  position: relative;
+  margin-bottom: var(--kt-space-5);
+  padding-bottom: 0;
+}
+html.kt-v2 .home-featured-track {
+  display: flex;
+  gap: var(--kt-shelf-gap);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--kt-space-3) var(--kt-space-3) 0;
+  scrollbar-width: thin;
+}
+html.kt-v2 .home-feature-card {
+  position: relative;
+  flex: 0 0 var(--kt-cover-basis);
+  scroll-snap-align: start;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+html.kt-v2 .home-feature-card > a { display: block; text-decoration: none; color: inherit; }
+html.kt-v2 .home-feature-cover {
+  position: relative;
+  background: transparent;
+  padding: 0;
+}
+html.kt-v2 .home-feature-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 2px 4px 4px 2px;
+  overflow: hidden;
+  box-shadow: var(--kt-shadow-cover);
+  background: var(--kt-surface);
+}
+html.kt-v2 .home-feature-cover-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* walnut ledge under every cover; neighbours join into one shelf */
+html.kt-v2 .home-feature-cover::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(var(--kt-space-5) * -0.5 - 2px);
+  bottom: -14px;
+  height: 14px;
+  background: linear-gradient(to bottom, #6E4E38, var(--kt-walnut));
+  border-radius: 2px;
+  box-shadow: 0 8px 10px -8px rgba(30, 27, 24, 0.55);
+  z-index: 1;
+}
+html.kt-v2 .home-feature-info {
+  padding: var(--kt-space-4) var(--kt-space-1) 0;
+  color: var(--kt-ink);
+  text-align: start;
+}
+html.kt-v2 .home-feature-title {
+  font-size: var(--kt-size-sm);
+  font-weight: 700;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+html.kt-v2 .home-feature-author { color: var(--kt-ink-soft); font-size: var(--kt-size-xs); }
+html.kt-v2 .home-feature-price {
+  color: var(--kt-lapis);
+  font-weight: 700;
+  font-size: var(--kt-size-sm);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html.kt-v2 .home-feature-bottom { display: flex; align-items: center; justify-content: space-between; gap: var(--kt-space-2); flex-wrap: wrap; margin-top: var(--kt-space-1); }
+html.kt-v2 .home-feature-cart,
+html.kt-v2 .home-feature-cart button,
+html.kt-v2 .home-feature-heart { font-size: var(--kt-size-xs); }
+html.kt-v2 .home-feature-heart {
+  position: absolute;
+  top: var(--kt-space-2);
+  inset-inline-start: var(--kt-space-2);
+  z-index: 2;
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-pill);
+  width: 32px;
+  height: 32px;
+  color: var(--kt-lapis);
+}
+
+/* Carousel (recommended/bestseller/newest) shares the shelf look */
+html.kt-v2 .home-carousel-track {
+  display: flex;
+  gap: var(--kt-shelf-gap);
+  overflow-x: auto;
+  padding: var(--kt-space-3) var(--kt-space-3) 0;
+}
+html.kt-v2 .home-carousel-card {
+  flex: 0 0 var(--kt-cover-basis);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html.kt-v2 .home-carousel-cover {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 2px 4px 4px 2px;
+  overflow: hidden;
+  box-shadow: var(--kt-shadow-cover);
+  background: var(--kt-surface);
+}
+html.kt-v2 .home-carousel-cover img { width: 100%; height: 100%; object-fit: cover; }
+html.kt-v2 .home-carousel-cover::after { display: none; }
+html.kt-v2 .home-carousel-dots { display: none; }
+
+/* ---------- Trust strip & order steps (kept, restyled) ---------- */
+html.kt-v2 .home-trust-order { max-width: none; margin: 0; padding: 0; }
+html.kt-v2 .home-trust-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--kt-space-4);
+  margin: var(--kt-space-6) 0;
+}
+html.kt-v2 .home-trust-item {
+  display: flex;
+  gap: var(--kt-space-3);
+  align-items: flex-start;
+  padding: var(--kt-space-4);
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-md);
+}
+html.kt-v2 .home-trust-icon { color: var(--kt-lapis); }
+html.kt-v2 .home-trust-item strong { display: block; color: var(--kt-ink); font-size: var(--kt-size-sm); }
+html.kt-v2 .home-trust-item small { color: var(--kt-ink-soft); font-size: var(--kt-size-xs); }
+
+/* ---------- About & contact (kept, restyled) ---------- */
+html.kt-v2 .about,
+html.kt-v2 .contact {
+  max-width: none;
+  margin: var(--kt-space-4) 0;
+  padding: var(--kt-space-5) var(--kt-space-5);
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-gold);
+  border-radius: var(--kt-radius-md);
+  box-shadow: inset 0 0 0 3px var(--kt-surface), inset 0 0 0 4px rgba(176, 141, 60, 0.45);
+}
+html.kt-v2 .about h2,
+html.kt-v2 .contact h2 { color: var(--kt-lapis); }
+html.kt-v2 .contact-card {
+  background: var(--kt-bg);
+  border: 1px solid var(--kt-line);
+  border-radius: var(--kt-radius-md);
+  color: var(--kt-ink);
+}
+html.kt-v2 .contact-card span { color: var(--kt-lapis); }
+html.kt-v2 .about-service-chip { border-radius: var(--kt-radius-pill); border-color: var(--kt-line); }
+
+/* ---------- Bottom nav (mobile) ---------- */
+html.kt-v2 .mobile-bottom-nav {
+  display: none;
+  background: var(--kt-surface);
+  border-top: 1px solid var(--kt-line);
+  box-shadow: none;
+  height: var(--kt-bottomnav-h);
+}
+html.kt-v2 .kt-bottomnav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html.kt-v2 .kt-bottomnav a,
+html.kt-v2 .kt-bottomnav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: var(--kt-space-1);
+  background: transparent;
+  border: 0;
+  color: var(--kt-ink-soft);
+  font: inherit;
+  font-size: var(--kt-size-xs);
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  position: relative;
+}
+html.kt-v2 .kt-bottomnav a[aria-current="page"] { color: var(--kt-lapis); font-weight: 700; }
+html.kt-v2 .kt-bottomnav .kt-ico { width: 22px; height: 22px; }
+html.kt-v2 .kt-bottomnav .cart-count { position: absolute; top: 4px; inset-inline-start: calc(50% + 6px); }
+
+/* ---------- Product detail page ---------- */
+html.kt-v2.kt-detail body { background: var(--kt-bg); }
+html.kt-v2 .book-detail-page {
+  max-width: none;
+  margin: 0;
+  padding: var(--kt-space-3) var(--kt-space-4) var(--kt-space-6);
+}
+html.kt-v2 .detail-topbar {
+  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kt-space-3);
+  padding: var(--kt-space-3) 0;
+  border-bottom: 1px solid var(--kt-line);
+  margin-bottom: var(--kt-space-5);
+}
+html.kt-v2 .detail-brand { color: var(--kt-lapis); font-weight: 700; text-decoration: none; }
+html.kt-v2 .detail-brand-icon { display: none; }
+html.kt-v2 .back-link { color: var(--kt-lapis); font-size: var(--kt-size-sm); text-decoration: none; }
+html.kt-v2 .kt-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kt-space-2);
+  margin: 0 0 var(--kt-space-4);
+  font-size: var(--kt-size-sm);
+  color: var(--kt-ink-soft);
+}
+html.kt-v2 .kt-breadcrumb a { color: var(--kt-lapis); text-decoration: none; }
+html.kt-v2 .kt-breadcrumb [aria-current] { color: var(--kt-ink); }
+html.kt-v2 .kt-breadcrumb .kt-crumb-sep { color: var(--kt-gold); }
+
+html.kt-v2 .book-detail-top {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--kt-space-7);
+  align-items: start;
+}
+html.kt-v2 .book-cover-column { position: sticky; top: 88px; }
+html.kt-v2 .book-cover-box {
+  position: relative;
+  padding: var(--kt-space-5) var(--kt-space-6) 0;
+  background: transparent;
+}
+html.kt-v2 .book-cover-box::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--kt-space-5);
+  bottom: -14px;
+  height: 16px;
+  background: linear-gradient(to bottom, #6E4E38, var(--kt-walnut));
+  border-radius: 2px;
+  box-shadow: 0 12px 16px -10px rgba(30, 27, 24, 0.5);
+}
+html.kt-v2 .book-cover-box img {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin-inline: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 2px 5px 5px 2px;
+  box-shadow: var(--kt-shadow-cover);
+}
+html.kt-v2 .cover-view-hint { color: var(--kt-ink-soft); font-size: var(--kt-size-xs); text-align: center; margin: var(--kt-space-5) 0 0; }
+
+html.kt-v2 .book-detail-info h1 {
+  margin: 0;
+  color: var(--kt-ink);
+  font-size: var(--kt-size-3xl);
+  line-height: 1.6;
+  font-weight: 700;
+}
+html.kt-v2 .book-author { color: var(--kt-ink-soft); margin: var(--kt-space-1) 0 var(--kt-space-4); }
+html.kt-v2 .detail-price-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--kt-space-3);
+  flex-wrap: wrap;
+  margin-block: var(--kt-space-3);
+}
+html.kt-v2 .detail-price-label { color: var(--kt-ink-soft); font-size: var(--kt-size-sm); }
+html.kt-v2 .detail-price {
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-2xl);
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html.kt-v2 .detail-secondary-actions,
+html.kt-v2 .volume-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kt-space-3);
+  margin-block: var(--kt-space-4);
+}
+html.kt-v2 .detail-cart,
+html.kt-v2 .detail-main-cart,
+html.kt-v2 .add-to-cart {
+  background: var(--kt-lapis);
+  color: #fff;
+  border: 1px solid var(--kt-lapis);
+  border-radius: var(--kt-radius-md);
+  padding: var(--kt-space-3) var(--kt-space-5);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+html.kt-v2 .detail-cart:hover,
+html.kt-v2 .detail-main-cart:hover,
+html.kt-v2 .add-to-cart:hover { background: var(--kt-lapis-hover); }
+html.kt-v2 .detail-cart:disabled,
+html.kt-v2 .detail-main-cart:disabled,
+html.kt-v2 .add-to-cart:disabled { background: #B9B3A8; border-color: #B9B3A8; cursor: not-allowed; }
+html.kt-v2 .favorite-button,
+html.kt-v2 .share-button,
+html.kt-v2 .detail-button {
+  background: transparent;
+  color: var(--kt-lapis);
+  border: 1px solid var(--kt-lapis);
+  border-radius: var(--kt-radius-md);
+  padding: var(--kt-space-3) var(--kt-space-4);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+html.kt-v2 .detail-order-tip { color: var(--kt-ink-soft); font-size: var(--kt-size-sm); }
+
+/* Stock badge: library green (never a lending badge) */
+html.kt-v2 .stock-badge,
+html.kt-v2 .detail-stock-badge {
+  display: inline-block;
+  padding: 2px var(--kt-space-3);
+  border: 1px solid var(--kt-green);
+  border-radius: var(--kt-radius-pill);
+  color: var(--kt-green);
+  background: transparent;
+  font-size: var(--kt-size-xs);
+  line-height: 1.6;
+}
+
+/* Metadata table with hairlines */
+html.kt-v2 .book-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 var(--kt-space-5);
+  margin-block: var(--kt-space-5);
+  border-top: 1px solid var(--kt-line);
+}
+html.kt-v2 .book-meta > * { padding: var(--kt-space-3) 0; border-bottom: 1px solid var(--kt-line); }
+html.kt-v2 .book-meta dt { color: var(--kt-ink-soft); font-size: var(--kt-size-sm); }
+html.kt-v2 .book-meta dd { margin: 0; color: var(--kt-ink); text-align: start; }
+
+/* Library notes: double gold frame, auto-hidden when empty */
+html.kt-v2 .detail-librarian-note:empty,
+html.kt-v2 .detail-librarian-note[hidden] { display: none; }
+html.kt-v2 .detail-librarian-note {
+  margin-block: var(--kt-space-5);
+  padding: var(--kt-space-4) var(--kt-space-5);
+  background: var(--kt-surface);
+  border: 1px solid var(--kt-gold);
+  box-shadow: inset 0 0 0 3px var(--kt-surface), inset 0 0 0 4px rgba(176, 141, 60, 0.5);
+  border-radius: var(--kt-radius-sm);
+}
+
+html.kt-v2 .detail-service-list { display: grid; gap: var(--kt-space-2); margin-block: var(--kt-space-4); }
+html.kt-v2 .detail-service-item { display: flex; gap: var(--kt-space-2); color: var(--kt-ink-soft); font-size: var(--kt-size-sm); }
+html.kt-v2 .detail-service-icon { color: var(--kt-lapis); }
+
+html.kt-v2 .dynamic-book-description h2,
+html.kt-v2 .detail-section-heading h2 {
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-xl);
+  font-weight: 700;
+}
+html.kt-v2 .dynamic-book-description p { color: var(--kt-ink); line-height: var(--kt-leading); }
+
+/* Related shelf at the bottom of the detail page */
+html.kt-v2 .detail-extra-section {
+  margin-top: var(--kt-space-7);
+  padding-top: var(--kt-space-5);
+  border-top: 1px solid var(--kt-line);
+}
+html.kt-v2 .detail-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kt-space-3);
+  margin-bottom: var(--kt-space-4);
+}
+
+/* ---------- Wide desktop shelves: 8 covers, 9 from 1600px ---------- */
+@media (min-width: 1100px) {
+  html.kt-v2 .home-feature-card,
+  html.kt-v2 .home-carousel-card {
+    flex-basis: calc((100% - 7 * var(--kt-shelf-gap)) / 8);
+  }
+}
+@media (min-width: 1600px) {
+  html.kt-v2 .home-feature-card,
+  html.kt-v2 .home-carousel-card {
+    flex-basis: calc((100% - 8 * var(--kt-shelf-gap)) / 9);
+  }
+}
+
+/* ---------- Mobile (≤ 760px) ---------- */
+@media (max-width: 760px) {
+  html.kt-v2 .kt-layout { padding: 0 var(--kt-space-3) var(--kt-space-6); gap: var(--kt-space-4); }
+  html.kt-v2 .kt-main { order: 1; }
+  html.kt-v2 .kt-toc { order: 2; }
+  html.kt-v2 .kt-layout { grid-template-columns: minmax(0, 1fr); }
+  html.kt-v2 .kt-header-tag { display: none; }
+  html.kt-v2 .kt-toc { order: 2; }
+  html.kt-v2 .mobile-bottom-nav { display: block; position: fixed; inset-inline: 0; bottom: 0; z-index: 50; }
+  .kt-verse { margin: var(--kt-space-3) var(--kt-space-3) var(--kt-space-4); padding: var(--kt-space-3) var(--kt-space-4); }
+  html.kt-v2 .home-featured-track,
+  html.kt-v2 .home-carousel-track { gap: var(--kt-space-4); padding-inline: var(--kt-space-3); }
+  html.kt-v2 .home-feature-card,
+  html.kt-v2 .home-carousel-card { flex-basis: 128px; }
+    html.kt-v2 .home-trust-strip { grid-template-columns: 1fr; }
+  html.kt-v2 .home-trust-order { padding: 0 var(--kt-space-3); }
+  html.kt-v2 .about,
+  html.kt-v2 .contact { margin-inline: var(--kt-space-3); padding: var(--kt-space-5) var(--kt-space-4); }
+  html.kt-v2 .mobile-bottom-nav ~ * { scroll-margin-bottom: var(--kt-bottomnav-h); }
+  html.kt-v2 body { padding-bottom: calc(var(--kt-bottomnav-h) + env(safe-area-inset-bottom, 0px)); }
+  html.kt-v2 .book-detail-page { padding: var(--kt-space-3) var(--kt-space-3) var(--kt-space-6); }
+  html.kt-v2 .book-detail-top { grid-template-columns: minmax(0, 1fr); gap: var(--kt-space-5); }
+  html.kt-v2 .book-cover-column { position: static; }
+  html.kt-v2 .book-cover-box { padding: var(--kt-space-4) var(--kt-space-5) 0; }
+  html.kt-v2 .book-detail-info h1 { font-size: var(--kt-size-2xl); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.kt-v2 .home-featured-track,
+  html.kt-v2 .home-carousel-track { scroll-behavior: auto; }
+}
+
+/* ---------- Footer: light surface, no dark fills ---------- */
+html.kt-v2 body footer,
+html.kt-v2 body .site-footer {
+  background: var(--kt-surface) !important;
+  background-color: var(--kt-surface) !important;
+  color: var(--kt-ink) !important;
+  border-top: 1px solid var(--kt-line);
+}
+html.kt-v2 body footer a,
+html.kt-v2 body .site-footer a { color: var(--kt-lapis) !important; }
+
+/* ---------- Full-bleed desktop: no inherited narrow containers ---------- */
+html.kt-v2 .kt-main,
+html.kt-v2 .kt-main > *,
+html.kt-v2 .home-search-card-section,
+html.kt-v2 .home-carousel-inner,
+html.kt-v2 .home-carousel-viewport,
+html.kt-v2 #newBooksCarousel,
+html.kt-v2 .home-featured-section,
+html.kt-v2 #homeFeaturedBooks,
+html.kt-v2 .home-trust-order,
+html.kt-v2 .about,
+html.kt-v2 .contact,
+html.kt-v2 .kt-verse {
+  max-width: none !important;
+  width: 100%;
+}
+html.kt-v2 .about,
+html.kt-v2 .contact {
+  background: var(--kt-surface) !important;
+  color: var(--kt-ink) !important;
+  border: 1px solid var(--kt-gold) !important;
+  margin-inline: 0 !important;
+}
+html.kt-v2 .about h2,
+html.kt-v2 .contact h2,
+html.kt-v2 .about p,
+html.kt-v2 .contact p { color: inherit; }
+html.kt-v2 .about h2,
+html.kt-v2 .contact h2 { color: var(--kt-lapis) !important; }
+html.kt-v2 .home-carousel-inner,
+html.kt-v2 .home-featured-section { padding-inline: 0 !important; }
+html.kt-v2 .home-trust-strip { max-width: none !important; width: 100%; margin-inline: 0 !important; }
+html.kt-v2 .kt-main > * { margin-inline: 0 !important; }
+html.kt-v2 .about.about-pro,
+html.kt-v2 .contact.contact-pro { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
+
+/* About page text colours (inherited light text was unreadable on cream) */
+html.kt-v2 .kt-about-page .about p,
+html.kt-v2 .kt-about-page .about-intro,
+html.kt-v2 .kt-about-page .about-closing,
+html.kt-v2 .kt-about-page .contact p,
+html.kt-v2 .kt-about-page .section-copy p,
+html.kt-v2 .kt-about-page .contact-card small,
+html.kt-v2 .kt-about-page .about-service-chip { color: var(--kt-ink-soft) !important; }
+html.kt-v2 .kt-about-page .about-story p,
+html.kt-v2 .kt-about-page .about-intro { color: var(--kt-ink) !important; }
+html.kt-v2 .kt-about-page .about-service-chip { color: var(--kt-lapis) !important; background: var(--kt-bg) !important; }
+html.kt-v2 .kt-about-page .contact-card strong,
+html.kt-v2 .kt-about-page .contact-card { color: var(--kt-ink) !important; }
+
+/* Live book counts in the مۇندەرىجە sidebar (hidden while pending) */
+html.kt-v2 #bookCategories .kt-toc-count {
+  order: 2;
+  margin-inline-start: var(--kt-space-2);
+  color: var(--kt-ink-soft);
+  font-size: var(--kt-size-xs);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  min-width: 2ch;
+  text-align: end;
+}
+
+/* ---------- Mobile header (≤ 760px): logo right, bag + search left, slim search below ---------- */
+@media (max-width: 760px) {
+  html.kt-v2 body.has-kutadgu-public-header > header.kutadgu-public-header,
+  html.kt-v2 header.kutadgu-public-header {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: var(--kt-space-2) 0 !important;
+    padding: var(--kt-space-3) var(--kt-space-4) var(--kt-space-2) !important;
+    min-height: 0 !important;
+  }
+  html.kt-v2 header.kutadgu-public-header > a.logo { order: 1; min-width: 0; }
+  html.kt-v2 header.kutadgu-public-header .kt-header-tag,
+  html.kt-v2 header.kutadgu-public-header .mobile-menu-toggle { display: none !important; }
+  html.kt-v2 header.kutadgu-public-header .kt-m-icons {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--kt-space-1);
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart,
+  html.kt-v2 header.kutadgu-public-header .kt-m-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    background: transparent !important;
+    border: 0 !important;
+    color: var(--kt-ink) !important;
+    position: relative;
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .kt-ico,
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart svg,
+  html.kt-v2 header.kutadgu-public-header .kt-m-search svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .cart-count {
+    position: absolute;
+    top: 2px;
+    inset-inline-end: 0;
+  }
+  html.kt-v2 header.kutadgu-public-header > form.kutadgu-header-search {
+    order: 3;
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    height: 40px;
+    margin: 0 !important;
+    background: var(--kt-surface) !important;
+    border: 1px solid var(--kt-line) !important;
+    border-radius: var(--kt-radius-pill) !important;
+    padding: 0 var(--kt-space-3) !important;
+    box-shadow: none !important;
+  }
+  html.kt-v2 header.kutadgu-public-header > form.kutadgu-header-search input {
+    height: 36px;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+}
+@media (max-width: 760px) {
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart { align-self: center; margin: 0 !important; top: auto !important; position: relative !important; }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .cart-count { top: -4px !important; inset-inline-end: -4px !important; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; font-size: 10px; }
+  html.kt-v2 header.kutadgu-public-header .kt-m-icons { align-self: center; }
+}
+html.kt-v2 header.kutadgu-public-header input,
+html.kt-v2 header.kutadgu-public-header input[type="search"] { color: var(--kt-ink) !important; }
+html.kt-v2 header.kutadgu-public-header input::placeholder { color: var(--kt-ink-soft) !important; opacity: 1; }
+
+/* Desktop: the mobile icon wrapper is transparent and the extra search button is hidden */
+html.kt-v2 header.kutadgu-public-header .kt-m-icons { display: contents; }
+html.kt-v2 header.kutadgu-public-header .kt-m-search { display: none; }
+@media (max-width: 760px) {
+  html.kt-v2 header.kutadgu-public-header .kt-m-search { display: inline-flex; }
+}
+@media (min-width: 761px) and (max-width: 1359px) {
+  html.kt-v2 header.kutadgu-public-header .kt-header-tag { display: none; }
+}
+
+/* Homepage H1: compact brand line above the browse area (SEO + accessibility) */
+html.kt-v2 .kt-page-title {
+  margin: 0;
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-lg);
+  font-weight: 700;
+  line-height: 1.6;
+}
+html.kt-v2 .kt-main > .kt-page-title { padding: var(--kt-space-1) 0 0; }
+
+/* =========================================================
+   Shelf v3 — books stand on a walnut ledge, no boxed cards
+   ========================================================= */
+:root {
+  --kt-cover-w: min(150px, calc((100% - 6 * var(--kt-shelf-gap)) / 7));
+  --kt-ledge-h: 14px;
+}
+@media (max-width: 760px) {
+  :root { --kt-cover-w: 112px; }
+}
+
+/* Shelf rows: books sit on the wall, no card chrome */
+html.kt-v2 #homeFeaturedBooks .home-featured-track,
+html.kt-v2 #newBooksCarousel .home-carousel-track {
+  gap: var(--kt-shelf-gap);
+  padding: var(--kt-space-4) 4px 0;
+  align-items: flex-end;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html.kt-v2 .home-feature-card,
+html.kt-v2 .home-carousel-card {
+  flex: 0 0 var(--kt-cover-w) !important;
+  width: var(--kt-cover-w) !important;
+  max-width: var(--kt-cover-w) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+/* Remove the floating heart and the bulky cart pill from shelf items */
+html.kt-v2 .home-feature-heart,
+html.kt-v2 .home-feature-cart,
+html.kt-v2 .home-carousel-cart,
+html.kt-v2 .home-carousel-gift-request,
+html.kt-v2 .home-feature-card .mini-heart,
+html.kt-v2 .home-carousel-card .mini-heart { display: none !important; }
+
+/* Cover: upright, uniform 2:3, with room below for the ledge */
+html.kt-v2 .home-feature-cover,
+html.kt-v2 .home-carousel-cover {
+  position: relative;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 var(--kt-ledge-h) !important;
+  overflow: visible !important;
+}
+html.kt-v2 .home-feature-cover-frame,
+html.kt-v2 .home-carousel-cover > img,
+html.kt-v2 .home-carousel-cover > a > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  height: auto;
+  object-fit: cover;
+  border-radius: 2px 4px 4px 2px;
+  box-shadow: 0 10px 14px -8px rgba(30, 27, 24, 0.45), 0 1px 2px rgba(30, 27, 24, 0.12);
+  background: var(--kt-surface);
+}
+html.kt-v2 .home-feature-cover-frame { height: auto; }
+html.kt-v2 .home-feature-cover::after,
+html.kt-v2 .home-carousel-cover::after {
+  display: block !important;
+  content: "";
+  position: absolute;
+  inset-inline: -10px;
+  bottom: 0;
+  height: var(--kt-ledge-h);
+  background: linear-gradient(to bottom, #7A5640 0, #5A3E2B 3px, #4A3222 100%);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 12px -8px rgba(30, 27, 24, 0.55);
+  z-index: 1;
+}
+
+/* Title, author and price BELOW the ledge */
+html.kt-v2 .home-feature-info,
+html.kt-v2 .home-carousel-info {
+  padding: var(--kt-space-3) 2px 0 !important;
+  text-align: start;
+  color: var(--kt-ink);
+}
+html.kt-v2 .home-feature-title,
+html.kt-v2 .home-carousel-title {
+  color: var(--kt-ink) !important;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+html.kt-v2 .home-feature-author,
+html.kt-v2 .home-carousel-author {
+  color: var(--kt-ink-soft) !important;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.kt-v2 .home-feature-price,
+html.kt-v2 .home-carousel-price {
+  display: block;
+  color: var(--kt-lapis) !important;
+  font-size: 15px;
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-top: 2px;
+}
+html.kt-v2 .home-feature-bottom { display: block; margin-top: 0; }
+
+/* Shelf header: framed label right, "ھەممىسىنى كۆرۈش" left, with side padding */
+html.kt-v2 #homeFeaturedBooks .home-featured-head {
+  padding: 0 4px;
+  margin-bottom: var(--kt-space-4);
+}
+html.kt-v2 #homeFeaturedBooks .home-featured-head > div:first-child { order: 1; }
+html.kt-v2 #homeFeaturedBooks .home-featured-all { order: 2; margin-inline-start: auto; white-space: nowrap; }
+/* Shelf rows span the full width (the grid was shrinking them to content) */
+html.kt-v2 #homeFeaturedBooks .home-featured-grid { display: block; width: 100%; }
+html.kt-v2 #homeFeaturedBooks .home-featured-row { display: block; width: 100%; }
+/* Specific overrides: the shelves sit on the ivory wall, no card chrome */
+html.kt-v2 #homeFeaturedBooks .home-featured-section,
+html.kt-v2 #newBooksCarousel,
+html.kt-v2 #newBooksCarousel .home-carousel-inner {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+html.kt-v2 #homeFeaturedBooks .home-feature-cart,
+html.kt-v2 #homeFeaturedBooks .home-feature-heart,
+html.kt-v2 #newBooksCarousel .home-carousel-cart,
+html.kt-v2 #newBooksCarousel .home-carousel-gift-request { display: none !important; }
+html.kt-v2 #homeFeaturedBooks .home-feature-cover-frame,
+html.kt-v2 #newBooksCarousel .home-carousel-cover {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
