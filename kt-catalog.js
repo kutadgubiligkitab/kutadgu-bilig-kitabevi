@@ -1,0 +1,769 @@
+/*
+  kt-catalog.js — the ONLY script for books.html (all books, categories, search)
+  and credit-books.html (author / translator / publisher listings).
+
+  Reuses the existing backend without changing it:
+  - query_public_book_catalog RPC through KutadguVolumeStorefront.queryCatalog
+    (the same call the storefront makes when featureFlags.multiVolumeBooks is on);
+    a direct public books query is used only when that flag is off
+  - book credit filter through KutadguCredits.applyCreditFilter, identity name
+    from catalog_identities, summary text from KutadguCredits.summaryText
+  - category directory from list_public_book_categories (same as the homepage)
+  - cart badge and header search focus come from kt-home.js
+  - URL parameters: q, category, sort, page, and author / translator / publisher
+    (the credit routes /author/<id> etc. are served as credit-books.html)
+  - Book links: /book/<id> in production, /book-shell.html?id=<id> on static
+    preview hosts (*.pages.dev, localhost, 127.0.0.1).
+*/
+(function () {
+  "use strict";
+
+  var SB = {
+    url: "https://fxlojnqwyojqjskfggmh.supabase.co",
+    key: "sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE"
+  };
+  /* The volume storefront reads its public config from this global at call time. */
+  if (!window.KUTADGU_SUPABASE_CONFIG) {
+    window.KUTADGU_SUPABASE_CONFIG = { url: SB.url, anonKey: SB.key };
+  }
+
+  var PAGE_SIZE = 24;
+  var DEBOUNCE_MS = 350;
+  var SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
+  var ALL_LABEL = "بارلىق كىتابلار";
+  var RELEVANCE = { value: "relevance", label: "مۇناسىۋەتلىك" };
+  var SORTS = [
+    { value: "new", label: "يېڭى قوشۇلغان" },
+    { value: "priceLow", label: "ئەرزاندىن قىممەتكە" },
+    { value: "priceHigh", label: "قىممەتتىن ئەرزانغا" },
+    { value: "title", label: "كىتاب نامى" }
+  ];
+  var SORT_VALUES = ["new", "relevance", "title", "priceLow", "priceHigh"];
+  var CREDIT_ROLES = ["author", "translator", "publisher"];
+  var CREDIT_NAMES = { author: "ئاپتور", translator: "تەرجىمان", publisher: "نەشرىيات" };
+  /* Columns per shelf row at each viewport width; mirrors kt-catalog.css. */
+  var COLUMN_BREAKS = [[1680, 6], [1280, 5], [769, 4]];
+  var PHONE_COLUMNS = 3;
+  var DIRECT_ORDER = {
+    "new": "created_at.desc.nullslast,id.desc",
+    relevance: "created_at.desc.nullslast,id.desc",
+    priceLow: "price.asc.nullslast,id.asc",
+    priceHigh: "price.desc.nullslast,id.asc",
+    title: "title.asc,id.asc"
+  };
+
+  /* Same 18 categories as kt-home.js; used only if the directory RPC is unavailable. */
+  var SEED_CATEGORIES = [
+    { source: "romanlar.html", label: "رومانلار" },
+    { source: "tarikhiy-romanlar.html", label: "تارىخىي رومانلار" },
+    { source: "sheirlar.html", label: "شېئىرلار" },
+    { source: "hekayiler.html", label: "ھېكايىلەر" },
+    { source: "dastanlar.html", label: "داستانلار" },
+    { source: "dunya-edebiyati.html", label: "دۇنيا ئەدەبىياتى" },
+    { source: "adabiyat-roman.html", label: "ئەدەبىيات رومانلىرى" },
+    { source: "uyghur-adabiyati.html", label: "ئۇيغۇر ئەدەبىياتى" },
+    { source: "universal.html", label: "ئۇنىۋېرسال" },
+    { source: "tibb.html", label: "تېبابەت ۋە ساغلاملىق" },
+    { source: "derslik.html", label: "دەرسلىك" },
+    { source: "terbiye.html", label: "پەرزەنت تەربىيەسى" },
+    { source: "dini.html", label: "دىنىي كىتابلار" },
+    { source: "children.html", label: "بالىلار كىتابلىرى" },
+    { source: "dictionary.html", label: "لۇغەت" },
+    { source: "grammar.html", label: "گرامماتىكا" },
+    { source: "iqtisad.html", label: "ئىقتىساد" },
+    { source: "taamlar.html", label: "تائاملار" }
+  ];
+
+  /* ---------- helpers ---------- */
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (attrs[k] === null || attrs[k] === undefined || attrs[k] === false) return;
+        node.setAttribute(k, attrs[k] === true ? "" : String(attrs[k]));
+      });
+    }
+    (children || []).forEach(function (child) {
+      if (child == null) return;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    });
+    return node;
+  }
+
+  function assign(base, patch) {
+    var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    Object.keys(patch || {}).forEach(function (k) { out[k] = patch[k]; });
+    return out;
+  }
+
+  function sbHeaders(extra) {
+    var h = { apikey: SB.key, Authorization: "Bearer " + SB.key, Accept: "application/json" };
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+
+  function cleanText(value, max) {
+    return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max);
+  }
+
+  /* Characters that would break a PostgREST filter are dropped from the term. */
+  function searchTerm(value) {
+    return cleanText(value, 120).replace(/[,()"\\*%]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function isSafeCover(url) {
+    var u = String(url || "").trim();
+    if (!u) return false;
+    if (/(?:^|\/)(?:sample-book-cover(?:\(\d+\))?|carousel-sample-cover)\.png(?:$|\?)/i.test(u)) return false;
+    return /^https:\/\//i.test(u) || /^\/(?!\/)/.test(u);
+  }
+
+  /* Static preview hosts have no Worker rewrite for /book/<id>, so they open the shell with ?id=. */
+  function isStaticPreviewHost() {
+    var h = String(location.hostname || "").toLowerCase();
+    return /\.pages\.dev$/.test(h) || h === "localhost" || h === "127.0.0.1";
+  }
+
+  var isPreview = isStaticPreviewHost();
+
+  function bookHref(id) {
+    var s = String(id == null ? "" : id).trim();
+    if (/^\d+$/.test(s)) return isPreview ? "/book-shell.html?id=" + s : "/book/" + s;
+    return "book.html?id=" + encodeURIComponent(s);
+  }
+
+  /* 280 -> "280 ₺"; 324.9 -> "324,90 ₺"; 1200 -> "1.200 ₺" */
+  function formatPrice(value) {
+    var n = Number(value);
+    if (value === null || value === undefined || value === "" || !isFinite(n)) {
+      return "باھا تېخى بېكىتىلمىگەن";
+    }
+    var negative = n < 0;
+    n = Math.abs(n);
+    var hasFraction = Math.abs(n - Math.round(n)) > 0.0001;
+    var fixed = hasFraction ? n.toFixed(2) : String(Math.round(n));
+    var parts = fixed.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (negative ? "-" : "") + parts.join(",") + " ₺";
+  }
+
+  function firstAmount(values) {
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i];
+      if (v === null || v === undefined || v === "") continue;
+      var n = Number(v);
+      if (isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  function totalFromRange(value) {
+    var match = String(value || "").match(/\/(\d+|\*)$/);
+    return match && match[1] !== "*" ? Number(match[1]) : null;
+  }
+
+  function isModifiedClick(ev) {
+    return ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey;
+  }
+
+  function columnCount() {
+    var w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+    for (var i = 0; i < COLUMN_BREAKS.length; i++) {
+      if (w >= COLUMN_BREAKS[i][0]) return COLUMN_BREAKS[i][1];
+    }
+    return PHONE_COLUMNS;
+  }
+
+  /* ---------- DOM handles ---------- */
+
+  var els = {
+    list: $("#catList"),
+    pills: $("#catPills"),
+    pager: $("#catPager"),
+    title: $("#catTitle"),
+    sub: $("#catSub"),
+    sort: $("#catSort"),
+    status: $("#catStatus"),
+    input: $("#ktSearch"),
+    form: $("form.kt-search")
+  };
+
+  var MODE = document.body && document.body.getAttribute("data-catalog-mode") === "credit" ? "credit" : "books";
+
+  var categories = null;      /* [{ source, label }] once the directory has loaded */
+  var state = null;           /* current view: q, source, sort, sortSet, page, credit */
+  var loadSeq = 0;
+  var controller = null;
+  var routesReady = null;
+  var lastCards = [];
+  var lastCols = 0;
+  var lastPaint = null;       /* last successful result, for repainting the heading */
+  var inputTimer = null;
+  var resizeTimer = null;
+
+  /* ---------- URL state ---------- */
+
+  function defaultSort(q) { return q ? "relevance" : "new"; }
+
+  function normalizeSource(raw) {
+    var s = String(raw == null ? "" : raw).trim().toLowerCase();
+    if (/^[a-z0-9-]+\.html$/.test(s)) return s;
+    if (/^[a-z0-9-]+$/.test(s)) return s + ".html";
+    return "";
+  }
+
+  function readCredit(sp) {
+    var C = window.KutadguCredits;
+    if (!C) return null;
+    var path = C.parseCreditPath ? C.parseCreditPath(location.pathname) : null;
+    if (path && path.valid) return { role: path.role, id: path.id, fromPath: true };
+    for (var i = 0; i < CREDIT_ROLES.length; i++) {
+      var id = C.normalizeCreditId(sp.get(CREDIT_ROLES[i]));
+      if (id) return { role: CREDIT_ROLES[i], id: id, fromPath: false };
+    }
+    return null;
+  }
+
+  function readState() {
+    var sp = new URLSearchParams(location.search);
+    var q = cleanText(sp.get("q"), 120);
+    var sortRaw = sp.get("sort") || "";
+    var sortSet = SORT_VALUES.indexOf(sortRaw) >= 0 && (sortRaw !== "relevance" || !!q);
+    var page = parseInt(sp.get("page"), 10);
+    if (!(page >= 1)) page = 1;
+    return {
+      q: q,
+      source: normalizeSource(sp.get("category")),
+      sort: sortSet ? sortRaw : defaultSort(q),
+      sortSet: sortSet,
+      page: Math.min(page, 10000),
+      credit: readCredit(sp)
+    };
+  }
+
+  function baseHref(s) {
+    if (s.credit && s.credit.fromPath && !isPreview) return "/" + s.credit.role + "/" + s.credit.id;
+    if (isPreview) return MODE === "credit" ? "credit-books.html" : "books.html";
+    return "/books";
+  }
+
+  function hrefFor(s) {
+    var params = new URLSearchParams();
+    /* A credit given by path already lives in the base URL on production. */
+    if (s.credit && !(s.credit.fromPath && !isPreview)) params.set(s.credit.role, s.credit.id);
+    if (s.q) params.set("q", s.q);
+    if (s.source) params.set("category", s.source);
+    if (s.sortSet) params.set("sort", s.sort);
+    if (s.page > 1) params.set("page", String(s.page));
+    var qs = params.toString();
+    return baseHref(s) + (qs ? "?" + qs : "");
+  }
+
+  function withState(patch) {
+    var next = assign(state, patch);
+    if (!next.sortSet) next.sort = defaultSort(next.q);
+    if (next.sort === "relevance" && !next.q) {
+      next.sort = "new";
+      next.sortSet = false;
+    }
+    return next;
+  }
+
+  /* mode: "push" | "replace" | "none". scroll: bring the shelf list into view after loading. */
+  function navigate(patch, mode, scroll) {
+    state = withState(patch);
+    if (mode !== "none") {
+      var href = hrefFor(state);
+      try {
+        if (mode === "replace") history.replaceState(null, "", href);
+        else history.pushState(null, "", href);
+      } catch (e) { /* history unavailable */ }
+    }
+    syncControls();
+    load(state, !!scroll);
+  }
+
+  /* ---------- Categories ---------- */
+
+  function loadCategories() {
+    return fetch(SB.url + "/rest/v1/rpc/list_public_book_categories", {
+      method: "POST",
+      headers: sbHeaders({ "Content-Type": "application/json" }),
+      body: "{}"
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("status " + res.status);
+        return res.json();
+      })
+      .then(function (body) {
+        var rows = Array.isArray(body) ? body : (body && body.categories) || [];
+        rows = rows.filter(function (row) { return row && row.source && !row.is_hidden && !row.retired; });
+        if (!rows.length) return SEED_CATEGORIES;
+        return rows.map(function (row) {
+          return { source: String(row.source), label: String(row.label || row.source) };
+        });
+      })
+      .catch(function () { return SEED_CATEGORIES; });
+  }
+
+  function labelFor(source) {
+    var list = categories || SEED_CATEGORIES;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].source === source) return list[i].label;
+    }
+    return "";
+  }
+
+  /* ---------- Controls: pills, sort, search box, form action ---------- */
+
+  function renderPills() {
+    if (!els.pills) return;
+    els.pills.textContent = "";
+    var items = [{ source: "", label: ALL_LABEL }].concat(categories || []);
+    items.forEach(function (c) {
+      var active = c.source === state.source;
+      var a = el("a", {
+        class: "kt-cat-pill",
+        href: hrefFor(assign(state, { source: c.source, page: 1 })),
+        "aria-current": active ? "true" : null
+      }, [c.label]);
+      a.addEventListener("click", function (ev) {
+        if (isModifiedClick(ev)) return;
+        ev.preventDefault();
+        navigate({ source: c.source, page: 1 }, "push", false);
+      });
+      els.pills.appendChild(a);
+    });
+  }
+
+  function renderSort() {
+    if (!els.sort) return;
+    els.sort.textContent = "";
+    var options = (state.q ? [RELEVANCE] : []).concat(SORTS);
+    options.forEach(function (o) {
+      els.sort.appendChild(el("option", { value: o.value, selected: o.value === state.sort }, [o.label]));
+    });
+  }
+
+  function syncControls() {
+    if (els.input && document.activeElement !== els.input) els.input.value = state.q;
+    if (els.form) els.form.setAttribute("action", baseHref(state));
+    renderSort();
+    renderPills();
+  }
+
+  /* ---------- Data ---------- */
+
+  function bookRowCard(row) {
+    return {
+      title: String(row.title || ""),
+      sub: String(row.author || ""),
+      image: row.image_url,
+      price: row.price,
+      href: bookHref(row.id)
+    };
+  }
+
+  /* Card for a normalized RPC item: a single book, or a multi-volume set. */
+  function storefrontCard(item) {
+    if (item.kind === "group") {
+      var price = firstAmount([item.complete_set_price, item.effective_set_price, item.price]);
+      if (price === null && item.member_prices && item.member_prices.length) {
+        price = Math.min.apply(null, item.member_prices);
+      }
+      var count = Number(item.member_count) || (item.member_book_ids || []).length;
+      var rep = item.representative_book_id || item.id;
+      return {
+        title: String(item.title || ""),
+        sub: [item.author, count ? count + " توم" : ""].filter(Boolean).join(" · "),
+        image: item.image_url,
+        price: price,
+        href: !isPreview && item.href ? item.href : bookHref(rep)
+      };
+    }
+    return {
+      title: String(item.title || ""),
+      sub: String(item.author || ""),
+      image: item.image_url,
+      price: item.price,
+      href: bookHref(item.id)
+    };
+  }
+
+  function routesOnce(storefront) {
+    if (!routesReady) {
+      routesReady = Promise.resolve()
+        .then(function () { return storefront.loadRoutes(); })
+        .catch(function () { return null; });
+    }
+    return routesReady;
+  }
+
+  function fetchDirect(s, signal) {
+    var offset = (s.page - 1) * PAGE_SIZE;
+    var params = new URLSearchParams({
+      select: "id,title,author,price,image_url,source,category,created_at",
+      is_active: "eq.true",
+      order: DIRECT_ORDER[s.sort] || DIRECT_ORDER.new,
+      limit: String(PAGE_SIZE),
+      offset: String(offset)
+    });
+    if (s.source) params.set("source", "eq." + s.source);
+    var term = searchTerm(s.q);
+    if (term) {
+      params.set("or", "(" + ["title", "author", "category"].map(function (c) {
+        return c + ".ilike.*" + term + "*";
+      }).join(",") + ")");
+    }
+    if (s.credit && window.KutadguCredits && window.KutadguCredits.applyCreditFilter) {
+      window.KutadguCredits.applyCreditFilter(params, { creditId: s.credit.id, creditRole: s.credit.role });
+    }
+    return fetch(SB.url + "/rest/v1/books?" + params.toString(), {
+      signal: signal,
+      headers: sbHeaders({ Prefer: "count=exact" })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("status " + res.status);
+      var total = totalFromRange(res.headers.get("content-range"));
+      return res.json().then(function (rows) {
+        var list = Array.isArray(rows) ? rows : [];
+        return {
+          items: list.map(bookRowCard),
+          total: total,
+          hasMore: total !== null ? offset + list.length < total : list.length === PAGE_SIZE
+        };
+      });
+    });
+  }
+
+  function fetchPage(s, signal) {
+    var storefront = window.KutadguVolumeStorefront;
+    if (!storefront || !storefront.enabled || !storefront.enabled() || !storefront.queryCatalog) {
+      return fetchDirect(s, signal);
+    }
+    return routesOnce(storefront).then(function () {
+      return storefront.queryCatalog({
+        search: s.q,
+        source: s.source,
+        sort: s.sort,
+        creditId: s.credit ? s.credit.id : "",
+        creditRole: s.credit ? s.credit.role : "",
+        offset: (s.page - 1) * PAGE_SIZE,
+        pageSize: PAGE_SIZE
+      }, { signal: signal }).then(function (res) {
+        return {
+          items: (res.items || []).map(storefrontCard),
+          total: res.total,
+          hasMore: !!res.hasMore
+        };
+      });
+    });
+  }
+
+  function identityFor(credit, signal) {
+    if (!credit) return Promise.resolve(null);
+    return fetch(SB.url + "/rest/v1/catalog_identities?select=id,display_name&id=eq." + encodeURIComponent(credit.id), {
+      signal: signal,
+      headers: sbHeaders()
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("status " + res.status);
+        return res.json();
+      })
+      .then(function (rows) {
+        var row = Array.isArray(rows) ? rows[0] : null;
+        return row && row.display_name ? String(row.display_name) : null;
+      })
+      .catch(function (err) {
+        if (err && err.name === "AbortError") throw err;
+        return null;
+      });
+  }
+
+  /* ---------- Rendering ---------- */
+
+  function coverItem(card) {
+    var title = card.title || "كىتاب";
+    var link;
+    if (isSafeCover(card.image)) {
+      var img = el("img", {
+        src: String(card.image),
+        alt: "",
+        width: 140,
+        height: 203,
+        loading: "lazy",
+        decoding: "async"
+      });
+      link = el("a", { class: "kt-cover", href: card.href, "aria-label": title }, [img]);
+      img.addEventListener("error", function () {
+        link.textContent = "";
+        link.classList.add("kt-cover--blank");
+        link.appendChild(document.createTextNode(title));
+      });
+    } else {
+      link = el("a", { class: "kt-cover kt-cover--blank", href: card.href, "aria-label": title }, [title]);
+    }
+    return el("li", { class: "kt-cover-item" }, [link]);
+  }
+
+  function metaItem(card) {
+    var children = [el("span", { class: "kt-meta-title" }, [card.title])];
+    if (card.sub) children.push(el("span", { class: "kt-meta-author" }, [card.sub]));
+    children.push(el("span", { class: "kt-meta-price" }, [formatPrice(card.price)]));
+    return el("li", { class: "kt-meta-item" }, [el("a", { class: "kt-meta-link", href: card.href }, children)]);
+  }
+
+  function shelfRow(cards) {
+    return el("div", { class: "kt-cat-row" }, [
+      el("ul", { class: "kt-cat-covers" }, cards.map(coverItem)),
+      el("div", { class: "kt-plank", "aria-hidden": "true" }),
+      el("ul", { class: "kt-cat-meta" }, cards.map(metaItem))
+    ]);
+  }
+
+  function skeletonRow(cols) {
+    var covers = el("ul", { class: "kt-cat-covers is-skeleton" });
+    var meta = el("ul", { class: "kt-cat-meta" });
+    for (var i = 0; i < cols; i++) {
+      covers.appendChild(el("li", { class: "kt-cover-item" }, [
+        el("span", { class: "kt-cover kt-cover--skeleton", "aria-hidden": "true" })
+      ]));
+      meta.appendChild(el("li", { class: "kt-meta-item", "aria-hidden": "true" }, [
+        el("span", { class: "kt-cat-skel-line kt-cat-skel-title" }),
+        el("span", { class: "kt-cat-skel-line kt-cat-skel-meta" })
+      ]));
+    }
+    return el("div", { class: "kt-cat-row" }, [covers, el("div", { class: "kt-plank", "aria-hidden": "true" }), meta]);
+  }
+
+  function showSkeleton() {
+    lastCards = [];
+    els.list.textContent = "";
+    els.list.setAttribute("aria-busy", "true");
+    var cols = columnCount();
+    lastCols = cols;
+    els.list.appendChild(skeletonRow(cols));
+    els.list.appendChild(skeletonRow(cols));
+    if (els.pager) els.pager.hidden = true;
+  }
+
+  function renderCards(cards) {
+    lastCards = cards;
+    var cols = columnCount();
+    lastCols = cols;
+    els.list.textContent = "";
+    for (var i = 0; i < cards.length; i += cols) {
+      els.list.appendChild(shelfRow(cards.slice(i, i + cols)));
+    }
+  }
+
+  function renderEmpty(s) {
+    var message = s.credit
+      ? "بۇ نامغا تەۋە ئاممىۋى كىتاب يوق."
+      : s.q ? "بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق." : "بۇ تۈردە ھازىرچە كىتاب يوق.";
+    var hint = s.q
+      ? "باشقا سۆز بىلەن سىناپ بېقىڭ ياكى تۈرلەرنى كۆرۈڭ."
+      : "باشقا تۈرلەردىن كىتاب كۆرەلەيسىز.";
+    var clearHref = hrefFor(assign(s, { q: "", source: "", page: 1, sortSet: false }));
+    els.list.textContent = "";
+    els.list.appendChild(el("div", { class: "kt-cat-state" }, [
+      el("strong", null, [message]),
+      el("p", null, [hint]),
+      el("a", { href: clearHref }, ["سۈزگۈچنى تازىلاش"])
+    ]));
+  }
+
+  function renderError() {
+    lastCards = [];
+    els.list.setAttribute("aria-busy", "false");
+    els.list.textContent = "";
+    var retry = el("button", { type: "button", class: "kt-cat-retry" }, ["قايتا سىناش"]);
+    retry.addEventListener("click", function () { load(state, false); });
+    els.list.appendChild(el("div", { class: "kt-cat-state", role: "alert" }, [
+      el("strong", null, ["كىتابلارنى يۈكلەشتە خاتالىق كۆرۈلدى."]),
+      retry
+    ]));
+    if (els.pager) els.pager.hidden = true;
+  }
+
+  function pagerLink(label, page, disabled, current, s) {
+    var a = el("a", {
+      class: "kt-cat-page",
+      href: disabled ? null : hrefFor(assign(s, { page: page })),
+      "aria-current": current ? "page" : null,
+      "aria-disabled": disabled ? "true" : null
+    }, [label]);
+    if (!disabled) {
+      a.addEventListener("click", function (ev) {
+        if (isModifiedClick(ev)) return;
+        ev.preventDefault();
+        navigate({ page: page }, "push", true);
+      });
+    }
+    return a;
+  }
+
+  /* Page numbers with gaps: 1 … current±2 … last. null marks a gap. */
+  function pageWindow(page, last) {
+    var out = [1];
+    var from = Math.max(2, page - 2);
+    var to = Math.min(last - 1, page + 2);
+    if (from > 2) out.push(null);
+    for (var i = from; i <= to; i++) out.push(i);
+    if (to < last - 1) out.push(null);
+    if (last > 1) out.push(last);
+    return out;
+  }
+
+  function renderPager(s, res) {
+    if (!els.pager) return;
+    els.pager.textContent = "";
+    var page = s.page;
+    var total = res.total;
+    var last = total !== null && total !== undefined
+      ? Math.max(1, Math.ceil(total / PAGE_SIZE))
+      : (res.hasMore ? page + 1 : page);
+    if (last <= 1 && page <= 1) {
+      els.pager.hidden = true;
+      return;
+    }
+    els.pager.hidden = false;
+    els.pager.setAttribute("aria-label", "بەتلەش");
+    els.pager.appendChild(pagerLink("ئالدىنقى", page - 1, page <= 1, false, s));
+    if (total !== null && total !== undefined) {
+      pageWindow(page, last).forEach(function (n) {
+        if (n === null) {
+          els.pager.appendChild(el("span", { class: "kt-cat-gap", "aria-hidden": "true" }, ["…"]));
+        } else {
+          els.pager.appendChild(pagerLink(String(n), n, false, n === page, s));
+        }
+      });
+    } else {
+      els.pager.appendChild(el("span", { class: "kt-cat-page", "aria-current": "page" }, [String(page)]));
+    }
+    els.pager.appendChild(pagerLink("كېيىنكى", page + 1, page >= last, false, s));
+  }
+
+  function paintHeading(s, res, identityName) {
+    var total = res.total;
+    var count = total !== null && total !== undefined ? "جەمئىي " + total + " كىتاب" : "";
+    var title;
+    var sub = count;
+    if (s.credit) {
+      title = identityName || CREDIT_NAMES[s.credit.role] || ALL_LABEL;
+      var C = window.KutadguCredits;
+      sub = C && C.summaryText ? C.summaryText(s.credit.role, total) : count;
+    } else if (s.q) {
+      title = "«" + s.q + "»";
+      sub = ["ئىزدەش نەتىجىسى", count].filter(Boolean).join(" · ");
+    } else if (s.source) {
+      title = labelFor(s.source) || ALL_LABEL;
+    } else {
+      title = ALL_LABEL;
+    }
+    if (els.title) els.title.textContent = title;
+    if (els.sub) els.sub.textContent = sub;
+    document.title = title + " | " + SITE_NAME;
+  }
+
+  /* ---------- Loading ---------- */
+
+  function load(s, scroll) {
+    var seq = ++loadSeq;
+    if (controller) controller.abort();
+    controller = typeof AbortController === "function" ? new AbortController() : null;
+    var signal = controller ? controller.signal : undefined;
+    showSkeleton();
+
+    Promise.all([fetchPage(s, signal), identityFor(s.credit, signal)])
+      .then(function (out) {
+        if (seq !== loadSeq) return;
+        var res = out[0];
+        els.list.setAttribute("aria-busy", "false");
+        lastPaint = { s: s, res: res, identity: out[1] };
+        paintHeading(s, res, out[1]);
+        if (res.items.length) renderCards(res.items);
+        else renderEmpty(s);
+        renderPager(s, res);
+        if (els.status) {
+          els.status.textContent = res.total !== null && res.total !== undefined
+            ? (res.total ? "جەمئىي " + res.total + " كىتاب تېپىلدى" : "ھېچ كىتاب تېپىلمىدى")
+            : "";
+        }
+        if (scroll && els.list.scrollIntoView) {
+          els.list.scrollIntoView({ block: "start", behavior: "smooth" });
+        }
+      })
+      .catch(function (err) {
+        if (seq !== loadSeq || (err && err.name === "AbortError")) return;
+        renderError();
+      });
+  }
+
+  /* ---------- Boot ---------- */
+
+  function bindEvents() {
+    if (els.sort) {
+      els.sort.addEventListener("change", function () {
+        navigate({ sort: els.sort.value, sortSet: true, page: 1 }, "push", false);
+      });
+    }
+
+    if (els.input) {
+      els.input.addEventListener("input", function () {
+        clearTimeout(inputTimer);
+        inputTimer = setTimeout(function () {
+          navigate({ q: cleanText(els.input.value, 120), page: 1 }, "replace", false);
+        }, DEBOUNCE_MS);
+      });
+    }
+
+    if (els.form) {
+      els.form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        clearTimeout(inputTimer);
+        navigate({ q: cleanText(els.input ? els.input.value : "", 120), page: 1 }, "push", false);
+      });
+    }
+
+    window.addEventListener("popstate", function () {
+      clearTimeout(inputTimer);
+      state = readState();
+      syncControls();
+      load(state, false);
+    });
+
+    window.addEventListener("resize", function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (lastCards.length && columnCount() !== lastCols) renderCards(lastCards);
+      }, 150);
+    });
+  }
+
+  function boot() {
+    if (!els.list || !els.pills) return;
+    state = readState();
+    if (els.input) els.input.value = state.q;
+    syncControls();
+    bindEvents();
+    loadCategories().then(function (cats) {
+      categories = cats;
+      renderPills();
+      /* A category heading needs the directory label, so repaint with the last result if it matches. */
+      if (lastPaint && lastPaint.s.source === state.source && lastPaint.s.credit === state.credit) {
+        paintHeading(lastPaint.s, lastPaint.res, lastPaint.identity);
+      }
+    });
+    load(state, false);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

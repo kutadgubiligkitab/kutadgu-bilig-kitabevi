@@ -390,10 +390,23 @@
       .catch(function () { /* keep the saved-in-HTML copy */ });
   }
 
+  /* ---------- Static preview hosts: /books has no rewrite there, so books.html is used ---------- */
+
+  function routePreviewBooksLinks() {
+    if (!isStaticPreviewHost()) return;
+    $$('a[href="/books"], a[href^="/books?"]').forEach(function (a) {
+      a.setAttribute("href", "books.html" + a.getAttribute("href").slice("/books".length));
+    });
+    $$('form[action="/books"]').forEach(function (form) {
+      form.setAttribute("action", "books.html");
+    });
+  }
+
   /* ---------- Boot ---------- */
 
   function boot() {
     wireSearchFocus();
+    routePreviewBooksLinks();
     paintCart();
     window.addEventListener("storage", function (e) {
       if (!e || e.key === CART_KEY || e.key === null) paintCart();

@@ -1,0 +1,283 @@
+/*
+  kt-catalog.css — the ONLY page stylesheet for books.html and credit-books.html.
+  Loaded after kt-home.css, which supplies the tokens, header, footer, bottom
+  nav, cover frames and the walnut plank (assets/shelf-walnut.webp).
+  No legacy stylesheet is loaded on these pages.
+*/
+
+/* ---------- Container ---------- */
+
+.kt-cat-wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 26px var(--pad) 72px;
+  min-width: 0;
+}
+
+/* ---------- Top bar: heading (right), sort (left) ---------- */
+
+.kt-cat-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.kt-cat-heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.kt-cat-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kt-cat-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.kt-cat-sub:empty { display: none; }
+
+.kt-cat-sort {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kt-cat-sort label {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.kt-cat-select {
+  height: 40px;
+  min-width: 200px;
+  max-width: 100%;
+  padding: 0 14px;
+  background: var(--cream);
+  border: 1px solid rgba(176, 141, 60, 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ---------- Category pills ---------- */
+
+.kt-cat-pills {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 18px 0 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.kt-cat-pills::-webkit-scrollbar { display: none; }
+
+.kt-cat-pill {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  background: var(--cream);
+  border: 1px solid rgba(176, 141, 60, 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.kt-cat-pill:hover { border-color: var(--hair); color: var(--lapis); }
+.kt-cat-pill[aria-current="true"] {
+  background: var(--lapis);
+  border-color: var(--lapis);
+  color: #fff;
+}
+
+/* ---------- Shelf rows ---------- */
+
+/* Desktop breakpoints mirror kt-home.css: 6 / 5 / 4 books per row. */
+.kt-cat-list {
+  --cols: 4;
+  --cover-w: 164px;
+  --gap: 26px;
+  --overlap: 10px;
+  margin-top: 30px;
+  min-width: 0;
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+@media (min-width: 1100px) {
+  .kt-cat-list { --cols: 4; --cover-w: 164px; --gap: 36px; }
+}
+@media (min-width: 1280px) {
+  .kt-cat-list { --cols: 5; --cover-w: 176px; --gap: 36px; }
+}
+@media (min-width: 1680px) {
+  .kt-cat-list { --cols: 6; --cover-w: 192px; --gap: 40px; }
+}
+
+.kt-cat-row {
+  margin-bottom: 44px;
+  min-width: 0;
+}
+
+.kt-cat-covers,
+.kt-cat-meta {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cover-w));
+  justify-content: center;
+  column-gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Covers stand on the plank: they overlap its top edge by --overlap. */
+.kt-cat-covers {
+  position: relative;
+  z-index: 2;
+  padding-top: 10px;
+  margin-bottom: calc(var(--overlap) * -1);
+}
+
+.kt-cat-meta { padding-top: 12px; }
+
+.kt-cat-row .kt-plank { width: 100%; }
+
+.kt-cat-covers .kt-cover-item,
+.kt-cat-meta .kt-meta-item { min-width: 0; }
+
+/* Skeleton rows while a page loads. */
+.kt-cat-skel-line {
+  display: block;
+  height: 10px;
+  margin: 8px auto 0;
+  border-radius: 2px;
+  background: #E9E0CD;
+}
+.kt-cat-skel-title { width: 80%; }
+.kt-cat-skel-meta { width: 50%; height: 8px; }
+.kt-cat-covers.is-skeleton .kt-cover--skeleton { animation: kt-pulse 1.4s ease-in-out infinite; }
+
+/* ---------- Empty and error states ---------- */
+
+.kt-cat-state {
+  text-align: center;
+  padding: 56px 20px 40px;
+  color: var(--ink-2);
+}
+
+.kt-cat-state strong {
+  display: block;
+  font-size: 18px;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.kt-cat-state p { margin-bottom: 14px; }
+
+.kt-cat-state a {
+  color: var(--lapis);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kt-cat-retry {
+  padding: 8px 20px;
+  background: transparent;
+  border: 1px solid var(--lapis);
+  border-radius: 999px;
+  color: var(--lapis);
+  font-size: 14px;
+  cursor: pointer;
+}
+.kt-cat-retry:hover { background: rgba(31, 58, 95, 0.06); }
+
+/* ---------- Pagination ---------- */
+
+.kt-cat-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.kt-cat-pager[hidden] { display: none; }
+
+.kt-cat-page {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cream);
+  border: 1px solid rgba(176, 141, 60, 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.kt-cat-page:hover { border-color: var(--hair); color: var(--lapis); }
+.kt-cat-page[aria-current="page"] {
+  background: var(--lapis);
+  border-color: var(--lapis);
+  color: #fff;
+}
+.kt-cat-page[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+
+.kt-cat-gap {
+  color: var(--ink-3);
+  padding: 0 4px;
+}
+
+.kt-cat-page:focus-visible,
+.kt-cat-pill:focus-visible,
+.kt-cat-select:focus-visible,
+.kt-cat-retry:focus-visible,
+.kt-cat-state a:focus-visible {
+  outline: 2px solid var(--lapis);
+  outline-offset: 2px;
+}
+
+/* ---------- Phone (<= 768px): three covers per row, planks at 24px ---------- */
+
+@media (max-width: 768px) {
+  .kt-cat-wrap { padding: 18px var(--pad) calc(96px + env(safe-area-inset-bottom)); }
+
+  .kt-cat-top { padding-bottom: 12px; gap: 12px; }
+  .kt-cat-title { font-size: 21px; }
+  .kt-cat-sort { width: 100%; }
+  .kt-cat-sort label { flex: 0 0 auto; }
+  .kt-cat-select { flex: 1 1 auto; min-width: 0; width: 100%; }
+
+  .kt-cat-pills { padding-top: 14px; }
+
+  .kt-cat-list { --cols: 3; --gap: 14px; --overlap: 7px; margin-top: 22px; }
+  .kt-cat-covers,
+  .kt-cat-meta {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .kt-cat-covers .kt-cover { width: 100%; }
+  .kt-cat-row { margin-bottom: 34px; }
+  .kt-cat-meta .kt-meta-title { font-size: 14px; }
+  .kt-cat-meta .kt-meta-author { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-cat-covers.is-skeleton .kt-cover--skeleton { animation: none; }
+}
