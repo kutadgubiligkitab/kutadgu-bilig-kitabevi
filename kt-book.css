@@ -45,10 +45,10 @@ html { background: var(--ivory); }
 
 /* public-header.js (loaded by shop.js) tags our header and paints its own dark
    background inline. The new header stays on the ivory palette. */
+/* Same translucent ivory background as the homepage header. */
 html body.kt-book-body header.kt-header {
-  background: var(--ivory) !important;
-  color: var(--ink) !important;
-  border-bottom: 0 !important;
+  background: rgba(246, 242, 233, 0.96) !important;
+  padding-block: 0 !important;
 }
 
 /* Only our header row stays inside the header; injected rows are removed from view. */
@@ -58,8 +58,11 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
 
 /* ---------- Page frame: full width, no narrow container ---------- */
 
+/* Centred reading column: the hero and details never stretch across a 1920px screen. */
 .kt-book-page {
-  padding: 24px 24px 56px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 28px 56px;
   min-width: 0;
 }
 
@@ -96,8 +99,8 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
 
 .kt-book-grid {
   display: grid;
-  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
-  gap: 56px;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 48px;
   align-items: start;
 }
 
@@ -222,8 +225,10 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
 /* ---------- Bibliographic rows: only fields that exist ---------- */
 
 .kt-book-main .book-meta {
-  margin-top: 30px;
-  border-top: 1px solid var(--hair);
+  margin-top: 28px;
+  padding: 4px 22px;
+  background: var(--cream);
+  border: 1px solid rgba(176, 141, 60, 0.24);
 }
 
 .kt-book-main .book-meta:empty { display: none; }
@@ -233,8 +238,46 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
   grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
   gap: 16px;
   padding: 13px 0;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 1px solid rgba(176, 141, 60, 0.24);
 }
+
+.kt-book-main .book-meta-row:last-child { border-bottom: 0; }
+
+/* Author / translator / publisher names with the «بارلىق كىتابلىرى» link as a separate pill. */
+.kt-book-main .book-credit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kt-book-main .book-credit-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.kt-book-main .book-credit-name {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.kt-book-main .book-credit-name:hover { color: var(--lapis); }
+
+.kt-book-main .book-credit-all {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid rgba(31, 58, 95, 0.22);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #1F3A5F;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kt-book-main .book-credit-all:hover { background: var(--cream); }
 
 .kt-book-main .book-meta-label {
   font-size: 15px;
@@ -274,15 +317,26 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
 
 /* ---------- Related books: the same walnut shelf as the homepage ---------- */
 
+/* Related shelf: its own 1440px wrapper, the same width as the homepage shelves. */
+.kt-related-wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 56px;
+}
+
 .kt-book-related {
-  margin-top: 64px;
+  margin-top: 8px;
 }
 
 /* ---------- Mobile ---------- */
 
 @media (max-width: 768px) {
   .kt-book-page {
-    padding: 16px 16px 104px;
+    padding: 16px 16px 0;
+  }
+
+  .kt-related-wrap {
+    padding: 0 16px 104px;
   }
 
   .kt-book-grid {
@@ -318,7 +372,7 @@ html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
   }
 
   .kt-book-related {
-    margin-top: 44px;
+    margin-top: 28px;
   }
 }
 
