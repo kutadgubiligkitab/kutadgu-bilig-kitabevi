@@ -68,14 +68,14 @@
 
   /* Shelves on the homepage. Each query is a PostgREST filter on public.books. */
   var SHELVES = [
-    { id: "shelfRecommended", query: "is_recommended=eq.true" },
-    { id: "shelfNew", query: "is_new=eq.true" },
-    { id: "shelfLiterature", query: "source=eq.uyghur-adabiyati.html" }
+    { id: "shelfRecommended", query: "is_recommended=eq.true", order: "id.desc" },
+    { id: "shelfNew", query: "", order: "created_at.desc" },
+    { id: "shelfLiterature", query: "source=eq.uyghur-adabiyati.html", order: "id.desc" }
   ];
 
   /* Classical couplets for the daily box. Rotates by day of year. */
   var COUPLETS = [
-    { text: "كۆڭۈل بەردى بىلمەگە، يورۇدى جاھان، بىلىمسىز كىشىگە قاراڭغۇ ھامان.", source: "«قۇتادغۇبىلىك»تىن" }
+    { text: "كۆڭۈل بەردى بىلىمگە، يورۇدى جاھان، بىلىمسىز كىشىگە قاراڭغۇ ھامان.", source: "«قۇتادغۇبىلىك»تىن" }
   ];
 
   /* ---------- helpers ---------- */
@@ -322,8 +322,8 @@
     if (!root) return;
     var covers = $("[data-covers]", root);
     var meta = $("[data-meta]", root);
-    var path = "books?select=id,title,author,price,image_url&is_active=eq.true&" +
-      shelf.query + "&order=id.desc&limit=12";
+    var path = "books?select=id,title,author,price,image_url&is_active=eq.true" +
+      (shelf.query ? "&" + shelf.query : "") + "&order=" + shelf.order + "&limit=12";
     sbGet(path)
       .then(function (res) {
         if (!res.ok) throw new Error("status " + res.status);
