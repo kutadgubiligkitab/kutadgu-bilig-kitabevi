@@ -25,7 +25,7 @@
   --header-h: 76px;
   --cover-w: 140px;
   --cover-h: 210px;
-  --overlap: 12px;
+  --overlap: 10px;
   --gap: 26px;
   --pad: clamp(16px, 2.5vw, 32px);
 }
@@ -423,17 +423,17 @@ ul, ol { list-style: none; }
   margin-bottom: calc(var(--overlap) * -1);
 }
 
-/* The real walnut plank asset (assets/shelf-walnut.webp), shown at its own
-   aspect ratio. The image's shadow band is left out; the soft contact shadow
-   is drawn with CSS so it stays light. */
+/* The real walnut plank asset (assets/shelf-walnut.webp), stretched to a
+   fixed slim height so every shelf has the same plank thickness.
+   background-size 100% 100% is the background equivalent of object-fit: fill. */
 .kt-plank {
   position: relative;
   z-index: 1;
   display: block;
   width: 100%;
-  aspect-ratio: 1246 / 126;
-  background: url("assets/shelf-walnut.webp") center top / 100% auto no-repeat;
-  filter: drop-shadow(0 6px 5px rgba(30, 27, 24, 0.28));
+  height: 36px;
+  background: url("assets/shelf-walnut.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 3px rgba(30, 27, 24, 0.22));
   pointer-events: none;
   user-select: none;
 }
@@ -744,6 +744,60 @@ ul, ol { list-style: none; }
   .kt-couplet-text { flex: 1 1 auto; margin: 0; font-size: 18px; text-align: center; }
 }
 
+/* Desktop shelves: a fixed grid of whole books, so no book or price is cut
+   at an edge. Books beyond the column count are hidden. */
+@media (min-width: 769px) {
+  :root { --cols: 7; }
+  .kt-stage { width: 100%; min-width: 0; }
+  .kt-shelf-scroll { overflow: hidden; }
+  .kt-covers,
+  .kt-meta {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: var(--gap);
+    width: 100%;
+    min-width: 0;
+  }
+  .kt-covers { padding: 10px 0 0; }
+  .kt-meta { padding: 12px 0 0; }
+  .kt-cover-item,
+  .kt-meta-item { flex: none; width: auto; }
+  .kt-cover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+}
+
+@media (min-width: 769px) and (max-width: 1099px) {
+  :root { --cols: 6; }
+  .kt-layout { grid-template-columns: minmax(0, 1fr); }
+  .kt-toc { order: 2; position: static; }
+  .kt-main { order: 1; }
+  .kt-covers > li:nth-child(n+7),
+  .kt-meta > li:nth-child(n+7) { display: none; }
+}
+
+@media (min-width: 1100px) and (max-width: 1279px) {
+  :root { --cols: 5; }
+  .kt-covers > li:nth-child(n+6),
+  .kt-meta > li:nth-child(n+6) { display: none; }
+}
+
+@media (min-width: 1280px) and (max-width: 1599px) {
+  :root { --cols: 7; }
+  .kt-covers > li:nth-child(n+8),
+  .kt-meta > li:nth-child(n+8) { display: none; }
+}
+
+@media (min-width: 1600px) and (max-width: 1799px) {
+  :root { --cols: 8; }
+  .kt-covers > li:nth-child(n+9),
+  .kt-meta > li:nth-child(n+9) { display: none; }
+}
+
+@media (min-width: 1800px) {
+  :root { --cols: 9; }
+  .kt-covers > li:nth-child(n+10),
+  .kt-meta > li:nth-child(n+10) { display: none; }
+}
+
 /* ---------- Mobile (<= 768px) ---------- */
 
 @media (max-width: 768px) {
@@ -751,7 +805,7 @@ ul, ol { list-style: none; }
     --header-h: 0px;
     --cover-w: 105px;
     --cover-h: 158px;
-    --overlap: 9px;
+    --overlap: 7px;
     --gap: 18px;
     --pad: 14px;
   }
@@ -786,6 +840,7 @@ ul, ol { list-style: none; }
   .kt-couplet-text { font-size: 17px; }
 
   .kt-shelf-group { margin-bottom: 34px; }
+  .kt-plank { height: 26px; }
   .kt-covers > li:nth-child(n+8),
   .kt-meta > li:nth-child(n+8) { display: none; }
   .kt-shelf-label { font-size: 15px; padding: 6px 14px; }
@@ -799,10 +854,6 @@ ul, ol { list-style: none; }
   .kt-panel { padding: 22px 18px; }
   .kt-panel h1, .kt-panel h2 { font-size: 21px; }
   .kt-trust { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (min-width: 769px) and (max-width: 1099px) {
-  :root { --cover-w: 124px; --cover-h: 186px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
