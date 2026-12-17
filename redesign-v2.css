@@ -905,3 +905,114 @@ html.kt-v2 .kt-about-page .about-intro { color: var(--kt-ink) !important; }
 html.kt-v2 .kt-about-page .about-service-chip { color: var(--kt-lapis) !important; background: var(--kt-bg) !important; }
 html.kt-v2 .kt-about-page .contact-card strong,
 html.kt-v2 .kt-about-page .contact-card { color: var(--kt-ink) !important; }
+
+/* Live book counts in the مۇندەرىجە sidebar (hidden while pending) */
+html.kt-v2 #bookCategories .kt-toc-count {
+  order: 2;
+  margin-inline-start: var(--kt-space-2);
+  color: var(--kt-ink-soft);
+  font-size: var(--kt-size-xs);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  min-width: 2ch;
+  text-align: end;
+}
+
+/* ---------- Mobile header (≤ 760px): logo right, bag + search left, slim search below ---------- */
+@media (max-width: 760px) {
+  html.kt-v2 body.has-kutadgu-public-header > header.kutadgu-public-header,
+  html.kt-v2 header.kutadgu-public-header {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: var(--kt-space-2) 0 !important;
+    padding: var(--kt-space-3) var(--kt-space-4) var(--kt-space-2) !important;
+    min-height: 0 !important;
+  }
+  html.kt-v2 header.kutadgu-public-header > a.logo { order: 1; min-width: 0; }
+  html.kt-v2 header.kutadgu-public-header .kt-header-tag,
+  html.kt-v2 header.kutadgu-public-header .mobile-menu-toggle { display: none !important; }
+  html.kt-v2 header.kutadgu-public-header .kt-m-icons {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--kt-space-1);
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart,
+  html.kt-v2 header.kutadgu-public-header .kt-m-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    background: transparent !important;
+    border: 0 !important;
+    color: var(--kt-ink) !important;
+    position: relative;
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .kt-ico,
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart svg,
+  html.kt-v2 header.kutadgu-public-header .kt-m-search svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+  }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .cart-count {
+    position: absolute;
+    top: 2px;
+    inset-inline-end: 0;
+  }
+  html.kt-v2 header.kutadgu-public-header > form.kutadgu-header-search {
+    order: 3;
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    height: 40px;
+    margin: 0 !important;
+    background: var(--kt-surface) !important;
+    border: 1px solid var(--kt-line) !important;
+    border-radius: var(--kt-radius-pill) !important;
+    padding: 0 var(--kt-space-3) !important;
+    box-shadow: none !important;
+  }
+  html.kt-v2 header.kutadgu-public-header > form.kutadgu-header-search input {
+    height: 36px;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+}
+@media (max-width: 760px) {
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart { align-self: center; margin: 0 !important; top: auto !important; position: relative !important; }
+  html.kt-v2 header.kutadgu-public-header .mobile-header-cart .cart-count { top: -4px !important; inset-inline-end: -4px !important; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; font-size: 10px; }
+  html.kt-v2 header.kutadgu-public-header .kt-m-icons { align-self: center; }
+}
+html.kt-v2 header.kutadgu-public-header input,
+html.kt-v2 header.kutadgu-public-header input[type="search"] { color: var(--kt-ink) !important; }
+html.kt-v2 header.kutadgu-public-header input::placeholder { color: var(--kt-ink-soft) !important; opacity: 1; }
+
+/* Desktop: the mobile icon wrapper is transparent and the extra search button is hidden */
+html.kt-v2 header.kutadgu-public-header .kt-m-icons { display: contents; }
+html.kt-v2 header.kutadgu-public-header .kt-m-search { display: none; }
+@media (max-width: 760px) {
+  html.kt-v2 header.kutadgu-public-header .kt-m-search { display: inline-flex; }
+}
+@media (min-width: 761px) and (max-width: 1359px) {
+  html.kt-v2 header.kutadgu-public-header .kt-header-tag { display: none; }
+}
+
+/* Homepage H1: compact brand line above the browse area (SEO + accessibility) */
+html.kt-v2 .kt-page-title {
+  margin: 0;
+  color: var(--kt-lapis);
+  font-size: var(--kt-size-lg);
+  font-weight: 700;
+  line-height: 1.6;
+}
+html.kt-v2 .kt-main > .kt-page-title { padding: var(--kt-space-1) 0 0; }

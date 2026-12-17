@@ -125,7 +125,7 @@
   /* ---------- 3. Desktop layout: TOC sidebar + main column ---------- */
   function buildLayout() {
     if (document.querySelector(".kt-layout")) return;
-    var start = document.querySelector(".home-search-card-section");
+    var start = document.querySelector(".kt-page-title") || document.querySelector(".home-search-card-section");
     if (!start) return;
     var layout = document.createElement("div");
     layout.className = "kt-layout";
@@ -294,13 +294,136 @@
     logo.parentNode.insertBefore(tag, logo.nextSibling);
   }
 
-  /* ---------- 7b. About/Contact live on /about.html now ---------- */
-  function routeAboutLinks() {
-    document.querySelectorAll("a[href]").forEach(function (a) {
-      var h = a.getAttribute("href");
-      if (h === "#about" || h === "/#about") a.setAttribute("href", "/about.html");
-      else if (h === "#contact" || h === "/#contact") a.setAttribute("href", "/about.html#contact");
+  /* ---------- 7b. About/Contact live on /about.html now ----------
+     Links keep the markup public-header.js builds (it looks for #about to
+     avoid duplicates), and clicks are routed to /about.html here. */
+  var ABOUT_HREFS = { "#about": "/about.html", "/#about": "/about.html", "#contact": "/about.html#contact", "/#contact": "/about.html#contact" };
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    var dest = ABOUT_HREFS[a.getAttribute("href")];
+    if (!dest) return;
+    e.preventDefault();
+    location.href = dest;
+  }, true);
+
+  /* ---------- 7c. Live book counts for the مۇندەرىجە sidebar ----------
+     One lightweight request per category: PostgREST returns only the
+     Content-Range header (Prefer: count=exact, Range 0-0). Results are
+     cached in sessionStorage for 10 minutes to keep egress small.
+     A failed or pending count shows nothing (never 0). */
+  var COUNT_CACHE_KEY = "kt-cat-counts-v1";
+  var COUNT_TTL = 10 * 60 * 1000;
+  var ADABIYAT_SOURCES = ["romanlar.html", "tarikhiy-romanlar.html", "sheirlar.html", "hekayiler.html", "dastanlar.html", "dunya-edebiyati.html"];
+  var countState = { started: false, counts: null };
+
+  function sourcesFor(slug, sourceBySlug) {
+    if (slug === "adabiyat") return ADABIYAT_SOURCES.slice();
+    return [sourceBySlug[slug] || slug + ".html"];
+  }
+  function countOne(base, key, sources) {
+    var filter = sources.length === 1
+      ? "source=eq." + sources[0].replace(/[&?#]/g, "")
+      : "source=in.(" + sources.map(function (s) { return '"' + s.replace(/"/g, "") + '"'; }).join(",") + ")";
+    return fetch(base + "/rest/v1/books?select=id&is_active=eq.true&" + filter, {
+      headers: { apikey: key, Authorization: "Bearer " + key, Prefer: "count=exact", Range: "0-0", "Range-Unit": "items" }
+    }).then(function (r) {
+      var m = r.ok ? /\/(\d+)\s*$/.exec(r.headers.get("Content-Range") || "") : null;
+      if (!m) throw new Error("count");
+      return parseInt(m[1], 10);
     });
+  }
+  function readCache() {
+    try {
+      var c = JSON.parse(sessionStorage.getItem(COUNT_CACHE_KEY) || "null");
+      return c && Date.now() - c.ts < COUNT_TTL ? c.counts : null;
+    } catch (e) { return null; }
+  }
+  function writeCache(counts) {
+    try { sessionStorage.setItem(COUNT_CACHE_KEY, JSON.stringify({ ts: Date.now(), counts: counts })); } catch (e) {}
+  }
+  function loadCounts() {
+    var cfg = window.KUTADGU_SUPABASE_CONFIG || {};
+    var base = String(cfg.url || "").replace(/\/$/, "");
+    var key = String(cfg.anonKey || cfg.publishableKey || "");
+    var nav = window.KutadguCategoryNav;
+    var dir = window.KutadguBookCategories;
+    if (!base || !key || !nav || typeof nav.model !== "function" || typeof fetch !== "function") return;
+    var model;
+    try { model = nav.model(); } catch (e) { return; }
+    var slugs = (model.all || []).map(function (l) { return l.slug; }).filter(Boolean);
+    if (!slugs.length) return;
+    countState.started = true;
+    var cached = readCache();
+    if (cached) { countState.counts = cached; schedule(); return; }
+    var sourceBySlug = {};
+    try {
+      (dir && dir.visible ? dir.visible() : []).forEach(function (row) {
+        var s = String(row.slug || String(row.source || "").replace(/\.html$/i, ""));
+        if (s && row.source) sourceBySlug[s] = row.source;
+      });
+    } catch (e) {}
+    Promise.all(slugs.map(function (slug) {
+      return countOne(base, key, sourcesFor(slug, sourceBySlug)).then(
+        function (n) { return [slug, n]; },
+        function () { return [slug, null]; }
+      );
+    })).then(function (pairs) {
+      var counts = {};
+      pairs.forEach(function (p) { if (p[1] !== null) counts[p[0]] = p[1]; });
+      countState.counts = counts;
+      writeCache(counts);
+      schedule();
+    });
+  }
+  function upsertCount(el, n) {
+    var c = el.querySelector(":scope > .kt-toc-count");
+    if (!(n > 0)) { if (c) c.remove(); return; }
+    if (!c) { c = document.createElement("span"); c.className = "kt-toc-count"; el.appendChild(c); }
+    var label = String(n);
+    if (c.textContent !== label) c.textContent = label;
+  }
+  function applyCounts() {
+    var nav = document.getElementById("bookCategories");
+    if (!nav || !countState.counts || !window.KutadguCategoryNav) return;
+    var counts = countState.counts;
+    var model;
+    try { model = window.KutadguCategoryNav.model(); } catch (e) { return; }
+    nav.querySelectorAll("[data-category-slug]").forEach(function (el) {
+      upsertCount(el, counts[el.getAttribute("data-category-slug")]);
+    });
+    (model.groups || []).forEach(function (g) {
+      var btn = nav.querySelector('[data-category-group="' + g.id + '"]');
+      if (!btn) return;
+      var total = 0, complete = true;
+      g.leaves.forEach(function (l) {
+        if (typeof counts[l.slug] === "number") total += counts[l.slug];
+        else complete = false;
+      });
+      upsertCount(btn, complete ? total : 0);
+    });
+  }
+
+  /* ---------- 7d. Mobile header: logo right, bag + search left, slim search below ---------- */
+  function buildMobileHeaderIcons() {
+    var header = document.querySelector("header.kutadgu-public-header");
+    if (!header || header.querySelector(".kt-m-icons")) return;
+    var cart = header.querySelector("a.mobile-header-cart");
+    if (!cart) return;
+    var group = document.createElement("div");
+    group.className = "kt-m-icons";
+    var search = document.createElement("button");
+    search.type = "button";
+    search.className = "kt-m-search";
+    search.setAttribute("aria-label", "ئىزدەش");
+    search.innerHTML = svg("search");
+    search.addEventListener("click", function () {
+      var input = document.getElementById("kutadguHeaderSearch");
+      if (input) { window.scrollTo({ top: 0 }); input.focus(); }
+    });
+    header.insertBefore(group, cart);
+    group.appendChild(cart);
+    group.appendChild(search);
   }
 
   /* ---------- 8. Scheduling: run after DOM mutations, coalesced ---------- */
@@ -308,7 +431,9 @@
   function runAll() {
     pending = false;
     addHeaderTag();
-    routeAboutLinks();
+    buildMobileHeaderIcons();
+    if (!countState.started) loadCounts();
+    applyCounts();
     buildLayout();
     var toc = document.querySelector(".kt-toc"), cats = document.getElementById("bookCategories");
     if (toc && cats && !toc.contains(cats)) toc.appendChild(cats);
