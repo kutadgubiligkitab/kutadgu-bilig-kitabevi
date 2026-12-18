@@ -5327,12 +5327,35 @@ function currentOrderSignature(customer){
   });
 }
 
+// ORDER-PHONE-BEGIN
+// Phone and LTR helpers for the WhatsApp order text. Keep this block self-contained:
+// scripts/order-phone-test.js extracts it and runs it.
+const ORDER_LTR_OPEN="\u2066",ORDER_LTR_CLOSE="\u2069";
+function orderLtr(value){return ORDER_LTR_OPEN+String(value)+ORDER_LTR_CLOSE}
+function normalizeOrderPhone(raw){
+  const cleaned=String(raw==null?"":raw).trim().replace(/[\s\-.()\[\]\/]/g,"");
+  if(!cleaned)return "";
+  const digits=cleaned.replace(/\D/g,"");
+  if(!digits)return "";
+  if(cleaned.startsWith("+"))return "+"+digits;
+  if(cleaned.startsWith("00"))return "+"+digits.slice(2);
+  if(digits.length===11&&digits.startsWith("0"))return "+90"+digits.slice(1);
+  if(digits.length===10&&digits.startsWith("5"))return "+90"+digits;
+  return digits;
+}
+function orderPhoneError(raw){
+  if(!String(raw==null?"":raw).trim())return "";
+  const digits=normalizeOrderPhone(raw).replace(/\D/g,"");
+  return digits.length<10?"تېلېفون نومۇرىنى تولۇق يېزىڭ":"";
+}
+// ORDER-PHONE-END
+
 function orderMessageAmount(n,alwaysDecimals){
   const value=Number(n);
   const cents=Math.round((Number.isFinite(value)?value:0)*100);
   const places=alwaysDecimals||cents%100!==0?2:0;
   const text=(cents/100).toLocaleString("tr-TR",{minimumFractionDigits:places,maximumFractionDigits:places});
-  return `${text} ₺`;
+  return orderLtr(`${text} ₺`);
 }
 function orderItemAmount(n){return orderMessageAmount(n,false)}
 function orderGrandAmount(n){return orderMessageAmount(n,true)}
@@ -5380,7 +5403,7 @@ function buildOrderText(requireCustomer=true){
   let lines=[
     "ئەسسالامۇ ئەلەيكۇم، تۆۋەندىكى كىتابلارنى زاكاز قىلماقچى ئىدىم:",
     "",
-    `زاكاز نومۇرى: ${orderId}`,
+    `زاكاز نومۇرى: ${orderLtr(orderId)}`,
     ""
   ];
 
@@ -5402,7 +5425,7 @@ function buildOrderText(requireCustomer=true){
     "",
     "خېرىدار ئۇچۇرى:",
     `ئىسمى: ${c.name||"-"}`,
-    `تېلېفون: ${c.phone||"-"}`,
+    `تېلېفون: ${normalizeOrderPhone(c.phone)?orderLtr(normalizeOrderPhone(c.phone)):"-"}`,
     `شەھەر / رايون: ${c.city||"-"}`,
     `ئادرېس: ${c.address||"-"}`,
     `يەتكۈزۈش: ${c.delivery||"-"}`
@@ -6115,6 +6138,12 @@ function setupCheckout(){
   let form=document.querySelector("#checkoutForm");if(!form||form.dataset.ready==="1")return;
   form.dataset.ready="1";
   loadCustomerData();
+  const phoneInput=form.querySelector("#customerPhone");
+  if(phoneInput){
+    const checkPhone=()=>phoneInput.setCustomValidity(orderPhoneError(phoneInput.value));
+    phoneInput.addEventListener("input",checkPhone);
+    checkPhone();
+  }
   syncDeliveryAddressRequired();
   document.querySelector("#deliveryMethod")?.addEventListener("change",syncDeliveryAddressRequired);
 
