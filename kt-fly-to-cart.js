@@ -130,6 +130,11 @@
   }
 
   function sourceImage(btn) {
+    /* The phone buy bar flies its own thumbnail. */
+    if (btn.id === "ktBuyCart") {
+      var thumb = document.getElementById("ktBuyBarThumb");
+      if (thumb && thumb.getBoundingClientRect().width > 4) return thumb;
+    }
     // Desktop overlay sits in the frame; the phone row sits under the price, so walk up to the card that holds the cover.
     var img = null;
     var host = btn.closest(".kt-shelf-frame") || btn.closest("li, .favorite-card, .kt-book-cover");
@@ -209,7 +214,7 @@
   }
 
   function onClick(event) {
-    var btn = event.target && event.target.closest ? event.target.closest("[data-shelf-cart], #ktAddCart") : null;
+    var btn = event.target && event.target.closest ? event.target.closest("[data-shelf-cart], #ktAddCart, #ktBuyCart") : null;
     if (!btn || btn.disabled || btn.classList.contains("is-on")) {
       pendingClick = null;
       return;

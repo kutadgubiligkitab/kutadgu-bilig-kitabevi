@@ -548,3 +548,112 @@ body.kt-lightbox-open { overflow: hidden; }
 
 /* Book page cart button, "already in cart": solid lapis with a check mark. */
 #ktAddCart.is-on { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------- Phone buy bar (below 768px only) ----------
+   Fixed above the mobile bottom nav; slides up when the main price and buttons
+   scroll off the top (kt-book.js toggles .is-shown). Desktop never shows it. */
+:root { --buy-shadow: rgba(30, 27, 24, 0.12); }
+html[data-theme="night"] { --buy-shadow: rgba(0, 0, 0, 0.5); }
+
+.kt-buy-bar { display: none; }
+
+@media (max-width: 767.98px) {
+  .kt-buy-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--kt-buy-offset, 0px);
+    z-index: 58;
+    height: 64px;
+    padding: 0 12px;
+    background: var(--cream);
+    border-top: 1px solid var(--hair);
+    box-shadow: 0 -6px 18px var(--buy-shadow);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 200ms ease, visibility 200ms ease;
+  }
+  .kt-buy-bar.is-shown { transform: none; visibility: visible; }
+
+  .kt-buy-thumb {
+    position: relative;
+    flex: 0 0 auto;
+    height: 36px;
+    aspect-ratio: 1 / 1.45;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--cream);
+    box-shadow: var(--cover-shadow);
+  }
+  .kt-buy-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  .kt-buy-thumb::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px var(--cover-edge);
+    pointer-events: none;
+  }
+
+  .kt-buy-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .kt-buy-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .kt-buy-price {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--lapis);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kt-buy-cart { flex: 0 0 auto; min-height: 40px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+
+  .kt-buy-sold {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    border: 1px solid rgb(var(--gold-rgb) / 0.35);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .kt-buy-fav {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid rgb(var(--gold-rgb) / 0.45);
+    border-radius: 999px;
+    background: var(--cream);
+    color: var(--lapis);
+    cursor: pointer;
+  }
+  .kt-buy-fav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .kt-buy-fav.is-favorite { background: var(--lapis-fill); border-color: var(--lapis); color: var(--on-lapis); }
+  .kt-buy-fav.is-favorite svg { fill: currentColor; }
+  .kt-buy-fav:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+
+  /* Keep the last content clear of the bar (the nav clearance is already in place). */
+  html body.kt-book-body.has-buy-bar .kt-related-wrap { padding-bottom: 168px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-buy-bar { transition: none; }
+}

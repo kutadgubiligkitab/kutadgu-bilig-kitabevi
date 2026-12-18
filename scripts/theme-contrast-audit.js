@@ -43,9 +43,9 @@ const PAGES = [
 ];
 
 // Runs inside the page after scrolling. Lists fixed or sticky boxes on screen that are not the header,
-// an open lightbox, or a named in-flow layout piece. Stray fly-to-cart clones are always reported.
+// an open lightbox, the book page buy bar, or a named in-flow layout piece. Stray fly-to-cart clones are always reported.
 function scrollOverlayHits() {
-  const ALLOWED = ['header.kt-header', '.kt-lightbox', '#cartSummaryHost', '.kt-toc', '.kt-bottom-nav'];
+  const ALLOWED = ['header.kt-header', '.kt-lightbox', '#cartSummaryHost', '.kt-toc', '.kt-bottom-nav', '#ktBuyBar'];
   const vw = innerWidth, vh = innerHeight;
   const out = [];
   for (const el of document.querySelectorAll('body *')) {

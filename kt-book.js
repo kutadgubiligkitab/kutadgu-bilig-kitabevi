@@ -221,8 +221,13 @@
     return svg;
   }
 
+  /* Both cart buttons (main and phone buy bar) always show the same state. */
   function paintCartButton(id) {
-    var btn = $("#ktAddCart");
+    paintCartBtn($("#ktAddCart"), id);
+    paintCartBtn($("#ktBuyCart"), id);
+  }
+
+  function paintCartBtn(btn, id) {
     if (!btn || btn.hidden) return;
     var on = inCart(id);
     btn.classList.toggle("is-on", on);
@@ -473,33 +478,44 @@
     try { return !!window.kutadguShop.favHas(id); } catch (e) { return false; }
   }
 
+  /* Main heart button and the phone buy bar heart share one state. */
   function paintFavorite(id) {
-    var btn = $("#ktFavorite");
-    if (!btn) return;
     var saved = favSaved(id);
-    btn.classList.toggle("is-favorite", saved);
-    btn.setAttribute("aria-pressed", saved ? "true" : "false");
-    var label = btn.querySelector(".kt-fav-label");
-    if (label) label.textContent = saved ? "ياقتۇرۇلدى" : "ياقتۇرۇش";
+    ["#ktFavorite", "#ktBuyFav"].forEach(function (sel) {
+      var btn = $(sel);
+      if (!btn) return;
+      btn.classList.toggle("is-favorite", saved);
+      btn.setAttribute("aria-pressed", saved ? "true" : "false");
+      if (sel === "#ktBuyFav") {
+        btn.setAttribute("aria-label", saved ? "ياقتۇرۇلدى" : "ياقتۇرۇش");
+        btn.setAttribute("title", saved ? "ياقتۇرۇلدى" : "ياقتۇرۇش");
+        return;
+      }
+      var label = btn.querySelector(".kt-fav-label");
+      if (label) label.textContent = saved ? "ياقتۇرۇلدى" : "ياقتۇرۇش";
+    });
   }
 
   function wireFavorite(id) {
-    var btn = $("#ktFavorite");
-    if (!btn || !shopReady()) return;
-    btn.hidden = false;
-    paintFavorite(id);
-    btn.addEventListener("click", function () {
-      var api = window.kutadguShop;
-      function run() {
-        try { api.toggleFav(id); } catch (e) { /* shop.js shows its own message */ }
-        paintFavorite(id);
-      }
-      if (typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
-        Promise.resolve(api.hydrateBooksByIds([id])).then(run, run);
-      } else {
-        run();
-      }
+    if (!shopReady()) return;
+    var targets = ["#ktFavorite", "#ktBuyFav"].map($).filter(Boolean);
+    if (!targets.length) return;
+    targets.forEach(function (btn) {
+      btn.hidden = false;
+      btn.addEventListener("click", function () {
+        var api = window.kutadguShop;
+        function run() {
+          try { api.toggleFav(id); } catch (e) { /* shop.js shows its own message */ }
+          paintFavorite(id);
+        }
+        if (typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
+          Promise.resolve(api.hydrateBooksByIds([id])).then(run, run);
+        } else {
+          run();
+        }
+      });
     });
+    paintFavorite(id);
     window.addEventListener("storage", function () { paintFavorite(id); });
   }
 
@@ -876,6 +892,72 @@
     document.querySelectorAll('form[action="/books"]').forEach(function (f) { f.setAttribute("action", "/books.html"); });
   }
 
+  /* ---------- Phone buy bar (below 768px) ----------
+     Slides in at the bottom once the main price and buttons have scrolled off the top.
+     Its cart and heart buttons use the same logic and state as the main ones. */
+
+  var buyBar = null;
+
+  function syncBuyBarOffset() {
+    var nav = $(".kt-bottom-nav");
+    var navShown = !!nav && getComputedStyle(nav).display !== "none";
+    var offset = navShown ? Math.ceil(nav.getBoundingClientRect().height) + "px" : "env(safe-area-inset-bottom)";
+    document.documentElement.style.setProperty("--kt-buy-offset", offset);
+  }
+
+  function showBuyBar(on) {
+    if (!buyBar) return;
+    buyBar.classList.toggle("is-shown", !!on);
+    buyBar.setAttribute("aria-hidden", on ? "false" : "true");
+  }
+
+  function setupBuyBar(id, row) {
+    var bar = $("#ktBuyBar");
+    var actions = $(".kt-book-actions");
+    if (!bar || !actions) return;
+    buyBar = bar;
+    document.body.classList.add("has-buy-bar");
+    syncBuyBarOffset();
+    window.addEventListener("resize", syncBuyBarOffset);
+    var nav = $(".kt-bottom-nav");
+    if (nav && typeof ResizeObserver !== "undefined") new ResizeObserver(syncBuyBarOffset).observe(nav);
+
+    var src = coverUrl();
+    var thumb = $("#ktBuyBarThumb");
+    if (thumb && isSafeCover(src)) thumb.src = src;
+    else if (thumb && thumb.parentElement) thumb.parentElement.hidden = true;
+
+    var title = $("#ktBuyBarTitle");
+    var heading = $(".book-detail-info h1");
+    if (title) title.textContent = String(row.title || "").trim() || (heading ? heading.textContent : "");
+    var price = $("#ktBuyBarPrice");
+    var mainPrice = $("#ktBookPrice");
+    if (price && mainPrice) price.textContent = mainPrice.textContent;
+
+    var buy = $("#ktBuyCart");
+    if (buy) {
+      buy.hidden = outOfStock;
+      buy.addEventListener("click", function () {
+        if (inCart(id)) removeFromCart(id);
+        else addToCart(id);
+        paintCartButton(id);
+      });
+    }
+    var sold = $("#ktBuySold");
+    if (sold) sold.hidden = !outOfStock;
+    paintCartButton(id);
+
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          /* Show only when the action row has left the top of the screen. */
+          showBuyBar(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+        });
+      });
+      io.observe(actions);
+    }
+  }
+
   function boot() {
     wireSearchFocus();
     watchBadges();
@@ -895,6 +977,7 @@
         if (!isPrefilled()) fillFromRow(row);
         renderRow(id, row);
         wireFavorite(id);
+        setupBuyBar(id, row);
         loadRelated(id, row);
         loadInterior(id, row.image_url, String(row.title || "").trim());
       })
