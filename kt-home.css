@@ -1065,17 +1065,34 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 .kt-shelf-btn--fav.is-favorite svg { fill: #1F3A5F; }
 .kt-shelf-btn:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
 
-/* Desktop overlay: hidden until hover or keyboard focus, so the shelf stays clean. */
-.kt-shelf-actions {
+/* Frame: the cover's own size; the desktop controls are anchored to its top-left corner. */
+.kt-shelf-frame {
+  position: relative;
+  width: var(--cover-w);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+/* Desktop overlay: inside the cover, stacked, hidden until hover or keyboard focus. */
+.kt-shelf-frame > .kt-shelf-actions {
   position: absolute;
-  top: 12px;
-  inset-inline-end: 8px;
+  top: 8px;
+  left: 8px;
   z-index: 3;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.kt-shelf-host:focus-within > .kt-shelf-actions,
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn {
+  width: 30px; height: 30px;
+  background: rgba(251, 249, 245, 0.94);
+  box-shadow: 0 2px 6px rgba(30, 27, 24, 0.14);
+}
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn svg { width: 16px; height: 16px; }
+.kt-shelf-frame:focus-within > .kt-shelf-actions,
 .kt-shelf-actions:focus-within { opacity: 1; pointer-events: auto; }
 
 /* Touch row: under the price, smaller controls, always visible. */
@@ -1084,8 +1101,15 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 .kt-shelf-touch .kt-shelf-btn svg { width: 14px; height: 14px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .kt-shelf-host:has(.kt-cover:hover) > .kt-shelf-actions,
-  .kt-shelf-host:has(.favorite-cover:hover) > .kt-shelf-actions,
+  /* The overlay follows the cover: same 8px lift, same timing. */
+  .kt-shelf-frame:has(.kt-cover:hover) > .kt-shelf-actions,
+  .kt-shelf-frame:has(.favorite-cover:hover) > .kt-shelf-actions,
+  .kt-shelf-frame:has(.kt-cover:focus-visible) > .kt-shelf-actions,
+  .kt-shelf-frame:has(.favorite-cover:focus-visible) > .kt-shelf-actions {
+    transform: translateY(-8px);
+  }
+  .kt-shelf-frame:has(.kt-cover:hover) > .kt-shelf-actions,
+  .kt-shelf-frame:has(.favorite-cover:hover) > .kt-shelf-actions,
   .kt-shelf-actions:hover { opacity: 1; pointer-events: auto; }
   .kt-shelf-btn:hover { border-color: rgba(31, 58, 95, 0.55); }
 }
@@ -1096,7 +1120,7 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kt-shelf-actions { transition: none; }
+  .kt-shelf-frame > .kt-shelf-actions { transition: none; }
 }
 
 /* Cover-to-pills toast from shop.js (also used on pages without kt-pages.css). */

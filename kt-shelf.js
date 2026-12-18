@@ -72,9 +72,14 @@
       if (!id) return;
       host.setAttribute("data-shelf-ready", "1");
       host.classList.add("kt-shelf-host");
+      /* The frame is exactly the cover's size, so the controls sit inside the cover and lift with it. */
+      var frame = document.createElement("div");
+      frame.className = "kt-shelf-frame";
+      link.parentNode.insertBefore(frame, link);
+      frame.appendChild(link);
       /* Cards that already show a heart (favorites, my-books) keep that one; only add the cart. */
       var hasHeart = !!host.querySelector("[data-fav-id]");
-      host.appendChild(makeGroup(id, "kt-shelf-actions", !hasHeart));
+      frame.appendChild(makeGroup(id, "kt-shelf-actions", !hasHeart));
       ids.push(id);
     });
 
