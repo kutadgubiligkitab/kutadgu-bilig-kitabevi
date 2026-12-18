@@ -37,6 +37,7 @@
 <link rel="stylesheet" href="kt-home.css">
 <script defer src="kt-skeleton.js?v=1"></script>
 <script defer src="kt-home.js"></script>
+<script defer src="kt-recent.js?v=1"></script>
 <script defer src="/supabase-config.js?v=22"></script>
 <script defer src="/legacy-id-utils.js?v=5"></script>
 <script defer src="/catalog-visibility.js?v=3"></script>
@@ -137,6 +138,14 @@
         <div class="kt-plank" aria-hidden="true"></div>
         <ul class="kt-meta" data-meta></ul>
       </div></div>
+    </section>
+
+    <section class="kt-shelf-group kt-recent-shelf" id="shelfRecent" aria-labelledby="shelfRecentTitle" hidden>
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfRecentTitle">يېقىندا كۆرگەنلىرىم</h2>
+        <button type="button" class="kt-shelf-all kt-recent-clear" id="shelfRecentClear">تازىلاش</button>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage" id="shelfRecentStage"></div></div>
     </section>
 
     <section class="kt-shelf-group" id="shelfNew" aria-labelledby="shelfNewTitle">

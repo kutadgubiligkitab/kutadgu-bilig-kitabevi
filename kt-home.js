@@ -385,6 +385,9 @@
       });
   }
 
+  /* Shared with kt-recent.js (the recently viewed shelf), so it uses the same card markup. */
+  window.KutadguHomeShelf = { coverItem: coverItem, metaItem: metaItem, sbGet: sbGet };
+
   function loadShelves() {
     SHELVES.forEach(loadShelf);
   }

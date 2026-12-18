@@ -1389,3 +1389,18 @@ html.kt-theme-anim *::after {
    over the content while scrolling. */
 body.kt-page .member-standalone-floating,
 body.kt-page .shop-floating { display: none !important; }
+
+/* Recently viewed shelf (kt-recent.js): heading button, staggered cover fade, fade-out on clear. */
+.kt-recent-clear {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.kt-recent-cover { animation: kt-rows-in 200ms ease both; }
+.kt-recent-shelf.kt-recent-out { opacity: 0; transition: opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .kt-recent-cover { animation: none; }
+  .kt-recent-shelf.kt-recent-out { transition: none; }
+}

@@ -1057,6 +1057,8 @@
         if (!isPrefilled()) fillFromRow(row);
         else showDescription(row.description);
         setBookLoading(false);
+        /* Successful load of a published book only: kt-recent.js records it. */
+        document.dispatchEvent(new CustomEvent("kutadgu:book-viewed", { detail: { id: String(row.id || id) } }));
         renderRow(id, row);
         wireFavorite(id);
         setupBuyBar(id, row);
