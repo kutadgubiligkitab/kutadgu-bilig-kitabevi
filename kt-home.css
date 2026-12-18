@@ -987,7 +987,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box {
 }
 .kt-toc-list a[aria-current="true"] .kt-toc-name { font-weight: 600; }
 .kt-toc-list a[aria-current="true"] .kt-toc-leader { border-bottom-color: var(--gold); }
-.kt-toc-list a[aria-current="true"] { background-color: var(--cream); }
+.kt-toc-list a[aria-current="true"] { background-color: #F1EADB; }
 
 @media (hover: hover) and (pointer: fine) {
   html[dir="rtl"] .kt-toc-list a:hover { transform: translateX(6px); }
@@ -996,7 +996,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box {
 .kt-toc-list a:hover,
 .kt-toc-list a:focus-visible,
 .kt-toc-list a[aria-current="true"] {
-  background-color: var(--cream);
+  background-color: #F1EADB;
   border-radius: 4px;
 }
 .kt-toc-list a:hover .kt-toc-name,
