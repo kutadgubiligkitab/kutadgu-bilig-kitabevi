@@ -1309,3 +1309,27 @@ html.kt-theme-anim *::after {
   html.kt-theme-anim *::before,
   html.kt-theme-anim *::after { transition: none !important; }
 }
+
+/* ---------- Fly to cart: a copy of the cover moves into the header cart (kt-fly-to-cart.js) ---------- */
+.kt-fly {
+  position: fixed; left: 0; top: 0; z-index: 9000;
+  box-sizing: border-box;
+  margin: 0; padding: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--cream);
+  box-shadow: var(--cover-shadow);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.kt-fly img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.kt-fly::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cover-edge);
+  pointer-events: none;
+}
