@@ -53,17 +53,43 @@ const CATEGORY_SELECT = [
 
 const CATEGORY_SLUGS = sitemap.CATEGORY_HUB_SLUGS.slice();
 
+const CATALOG_TEMPLATE = "books.html";
+const SITE_ORIGIN = "https://www.kutadgubilik.com";
+const ADABIYAT_HUB_SOURCE = "adabiyat.html";
+const CATEGORY_LABELS = Object.freeze({
+  adabiyat: "ئەدەبىيات",
+  romanlar: "رومانلار",
+  "tarikhiy-romanlar": "تارىخىي رومانلار",
+  sheirlar: "شېئىرلار",
+  hekayiler: "ھېكايىلەر",
+  dastanlar: "داستانلار",
+  "dunya-edebiyati": "دۇنيا ئەدەبىياتى",
+  "adabiyat-roman": "ئەدەبىيات رومانلىرى",
+  "uyghur-adabiyati": "ئۇيغۇر ئەدەبىياتى",
+  universal: "ئۇنىۋېرسال",
+  tibb: "تېبابەت ۋە ساغلاملىق",
+  derslik: "دەرسلىك",
+  terbiye: "پەرزەنت تەربىيەسى",
+  dini: "دىنىي كىتابلار",
+  children: "بالىلار كىتابلىرى",
+  dictionary: "لۇغەت",
+  grammar: "گرامماتىكا",
+  iqtisad: "ئىقتىساد",
+  taamlar: "تائاملار"
+});
+
 function isCategorySlug(value) {
   return CATEGORY_SLUGS.indexOf(String(value || "").trim()) >= 0;
 }
 
+/* Every category renders the redesigned catalog view: one shared shell, filled per slug. */
 function templateFile(slug) {
-  return `${slug}.html`;
+  return isCategorySlug(slug) ? CATALOG_TEMPLATE : "";
 }
 
 function templatePath(slug) {
-  if (!isCategorySlug(slug)) return "";
-  return path.join(ROOT, templateFile(slug));
+  const file = templateFile(slug);
+  return file ? path.join(ROOT, file) : "";
 }
 
 function catalogSources(slug) {
@@ -160,60 +186,17 @@ function cardCoverSrc(book) {
   return "";
 }
 
-function coverHtml(book) {
-  const src = cardCoverSrc(book);
-  if (!src) return `<span class="book-cover-unavailable" aria-hidden="true"></span>`;
-  const id = String(book.id);
-  const alt = safeUrl.escapeAttr(`${book.title || "كىتاب"} كىتاب مۇقاۋىسى`);
-  const safeSrc = safeUrl.escapeAttr(src);
-  return `<img src="${safeSrc}" alt="${alt}" width="320" height="460" loading="lazy" decoding="async" data-cover-src="${safeSrc}" data-cover-book="${safeUrl.escapeAttr(id)}">`;
-}
-
-function cartButton(book, info) {
-  const id = safeUrl.escapeAttr(book.id);
-  if (info && info.canBuy === false) {
-    const mark = `<span class="cart-blocked-mark" aria-hidden="true">✕</span>`;
-    return `<button type="button" class="add-to-cart is-cart-unavailable" data-cart-id="${id}" disabled aria-disabled="true" aria-label="تۈگەپ كەتتى">🛒 ${mark} تۈگەپ كەتتى</button>`;
-  }
-  return `<button type="button" class="add-to-cart" data-cart-id="${id}">🛒 سېۋەتكە سېلىش</button>`;
-}
-
+/* One crawlable link per book in the initial HTML. The client catalog replaces
+   this list with shelf rows once it runs; the links stay in the markup for search engines. */
 function listingCardMarkup(book) {
   const id = String(book.id);
   const isGroup = book.kind === "group" && book.group_slug;
   const href = isGroup ? seriesRoutes.groupPath({...book,slug:book.group_slug}) : `/book/${id}`;
-  const visibleTitle = isGroup ? (seriesCardLabel(book) || book.title || "كىتاب") : (book.title || "كىتاب");
-  const title = safeUrl.escapeHtml(visibleTitle);
-  const titleAttr = isGroup ? ` title="${safeUrl.escapeAttr(visibleTitle)}"` : "";
+  const title = isGroup ? (seriesCardLabel(book) || book.title || "كىتاب") : (book.title || "كىتاب");
   const authorName = displayAuthor(book.author);
-  const authorBlock = authorName
-    ? `<p class="book-author">ئاپتورى: ${safeUrl.escapeHtml(authorName)}</p>`
-    : `<p class="book-author" hidden></p>`;
-  const info = isGroup ? { key: "unknown", label: "", canBuy: true } : stock.storefrontStockInfo(book, { stockEnforcement: true });
-  const state = info.key === "out" ? "is-stock-out" : info.key === "low" ? "is-stock-low" : "";
-  const stateClass = state ? ` ${state}` : "";
-  const badge = !isGroup && info.label && info.key !== "in" && info.key !== "unknown"
-    ? `<span class="stock-badge stock-${safeUrl.escapeAttr(info.key)}">${safeUrl.escapeHtml(info.label)}</span>`
-    : "";
-  const cover = `<span class="cover-stock-wrap${stateClass}">${coverHtml(book)}</span>`;
   const priceLabel = isGroup ? priceText(seriesSetAmount(book)) : priceText(book.price);
-  return `<article class="book-card${stateClass}" data-live-book-id="${safeUrl.escapeAttr(id)}">
-    <a class="book-image${stateClass}" href="${href}">
-      ${cover}
-    </a>
-    <div class="book-info">
-      <h2 class="book-title"${titleAttr}>${title}</h2>
-      ${authorBlock}
-      ${badge}
-      <div class="book-price">${safeUrl.escapeHtml(priceLabel)}</div>
-      <div class="book-actions">
-        <a class="detail-button" href="${href}">${isGroup ? "تەپسىلاتى" : "تەپسىلات"}</a>
-        ${isGroup ? "" : `${cartButton(book, info)}
-        <button type="button" class="favorite-button" data-fav-id="${safeUrl.escapeAttr(id)}" aria-label="ياقتۇرۇش">♡</button>
-        <button type="button" class="share-button" data-share-id="${safeUrl.escapeAttr(id)}" aria-label="ھەمبەھىرلەش">🔗</button>`}
-      </div>
-    </div>
-  </article>`;
+  const author = authorName ? `<span class="kt-cat-ssr-author">${safeUrl.escapeHtml(authorName)}</span>` : "";
+  return `<li class="kt-cat-ssr-item"><a href="${safeUrl.escapeAttr(href)}"><span class="kt-cat-ssr-title">${safeUrl.escapeHtml(title)}</span>${author}<span class="kt-cat-ssr-price">${safeUrl.escapeHtml(priceLabel)}</span></a></li>`;
 }
 
 function normalizeCategoryRow(row, allowedSources) {
@@ -349,202 +332,91 @@ async function loadGroupedCategoryBooks(sources, options) {
   return rowsToBooks(rows.map(row=>seriesRoutes.enrich(row,routes)), sources);
 }
 
-function textOf(html, re) {
-  const match = String(html || "").match(re);
-  return match ? match[1].replace(/\s+/g, " ").trim() : "";
-}
-
-function headingName(html) {
-  return textOf(html, /<h1>\s*([^<]+?)\s*<\/h1>/i);
-}
-
-function navLinkName(html, href) {
-  const escaped = String(href).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return textOf(html, new RegExp(`<a href="${escaped}"[^>]*>([\\s\\S]*?)</a>`, "i"));
-}
-
-function breadcrumbList(html, slug) {
-  const origin = seo.productionOrigin();
-  const homeName = navLinkName(html, "/") || "باش بەت";
-  const currentName = headingName(html) || slug;
-  const items = [
-    {
-      "@type": "ListItem",
-      position: 1,
-      name: homeName,
-      item: `${origin}/`
-    }
-  ];
-  const parent = PARENT_SLUG[slug] || "";
-  if (parent && isCategorySlug(parent)) {
-    items.push({
-      "@type": "ListItem",
-      position: items.length + 1,
-      name: navLinkName(html, `/${parent}`) || "ئەدەبىيات",
-      item: `${origin}/${parent}`
-    });
-  }
-  items.push({
-    "@type": "ListItem",
-    position: items.length + 1,
-    name: currentName,
-    item: `${origin}/${slug}`
-  });
-  return { "@type": "BreadcrumbList", itemListElement: items };
-}
-
-function scriptJson(data) {
-  const json = JSON.stringify(data).replace(/</g, "\\u003c");
-  return `<script type="application/ld+json">\n${json}\n</script>`;
-}
-
-function nodeTypes(node) {
-  return [].concat(node && node["@type"]);
-}
-
-function upsertStructuredData(html, slug) {
-  const re = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/i;
-  const match = String(html || "").match(re);
-  if (!match) throw new Error("missing-jsonld");
-  let data;
-  try {
-    data = JSON.parse(match[1]);
-  } catch (err) {
-    throw new Error("bad-jsonld");
-  }
-  let collection = null;
-  if (nodeTypes(data).indexOf("CollectionPage") >= 0) {
-    collection = Object.assign({}, data);
-    delete collection["@context"];
-  } else if (Array.isArray(data["@graph"])) {
-    collection = data["@graph"].find((node) => nodeTypes(node).indexOf("CollectionPage") >= 0) || null;
-  }
-  if (!collection) throw new Error("missing-collection");
-  const graph = {
-    "@context": "https://schema.org",
-    "@graph": [collection, breadcrumbList(html, slug)]
-  };
-  return String(html).replace(re, scriptJson(graph));
-}
-
-function decorateGridOpen(openTag) {
-  let open = String(openTag || "").replace(/\s*$/, "");
-  if (!/data-ssr-catalog=/.test(open)) open += ' data-ssr-catalog="1"';
-  if (!/\sdata-catalog-ready=/.test(open)) open += ' data-catalog-ready=""';
-  if (/\saria-busy="true"/.test(open)) open = open.replace(/\saria-busy="true"/, ' aria-busy="false"');
-  else if (!/aria-busy=/.test(open)) open += ' aria-busy="false"';
-  return open;
-}
-
-function replaceBooksGrid(html, cardsHtml) {
-  const source = String(html || "");
-  const start = source.indexOf('<div class="books-grid"');
-  if (start < 0) throw new Error("missing-grid");
-  const openEnd = source.indexOf(">", start);
-  if (openEnd < 0) throw new Error("missing-grid");
-  const open = decorateGridOpen(source.slice(start, openEnd));
-  let depth = 1;
-  let i = openEnd + 1;
-  while (i < source.length && depth > 0) {
-    const nextOpen = source.toLowerCase().indexOf("<div", i);
-    const nextClose = source.toLowerCase().indexOf("</div>", i);
-    if (nextClose < 0) throw new Error("unclosed-grid");
-    if (nextOpen >= 0 && nextOpen < nextClose) {
-      depth += 1;
-      i = nextOpen + 4;
-    } else {
-      depth -= 1;
-      if (depth === 0) {
-        return source.slice(0, start) + open + ">" + cardsHtml + source.slice(nextClose);
-      }
-      i = nextClose + 6;
-    }
-  }
-  throw new Error("unclosed-grid");
-}
-
 function escapeMeta(value) {
   return String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 }
 
 function replaceMetaContent(html, key, content) {
   const safe = escapeMeta(content);
-  const nameFirst = new RegExp(`(<meta\\b[^>]*\\b(?:name|property)=["']${key}["'][^>]*\\bcontent=["'])[^"']*(["'])`, "i");
-  const contentFirst = new RegExp(`(<meta\\b[^>]*\\bcontent=["'])[^"']*(["'][^>]*\\b(?:name|property)=["']${key}["'])`, "i");
+  const nameFirst = new RegExp(`(<meta\b[^>]*\b(?:name|property)=["']${key}["'][^>]*\bcontent=["'])[^"']*(["'])`, "i");
+  const contentFirst = new RegExp(`(<meta\b[^>]*\bcontent=["'])[^"']*(["'][^>]*\b(?:name|property)=["']${key}["'])`, "i");
   if (nameFirst.test(html)) return html.replace(nameFirst, `$1${safe}$2`);
   if (contentFirst.test(html)) return html.replace(contentFirst, `$1${safe}$2`);
   return html;
 }
 
-function rewriteCollectionJson(html, label, summary, url) {
-  const re = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/i;
-  const match = String(html || "").match(re);
-  if (!match) return html;
-  let data;
-  try { data = JSON.parse(match[1]); } catch (err) { return html; }
-  const applyNode = (node) => {
-    if (!node || typeof node !== "object" || nodeTypes(node).indexOf("CollectionPage") < 0) return;
-    node.name = label;
-    node.description = summary;
-    node.url = url;
-  };
-  applyNode(data);
-  if (Array.isArray(data["@graph"])) data["@graph"].forEach(applyNode);
-  return String(html).replace(re, scriptJson(data));
-}
-
-function applyManagedCategoryChrome(html, category) {
-  const slug = String(category && category.slug || "").trim();
-  const source = String(category && category.source || `${slug}.html`).trim();
-  const label = String(category && category.label || slug).trim();
-  const summary = String(category && category.summary || "").trim() || `بۇ بۆلۈمدە ${label} كىتابلىرى كۆرۈنىدۇ.`;
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error("unknown-category");
-  if (source !== `${slug}.html`) throw new Error("unknown-category");
-  const safeLabel = escapeMeta(label);
-  const safeSummary = escapeMeta(summary);
-  const url = `https://www.kutadgubilik.com/${slug}`;
-  const title = `${label} | قۇتادغۇبىلىك كىتابخانىسى`;
-  let out = String(html || "");
-  out = out.replace(/<title>[^<]*<\/title>/i, `<title>${escapeMeta(title)}</title>`);
-  out = replaceMetaContent(out, "description", summary);
-  out = replaceMetaContent(out, "og:title", title);
-  out = replaceMetaContent(out, "og:description", summary);
-  out = replaceMetaContent(out, "og:url", url);
-  out = replaceMetaContent(out, "twitter:title", title);
-  out = replaceMetaContent(out, "twitter:description", summary);
-  out = out.replace(/(<link rel="canonical" href=")[^"]+(")/i, `$1${url}$2`);
-  out = out.replace(/(<h1[^>]*>)[^<]*(<\/h1>)/i, `$1${safeLabel}$2`);
-  out = out.replace(/(<p class="category-hub-intro">)[^<]*(<\/p>)/i, `$1${safeSummary}$2`);
-  out = out.replace(/(<a\b[^>]*\baria-current="page"[^>]*>)[^<]*(<\/a>)/i, `$1${safeLabel}$2`);
-  if (/<div class="books-grid"[^>]*\sdata-catalog-source="/i.test(out)) {
-    out = out.replace(/(<div class="books-grid"[^>]*\sdata-catalog-source=")[^"]*(")/gi, `$1${escapeMeta(source)}$2`);
-  } else {
-    out = out.replace(/<div class="books-grid"/i, `<div class="books-grid" data-catalog-source="${escapeMeta(source)}"`);
-  }
-  out = rewriteCollectionJson(out, label, summary, url);
-  return out;
-}
-
 function applyCategoryDocument(html, slug, books, category) {
-  if (!isCategorySlug(slug)) throw new Error("unknown-category");
-  let out = String(html || "");
-  if (category) out = applyManagedCategoryChrome(out, Object.assign({ slug }, category));
-  const cards = (books || []).map(listingCardMarkup).join("");
-  return upsertStructuredData(replaceBooksGrid(out, cards), slug);
+  return applyCatalogShell(html, slug, books, category);
 }
 
 function applyDynamicCategoryDocument(html, category, books) {
   const slug = String(category && category.slug || "").trim();
+  return applyCatalogShell(html, slug, books, category);
+}
+
+function categoryMeta(slug, category) {
+  const label = String((category && category.label) || CATEGORY_LABELS[slug] || slug).trim();
+  const source = String((category && category.source) || (slug === "adabiyat" ? ADABIYAT_HUB_SOURCE : `${slug}.html`)).trim();
+  const summary = String((category && category.summary) || "").trim() || `بۇ بۆلۈمدە ${label} كىتابلىرى كۆرۈنىدۇ.`;
+  return {
+    label,
+    source,
+    summary,
+    url: `${SITE_ORIGIN}/${slug}`,
+    title: `${label} | قۇتادغۇبىلىك كىتابخانىسى`
+  };
+}
+
+function collectionJsonLd(meta, slug, books) {
+  const collection = {
+    "@type": "CollectionPage",
+    name: meta.label,
+    description: meta.summary,
+    url: meta.url,
+    inLanguage: "ug",
+    isPartOf: { "@type": "WebSite", name: "قۇتادغۇبىلىك كىتابخانىسى", url: `${SITE_ORIGIN}/` },
+    numberOfItems: (books || []).length
+  };
+  const breadcrumb = {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "باش بەت", item: `${SITE_ORIGIN}/` },
+      { "@type": "ListItem", position: 2, name: meta.label, item: meta.url }
+    ]
+  };
+  return { "@context": "https://schema.org", "@graph": [collection, breadcrumb] };
+}
+
+/* Fill the shared catalog shell for one category. The server-rendered list gives
+   search engines real /book/<id> links; the client catalog takes over on load and
+   reads data-initial-category to pick the same source. */
+function applyCatalogShell(html, slug, books, category) {
+  if (!isCategorySlug(slug)) throw new Error("unknown-category");
+  const meta = categoryMeta(slug, category);
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error("unknown-category");
-  const out = applyManagedCategoryChrome(html, category);
+  let out = String(html || "");
+  if (!/<section class="kt-cat-list" id="catList"/.test(out)) throw new Error("missing-list");
+  out = out.replace(/<title>[^<]*<\/title>/i, `<title>${escapeMeta(meta.title)}</title>`);
+  out = replaceMetaContent(out, "description", meta.summary);
+  out = replaceMetaContent(out, "og:title", meta.title);
+  out = replaceMetaContent(out, "og:description", meta.summary);
+  out = replaceMetaContent(out, "og:url", meta.url);
+  out = out.replace(/(<link rel="canonical" href=")[^"]+(")/i, `$1${escapeMeta(meta.url)}$2`);
+  out = out.replace(/(<h1 class="kt-cat-title" id="catTitle">)[^<]*(<\/h1>)/i, `$1${escapeMeta(meta.label)}$2`);
+  out = out.replace(/<body([^>]*)>/i, (tag, attrs) => {
+    const clean = attrs.replace(/\sdata-initial-category="[^"]*"/i, "");
+    return `<body${clean} data-initial-category="${escapeMeta(meta.source)}">`;
+  });
   const cards = (books || []).map(listingCardMarkup).join("");
-  const replaced = replaceBooksGrid(out, cards);
-  try {
-    return upsertStructuredData(replaced, slug);
-  } catch (err) {
-    if (err && err.message === "missing-jsonld") return replaced;
-    throw err;
+  out = out.replace(/<section class="kt-cat-list" id="catList"[^>]*>[\s\S]*?<\/section>/i,
+    `<section class="kt-cat-list" id="catList" aria-busy="false" aria-label="كىتابلار"><ul class="kt-cat-ssr">${cards}</ul></section>`);
+  const ld = `<script type="application/ld+json">\n${JSON.stringify(collectionJsonLd(meta, slug, books)).replace(/</g, "\\u003c")}\n</script>`;
+  if (/<script type="application\/ld\+json">[\s\S]*?<\/script>/i.test(out)) {
+    out = out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/i, ld);
+  } else {
+    out = out.replace(/<\/head>/i, `${ld}\n</head>`);
   }
+  return out;
 }
 
 async function fetchPublicCategoryDirectory(fetchImpl) {
@@ -611,6 +483,8 @@ function parseCategorySlug(req) {
 
 module.exports = {
   CATEGORY_SLUGS,
+  CATALOG_TEMPLATE,
+  CATEGORY_LABELS,
   PARENT_SLUG,
   ADABIYAT_SOURCES,
   CATEGORY_SELECT,
@@ -628,7 +502,7 @@ module.exports = {
   rowsToBooks,
   loadCategoryBooks,
   loadGroupedCategoryBooks,
-  breadcrumbList,
+  applyCatalogShell,
   applyCategoryDocument,
   applyDynamicCategoryDocument,
   fetchPublicCategoryDirectory,

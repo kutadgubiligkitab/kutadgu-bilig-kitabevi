@@ -271,6 +271,9 @@ ul, ol { list-style: none; }
   font-variant-numeric: tabular-nums;
 }
 .kt-cart-count[hidden] { display: none; }
+/* Header cart: the count sits on the top corner of the cart glyph (its start
+   side, which is the right edge in RTL), clear of the «سېۋەت» label. */
+.kt-actions .kt-cart-count { inset-inline-end: auto; inset-inline-start: 4px; top: 2px; }
 
 /* ---------- Layout ---------- */
 
@@ -899,4 +902,15 @@ ul, ol { list-style: none; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .is-skeleton .kt-cover--skeleton { animation: none; }
+}
+
+/* Icon-only heart toggle used on book cards: an outlined lapis heart, filled when liked. */
+.mini-heart {
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(176, 141, 60, 0.28); background: #FBF9F5 center / 16px no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' fill='none' stroke='%231F3A5F' stroke-width='1.7'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+.mini-heart.is-favorite {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' fill='%231F3A5F' stroke='%231F3A5F' stroke-width='1.7'/%3E%3C/svg%3E");
 }

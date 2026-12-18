@@ -52,6 +52,14 @@
     title: "title.asc,id.asc"
   };
 
+  /* The literature hub (/adabiyat) is one view over its six sources. */
+  var HUB_SOURCE = "adabiyat.html";
+  var HUB_LABEL = "ئەدەبىيات";
+  var HUB_SOURCES = [
+    "romanlar.html", "tarikhiy-romanlar.html", "sheirlar.html",
+    "hekayiler.html", "dastanlar.html", "dunya-edebiyati.html"
+  ];
+
   /* Same 18 categories as kt-home.js; used only if the directory RPC is unavailable. */
   var SEED_CATEGORIES = [
     { source: "romanlar.html", label: "رومانلار" },
@@ -230,6 +238,7 @@
 
   function readState() {
     var sp = new URLSearchParams(location.search);
+    var shellCategory = document.body ? document.body.getAttribute("data-initial-category") || "" : "";
     var q = cleanText(sp.get("q"), 120);
     var sortRaw = sp.get("sort") || "";
     var sortSet = SORT_VALUES.indexOf(sortRaw) >= 0 && (sortRaw !== "relevance" || !!q);
@@ -237,7 +246,7 @@
     if (!(page >= 1)) page = 1;
     return {
       q: q,
-      source: normalizeSource(sp.get("category")),
+      source: normalizeSource(sp.get("category") || shellCategory),
       sort: sortSet ? sortRaw : defaultSort(q),
       sortSet: sortSet,
       page: Math.min(page, 10000),
@@ -311,6 +320,7 @@
   }
 
   function labelFor(source) {
+    if (source === HUB_SOURCE) return HUB_LABEL;
     var list = categories || SEED_CATEGORIES;
     for (var i = 0; i < list.length; i++) {
       if (list[i].source === source) return list[i].label;
@@ -412,7 +422,11 @@
       limit: String(PAGE_SIZE),
       offset: String(offset)
     });
-    if (s.source) params.set("source", "eq." + s.source);
+    if (s.source === HUB_SOURCE) {
+      params.set("source", "in.(" + HUB_SOURCES.map(function (v) { return '"' + v + '"'; }).join(",") + ")");
+    } else if (s.source) {
+      params.set("source", "eq." + s.source);
+    }
     var term = searchTerm(s.q);
     if (term) {
       params.set("or", "(" + ["title", "author", "category"].map(function (c) {
@@ -445,9 +459,11 @@
       return fetchDirect(s, signal);
     }
     return routesOnce(storefront).then(function () {
+      var hub = s.source === HUB_SOURCE;
       return storefront.queryCatalog({
         search: s.q,
-        source: s.source,
+        source: hub ? "" : s.source,
+        sources: hub ? HUB_SOURCES.slice() : null,
         sort: s.sort,
         creditId: s.credit ? s.credit.id : "",
         creditRole: s.credit ? s.credit.role : "",

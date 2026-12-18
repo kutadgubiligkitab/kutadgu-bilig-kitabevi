@@ -2335,19 +2335,19 @@ function clampCartQuantitiesToStock(){
   if(changed)set(CART_KEY,a);
   return changed;
 }
-function cartButton(book,label="🛒 سېۋەتكە سېلىش",className="add-to-cart"){
+function cartButton(book,label="سېۋەتكە سېلىش",className="add-to-cart"){
   if(!isStorefrontVisible(book)){
     return `<button type="button" class="${escapeAttr(className)} is-cart-unavailable" data-cart-id="${escapeAttr(book.id)}" disabled aria-disabled="true">ھازىرچە تەمىنلەنمەيدۇ</button>`;
   }
   const s=stockInfo(book);
-  const compact=String(label||"").replace(/\s+/g,"")==="🛒";
+  const compact=String(label||"").replace(/\s+/g,"")==="";
   if(s.canBuy){
     const title=String(book.title||"").trim();
     const named=compact?` aria-label="${escapeAttr(title?`${title} — سېۋەتكە سېلىش`:"سېۋەتكە سېلىش")}"`:"";
     return `<button type="button" class="${escapeAttr(className)}" data-cart-id="${escapeAttr(book.id)}"${named}>${escapeHtml(label)}</button>`;
   }
-  const mark=`<span class="cart-blocked-mark" aria-hidden="true">✕</span>`;
-  const text=compact?`🛒${mark}`:`🛒 ${mark} تۈگەپ كەتتى`;
+  const mark=`<span class="cart-blocked-mark" aria-hidden="true">×</span>`;
+  const text=compact?`${mark}`:`${mark} تۈگەپ كەتتى`;
   return `<button type="button" class="${escapeAttr(className)} is-cart-unavailable" data-cart-id="${escapeAttr(book.id)}" disabled aria-disabled="true" aria-label="تۈگەپ كەتتى">${text}</button>`;
 }
 function volumeGroups(){
@@ -2430,7 +2430,7 @@ function addCompleteSet(groupId,qty=1,quoteRevision=""){
   if(!persistSetCart(merged.lines))return false;
   updateBadge();
   if(document.querySelector("#cartItems"))cartPage();
-  toast("تولۇق يۈرۈشلۈك سېۋەتكە قوشۇلدى 🛒");
+  toast("تولۇق يۈرۈشلۈك سېۋەتكە قوشۇلدى ");
   return true;
 }
 function removeCompleteSet(groupId){
@@ -2595,7 +2595,7 @@ function add(id,qty=1){
   if(set(CART_KEY,a)){
     upsertCartDisplaySnapshot(b);
     updateBadge();
-    toast("كىتاب سېۋەتكە قوشۇلدى 🛒");
+    toast("كىتاب سېۋەتكە قوشۇلدى ");
     trackEvent("add_to_cart",{bookId:storeId,legacyId:b.legacyId||"",qty:Math.max(1,Number(qty)||1)});
     noteStorefrontEngagement("cart",storeId);
     if(document.querySelector("#cartItems"))cartPage();
@@ -2638,7 +2638,7 @@ function toggleFav(id){
     toast("ياقتۇرغانلاردىن چىقىرىلدى");
   }
   else if(!isStorefrontVisible(b)){toast("بۇ كىتاب ھازىرچە تەمىنلەنمەيدۇ");return}
-  else{a.push(storeId);toast("ياقتۇرغانلارغا قوشۇلدى ❤️")}
+  else{a.push(storeId);toast("ياقتۇرغانلارغا قوشۇلدى ")}
   if(set(FAV_KEY,a)){renderFavButtons();trackEvent(added?"add_to_favorite":"remove_from_favorite",{bookId:storeId,legacyId:b.legacyId||""})}
 }
 function recent(id){
@@ -2698,17 +2698,17 @@ function ensureDesktopShopNav(){
     if(file==="cart.html")ensureCartCount(link);
     return link;
   };
-  add("account.html","👤 ھېسابىم");
-  add("cart.html","🛒 سېۋەت");
-  add("favorites.html","❤️");
+  add("account.html","ھېسابىم");
+  add("cart.html","سېۋەت");
+  add("favorites.html","");
   document.documentElement.classList.add("kutadgu-desktop-header-shop");
 }
 function injectFloat(){
-  if(document.querySelector("#cartItems,#favoritesList"))return;
+  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return;
   if(!document.querySelector(".shop-floating")){
     let d=document.createElement("div");
     d.className="shop-floating";
-    d.innerHTML=`<button type="button" class="shop-float-btn" data-kutadgu-nav="cart.html">🛒 سېۋەت <span class="cart-count">0</span></button><button type="button" class="shop-float-btn" data-kutadgu-nav="favorites.html">❤️ ياقتۇرغانلىرىم</button>`;
+    d.innerHTML=`<button type="button" class="shop-float-btn" data-kutadgu-nav="cart.html">سېۋەت <span class="cart-count">0</span></button><button type="button" class="shop-float-btn" data-kutadgu-nav="favorites.html">ياقتۇرغانلىرىم</button>`;
     d.querySelectorAll("[data-kutadgu-nav]").forEach(btn=>{
       btn.addEventListener("click",()=>{
         const href=storefrontAppHref(String(btn.getAttribute("data-kutadgu-nav")||"").trim(),"");
@@ -2888,7 +2888,7 @@ function decorateCards(){
     let detail=info.querySelector(".detail-button");
     let wrap=document.createElement("div");
     wrap.className="book-actions";
-    wrap.innerHTML=`${detail?detail.outerHTML:""}${cartButton(find(id))}<button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش">♡</button><button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش">🔗</button>`;
+    wrap.innerHTML=`${detail?detail.outerHTML:""}${cartButton(find(id))}<button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش"></button><button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش"></button>`;
     if(detail) detail.remove();
     info.appendChild(wrap);
   });
@@ -2897,7 +2897,7 @@ function decorateCards(){
   document.querySelectorAll("[data-share-id]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();let book=find(b.dataset.shareId);if(book)shareBook(book)});
   renderFavButtons();
 }
-function renderFavButtons(){document.querySelectorAll("[data-fav-id]").forEach(b=>{let yes=favHas(b.dataset.favId);b.classList.toggle("is-favorite",yes);if(b.classList.contains("mini-heart")||b.classList.contains("home-feature-heart")){b.textContent=yes?"♥":"♡";b.setAttribute("aria-pressed",yes?"true":"false");b.setAttribute("aria-label",yes?"ياقتۇرۇلدى":"ياقتۇرۇش");}else if(b.textContent.includes("ياقتۇرۇش")||b.textContent.includes("♡")||b.textContent.includes("♥"))b.textContent=yes?"♥ ياقتۇرۇلدى":"♡ ياقتۇرۇش"})}
+function renderFavButtons(){document.querySelectorAll("[data-fav-id]").forEach(b=>{let yes=favHas(b.dataset.favId);b.classList.toggle("is-favorite",yes);if(b.classList.contains("mini-heart")||b.classList.contains("home-feature-heart")){b.textContent=yes?"":"";b.setAttribute("aria-pressed",yes?"true":"false");b.setAttribute("aria-label",yes?"ياقتۇرۇلدى":"ياقتۇرۇش");}else if(b.textContent.includes("ياقتۇرۇش")||b.textContent.includes("")||b.textContent.includes(""))b.textContent=yes?"ياقتۇرۇلدى":"ياقتۇرۇش"})}
 function getDetailBook(){
   const Seo=window.KutadguBookSeo||{};
   let id=document.body.dataset.bookId;
@@ -3300,7 +3300,7 @@ function openCoverLightbox(slides,startIndex,alt,openerEl){
   closeBtn.type="button";
   closeBtn.className="cover-zoom-close";
   closeBtn.setAttribute("aria-label","تاقاش");
-  closeBtn.textContent="✕";
+  closeBtn.textContent="×";
   overlay.appendChild(closeBtn);
   let prevBtn=null,nextBtn=null,count=null;
   if(list.length>1){
@@ -3423,7 +3423,7 @@ function detailRelatedMarkup(book,related){
     return `<section class="detail-extra-section" data-detail-related="1">
          <div class="detail-section-heading">
            <div>
-             <span class="detail-section-kicker">📚 يەنە كۆرۈپ بېقىڭ</span>
+             <span class="detail-section-kicker">يەنە كۆرۈپ بېقىڭ</span>
              <h2>ئوخشاش كىتابلار</h2>
            </div>
            ${categoryCta}
@@ -3494,7 +3494,7 @@ function detailRecentMarkup(books){
   return `<section class="detail-extra-section" data-recently-viewed="1">
            <div class="detail-section-heading">
              <div>
-               <span class="detail-section-kicker">🕘 قايتا تېپىش ئاسان</span>
+               <span class="detail-section-kicker">قايتا تېپىش ئاسان</span>
                <h2>يېقىندا كۆرگەنلىرىڭىز</h2>
              </div>
            </div>
@@ -3725,8 +3725,8 @@ function renderVolumeGroupPurchasePanel(box,book,group){
     </div>
     ${setAvailable?"":'<p class="cart-stock-block-note">كەم بولغان قىسىم بار بولغاچقا تولۇق يۈرۈشلۈكنى سېتىۋالغىلى بولمايدۇ. بار قىسىملارنى ئايرىم تاللىغىلى بولىدۇ.</p>'}
     <div class="detail-secondary-actions">
-      <button type="button" class="favorite-button" data-fav-id="${escapeAttr(book.id)}">♡ ياقتۇرۇش</button>
-      <button type="button" class="share-button" data-share-id="${escapeAttr(book.id)}">🔗 ھەمبەھىرلەش</button>
+      <button type="button" class="favorite-button" data-fav-id="${escapeAttr(book.id)}">ياقتۇرۇش</button>
+      <button type="button" class="share-button" data-share-id="${escapeAttr(book.id)}">ھەمبەھىرلەش</button>
     </div>`;
   box.appendChild(panel);
   box.querySelector(".volume-member-picker-static")?.remove();
@@ -3820,7 +3820,7 @@ function decorateDetail(){
     unavailable.innerHTML=`
       <div class="detail-unavailable-title">بۇ كىتاب ھازىرچە تەمىنلەنمەيدۇ.</div>
       <p class="detail-order-tip">بۇ كىتاب تېخى سېتىلىشقا چىقىرىلمىغان ياكى ۋاقتىنچە يوشۇرۇلغان.</p>
-      ${favHas(b.id)?`<button type="button" class="favorite-button" data-fav-id="${b.id}">♥ ياقتۇرۇلدى</button>`:""}
+      ${favHas(b.id)?`<button type="button" class="favorite-button" data-fav-id="${b.id}">ياقتۇرۇلدى</button>`:""}
     `;
     box.appendChild(unavailable);
     unavailable.querySelector("[data-fav-id]")?.addEventListener("click",()=>{toggleFav(b.id);decorateDetail()});
@@ -3840,7 +3840,7 @@ function decorateDetail(){
   const detailStock=stockInfo(b);
   const qtyDisabled=stockPolicyReady&&detailStock.canBuy?"":" disabled aria-disabled=\"true\"";
   const cartMarkup=stockPolicyReady
-    ?cartButton(b,"🛒 سېۋەتكە قوشۇش","add-to-cart detail-cart detail-main-cart")
+    ?cartButton(b,"سېۋەتكە قوشۇش","add-to-cart detail-cart detail-main-cart")
     :`<button type="button" class="add-to-cart detail-cart detail-main-cart" disabled aria-disabled="true">كىتاب ئۇچۇرى يۈكلىنىۋاتىدۇ…</button>`;
   panel.innerHTML=`
     <div class="detail-price-line">
@@ -3862,8 +3862,8 @@ function decorateDetail(){
     ${cartMarkup}
 
     <div class="detail-secondary-actions">
-      <button type="button" class="favorite-button" data-fav-id="${b.id}">♡ ياقتۇرۇش</button>
-      <button type="button" class="share-button" data-share-id="${b.id}">🔗 ھەمبەھىرلەش</button>
+      <button type="button" class="favorite-button" data-fav-id="${b.id}">ياقتۇرۇش</button>
+      <button type="button" class="share-button" data-share-id="${b.id}">ھەمبەھىرلەش</button>
     </div>
 
     <div class="detail-order-tip">سېۋەتكە قوشۇپ، WhatsApp ئارقىلىق زاكاز قىلىڭ.</div>
@@ -3897,8 +3897,8 @@ async function shareBook(b){
   let url=new URL(b.href,location.href).href;
   try{
     if(navigator.share){await navigator.share({title:b.title,text:`${b.title} — ${b.author}`,url});toast("ھەمبەھىرلەش تەييار")}
-    else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast("كىتاب ئۇلىنىشى كۆچۈرۈلدى 🔗")}
-    else{let ta=document.createElement("textarea");ta.value=url;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast("كىتاب ئۇلىنىشى كۆچۈرۈلدى 🔗")}
+    else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast("كىتاب ئۇلىنىشى كۆچۈرۈلدى ")}
+    else{let ta=document.createElement("textarea");ta.value=url;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast("كىتاب ئۇلىنىشى كۆچۈرۈلدى ")}
   }catch(e){}
 }
 function miniCover(b){
@@ -3911,8 +3911,28 @@ function miniCard(b){
   const isGroup=b.catalogKind==="group"&&b.groupId;
   const title=isGroup?seriesTitleMarkup(b,"div","shop-mini-title"):`<div class="shop-mini-title">${escapeHtml(b.title)}</div>`;
   const price=isGroup?`<div class="shop-mini-price">${seriesPriceMarkup(b)}</div>`:`<div class="mini-card-status">${stockBadge(b)}</div><div class="shop-mini-price">${money(b.price)}</div>`;
-  const actions=isGroup?`<a class="detail-button" href="${href}">${SERIES_CARD_DETAIL}</a>`:`${cartButton(b)}<button type="button" class="share-button" data-share-id="${id}">🔗</button>`;
-  return `<article class="shop-mini-card${state?" "+state:""}">${isGroup?"":`<button type="button" class="mini-heart" data-fav-id="${id}">♡</button>`}<a href="${href}">${miniCover(b)}${title}<div class="shop-mini-meta">${author}</div>${price}</a><div class="mini-actions">${actions}</div></article>`;
+  const actions=isGroup?`<a class="detail-button" href="${href}">${SERIES_CARD_DETAIL}</a>`:`${cartButton(b)}<button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش"></button>`;
+  return `<article class="shop-mini-card${state?" "+state:""}">${isGroup?"":`<button type="button" class="mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش" aria-pressed="false"></button>`}<a href="${href}">${miniCover(b)}${title}<div class="shop-mini-meta">${author}</div>${price}</a><div class="mini-actions">${actions}</div></article>`;
+}
+
+/* My-books shelf card: the same walnut-shelf layout as favorites, with a favorite toggle and no cart button. */
+function myBookCard(b){
+  const id=escapeAttr(b.id),href=escapeAttr(safeHref(b.href)),title=escapeHtml(b.title),author=escapeHtml(b.author||"");
+  const isGroup=b.catalogKind==="group"&&b.groupId;
+  const state=stockStateClass(b);
+  const cls=state?" "+state:"";
+  const price=isGroup?seriesPriceMarkup(b):money(b.price);
+  const liked=!isGroup&&favHas(b.id);
+  const fav=isGroup?"":`<button type="button" class="favorite-button mini-heart${liked?" is-favorite":""}" data-fav-id="${id}" aria-label="ياقتۇرۇش" aria-pressed="${liked?"true":"false"}"></button>`;
+  return `<article class="favorite-card mybook-card${cls}">
+    <a class="favorite-cover${cls}" href="${href}">${miniCover(b)}</a>
+    <div class="favorite-card-info">
+      <a class="favorite-card-title" href="${href}">${title}</a>
+      <div class="favorite-card-author">${author}</div>
+      <div class="favorite-card-row"><strong>${price}</strong>${isGroup?"":stockBadge(b)}</div>
+      <div class="favorite-card-actions">${fav}</div>
+    </div>
+  </article>`;
 }
 
 function favoriteCard(b){
@@ -3981,7 +4001,7 @@ function homeFeatureCard(b){
   const state=isGroup?"":stockStateClass(b);
   const title=isGroup?seriesTitleMarkup(b,"div","home-feature-title"):`<div class="home-feature-title">${escapeHtml(b.title)}</div>`;
   return `<article class="home-feature-card${state?" "+state:""}">
-      ${isGroup?"":`<button type="button" class="home-feature-heart favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش" aria-pressed="false">♡</button>`}
+      ${isGroup?"":`<button type="button" class="home-feature-heart favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش" aria-pressed="false"></button>`}
       <a href="${href}">
         <div class="home-feature-cover${state?" "+state:""}">
           <div class="home-feature-cover-frame">
@@ -3994,7 +4014,7 @@ function homeFeatureCard(b){
           <div class="home-feature-bottom">
             <span class="home-feature-price">${isGroup?seriesPriceMarkup(b):money(b.price)}</span>
             ${isGroup?`<span class="home-feature-cart">${SERIES_CARD_DETAIL}</span>`:`${stockBadge(b)}
-            ${cartButton(b,"🛒 سېۋەتكە","add-to-cart home-feature-cart")}`}
+            ${cartButton(b,"سېۋەتكە","add-to-cart home-feature-cart")}`}
           </div>
         </div>
       </a>
@@ -4011,7 +4031,7 @@ async function renderHomeFeaturedBooks(options={}){
     host.innerHTML=`<section class="home-featured-section" data-home-featured-shell="1">
     <div class="home-featured-head">
       <div>
-        <h3>🕘 يېقىندا قوشۇلغانلار</h3>
+        <h3>يېقىندا قوشۇلغانلار</h3>
       </div>
       <a class="home-featured-all" href="/books">ھەممىسىنى كۆرۈش ←</a>
     </div>
@@ -4077,12 +4097,12 @@ function renderHomeSections(){
   if(host.dataset.kutadguHomeSections==="1")return;
   host.dataset.kutadguHomeSections="1";
   let data={};
-  if(featureEnabled("newArrivals"))data.newest="🆕 يېڭى قوشۇلغان كىتابلار";
-  if(featureEnabled("recommendations"))data.recommended="⭐ تەۋسىيە قىلىنغان كىتابلار";
-  if(featureEnabled("recentlyViewed"))data.recent="🕘 يېقىندا كۆرۈلگەن كىتابلار";
-  data.favorites="❤️ ياقتۇرغان كىتابلار";
-  const labels={newest:"🆕 يېڭى قوشۇلغان كىتابلار",recommended:"⭐ تەۋسىيە قىلىنغان كىتابلار",recent:"🕘 يېقىندا كۆرۈلگەن كىتابلار",favorites:"❤️ ياقتۇرغان كىتابلار"};
-  host.innerHTML=`<div class="shop-selector"><button type="button" class="shop-selector-button" id="shopSelectorButton">📚 كىتابلارنى تاللاش <span>⌄</span></button><div class="shop-selector-menu" id="shopSelectorMenu">${Object.keys(data).map(key=>`<button type="button" data-shop-tab="${key}">${labels[key]}</button>`).join("")}<a class="shop-selector-all-link" href="my-books.html">📚 مېنىڭ كىتابلىرىم — ھەممىسىنى بىر يەردە كۆرۈش</a></div></div><div id="shopSelectedContent" class="shop-selected-content"></div>`;
+  if(featureEnabled("newArrivals"))data.newest="يېڭى قوشۇلغان كىتابلار";
+  if(featureEnabled("recommendations"))data.recommended="تەۋسىيە قىلىنغان كىتابلار";
+  if(featureEnabled("recentlyViewed"))data.recent="يېقىندا كۆرۈلگەن كىتابلار";
+  data.favorites="ياقتۇرغان كىتابلار";
+  const labels={newest:"يېڭى قوشۇلغان كىتابلار",recommended:"تەۋسىيە قىلىنغان كىتابلار",recent:"يېقىندا كۆرۈلگەن كىتابلار",favorites:"ياقتۇرغان كىتابلار"};
+  host.innerHTML=`<div class="shop-selector"><button type="button" class="shop-selector-button" id="shopSelectorButton">كىتابلارنى تاللاش <span>⌄</span></button><div class="shop-selector-menu" id="shopSelectorMenu">${Object.keys(data).map(key=>`<button type="button" data-shop-tab="${key}">${labels[key]}</button>`).join("")}<a class="shop-selector-all-link" href="my-books.html">مېنىڭ كىتابلىرىم — ھەممىسىنى بىر يەردە كۆرۈش</a></div></div><div id="shopSelectedContent" class="shop-selected-content"></div>`;
   const btn=host.querySelector("#shopSelectorButton"),menu=host.querySelector("#shopSelectorMenu"),content=host.querySelector("#shopSelectedContent");
   let requestId=0,controller=null;
   async function show(key){
@@ -4096,14 +4116,14 @@ function renderHomeSections(){
       else if(key==="recent")arr=get(REC_KEY,[]).map(find).filter(book=>book&&isStorefrontVisible(book)).slice(0,6);
       else arr=favs().map(find).filter(book=>book&&isStorefrontVisible(book)).slice(0,6);
       if(token!==requestId)return;
-      content.innerHTML=`<section class="shop-section shop-section-selected"${key==="recent"?' data-recently-viewed="1"':""}><h2>${title}</h2>${arr.length?`<div class="shop-grid">${arr.map(miniCard).join("")}</div>`:`<div class="empty-state shop-section-empty">${key==='favorites'?"❤️ ھازىرچە ياقتۇرغان كىتاب يوق.":key==='recent'?"🕘 ھازىرچە يېقىندا كۆرۈلگەن كىتاب يوق.":"كىتابلار تېخى قوشۇلمىغان."}</div>`}</section>`;
+      content.innerHTML=`<section class="shop-section shop-section-selected"${key==="recent"?' data-recently-viewed="1"':""}><h2>${title}</h2>${arr.length?`<div class="shop-grid">${arr.map(miniCard).join("")}</div>`:`<div class="empty-state shop-section-empty">${key==='favorites'?"ھازىرچە ياقتۇرغان كىتاب يوق.":key==='recent'?"ھازىرچە يېقىندا كۆرۈلگەن كىتاب يوق.":"كىتابلار تېخى قوشۇلمىغان."}</div>`}</section>`;
       bindDynamicActions(content);
     }catch(error){if(error?.name!=="AbortError"&&token===requestId){console.error("Home selection query failed.",error);content.innerHTML=`<section class="shop-section shop-section-selected"><h2>${title}</h2><div class="empty-state shop-section-empty">كىتابلارنى يۈكلەش ۋاقىتلىق مۇمكىن بولمىدى.</div></section>`}}
   }
   btn.onclick=()=>menu.classList.toggle("is-open");
   menu.querySelectorAll("[data-shop-tab]").forEach(b=>b.onclick=()=>{show(b.dataset.shopTab);menu.classList.remove("is-open");btn.querySelector("span").textContent="⌄"});
   document.addEventListener("click",e=>{if(!host.contains(e.target))menu.classList.remove("is-open")});
-  content.innerHTML=`<div class="shop-select-hint">📚 ئۈستىدىكى «كىتابلارنى تاللاش» كۇنۇپكىسىنى بېسىپ، كۆرۈشنى خالايدىغان تۈرنى تاللاڭ.</div>`;
+  content.innerHTML=`<div class="shop-select-hint">ئۈستىدىكى «كىتابلارنى تاللاش» كۇنۇپكىسىنى بېسىپ، كۆرۈشنى خالايدىغان تۈرنى تاللاڭ.</div>`;
 }
 function normalizeText(v){
   return String(v||"").toLocaleLowerCase("ug").replace(/\s+/g," ").trim();
@@ -4150,8 +4170,8 @@ function bookCardMarkup(b,variant="listing",coverOpts={}){
     ?`<a class="detail-button" href="${href}">${SERIES_CARD_DETAIL}</a>`
     :`<a class="detail-button" href="${href}">تەپسىلات</a>
         ${cartButton(b)}
-        <button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش">♡</button>
-        <button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش">🔗</button>`;
+        <button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش"></button>
+        <button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش"></button>`;
   if(variant==="search")return `<article class="advanced-search-result${state?" "+state:""}" data-live-book-id="${id}">
     <a class="advanced-search-cover${state?" "+state:""}" href="${href}">${cover}</a>
     <div class="advanced-search-info">
@@ -4162,9 +4182,9 @@ function bookCardMarkup(b,variant="listing",coverOpts={}){
       ${isGroup?"":stockBadge(b)}
       <div class="advanced-search-actions">
         ${isGroup?`<a class="detail-button" href="${href}">${SERIES_CARD_DETAIL}</a>`:`<a class="detail-button" href="${href}">تەپسىلات</a>
-        ${cartButton(b,"🛒 سېۋەتكە")}
-        <button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش">♡</button>
-        <button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش">🔗</button>`}
+        ${cartButton(b,"سېۋەتكە")}
+        <button type="button" class="favorite-button" data-fav-id="${id}" aria-label="ياقتۇرۇش"></button>
+        <button type="button" class="share-button" data-share-id="${id}" aria-label="ھەمبەھىرلەش"></button>`}
       </div>
     </div>
   </article>`;
@@ -4435,7 +4455,7 @@ function setupCatalogFilters(){
     bar.className="catalog-filter-bar";
     ensureCompactFilterCss();
     bar.innerHTML=`
-    <div class="catalog-filter-search"><label for="catalogFilterText">🔎 بۇ بۆلۈمدىن ئىزدەش</label><input id="catalogFilterText" type="search" placeholder="كىتاب ياكى ئاپتور ئىزدەڭ…"></div>
+    <div class="catalog-filter-search"><label for="catalogFilterText">بۇ بۆلۈمدىن ئىزدەش</label><input id="catalogFilterText" type="search" placeholder="كىتاب ياكى ئاپتور ئىزدەڭ…"></div>
     <div class="catalog-filter-toolbar">
       <div class="catalog-filter-field"><label for="catalogSort">تەرتىپلەش</label><select id="catalogSort">${isGlobalBooks?`<option value="discover" selected>بۇ قېتىملىق بايقاش تەرتىپى</option>`:""}<option value="relevance">مۇناسىۋەتلىك تەرتىپ</option><option value="new"${isCreditListing?" selected":""}>يېڭى قوشۇلغان</option><option value="title">كىتاب نامى</option><option value="author">ئاپتور</option><option value="priceLow">ئەرزاندىن قىممەتكە</option><option value="priceHigh">قىممەتتىن ئەرزانغا</option><option value="bestseller">كۆپ سېتىلغان تەرتىپ</option><option value="recommended">تەۋسىيەلىك تەرتىپ</option></select></div>
       <button type="button" class="category-filter-toggle" aria-expanded="false" aria-controls="catalogFilterExtra">سۈزگۈچ</button>
@@ -4819,16 +4839,16 @@ function renderMyBooks(){
 
   function tabMeta(data){
     return {
-      newest:["🆕","يېڭى قوشۇلغانلار",remoteCounts.newest??data.newest.length],
-      recommended:["⭐","تەۋسىيە قىلىنغانلار",remoteCounts.recommended??data.recommended.length],
-      recent:["🕘","يېقىندا كۆرگەنلىرىم",data.recent.length],
-      favorites:["❤️","ياقتۇرغانلىرىم",data.favorites.length]
+      newest:["","يېڭى قوشۇلغانلار",remoteCounts.newest??data.newest.length],
+      recommended:["","تەۋسىيە قىلىنغانلار",remoteCounts.recommended??data.recommended.length],
+      recent:["","يېقىندا كۆرگەنلىرىم",data.recent.length],
+      favorites:["","ياقتۇرغانلىرىم",data.favorites.length]
     };
   }
 
   function emptyText(key){
-    if(key==="favorites")return "❤️ ھازىرچە ياقتۇرغان كىتاب يوق. كىتاب كارتىسىدىكى يۈرەك بەلگىسىنى بېسىپ بۇ يەرگە ساقلىيالايسىز.";
-    if(key==="recent")return "🕘 ھازىرچە كۆرۈش تارىخى يوق. بىر كىتابنىڭ تەپسىلات بېتىنى ئاچسىڭىز بۇ يەردە كۆرۈنىدۇ.";
+    if(key==="favorites")return "ھازىرچە ياقتۇرغان كىتاب يوق. كىتاب كارتىسىدىكى يۈرەك بەلگىسىنى بېسىپ بۇ يەرگە ساقلىيالايسىز.";
+    if(key==="recent")return "ھازىرچە كۆرۈش تارىخى يوق. بىر كىتابنىڭ تەپسىلات بېتىنى ئاچسىڭىز بۇ يەردە كۆرۈنىدۇ.";
     return "كىتابلار تېخى قوشۇلمىغان.";
   }
 
@@ -4845,7 +4865,7 @@ function renderMyBooks(){
 
     let content=host.querySelector("#myBooksContent");
     const token=++requestId;controller?.abort();controller=new AbortController();
-    content.innerHTML=`<div class="mybooks-section-head"><div><span class="mybooks-kicker">${meta[key][0]} مېنىڭ كىتابلىرىم</span><h2>${meta[key][1]}</h2></div></div><div class="catalog-loading-state"><span class="catalog-loading-spinner" aria-hidden="true"></span><span>كىتابلار يۈكلىنىۋاتىدۇ…</span></div>`;
+    content.innerHTML=`<div class="mybooks-section-head"><div><span class="mybooks-kicker">مېنىڭ كىتابلىرىم</span><h2>${meta[key][1]}</h2></div></div><div class="catalog-loading-state"><span class="catalog-loading-spinner" aria-hidden="true"></span><span>كىتابلار يۈكلىنىۋاتىدۇ…</span></div>`;
     let arr=data[key]||[];
     try{
       if(key==="newest"){
@@ -4861,13 +4881,13 @@ function renderMyBooks(){
     content.innerHTML=`
       <div class="mybooks-section-head">
         <div>
-          <span class="mybooks-kicker">${meta[key][0]} مېنىڭ كىتابلىرىم</span>
+          <span class="mybooks-kicker">مېنىڭ كىتابلىرىم</span>
           <h2>${meta[key][1]}</h2>
         </div>
         <span class="mybooks-result-count">${arr.length} دانە</span>
       </div>
       ${arr.length
-        ? `<div class="${key==="favorites"?"favorites-grid":"shop-grid mybooks-grid"}"${key==="recent"?' data-recently-viewed="1"':""}>${arr.map(key==="favorites"?favoriteCard:miniCard).join("")}</div>`
+        ? `<div class="favorites-grid mybooks-grid"${key==="recent"?' data-recently-viewed="1"':""}>${arr.map(key==="favorites"?favoriteCard:myBookCard).join("")}</div>`
         : `<div class="empty-state mybooks-empty">${emptyText(key)}</div>`
       }`;
 
@@ -4903,22 +4923,18 @@ function renderMyBooks(){
   host.innerHTML=`
     <section class="mybooks-summary">
       <div class="mybooks-summary-card">
-        <span>📚</span>
         <strong id="myBooksTotal">${C.length}</strong>
         <small>بارلىق كىتاب</small>
       </div>
       <div class="mybooks-summary-card">
-        <span>❤️</span>
         <strong data-mybooks-count="favorites">${data.favorites.length}</strong>
         <small>ياقتۇرغان</small>
       </div>
       <div class="mybooks-summary-card">
-        <span>🕘</span>
         <strong data-mybooks-count="recent">${data.recent.length}</strong>
         <small>يېقىندا كۆرگەن</small>
       </div>
       <a href="${escapeAttr(storefrontAppHref("cart.html"))}" class="mybooks-summary-card mybooks-summary-link">
-        <span>🛒</span>
         <strong id="myBooksCartCount">${cart().reduce((s,x)=>s+(x.qty||1),0)}</strong>
         <small>سېۋەتتىكى كىتاب</small>
       </a>
@@ -4927,7 +4943,7 @@ function renderMyBooks(){
     <div class="mybooks-tabs" role="tablist" aria-label="مېنىڭ كىتابلىرىم">
       ${Object.entries(meta).map(([key,m])=>`
         <button type="button" role="tab" data-mybooks-tab="${key}" aria-selected="${key===active?"true":"false"}" class="${key===active?"is-active":""}">
-          <span>${m[0]} ${m[1]}</span>
+          <span>${m[1]}</span>
           <b data-mybooks-count="${key}">${m[2]}</b>
         </button>`).join("")}
     </div>
@@ -6029,18 +6045,18 @@ function renderContactSection(){
     const classes=`contact-card${className?` ${className}`:""}`;
     cards.push(href?`<a class="${classes}" href="${href}"${/^https?:/i.test(href)?' target="_blank" rel="noopener noreferrer"':""}>${body}</a>`:`<div class="${classes}">${body}</div>`);
   };
-  add("📍","دۇكان ئادرېسى",cfg.address,cfg.addressUrl||"","contact-address");
+  add("","دۇكان ئادرېسى",cfg.address,cfg.addressUrl||"","contact-address");
   if(cfg.hours){
     const hoursHtml=String(cfg.hours).split("\n").map(line=>{
       const text=safeText(line);
       return /^\d{2}:\d{2}/.test(line.trim())?`<span dir="ltr">${text}</span>`:text;
     }).join("\n");
-    cards.push(`<div class="contact-card contact-hours"><span aria-hidden="true">🕒</span><div><strong>خىزمەت ۋاقتى</strong><small>${hoursHtml}</small></div></div>`);
+    cards.push(`<div class="contact-card contact-hours"><span aria-hidden="true"></span><div><strong>خىزمەت ۋاقتى</strong><small>${hoursHtml}</small></div></div>`);
   }
   const waHref=whatsapp?`https://wa.me/${whatsapp}`:"https://wa.me/";
-  cards.push(`<a class="contact-card contact-whatsapp" href="${waHref}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span><div><strong>WhatsApp</strong><small class="contact-number-ltr" dir="ltr"><bdi dir="ltr">${whatsapp?safeText(cfg.whatsappDisplay||cfg.phone||"ئۇچۇر يوللاش"):"WhatsApp ئارقىلىق ئالاقىلىشىش"}</bdi></small></div></a>`);
-  add("☎️","تېلېفون",cfg.phone,cfg.phone?`tel:${String(cfg.phone).replace(/[^+\d]/g,"")}`:"","",true);
-  add("📷","Instagram",cfg.instagram,cfg.instagramUrl||"","contact-instagram",true);
+  cards.push(`<a class="contact-card contact-whatsapp" href="${waHref}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true"></span><div><strong>WhatsApp</strong><small class="contact-number-ltr" dir="ltr"><bdi dir="ltr">${whatsapp?safeText(cfg.whatsappDisplay||cfg.phone||"ئۇچۇر يوللاش"):"WhatsApp ئارقىلىق ئالاقىلىشىش"}</bdi></small></div></a>`);
+  add("","تېلېفون",cfg.phone,cfg.phone?`tel:${String(cfg.phone).replace(/[^+\d]/g,"")}`:"","",true);
+  add("","Instagram",cfg.instagram,cfg.instagramUrl||"","contact-instagram",true);
   const photo=String(cfg.storePhoto||cfg.aboutPhoto||"").trim();
   if(photo&&!/[<>"']/.test(photo)){
     cards.push(`<figure class="contact-store-photo"><img src="${safeText(photo)}" alt="دۇكان رەسىمى" width="640" height="400" loading="lazy" decoding="async"></figure>`);
@@ -6554,9 +6570,9 @@ function homeCarouselCard(b,i=0){
   const authorHtml=authorName?`<div class="home-carousel-author">${escapeHtml(authorName)}</div>`:"";
   const bottom=isGroup
     ?`<span class="home-carousel-price">${seriesPriceMarkup(b)}</span><a class="home-carousel-cart" href="${href}">${SERIES_CARD_DETAIL}</a>`
-    :`<span class="home-carousel-price">${money(b.price)}</span>${cartButton(b,"🛒 سېۋەتكە","home-carousel-cart add-to-cart")}`;
+    :`<span class="home-carousel-price">${money(b.price)}</span>${cartButton(b,"سېۋەتكە","home-carousel-cart add-to-cart")}`;
   return `<article class="home-carousel-card${state?" "+state:""}">
-      ${isGroup?"":`<button type="button" class="home-carousel-fav favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش">♡</button>`}
+      ${isGroup?"":`<button type="button" class="home-carousel-fav favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش"></button>`}
       <a href="${href}" class="home-carousel-link">
         <div class="home-carousel-cover${state?" "+state:""}">${wrapCoverHtml(b,coverImgHtml(b,{width:320,height:460,loading,fetchpriority}))}</div>
       </a>
@@ -6639,7 +6655,7 @@ async function setupHomeCarousel(){
     const id=escapeAttr(b.id),href=escapeAttr(safeHref(b.href)),title=escapeHtml(b.title||"كىتاب");
     const authorName=storefrontAuthor(b);
     return `<article class="home-carousel-card home-carousel-gift-card">
-      <button type="button" class="home-carousel-fav favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش">♡</button>
+      <button type="button" class="home-carousel-fav favorite-button mini-heart" data-fav-id="${id}" aria-label="ياقتۇرۇش"></button>
       <a href="${href}" class="home-carousel-link">
         <div class="home-carousel-cover">${wrapCoverHtml(b,coverImgHtml(b,{width:320,height:460,loading}))}</div>
       </a>
@@ -7066,7 +7082,7 @@ function whenPublicHeaderScript(){
   });
 }
 function loadPublicHeader(){
-  if(document.querySelector("#cartItems,#favoritesList"))return Promise.resolve();
+  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return Promise.resolve();
   return whenPublicHeaderScript().then(()=>{
     if(window.KutadguPublicHeader&&typeof window.KutadguPublicHeader.ensure==="function")window.KutadguPublicHeader.ensure();
   }).catch(error=>console.warn(error));
@@ -7167,7 +7183,7 @@ function ensureCompactFilterCss(){
 }
 function loadPremiumUX(){
   ensureCompactFilterCss();
-  if(document.querySelector("#cartItems,#favoritesList"))return Promise.resolve();
+  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return Promise.resolve();
   if(!document.querySelector('link[data-kutadgu-premium-ux]')){
     const link=document.createElement("link");link.rel="stylesheet";link.href="/premium-ux.css?v=10";link.dataset.kutadguPremiumUx="1";document.head.appendChild(link);
   }
@@ -7278,7 +7294,7 @@ async function boot(){
   document.dispatchEvent(new CustomEvent("kutadgu:catalog-ready",{detail:{count:C.length}}));
   if(isBookDetailDocument())await settleBoot(savedWork);
   try{await loadPremiumUX()}catch(error){console.warn(error)}
-  if(document.querySelector("#cartItems,#favoritesList"))return;
+  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return;
   ensureCoverSystemCss();
   ensureStage4b2HomepageDiscoveryCss();
   ensurePremiumCartRowAlignmentCss();

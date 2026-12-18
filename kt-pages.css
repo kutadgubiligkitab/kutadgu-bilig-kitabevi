@@ -398,3 +398,39 @@ a.favorite-card-title:hover { color: var(--pg-lapis); text-decoration: underline
 
 /* Favorites needs the wider shelf width; the text pages keep the 760px card. */
 .kt-page-main.favorites-page { max-width: 1120px; }
+
+/* ---------- My books (my-books.html) ---------- */
+.mybooks-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 26px;
+}
+.mybooks-summary-card {
+  display: grid; gap: 2px; justify-items: center; text-align: center; padding: 16px 10px;
+  background: var(--pg-cream); border: 1px solid var(--pg-hair); color: var(--pg-ink); text-decoration: none;
+}
+.mybooks-summary-card strong { font-size: 24px; color: var(--pg-lapis); font-variant-numeric: tabular-nums; }
+.mybooks-summary-card small { font-size: 13px; color: var(--pg-muted); }
+a.mybooks-summary-link:hover { border-color: var(--pg-hair-strong); }
+
+.mybooks-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.mybooks-tabs button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  background: var(--pg-cream); border: 1px solid var(--pg-hair); color: var(--pg-ink);
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.mybooks-tabs button b { font-weight: 700; color: var(--pg-muted); font-variant-numeric: tabular-nums; }
+.mybooks-tabs button.is-active { background: var(--pg-lapis); border-color: var(--pg-lapis); color: #fff; }
+.mybooks-tabs button.is-active b { color: #fff; }
+
+.mybooks-section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.mybooks-section-head h2 { margin: 2px 0 0; font-size: 20px; color: var(--pg-ink); }
+.mybooks-kicker { font-size: 12px; color: var(--pg-muted); }
+.mybooks-result-count { font-size: 13px; color: var(--pg-muted); font-variant-numeric: tabular-nums; }
+.mybooks-empty { padding: 28px 20px; text-align: center; color: var(--pg-muted); background: var(--pg-cream); border: 1px solid var(--pg-hair); }
+.mybooks-content .catalog-loading-state { color: var(--pg-muted); font-size: 14px; padding: 24px 0; text-align: center; }
+
+@media (max-width: 560px) {
+  .mybooks-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

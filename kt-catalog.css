@@ -290,3 +290,16 @@
 @media (prefers-reduced-motion: reduce) {
   .kt-cat-covers.is-skeleton .kt-cover--skeleton { animation: none; }
 }
+
+/* Server-rendered crawl list: plain links in the initial HTML. The client catalog
+   replaces it with shelf rows as soon as it runs. */
+.kt-cat-ssr { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.kt-cat-ssr-item a {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 10px 14px; background: var(--cream); border: 1px solid rgba(176, 141, 60, 0.24);
+  color: var(--ink); text-decoration: none;
+}
+.kt-cat-ssr-item a:hover { color: var(--lapis); }
+.kt-cat-ssr-title { font-weight: 700; }
+.kt-cat-ssr-author { color: var(--ink-2, #7A7268); font-size: 14px; }
+.kt-cat-ssr-price { color: var(--lapis); font-weight: 700; margin-inline-start: auto; font-variant-numeric: tabular-nums; }

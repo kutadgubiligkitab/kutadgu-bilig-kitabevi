@@ -45,9 +45,9 @@
 
   function badges(book){
     const items=[];
-    if(book.isNew===true)items.push("🆕 يېڭى");
-    if(book.isBestSeller===true)items.push("🔥 كۆپ سېتىلغان");
-    if(!items.length&&(book.isRecommended===true||book.isFeatured===true))items.push("⭐ تەۋسىيە");
+    if(book.isNew===true)items.push("يېڭى");
+    if(book.isBestSeller===true)items.push("كۆپ سېتىلغان");
+    if(!items.length&&(book.isRecommended===true||book.isFeatured===true))items.push("تەۋسىيە");
     return items.slice(0,2).map(label=>`<span>${label}</span>`).join("");
   }
 
@@ -126,7 +126,7 @@
     const id=escapeHtml(book.id);
     if(isSeriesCard(book))return seriesCompactCard(book,src,id);
     return `<article class="premium-book-card" data-premium-book-id="${id}">
-      <button type="button" class="premium-card-favorite" data-premium-favorite="${id}" aria-label="ياقتۇرۇش" aria-pressed="false">♡</button>
+      <button type="button" class="premium-card-favorite" data-premium-favorite="${id}" aria-label="ياقتۇرۇش" aria-pressed="false"></button>
       <a class="premium-card-link" href="${escapeHtml(bookHref(book))}">
         <span class="premium-card-cover"><img src="${src}" data-cover-src="${src}" data-cover-book="${id}" alt="${escapeHtml(book.title)} كىتاب مۇقاۋىسى" loading="lazy" decoding="async"></span>
         ${badges(book)?`<span class="premium-card-badges">${badges(book)}</span>`:""}
@@ -134,7 +134,7 @@
         <small>${escapeHtml(book.author||"—")}</small>
         <span class="premium-card-price">${money(book.price)}</span>
       </a>
-      <button type="button" class="premium-card-cart" data-premium-cart="${id}">🛒 سېۋەتكە</button>
+      <button type="button" class="premium-card-cart" data-premium-cart="${id}">سېۋەتكە</button>
     </article>`;
   }
 
@@ -161,13 +161,13 @@
     });
     scope.querySelectorAll("[data-premium-favorite]").forEach(button=>{
       const active=!!window.kutadguShop?.favHas?.(button.dataset.premiumFavorite);
-      button.classList.toggle("is-favorite",active);button.textContent=active?"♥":"♡";button.setAttribute("aria-pressed",active?"true":"false");
+      button.classList.toggle("is-favorite",active);button.textContent=active?"":"";button.setAttribute("aria-pressed",active?"true":"false");
     });
     scope.querySelectorAll("[data-premium-cart]").forEach(button=>button.onclick=()=>window.kutadguShop?.add?.(button.dataset.premiumCart));
     scope.querySelectorAll("[data-premium-favorite]").forEach(button=>button.onclick=()=>{
       window.kutadguShop?.toggleFav?.(button.dataset.premiumFavorite);
       button.classList.toggle("is-favorite");
-      button.textContent=button.classList.contains("is-favorite")?"♥":"♡";
+      button.textContent=button.classList.contains("is-favorite")?"":"";
       button.setAttribute("aria-pressed",button.classList.contains("is-favorite")?"true":"false");
     });
   }
@@ -285,7 +285,7 @@
   function wizardMarkup(groups){
     return `<div class="premium-wizard" id="premiumWizard" hidden>
       <div class="premium-wizard-progress"><span class="is-active">1</span><span>2</span><span>3</span></div>
-      <div class="premium-wizard-step" data-wizard-step="1"><h3>1. قايسى تۈرنى خالايسىز؟</h3><div>${groups.map(group=>`<button type="button" data-wizard-group="${escapeHtml(group.id)}">${escapeHtml(group.icon||"📚")} ${escapeHtml(group.label)}</button>`).join("")}</div></div>
+      <div class="premium-wizard-step" data-wizard-step="1"><h3>1. قايسى تۈرنى خالايسىز؟</h3><div>${groups.map(group=>`<button type="button" data-wizard-group="${escapeHtml(group.id)}">${escapeHtml(group.icon||"")} ${escapeHtml(group.label)}</button>`).join("")}</div></div>
       <div class="premium-wizard-step" data-wizard-step="2" hidden><h3>2. قانداق كىتاب ئىزدەۋاتىسىز؟</h3><div><button type="button" data-wizard-style="story">رومان ۋە ھېكايە</button><button type="button" data-wizard-style="knowledge">بىلىم ۋە دەرسلىك</button><button type="button" data-wizard-style="children">بالىلار ئۈچۈن</button><button type="button" data-wizard-style="all">ھەممىسى</button></div></div>
       <div class="premium-wizard-step" data-wizard-step="3" hidden><h3>3. باھا دائىرىسى</h3><div><button type="button" data-wizard-price="0-200">200 ₺ غىچە</button><button type="button" data-wizard-price="201-300">201–300 ₺</button><button type="button" data-wizard-price="301-999999">300 ₺ دىن يۇقىرى</button><button type="button" data-wizard-price="all">باھا چەكلىمىسى يوق</button></div></div>
       <div class="premium-wizard-results" id="premiumWizardResults" aria-live="polite"></div>
@@ -409,7 +409,7 @@
     const cats=[...new Set(catalog().map(book=>book.category).filter(Boolean))].slice(0,4);
     return `<div class="smart-empty-actions">
       <p>سۈزگۈچنى تازىلاپ قايتا سىناڭ ياكى يېقىن تۈرلەرنى كۆرۈڭ.</p>
-      <div><button type="button" data-empty-reset>↺ سۈزگۈچنى تازىلاش</button>${cats.map(cat=>`<button type="button" data-empty-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join("")}<a href="${whatsapp}" target="_blank" rel="noopener noreferrer">💬 WhatsApp ئارقىلىق سوراش</a></div>
+      <div><button type="button" data-empty-reset>↺ سۈزگۈچنى تازىلاش</button>${cats.map(cat=>`<button type="button" data-empty-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join("")}<a href="${whatsapp}" target="_blank" rel="noopener noreferrer">WhatsApp ئارقىلىق سوراش</a></div>
       <h3>كۆپ تاللىنىدىغان كىتابلار</h3>
       <div class="premium-book-grid premium-empty-books">${recommended(4).map(compactCard).join("")}</div>
     </div>`;
@@ -439,7 +439,7 @@
       const mobileToggle=panel.previousElementSibling&&panel.previousElementSibling.classList.contains("mobile-filter-toggle")?panel.previousElementSibling:null;
       const mobileOwned=panel.dataset.mobileCollapsible==="1"||panel.classList.contains("mobile-collapsible");
       const open=!!(mobileOwned&&panel.classList.contains("is-open")&&!panel.classList.contains("is-collapsed"));
-      const toggle=document.createElement("button");toggle.type="button";toggle.className="premium-filter-toggle";toggle.textContent="⚙️ سۈزگۈچلەرنى ئېچىش / يىغىش";toggle.setAttribute("aria-expanded",open?"true":"false");
+      const toggle=document.createElement("button");toggle.type="button";toggle.className="premium-filter-toggle";toggle.textContent="سۈزگۈچلەرنى ئېچىش / يىغىش";toggle.setAttribute("aria-expanded",open?"true":"false");
       panel.before(toggle);
       if(!open)panel.classList.add("is-collapsed");
       toggle.onclick=()=>{
@@ -473,7 +473,7 @@
       const books=[...catalog().filter(book=>!already.has(book.id)&&book.category===current.category),...catalog().filter(book=>!already.has(book.id)&&book.category!==current.category)].slice(0,4);
       if(books.length){
         const section=document.createElement("section");section.className="detail-extra-section";section.dataset.peopleAlsoViewed="1";
-        section.innerHTML=`<div class="detail-section-heading"><div><span class="detail-section-kicker">📖 تۈرىگە ئاساسەن تاللاندى</span><h2>بۇ كىتابنى كۆرگەنلەر يەنە...</h2></div></div><div class="premium-book-grid">${books.map(compactCard).join("")}</div>`;
+        section.innerHTML=`<div class="detail-section-heading"><div><span class="detail-section-kicker">تۈرىگە ئاساسەن تاللاندى</span><h2>بۇ كىتابنى كۆرگەنلەر يەنە...</h2></div></div><div class="premium-book-grid">${books.map(compactCard).join("")}</div>`;
         extras.appendChild(section);bindCards(section);
       }
     }

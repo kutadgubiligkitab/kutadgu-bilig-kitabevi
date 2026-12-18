@@ -445,7 +445,7 @@ async function handleDynamicCategory(request, env, deps, slug) {
   if (redirect) return redirect;
   const category = directCategory(directory, slug);
   if (!category) return brandedNotFound(request, env, deps);
-  const templateResponse = await readAsset(request, env, deps, "/universal.html");
+  const templateResponse = await readAsset(request, env, deps, "/" + listing.CATALOG_TEMPLATE);
   const template = templateResponse && templateResponse.status === 200 ? await templateResponse.text() : "";
   if (!template) {
     return textResponse(503, method === "HEAD" ? null : listing.failureDocument(""), env, {
@@ -487,7 +487,7 @@ async function handleCategory(request, env, deps, route) {
       "X-Robots-Tag": "noindex, follow"
     }, undefined, hostOf(request));
   }
-  const templateResponse = await readAsset(request, env, deps, "/" + slug + ".html");
+  const templateResponse = await readAsset(request, env, deps, "/" + listing.CATALOG_TEMPLATE);
   const template = templateResponse && templateResponse.status === 200 ? await templateResponse.text() : "";
   if (!template) {
     return textResponse(503, method === "HEAD" ? null : listing.failureDocument(""), env, {
