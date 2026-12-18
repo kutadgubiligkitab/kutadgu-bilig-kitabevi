@@ -709,6 +709,60 @@ html[data-theme="night"] {
   unicode-bidi: isolate;
 }
 
+/* ---------- Gift shelf (kt-gift-shelf.js): free books, so no price and no cart ---------- */
+.kt-gift-label {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.kt-gift-request {
+  display: block;
+  margin: 6px auto 0;
+  padding: 4px 10px;
+  border: 1px solid rgb(176 141 60 / 0.28);
+  border-radius: 999px;
+  background: #FBF9F5;
+  color: var(--lapis);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+html[data-theme="night"] .kt-gift-request { background: var(--field); }
+
+.kt-gift-request:disabled { opacity: 0.6; cursor: default; }
+
+.kt-gift-request:focus-visible,
+.kt-gift-cover:focus-visible {
+  outline: 2px solid var(--lapis);
+  outline-offset: 2px;
+}
+
+#shelfGiftsStage .shop-section-empty {
+  padding: 18px 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+#shelfGiftsStage .shop-section-empty p { margin: 0; }
+
+#shelfGiftsStage .shop-section-empty a,
+#shelfGiftsStage [data-gift-retry] {
+  color: var(--lapis);
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 /* ---------- Footer ---------- */
 
 .kt-footer {
