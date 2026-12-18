@@ -2,6 +2,10 @@
 "use strict";
 const $=s=>document.querySelector(s);
 const api=()=>window.KutadguMember;
+function catalogBooksHref(){
+  const host=String(location.hostname||"");
+  return (/\.pages\.dev$/i.test(host)||host==="localhost"||host==="127.0.0.1")?"books.html":"/books";
+}
 const statusLabels={prepared:"تەييارلاندى",confirmed:"جەزملەشتۈرۈلدى",processing:"تەييارلىنىۋاتىدۇ",shipped:"كارگوغا بېرىلدى",completed:"تاماملاندى",cancelled:"بىكار قىلىندى"};
 let accountRenderSeq=0;
 let paintedUserId="";
@@ -152,7 +156,7 @@ async function renderOrders(token){
     const orders=await api().getOrders();
     if(!isCurrentAccountRender(token))return;
     $("#memberOrders").textContent=orders.length;
-    if(!orders.length){host.innerHTML='<div class="account-empty">ھازىرچە زاكاز تارىخى يوق.<br><a href="index.html#books">كىتاب كۆرۈش →</a></div>';return}
+    if(!orders.length){host.innerHTML='<div class="account-empty">ھازىرچە زاكاز تارىخى يوق.<br><a href="${esc(catalogBooksHref())}">كىتاب كۆرۈش</a></div>';return}
     host.innerHTML=orders.map(order=>{
       const items=Array.isArray(order.items)?order.items:[];
       return `<article class="member-order">
@@ -253,7 +257,7 @@ async function init(){
     try{
       const data=await api().signUp({email:$("#signupEmail").value.trim(),password:p1,fullName:$("#signupName").value.trim()});
       if(data.session)await renderMember();
-      else{authTabChosen=true;switchTab("login");$("#loginEmail").value=$("#signupEmail").value.trim();showStatus($("#authStatus"),"✅ ئەزالىق قۇرۇلدى. ئېلخەتتىكى جەزملەشتۈرۈش ئۇلانمىسىنى بېسىپ ئاندىن كىرىڭ.","ok")}
+      else{authTabChosen=true;switchTab("login");$("#loginEmail").value=$("#signupEmail").value.trim();showStatus($("#authStatus"),"ئەزالىق قۇرۇلدى. ئېلخەتتىكى جەزملەشتۈرۈش ئۇلانمىسىنى بېسىپ ئاندىن كىرىڭ.","ok")}
     }catch(err){showStatus($("#authStatus"),"ئەزالىق ئېچىش مەغلۇپ بولدى: "+(err.message||err),"error")}
     finally{setBusy(form,false)}
   });
@@ -261,7 +265,7 @@ async function init(){
   $("#forgotPassword").onclick=async()=>{
     const email=$("#loginEmail").value.trim();
     if(!email){showStatus($("#authStatus"),"ئاۋۋال ئېلخەت ئادرېسىڭىزنى كىرگۈزۈڭ.","warn");$("#loginEmail").focus();return}
-    try{await api().resetPassword(email,"account");showStatus($("#authStatus"),"✅ پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى.","ok")}
+    try{await api().resetPassword(email,"account");showStatus($("#authStatus"),"پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى.","ok")}
     catch(err){showStatus($("#authStatus"),"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error")}
   };
 
@@ -273,7 +277,7 @@ async function init(){
     e.preventDefault();const form=e.currentTarget;clearStatus($("#profileStatus"));setBusy(form,true,"ساقلىنىۋاتىدۇ...");
     try{
       await api().updateProfile({full_name:$("#profileName").value,phone:$("#profilePhone").value,country:$("#profileCountry").value,city:$("#profileCity").value,address:$("#profileAddress").value});
-      showStatus($("#profileStatus"),"✅ ئارخىپىڭىز ساقلاندى.","ok");await renderMember();
+      showStatus($("#profileStatus"),"ئارخىپىڭىز ساقلاندى.","ok");await renderMember();
     }catch(err){showStatus($("#profileStatus"),"ساقلاش مەغلۇپ بولدى: "+(err.message||err),"error")}
     finally{setBusy(form,false)}
   });
