@@ -477,3 +477,6 @@ body.kt-lightbox-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .kt-lb-prev, .kt-lb-next { transition: none; }
 }
+
+/* Book page cart button, "already in cart": solid lapis with a check mark. */
+#ktAddCart.is-on { display: inline-flex; align-items: center; gap: 8px; }

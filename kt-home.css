@@ -1065,7 +1065,19 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   fill: none; stroke: #1F3A5F; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.kt-shelf-btn--fav.is-favorite svg { fill: #1F3A5F; }
+/* Already in the cart / saved: solid lapis with a white icon (check mark for the cart). */
+.kt-shelf-btn.is-on,
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn.is-on,
+.kt-shelf-touch .kt-shelf-btn.is-on { background: #1F3A5F; border-color: #1F3A5F; color: #FFFFFF; }
+.kt-shelf-btn.is-on:hover { border-color: #1F3A5F; }
+.kt-shelf-btn.is-on svg,
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn.is-on svg { stroke: #FFFFFF; }
+.kt-shelf-btn--fav.is-on svg,
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn--fav.is-on svg { fill: #FFFFFF; }
+.kt-shelf-btn .kt-check { opacity: 0; }
+.kt-shelf-btn--cart.is-on .kt-check { opacity: 1; }
+/* A marked control keeps its group visible on desktop, so the state shows without hover. */
+.kt-shelf-frame > .kt-shelf-actions.has-on { opacity: 1; pointer-events: auto; }
 .kt-shelf-btn:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
 
 /* Frame: the cover's own size; the desktop controls are anchored to its top-left corner. */

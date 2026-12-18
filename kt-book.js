@@ -187,6 +187,52 @@
     return now;
   }
 
+  /* "Already in cart" state: solid lapis with a check mark. Clicking again removes the book. */
+  var outOfStock = false;
+
+  function notify(text) {
+    if (shopReady() && typeof window.kutadguShop.toast === "function") window.kutadguShop.toast(text);
+  }
+
+  function removeFromCart(id) {
+    if (!shopReady() || typeof window.kutadguShop.remove !== "function") return;
+    window.kutadguShop.remove(id);
+    notify("سېۋەتتىن ئېلىندى");
+    setMessage("كىتاب سېۋەتتىن ئېلىندى.");
+  }
+
+  function checkIcon() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.style.fill = "none";
+    svg.style.stroke = "currentColor";
+    svg.style.strokeWidth = "2";
+    svg.style.strokeLinecap = "round";
+    svg.style.strokeLinejoin = "round";
+    svg.style.flex = "0 0 auto";
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M5 12.5l4.2 4.2L19 7");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function paintCartButton(id) {
+    var btn = $("#ktAddCart");
+    if (!btn || btn.hidden) return;
+    var on = inCart(id);
+    btn.classList.toggle("is-on", on);
+    btn.disabled = outOfStock && !on;
+    btn.setAttribute("aria-label", on ? "سېۋەتتە بار" : "سېۋەتكە قوشۇش");
+    btn.textContent = "";
+    if (on) btn.appendChild(checkIcon());
+    btn.appendChild(document.createTextNode(on ? "سېۋەتتە بار" : "سېۋەتكە قوشۇش"));
+  }
+
   function wireWhatsapp(id, row) {
     var link = $("#ktWhatsapp");
     if (!link) return;
@@ -249,8 +295,18 @@
     var add = $("#ktAddCart");
     if (add) {
       add.hidden = false;
-      add.disabled = state === "out";
-      add.addEventListener("click", function () { addToCart(id); });
+      outOfStock = state === "out";
+      paintCartButton(id);
+      add.addEventListener("click", function () {
+        if (inCart(id)) removeFromCart(id);
+        else addToCart(id);
+        paintCartButton(id);
+      });
+      /* Keep the button in step with the cart changed elsewhere (shelves, other tabs). */
+      window.addEventListener("storage", function () { paintCartButton(id); });
+      document.addEventListener("click", function () {
+        window.setTimeout(function () { paintCartButton(id); }, 0);
+      }, true);
     }
 
     var wa = $("#ktWhatsapp");

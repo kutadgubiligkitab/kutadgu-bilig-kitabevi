@@ -16,7 +16,7 @@
   "use strict";
 
   var CART_SVG =
-    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.2 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L20.6 8H6.3"/><circle cx="9.6" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/></svg>';
+    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.2 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L20.6 8H6.3"/><circle cx="9.6" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/><path class="kt-check" d="M14.2 6.2l1.8 1.8 3.4-3.6"/></svg>';
   var HEART_SVG =
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
 
@@ -46,7 +46,7 @@
     btn.addEventListener("click", function (event) {
       event.preventDefault();
       event.stopPropagation();
-      if (kind === "cart") addToCart(id);
+      if (kind === "cart") toggleCart(id);
       else toggleFavorite(id);
     });
     return btn;
@@ -118,21 +118,34 @@
     ids.forEach(function (id) {
       var book = api.find(id);
       var canBuy = !!(book && api.stockInfo(book).canBuy);
-      if (canBuy) return;
+      if (canBuy || api.cartHas(id)) return;
       document.querySelectorAll("[data-shelf-cart=\"" + id + "\"]").forEach(function (btn) {
         btn.remove();
       });
     });
   }
 
-  function syncHearts() {
+  function setOn(btn, on, onLabel, offLabel) {
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-label", on ? onLabel : offLabel);
+    btn.setAttribute("title", on ? onLabel : offLabel);
+    if (btn.getAttribute("data-shelf-fav") !== null) btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  /* Every shelf control shows its state: cart = in the cart, heart = saved. */
+  function syncStates() {
     var api = shop();
+    document.querySelectorAll("[data-shelf-cart]").forEach(function (btn) {
+      var on = !!(api && api.cartHas && api.cartHas(btn.getAttribute("data-shelf-cart")));
+      setOn(btn, on, "سېۋەتتە بار", "سېۋەتكە قوشۇش");
+    });
     document.querySelectorAll("[data-shelf-fav]").forEach(function (btn) {
-      var id = btn.getAttribute("data-shelf-fav");
-      var saved = !!(api && api.favHas && api.favHas(id));
-      btn.classList.toggle("is-favorite", saved);
-      btn.setAttribute("aria-pressed", saved ? "true" : "false");
-      btn.setAttribute("aria-label", saved ? "ياقتۇرغانلاردىن چىقىرىش" : "ياقتۇرۇش");
+      var on = !!(api && api.favHas && api.favHas(btn.getAttribute("data-shelf-fav")));
+      setOn(btn, on, "ياقتۇرغانلاردىن چىقىرىش", "ياقتۇرۇش");
+    });
+    /* A group with a marked control stays visible on desktop, without hover. */
+    document.querySelectorAll(".kt-shelf-actions, .kt-shelf-touch").forEach(function (group) {
+      group.classList.toggle("has-on", !!group.querySelector(".is-on"));
     });
   }
 
@@ -170,16 +183,32 @@
   function addToCart(id) {
     ready(id).then(function (api) {
       if (!api) return;
-      if (api.cartHas(id)) {
-        notify("بۇ كىتاب سېۋەتتە بار");
-        return;
-      }
-      var book = api.find(id);
-      if (!book) {
+      if (api.cartHas(id)) return;
+      if (!api.find(id)) {
         notify("كىتاب سېۋەتكە قوشۇلمىدى. بەتنى يېڭىلاپ قايتا سىناڭ.");
         return;
       }
       api.add(id, 1);
+      syncStates();
+      paintBadges();
+    });
+  }
+
+  /* Clicking an "already in cart" control removes the book; it never adds a second copy. */
+  function toggleCart(id) {
+    ready(id).then(function (api) {
+      if (!api) return;
+      if (api.cartHas(id)) {
+        api.remove(id);
+        notify("سېۋەتتىن ئېلىندى");
+      } else {
+        if (!api.find(id)) {
+          notify("كىتاب سېۋەتكە قوشۇلمىدى. بەتنى يېڭىلاپ قايتا سىناڭ.");
+          return;
+        }
+        api.add(id, 1);
+      }
+      syncStates();
       paintBadges();
     });
   }
@@ -187,8 +216,10 @@
   function toggleFavorite(id) {
     ready(id).then(function (api) {
       if (!api) return;
+      var wasSaved = !!api.favHas(id);
       api.toggleFav(id);
-      syncHearts();
+      if (wasSaved && !api.favHas(id)) notify("ساقلانغانلاردىن ئېلىندى");
+      syncStates();
     });
   }
 
@@ -201,7 +232,7 @@
       if (!ids.length) return;
       ready(ids).then(function () {
         applyStock(ids);
-        syncHearts();
+        syncStates();
       });
     });
   }
@@ -218,9 +249,9 @@
       var observer = new MutationObserver(function () { scheduleDecorate(); });
       observer.observe(document.body, { childList: true, subtree: true });
     }
-    window.addEventListener("storage", function () { syncHearts(); paintBadges(); });
+    window.addEventListener("storage", function () { syncStates(); paintBadges(); });
     document.addEventListener("click", function () {
-      window.setTimeout(function () { syncHearts(); paintBadges(); }, 0);
+      window.setTimeout(function () { syncStates(); paintBadges(); }, 0);
     });
   }
 
