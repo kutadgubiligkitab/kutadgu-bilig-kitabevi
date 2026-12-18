@@ -8,6 +8,13 @@ const FIXTURE_BOOK = {
   searchToken: "پاكىز ئۇنىۋېرسال"
 };
 
+// Static preview hosts (*.pages.dev, localhost, 127.0.0.1) have no /book/<id> rewrite, so book links
+// there open the shell with ?id=. Production keeps /book/<id>. The rule is the same as kt-home.js / kt-catalog.js.
+const PREVIEW_HOST_RE = /^(?:127\.0\.0\.1|localhost)$|\.pages\.dev$/i;
+function bookPathFor(id, baseURL) {
+  return PREVIEW_HOST_RE.test(new URL(baseURL).hostname) ? `/book-shell.html?id=${id}` : `/book/${id}`;
+}
+
 async function installCleanUrlFixtures(page) {
   await H.installReadSafeNetwork(page);
   await H.installCategoryDirectoryFixture(page);
@@ -214,16 +221,16 @@ test.describe("book clean URLs", () => {
     const hrefs = await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href") || ""));
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {
-      expect(href, href).toMatch(/^\/(?:book\/\d+|(?:series|volume-group)\/[^/?#]+)$/);
+      expect(href, href).toMatch(/^\/(?:book\/\d+|book-shell\.html\?id=\d+|(?:series|volume-group)\/[^/?#]+)$/);
       expect(href, href).not.toMatch(/book\.html/);
     }
-    expect(hrefs.some((href) => /^\/book\/\d+$/.test(href))).toBe(true);
+    expect(hrefs.some((href) => /^\/(?:book\/\d+|book-shell\.html\?id=\d+)$/.test(href))).toBe(true);
 
     await page.locator("#searchInput").fill(book.searchToken);
     await page.locator("#searchButton").click();
     await page.waitForSelector(".advanced-search-result, .advanced-search-summary", { timeout: 45_000 });
     const searchHref = await page.locator(`.advanced-search-result[data-live-book-id="${book.id}"] a`).first().getAttribute("href");
-    expect(searchHref).toBe(`/book/${book.id}`);
+    expect(searchHref).toBe(bookPathFor(book.id, test.info().project.use.baseURL));
   });
 
   test("F nested /book/{id} assets load from site root", async ({ page }) => {
@@ -324,20 +331,22 @@ test.describe("book clean URLs — responsive", () => {
   });
 
   for (const vp of VIEWPORTS) {
-    test(`${vp.name} homepage/category/search cards open /book/{id} without overflow`, async ({ page }) => {
+    test(`${vp.name} homepage/category/search cards open the book without overflow`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       const book = FIXTURE_BOOK;
 
       await H.openFresh(page, "/");
-      const homeCard = page.locator(`.home-feature-card a[href="/book/${book.id}"]`).first();
+      const baseURL = test.info().project.use.baseURL;
+      const bookPath = bookPathFor(book.id, baseURL);
+      const homeCard = page.locator(`.home-feature-card a[href="${bookPath}"]`).first();
       await expect(homeCard).toBeVisible({ timeout: 30_000 });
       const homeHref = await homeCard.getAttribute("href");
-      expect(homeHref).toBe(`/book/${book.id}`);
+      expect(homeHref).toBe(bookPath);
       expect(homeHref).not.toMatch(/book\.html/);
       await homeCard.click();
       await H.waitForShop(page);
-      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+$/);
+      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/(?:book\/\d+|book-shell\.html)$/);
       expect(page.url()).not.toMatch(/book\.html/);
       await H.waitForDetailTitle(page);
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
@@ -345,15 +354,17 @@ test.describe("book clean URLs — responsive", () => {
       expect(hiddenHome.htmlHidden).toBe(false);
       expect(hiddenHome.vis).not.toBe("hidden");
 
+      // Legacy category routes redirect to the catalog filter (confirmed redirect decision).
       await H.openFresh(page, "/universal");
-      expect(new URL(page.url()).pathname).toBe("/universal");
-      const catCard = page.locator(`.book-card a[href="/book/${book.id}"]`).first();
+      expect(new URL(page.url()).pathname).toBe("/books");
+      expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
+      const catCard = page.locator(`.book-card a[href="${bookPath}"]`).first();
       await expect(catCard).toBeVisible({ timeout: 30_000 });
       const catHref = await catCard.getAttribute("href");
-      expect(catHref).toBe(`/book/${book.id}`);
+      expect(catHref).toBe(bookPath);
       await catCard.click();
       await H.waitForShop(page);
-      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+$/);
+      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/(?:book\/\d+|book-shell\.html)$/);
       await H.waitForDetailTitle(page);
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
 
