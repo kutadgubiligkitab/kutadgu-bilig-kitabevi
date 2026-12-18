@@ -129,8 +129,10 @@ test("Admin card is separate from book CRUD with Uyghur labels", () => {
   assert.match(adminHtml, /id="announceSaveBtn"/);
   assert.match(adminHtml, /id="maintenanceToggleBtn"/);
   assert.match(adminHtml, /ئېلان بالدىقى/);
-  assert.match(adminHtml, /admin\.js\?v=136/);
-  assert.match(adminHtml, /admin\.css\?v=83/);
+  // Versioned asset pins are checked by scripts/ci-asset-pin-preflight.js (one pin per asset everywhere);
+  // this test only requires that the pins exist, so it does not break on every release.
+  assert.match(adminHtml, /admin\.js\?v=\d+/);
+  assert.match(adminHtml, /admin\.css\?v=\d+/);
   assert.match(adminJs, /from\("store_announcements"\)\.insert/);
   assert.match(adminJs, /from\("store_announcements"\)\.update/);
   assert.match(adminJs, /from\("store_announcements"\)\.delete/);
