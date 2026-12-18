@@ -1,0 +1,43 @@
+/*
+  kt-header-badges.js — the saved-books count on the header heart.
+
+  Reads the same favorites key shop.js writes (kutadgu-favorites-v1) and paints every
+  [data-fav-count] badge. Repaints on storage events and after any click, because the
+  favorite toggles (shelf, book page, favorites, my-books) write to localStorage in the
+  same tab. Hidden when the count is 0.
+*/
+(function () {
+  "use strict";
+
+  var FAV_KEY = "kutadgu-favorites-v1";
+
+  function savedCount() {
+    try {
+      var list = JSON.parse(localStorage.getItem(FAV_KEY));
+      if (!Array.isArray(list)) return 0;
+      var seen = {};
+      var n = 0;
+      list.forEach(function (item) {
+        var key = String(item == null ? "" : item).trim();
+        if (key && !seen[key]) { seen[key] = true; n += 1; }
+      });
+      return n;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function paint() {
+    var n = savedCount();
+    document.querySelectorAll("[data-fav-count]").forEach(function (badge) {
+      badge.hidden = n <= 0;
+      badge.textContent = String(n);
+    });
+  }
+
+  window.addEventListener("storage", paint);
+  document.addEventListener("click", function () { window.setTimeout(paint, 0); }, true);
+  document.addEventListener("kutadgu:favorites-changed", paint);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paint);
+  else paint();
+})();

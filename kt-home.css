@@ -255,7 +255,8 @@ ul, ol { list-style: none; }
   }
 }
 
-.kt-cart-count {
+.kt-cart-count,
+.kt-fav-count {
   position: absolute;
   top: 2px;
   inset-inline-end: 0;
@@ -270,10 +271,12 @@ ul, ol { list-style: none; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.kt-cart-count[hidden] { display: none; }
+.kt-cart-count[hidden],
+.kt-fav-count[hidden] { display: none; }
 /* Header cart: the count sits on the top corner of the cart glyph (its start
    side, which is the right edge in RTL), clear of the «سېۋەت» label. */
-.kt-actions .kt-cart-count { inset-inline-end: auto; inset-inline-start: 4px; top: 2px; }
+.kt-actions .kt-cart-count,
+.kt-actions .kt-fav-count { inset-inline-end: auto; inset-inline-start: 4px; top: 2px; }
 
 /* ---------- Layout ---------- */
 
