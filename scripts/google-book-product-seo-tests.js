@@ -385,10 +385,11 @@ async function run() {
     assert.strictEqual(after["@graph"][0].name, before["@graph"][0].name);
   });
 
-  await test("19-20 sitemap keeps active canonical books once and drops inactive, private, and legacy URLs", () => {
+  await test("19-20 sitemap keeps active canonical books once and drops inactive, private, and legacy URLs", async () => {
     const robots = fs.readFileSync(path.join(root, "robots.txt"), "utf8");
     const indexXml = fs.readFileSync(path.join(root, "sitemap.xml"), "utf8");
-    const pagesXml = fs.readFileSync(path.join(root, "sitemap-pages.xml"), "utf8");
+    // sitemap-pages.xml is generated from current data by api/sitemap-pages (no static copy).
+    const pagesXml = await sitemap.buildPagesSitemapXml(async () => new Response("[]", { status: 200, headers: { "content-range": "0-0/0" } }));
     assert.match(robots, /Sitemap:\s*https:\/\/www\.kutadgubilik\.com\/sitemap\.xml/);
     assert.match(indexXml, /https:\/\/www\.kutadgubilik\.com\/sitemap-pages\.xml/);
     assert.match(indexXml, /https:\/\/www\.kutadgubilik\.com\/sitemap-books\.xml/);
