@@ -100,12 +100,13 @@
 .cart-item:last-child { border-bottom: 0; }
 
 .cart-item-cover {
+  position: relative;
   width: 96px;
   aspect-ratio: 1 / 1.45;
   border-radius: 2px;
   overflow: hidden;
   background: var(--cart-ivory);
-  box-shadow: 0 2px 6px rgba(30, 27, 24, 0.12);
+  box-shadow: var(--cover-shadow);
 }
 .cart-item-cover .cover-stock-wrap {
   display: block;

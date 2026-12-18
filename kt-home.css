@@ -24,6 +24,10 @@
   --ink-3: #776C63;
   --muted: #776D63;
   --gold-ink: #876A22;
+  --cover-edge: rgb(var(--ink-rgb) / 0.14);
+  --cover-spine: rgb(var(--ink-rgb) / 0.09);
+  --cover-shadow: 0 1px 2px rgb(var(--ink-rgb) / 0.18), 0 6px 14px rgb(var(--ink-rgb) / 0.16);
+  --cover-shadow-hover: 0 2px 3px rgb(var(--ink-rgb) / 0.2), 0 22px 24px -10px rgb(var(--ink-rgb) / 0.26);
   --lapis: #1F3A5F;
   --lapis-fill: #1F3A5F;
   --lapis-fill-hover: #18304F;
@@ -64,6 +68,10 @@ html[data-theme="night"] {
   --ink-2: #CFC5B4;
   --ink-3: #9A9083;
   --gold-ink: #B08D3C;
+  --cover-edge: rgb(var(--ink-rgb) / 0.10);
+  --cover-spine: rgb(0 0 0 / 0.14);
+  --cover-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 8px 18px rgb(0 0 0 / 0.46);
+  --cover-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.55), 0 26px 30px -10px rgb(0 0 0 / 0.6);
   --muted: #A89E8F;
   --lapis: #8FB3DD;
   --lapis-fill: #2E5482;
@@ -460,6 +468,26 @@ ul, ol { list-style: none; }
   color: var(--gold-ink);
 }
 
+/* ---------- Cover edge (one treatment for every cover) ----------
+   A hairline edge and a gentle shade on the right-hand (binding) edge, drawn as an
+   overlay so the image itself is never changed and no layout moves. Light covers
+   separate from the ivory ground because of the edge and the shadow. */
+.kt-cover::after,
+.favorite-cover::after,
+.cart-item-cover::after,
+html body.kt-book-body .kt-book-cover .book-cover-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--cover-edge);
+  background: linear-gradient(to right, transparent calc(100% - 8px), var(--cover-spine) 100%);
+}
+/* The large book-page cover sits inside a padded frame: the overlay matches the image. */
+html body.kt-book-body .kt-book-cover .book-cover-box::after { inset: 8px; }
+
 /* ---------- Shelves ---------- */
 
 .kt-shelf-group { margin-bottom: 48px; }
@@ -550,7 +578,7 @@ ul, ol { list-style: none; }
   aspect-ratio: 1 / 1.45;
   overflow: hidden;
   background: var(--ph-3);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 12px 10px -9px rgba(30, 27, 24, 0.6);
+  box-shadow: var(--cover-shadow);
   border-radius: 2px;
 }
 .kt-cover img {
@@ -867,7 +895,7 @@ ul, ol { list-style: none; }
     width: var(--cover-w);
     margin-inline: auto;
     border-radius: 2px;
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 14px 14px -12px rgba(30, 27, 24, 0.6);
+    box-shadow: var(--cover-shadow);
   }
   .kt-cover--blank { background: linear-gradient(180deg, var(--ph-1), var(--ph-2)); }
   .kt-meta-item { display: flex; flex-direction: column; }
@@ -997,18 +1025,18 @@ html body.kt-book-body .kt-book-cover .book-cover-box {
   .kt-cover:hover,
   .favorite-cover:hover {
     transform: translateY(-8px);
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 24px 22px -14px rgba(30, 27, 24, 0.62);
+    box-shadow: var(--cover-shadow-hover);
   }
   /* Book detail hero: a gentler lift. */
   html body.kt-book-body .kt-book-cover .book-cover-box:hover {
     transform: translateY(-4px);
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05), 0 30px 34px -18px rgba(45, 28, 16, 0.62) !important;
+    box-shadow: var(--cover-shadow-hover) !important;
   }
 }
 .kt-cover:focus-visible,
 .favorite-cover:focus-visible {
   transform: translateY(-8px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 24px 22px -14px rgba(30, 27, 24, 0.62);
+  box-shadow: var(--cover-shadow-hover);
 }
 
 /* Buttons and category pills: a 1–2px lift and a richer shadow. */
