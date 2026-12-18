@@ -146,12 +146,12 @@ function accountButton(){
 }
 function renderButton(){
   const button=accountButton();if(!button)return;
-  if(blocked){button.textContent="⛔ ھېساب توختىتىلغان";button.classList.add("is-blocked");return}
+  if(blocked){button.textContent="ھېساب توختىتىلغان";button.classList.add("is-blocked");return}
   button.classList.remove("is-blocked");
   if(user){
     const name=String(profile?.full_name||"").trim();
-    button.textContent=`👤 ${name||"ھېسابىم"}`;
-  }else button.textContent="👤 كىرىش / ئەزا بولۇش";
+    button.textContent=name||"ھېسابىم";
+  }else button.textContent="كىرىش / ئەزا بولۇش";
 }
 async function fetchProfile(){
   if(!db||!user)return null;

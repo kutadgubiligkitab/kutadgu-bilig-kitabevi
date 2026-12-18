@@ -2704,7 +2704,7 @@ function ensureDesktopShopNav(){
   document.documentElement.classList.add("kutadgu-desktop-header-shop");
 }
 function injectFloat(){
-  if(document.querySelector("#cartItems"))return;
+  if(document.querySelector("#cartItems,#favoritesList"))return;
   if(!document.querySelector(".shop-floating")){
     let d=document.createElement("div");
     d.className="shop-floating";
@@ -3938,7 +3938,6 @@ function favoriteCard(b){
       <div class="favorite-card-author">${author}</div>
       <div class="favorite-card-row"><strong>${money(b.price)}</strong>${stockBadge(b)}</div>
       <div class="favorite-card-actions">
-        ${cartButton(b)}
         <button type="button" class="favorite-remove" data-remove-favorite="${id}">ياقتۇرغانلاردىن چىقىرىش</button>
       </div>
     </div>
@@ -3950,7 +3949,7 @@ function renderFavoritesPage(){
   const books=favs().map(id=>find(id)).filter(Boolean);
   host.innerHTML=books.length
     ? `<div class="favorites-grid">${books.map(favoriteCard).join("")}</div>`
-    : `<div class="empty-state favorites-empty"><span>♡</span><h2>ھازىرچە ياقتۇرغان كىتاب يوق</h2><p>كىتاب كارتىسىدىكى يۈرەك بەلگىسىنى بېسىپ بۇ يەرگە ساقلىيالايسىز. مېھمان بولسىڭىز شۇ ئۈسكۈنىدە ساقلىنىدۇ؛ ھېسابقا كىرسىڭىز ھېسابىڭىزغا ماسلىشىدۇ.</p><a class="empty-state-button" href="index.html#books">كىتابلارنى كۆرۈش</a></div>`;
+    : `<div class="empty-state favorites-empty"><h2>ھازىرچە ياقتۇرغان كىتاب يوق</h2><p>كىتاب كارتىسىدىكى يۈرەك بەلگىسىنى بېسىپ بۇ يەرگە ساقلىيالايسىز. مېھمان بولسىڭىز شۇ ئۈسكۈنىدە ساقلىنىدۇ؛ ھېسابقا كىرسىڭىز ھېسابىڭىزغا ماسلىشىدۇ.</p><a class="empty-state-button" href="${escapeAttr(catalogBooksHref())}">كىتابلارنى كۆرۈش</a></div>`;
   bindDynamicActions(host);
   host.querySelectorAll("[data-remove-favorite]").forEach(button=>button.onclick=()=>{toggleFav(button.dataset.removeFavorite);renderFavoritesPage()});
 }
@@ -7067,7 +7066,7 @@ function whenPublicHeaderScript(){
   });
 }
 function loadPublicHeader(){
-  if(document.querySelector("#cartItems"))return Promise.resolve();
+  if(document.querySelector("#cartItems,#favoritesList"))return Promise.resolve();
   return whenPublicHeaderScript().then(()=>{
     if(window.KutadguPublicHeader&&typeof window.KutadguPublicHeader.ensure==="function")window.KutadguPublicHeader.ensure();
   }).catch(error=>console.warn(error));
@@ -7168,7 +7167,7 @@ function ensureCompactFilterCss(){
 }
 function loadPremiumUX(){
   ensureCompactFilterCss();
-  if(document.querySelector("#cartItems"))return Promise.resolve();
+  if(document.querySelector("#cartItems,#favoritesList"))return Promise.resolve();
   if(!document.querySelector('link[data-kutadgu-premium-ux]')){
     const link=document.createElement("link");link.rel="stylesheet";link.href="/premium-ux.css?v=10";link.dataset.kutadguPremiumUx="1";document.head.appendChild(link);
   }
@@ -7279,7 +7278,7 @@ async function boot(){
   document.dispatchEvent(new CustomEvent("kutadgu:catalog-ready",{detail:{count:C.length}}));
   if(isBookDetailDocument())await settleBoot(savedWork);
   try{await loadPremiumUX()}catch(error){console.warn(error)}
-  if(document.querySelector("#cartItems"))return;
+  if(document.querySelector("#cartItems,#favoritesList"))return;
   ensureCoverSystemCss();
   ensureStage4b2HomepageDiscoveryCss();
   ensurePremiumCartRowAlignmentCss();

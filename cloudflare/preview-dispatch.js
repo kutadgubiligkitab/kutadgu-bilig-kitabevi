@@ -27,24 +27,24 @@ const PRODUCTION_HOSTS = Object.freeze([
 const HTML_REDIRECTS = Object.freeze({
   "/index.html": "/",
   "/adabiyat.html": "/adabiyat",
-  "/romanlar.html": "/romanlar",
-  "/tarikhiy-romanlar.html": "/tarikhiy-romanlar",
-  "/sheirlar.html": "/sheirlar",
-  "/hekayiler.html": "/hekayiler",
-  "/dastanlar.html": "/dastanlar",
-  "/dunya-edebiyati.html": "/dunya-edebiyati",
+  "/romanlar.html": "/books?category=romanlar.html",
+  "/tarikhiy-romanlar.html": "/books?category=tarikhiy-romanlar.html",
+  "/sheirlar.html": "/books?category=sheirlar.html",
+  "/hekayiler.html": "/books?category=hekayiler.html",
+  "/dastanlar.html": "/books?category=dastanlar.html",
+  "/dunya-edebiyati.html": "/books?category=dunya-edebiyati.html",
   "/adabiyat-roman.html": "/adabiyat-roman",
-  "/uyghur-adabiyati.html": "/uyghur-adabiyati",
-  "/universal.html": "/universal",
-  "/tibb.html": "/tibb",
-  "/derslik.html": "/derslik",
-  "/terbiye.html": "/terbiye",
-  "/dini.html": "/dini",
-  "/children.html": "/children",
-  "/dictionary.html": "/dictionary",
-  "/grammar.html": "/grammar",
-  "/iqtisad.html": "/iqtisad",
-  "/taamlar.html": "/taamlar",
+  "/uyghur-adabiyati.html": "/books?category=uyghur-adabiyati.html",
+  "/universal.html": "/books?category=universal.html",
+  "/tibb.html": "/books?category=tibb.html",
+  "/derslik.html": "/books?category=derslik.html",
+  "/terbiye.html": "/books?category=terbiye.html",
+  "/dini.html": "/books?category=dini.html",
+  "/children.html": "/books?category=children.html",
+  "/dictionary.html": "/books?category=dictionary.html",
+  "/grammar.html": "/books?category=grammar.html",
+  "/iqtisad.html": "/books?category=iqtisad.html",
+  "/taamlar.html": "/books?category=taamlar.html",
   "/books.html": "/books",
   "/order-info.html": "/order-info",
   "/privacy.html": "/privacy",
@@ -120,7 +120,9 @@ function classifyPath(pathname, search) {
   const paged = path.match(/^\/sitemap-books-(\d+)\.xml$/);
   if (paged) return { kind: "sitemap-books", page: paged[1] };
   if (Object.prototype.hasOwnProperty.call(HTML_REDIRECTS, path)) {
-    return { kind: "redirect", location: HTML_REDIRECTS[path] + query };
+    const target = HTML_REDIRECTS[path];
+    const extra = query && query.length > 1 ? (target.indexOf("?") === -1 ? query : "&" + query.slice(1)) : "";
+    return { kind: "redirect", location: target + extra };
   }
   if (isLegacyBookQuery(path, query)) return { kind: "legacy-redirect" };
   const volumeGroup = path.match(/^\/(?:series|volume-group)\/([^/]+)\/?$/i);
