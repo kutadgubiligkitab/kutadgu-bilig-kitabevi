@@ -221,15 +221,15 @@
     },
     {
       "source": "/author/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=author&id=:id"
     },
     {
       "source": "/translator/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=translator&id=:id"
     },
     {
       "source": "/publisher/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=publisher&id=:id"
     },
     {
       "source": "/order-info",
