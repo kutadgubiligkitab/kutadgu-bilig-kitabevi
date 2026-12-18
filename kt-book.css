@@ -556,6 +556,15 @@ body.kt-lightbox-open { overflow: hidden; }
 html[data-theme="night"] { --buy-shadow: rgba(0, 0, 0, 0.5); }
 
 .kt-buy-bar { display: none; }
+/* Desktop guard: the phone buy bar and its controls never render at 768px and wider, even if
+   another rule or a stale copy of this sheet tries to position them. */
+@media (min-width: 768px) {
+  #ktBuyBar, #ktBuyBar .kt-buy-cart, #ktBuyBar .kt-buy-fav {
+    display: none !important;
+    position: static !important;
+    visibility: hidden !important;
+  }
+}
 
 @media (max-width: 767.98px) {
   .kt-buy-bar {

@@ -63,6 +63,36 @@ function scrollOverlayHits() {
   return out;
 }
 
+// Runs inside the book page after scrolling. Any visible add-to-cart control whose own box or an
+// ancestor is fixed or sticky is reported. #ktBuyBar and its buttons count too: above 768px they must not render.
+function fixedCartHits() {
+  const CART_TEXT = /سېۋەتكە قوشۇش|سېۋەتتە بار|سېۋەتكە سېلىش/;
+  const CART_SEL = '.add-to-cart, .kt-buy-cart, #ktBuyCart, #ktAddCart, [data-shelf-cart], .kt-shelf-btn--cart, .detail-main-cart';
+  const vw = innerWidth, vh = innerHeight;
+  const out = [];
+  const cands = new Set(document.querySelectorAll(CART_SEL));
+  document.querySelectorAll('button, a, [role=button]').forEach(n => { if (CART_TEXT.test(n.textContent || '')) cands.add(n); });
+  for (const el of cands) {
+    let fixedNode = null;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky') { fixedNode = n; break; }
+    }
+    if (!fixedNode) continue;
+    let visible = true;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) { visible = false; break; }
+    }
+    const r = el.getBoundingClientRect();
+    if (!visible || r.width === 0 || r.height === 0) continue;
+    if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+    const id = el.id ? '#' + el.id : '';
+    out.push(el.tagName.toLowerCase() + id + ' "' + (el.textContent || '').trim().slice(0, 24) + '" fixed-via=' + fixedNode.tagName.toLowerCase() + (fixedNode.id ? '#' + fixedNode.id : '') + ' top=' + Math.round(r.top) + ' left=' + Math.round(r.left));
+  }
+  return out;
+}
+
 // Runs inside the page. Returns failures for the current state.
 function auditInPage(opts) {
   const parse = s => {
@@ -261,6 +291,39 @@ async function runState(page, mode, width, pageDef, state) {
     const bi = bannerInfo[s.page + ' ' + s.width + ' ' + s.mode] || {};
     const barTxt = bi.bar === null || bi.bar === undefined ? '' : (typeof bi.bar === 'string' ? ' | announce bar ' + bi.bar : ' | announce bar ' + (bi.bar ? 'visible' : 'MISSING'));
     console.log(`${s.mode} ${s.width} ${s.page}: ${s.failures} failures | banners checked ${bi.checked ?? 0}${barTxt} | overflow ${bi.overflow ?? 'n/a'}px`);
+  }
+  // Book page at desktop widths: no floating add-to-cart control may be visible while scrolling,
+  // and nothing may overflow. (#ktBuyBar is phone-only, so above 768px it must not render at all.)
+  for (const mode of ['night', 'day']) for (const width of [1024, 1440]) {
+    if (ONLY && !ONLY.test('book')) continue;
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: 'light' });
+    await ctx.addInitScript(m => {
+      localStorage.setItem('kutadgu-theme', m);
+      localStorage.setItem('kutadgu-cart-v1', JSON.stringify([]));
+    }, mode);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    await page.route('**/*', r => {
+      const u = r.request().url();
+      if (u.startsWith(BASE)) return r.continue();
+      if (u.includes('supabase.co')) {
+        const body = /id=eq\.(\d+)/.test(decodeURIComponent(u)) ? JSON.stringify([books[0]]) : JSON.stringify(books);
+        return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-6/7', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'content-range' }, body });
+      }
+      return r.abort();
+    });
+    await page.goto(BASE + '/book-shell.html?id=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1200);
+    const max = await page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight));
+    for (const [where, y] of [['middle', Math.round(max / 2)], ['bottom', max]]) {
+      await page.evaluate(v => window.scrollTo(0, v), y);
+      await page.waitForTimeout(300);
+      const hits = await page.evaluate(fixedCartHits);
+      for (const h of hits) all.push({ mode, width, page: 'book', state: 'cart-scroll-' + where, kind: 'fixed-cart-button', el: h, fg: '-', bg: '-', ratio: 0, need: 0, hidden: false });
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 0) all.push({ mode, width, page: 'book', state: 'cart-scroll-overflow', kind: 'overflow', el: overflow + 'px', fg: '-', bg: '-', ratio: 0, need: 0, hidden: false });
+    await ctx.close();
   }
   const nightFails = all.filter(f => f.mode === 'night');
   const dayFails = all.filter(f => f.mode === 'day');
