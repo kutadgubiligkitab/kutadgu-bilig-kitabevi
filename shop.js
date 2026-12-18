@@ -4854,6 +4854,25 @@ function renderMyBooks(){
     return "كىتابلار تېخى قوشۇلمىغان.";
   }
 
+  /* Placeholders in the my-books area: the shared shelf skeleton (kt-skeleton.js, kt-catalog.js). */
+  function mybooksSkeleton(host){
+    if(!host)return;
+    const fill=()=>{
+      const shelf=window.KutadguShelf,sk=window.KutadguSkeleton;
+      if(!shelf||!sk||!host.isConnected)return;
+      const cols=shelf.columnCount();
+      const list=document.createElement("section");list.className="kt-cat-list";
+      for(let i=0;i<2;i++){
+        const parts=sk.row({coversClass:"kt-cat-covers",metaClass:"kt-cat-meta",count:cols});
+        const row=document.createElement("div");row.className="kt-cat-row";
+        row.append(parts.covers,parts.plank,parts.meta);list.appendChild(row);
+      }
+      host.appendChild(list);
+    };
+    if(window.KutadguShelf&&window.KutadguSkeleton)fill();
+    else document.addEventListener("DOMContentLoaded",fill,{once:true});
+  }
+
   async function draw(key,scroll=false){
     let data=myBooksData();
     let meta=tabMeta(data);
@@ -4867,7 +4886,10 @@ function renderMyBooks(){
 
     let content=host.querySelector("#myBooksContent");
     const token=++requestId;controller?.abort();controller=new AbortController();
-    content.innerHTML=`<div class="mybooks-section-head"><div><span class="mybooks-kicker">مېنىڭ كىتابلىرىم</span><h2>${meta[key][1]}</h2></div></div><div class="catalog-loading-state"><span class="catalog-loading-spinner" aria-hidden="true"></span><span>كىتابلار يۈكلىنىۋاتىدۇ…</span></div>`;
+    let timedOut=false;
+    const timer=setTimeout(()=>{if(token===requestId){timedOut=true;controller?.abort()}},10000);
+    content.innerHTML=`<div class="mybooks-section-head"><div><span class="mybooks-kicker">مېنىڭ كىتابلىرىم</span><h2>${meta[key][1]}</h2></div></div><div class="mybooks-skeleton" aria-busy="true"></div>`;
+    mybooksSkeleton(content.querySelector(".mybooks-skeleton"));
     let arr=data[key]||[];
     try{
       if(key==="newest"){
@@ -4879,7 +4901,7 @@ function renderMyBooks(){
       }
       if(token!==requestId)return;
       meta=tabMeta(myBooksData());
-    }catch(error){if(error?.name==="AbortError")return;console.error("My books query failed.",error)}
+    }catch(error){if(error?.name==="AbortError"&&!timedOut)return;console.error("My books query failed.",error)}finally{clearTimeout(timer)}
     content.innerHTML=`
       <div class="mybooks-section-head">
         <div>

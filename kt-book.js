@@ -336,6 +336,7 @@
       img.height = 210;
       img.loading = "lazy";
       img.decoding = "async";
+      img.className = "kt-img-fade";
       link = document.createElement("a");
       link.className = "kt-cover";
       link.href = bookHref(book.id);
@@ -383,6 +384,18 @@
     return li;
   }
 
+  /* Placeholders in the existing related rows (same classes, so the same size and spacing). */
+  function skeletonInto(coversUl, metaUl, count) {
+    var parts = KutadguSkeleton.row({ coversClass: "kt-covers", metaClass: "kt-meta", count: count });
+    coversUl.textContent = "";
+    metaUl.textContent = "";
+    Array.prototype.slice.call(parts.covers.children).forEach(function (li) { coversUl.appendChild(li); });
+    Array.prototype.slice.call(parts.meta.children).forEach(function (li) { metaUl.appendChild(li); });
+    coversUl.classList.add("is-skeleton");
+    coversUl.setAttribute("aria-hidden", "true");
+    metaUl.setAttribute("aria-hidden", "true");
+  }
+
   function loadRelated(id, row) {
     var source = String(row.source || "");
     var section = $("#ktRelated");
@@ -396,18 +409,84 @@
       "&id=neq." + encodeURIComponent(id) +
       "&order=id.desc&limit=" + RELATED_LIMIT;
 
-    sbGet(path).then(function (rows) {
-      if (!Array.isArray(rows) || rows.length === 0) return;
-      var covers = $("#ktRelatedCovers");
-      var meta = $("#ktRelatedMeta");
+    var covers = $("#ktRelatedCovers");
+    var meta = $("#ktRelatedMeta");
+    if (!covers || !meta || !window.KutadguSkeleton) return;
+    section.hidden = false;
+    section.setAttribute("aria-busy", "true");
+    skeletonInto(covers, meta, 8);
+
+    withTimeout(sbGet(path), LOAD_TIMEOUT_MS).then(function (rows) {
+      section.setAttribute("aria-busy", "false");
+      if (!Array.isArray(rows) || rows.length === 0) {
+        section.hidden = true;
+        return;
+      }
+      covers.textContent = "";
+      meta.textContent = "";
+      covers.classList.remove("is-skeleton");
+      covers.removeAttribute("aria-hidden");
+      meta.removeAttribute("aria-hidden");
       rows.forEach(function (book) {
         covers.appendChild(coverItem(book));
         meta.appendChild(metaItem(book));
       });
-      section.hidden = false;
+      covers.classList.add("kt-fade-in");
+      meta.classList.add("kt-fade-in");
     }).catch(function () {
-      /* related shelf stays hidden */
+      /* related shelf stays hidden when the request fails or times out */
+      section.setAttribute("aria-busy", "false");
+      section.hidden = true;
     });
+  }
+
+  /* ---------- Loading state: placeholders from the first paint until the book arrives ---------- */
+
+  var LOAD_TIMEOUT_MS = 10000;
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error("timeout")); }, ms);
+      promise.then(function (value) { clearTimeout(timer); resolve(value); },
+        function (err) { clearTimeout(timer); reject(err); });
+    });
+  }
+
+  function descriptionSkeleton(on) {
+    var section = $(".dynamic-book-description");
+    if (!section) return;
+    var p = section.querySelector("p");
+    if (!on) return;
+    section.hidden = false;
+    section.setAttribute("aria-busy", "true");
+    if (!p) return;
+    p.textContent = "";
+    [0, 1, 2].forEach(function (i) {
+      var line = document.createElement("span");
+      line.className = "kt-skel-bar kt-skel-bar--author kt-skel-line" + (i === 2 ? " kt-skel-line--short" : "");
+      line.setAttribute("aria-hidden", "true");
+      p.appendChild(line);
+    });
+  }
+
+  function setBookLoading(on) {
+    document.body.classList.toggle("kt-book-loading", !!on);
+    var section = $(".dynamic-book-description");
+    if (section) section.setAttribute("aria-busy", on ? "true" : "false");
+    if (!on) {
+      var page = $(".kt-book-page");
+      if (page) page.classList.add("kt-fade-in");
+    }
+  }
+
+  function bookLoadFailed() {
+    setBookLoading(false);
+    var section = $(".dynamic-book-description");
+    if (section) {
+      var p = section.querySelector("p");
+      if (p && p.querySelector(".kt-skel-line")) p.textContent = "";
+      section.hidden = true;
+    }
   }
 
   /* ---------- Full fill when the server did not pre-render the shell (static preview) ---------- */
@@ -966,15 +1045,18 @@
     measureDescription();
 
     var id = bookIdFromPage();
-    if (!id) return;
+    if (!id) return bookLoadFailed();
+    descriptionSkeleton(true);
 
     var columns = "id,title,author,price,image_url,source,stock,stock_status,is_active," +
       "description,publisher,translator,publish_year,isbn,pages";
-    sbGet("books?select=" + columns + "&id=eq." + encodeURIComponent(id) + "&limit=1")
+    withTimeout(sbGet("books?select=" + columns + "&id=eq." + encodeURIComponent(id) + "&limit=1"), LOAD_TIMEOUT_MS)
       .then(function (rows) {
         var row = Array.isArray(rows) ? rows[0] : null;
-        if (!row || row.is_active === false) return;
+        if (!row || row.is_active === false) return bookLoadFailed();
         if (!isPrefilled()) fillFromRow(row);
+        else showDescription(row.description);
+        setBookLoading(false);
         renderRow(id, row);
         wireFavorite(id);
         setupBuyBar(id, row);
@@ -983,6 +1065,7 @@
       })
       .catch(function () {
         /* keep the server-rendered details; buttons stay hidden without data */
+        bookLoadFailed();
       });
   }
 

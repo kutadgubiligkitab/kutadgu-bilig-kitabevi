@@ -63,6 +63,28 @@
   }
 
   /* Rows of books.html shelf markup. Each cover and meta item carries its book id. */
+  /* Placeholders while the saved books load: the shared shelf skeleton, at most two rows. */
+  function renderLoading(host, count) {
+    var s = shelf();
+    if (!s || !window.KutadguSkeleton || !host) return;
+    var cols = s.columnCount();
+    var total = Math.min(count, cols * 2);
+    var list = document.createElement("section");
+    list.className = "kt-cat-list";
+    for (var i = 0; i < total; i += cols) {
+      var parts = window.KutadguSkeleton.row({ coversClass: "kt-cat-covers", metaClass: "kt-cat-meta", count: Math.min(cols, total - i) });
+      var row = document.createElement("div");
+      row.className = "kt-cat-row";
+      row.appendChild(parts.covers);
+      row.appendChild(parts.plank);
+      row.appendChild(parts.meta);
+      list.appendChild(row);
+    }
+    host.textContent = "";
+    host.appendChild(list);
+    window.KutadguSkeleton.busy(host, true);
+  }
+
   function renderShelf(host, books) {
     var s = shelf();
     host.textContent = "";
@@ -82,6 +104,7 @@
       });
       list.appendChild(row);
     }
+    list.classList.add("kt-fade-in");
     host.appendChild(list);
     host.setAttribute("data-cols", String(cols));
   }
@@ -111,6 +134,7 @@
   function paintFavoritesPage() {
     var host = document.getElementById("favoritesList");
     if (!host) return;
+    if (window.KutadguSkeleton) window.KutadguSkeleton.busy(host, false);
     var books = favBooks();
     host._books = books;
     paintCount();
@@ -199,9 +223,12 @@
       Promise.resolve(api.hydrateBooksByIds(ids)).then(paint, paint);
     };
     if (!favIds().length) return paint();
+    renderLoading(document.getElementById("favoritesList"), favIds().length);
     document.addEventListener("kutadgu:catalog-ready", hydrateThenPaint, { once: true });
     /* Fallback: never leave the page blank for long. */
     window.setTimeout(hydrateThenPaint, 4000);
+    /* Placeholders never spin forever: after 10 seconds the page paints what it has. */
+    window.setTimeout(paint, 10000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

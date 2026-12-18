@@ -604,8 +604,51 @@ html body.kt-book-body .kt-book-cover .book-cover-box::after { inset: 8px; }
   border: 1px solid rgb(var(--gold-rgb) / 0.45);
 }
 
-.kt-cover--skeleton { background: var(--ph-4); }
-.is-skeleton .kt-cover--skeleton { animation: kt-pulse 1.4s ease-in-out infinite; }
+/* ---------- Loading placeholders (kt-skeleton.js) ----------
+   Warm tones from the theme tokens; a low-contrast shimmer moves right to left.
+   Covers keep the placeholder colour behind them until the image has loaded. */
+:root {
+  --skel-base: var(--ph-3);
+  --skel-hi: #FAF6EE;
+  --skel-price: rgb(var(--lapis-rgb) / 0.16);
+}
+html[data-theme="night"] {
+  --skel-base: #2C2721;
+  --skel-hi: #3A332B;
+  --skel-price: rgb(143 179 221 / 0.18);
+}
+
+.kt-cover--skeleton,
+.kt-skel-bar {
+  background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-hi) 50%, var(--skel-base) 100%);
+  background-size: 200% 100%;
+  animation: kt-shimmer 1.4s linear infinite;
+}
+.kt-cover--skeleton { background-color: var(--skel-base); }
+
+.kt-skel-bar {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 999px;
+  vertical-align: baseline;
+}
+.kt-skel-bar--title { width: 74%; height: 12px; margin-top: 4px; }
+.kt-skel-bar--author { width: 52%; height: 9px; }
+.kt-skel-bar--price { width: 34%; height: 10px; background: linear-gradient(90deg, var(--skel-price) 0%, var(--skel-hi) 50%, var(--skel-price) 100%); background-size: 200% 100%; }
+
+/* Right to left: the highlight moves from the right edge of the bar toward the left. */
+@keyframes kt-shimmer {
+  from { background-position: 0 0; }
+  to { background-position: 100% 0; }
+}
+
+/* Real covers: transparent until the image has loaded, then a short fade. */
+.kt-cover img.kt-img-fade { opacity: 0; transition: opacity 200ms ease; }
+.kt-cover img.kt-img-fade.is-loaded { opacity: 1; }
+
+/* Real rows replace the placeholders in place with a short fade. */
+@keyframes kt-rows-in { from { opacity: 0; } to { opacity: 1; } }
+.kt-fade-in { animation: kt-rows-in 200ms ease both; }
 
 @keyframes kt-pulse {
   0%, 100% { opacity: 0.55; }
@@ -997,7 +1040,10 @@ html body.kt-book-body .kt-book-cover .book-cover-box::after { inset: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .is-skeleton .kt-cover--skeleton { animation: none; }
+  .kt-cover--skeleton,
+  .kt-skel-bar { animation: none; }
+  .kt-cover img.kt-img-fade { transition: none; }
+  .kt-fade-in { animation: none; }
 }
 
 /* Icon-only heart toggle used on book cards: an outlined lapis heart, filled when liked. */
@@ -1222,7 +1268,9 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   .kt-shelf-btn:hover { border-color: rgb(var(--lapis-rgb) / 0.55); }
 }
 
+.kt-skel-touch { display: none; }
 @media (hover: none), (pointer: coarse) {
+  .kt-skel-touch { display: block; height: 28px; margin-top: 6px; }
   .kt-shelf-actions { display: none; }
   .kt-shelf-touch { display: flex; }
 }

@@ -306,7 +306,8 @@
         width: 140,
         height: 210,
         loading: "lazy",
-        decoding: "async"
+        decoding: "async",
+        class: "kt-img-fade"
       });
       link = el("a", { class: "kt-cover", href: bookHref(book.id), "aria-label": title }, [img]);
       img.addEventListener("error", function () {
@@ -328,32 +329,58 @@
     return el("li", { class: "kt-meta-item" }, [el("a", { class: "kt-meta-link", href: href }, children)]);
   }
 
+  var SHELF_TIMEOUT_MS = 10000;
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error("timeout")); }, ms);
+      promise.then(function (value) { clearTimeout(timer); resolve(value); },
+        function (err) { clearTimeout(timer); reject(err); });
+    });
+  }
+
+  /* Placeholders stand in for the books at once; the real row replaces them in place. */
   function loadShelf(shelf) {
     var root = document.getElementById(shelf.id);
-    if (!root) return;
-    var covers = $("[data-covers]", root);
-    var meta = $("[data-meta]", root);
+    if (!root || !window.KutadguSkeleton) return;
+    var stage = $(".kt-stage", root);
+    var skel = KutadguSkeleton.row({ coversClass: "kt-covers", metaClass: "kt-meta", count: 8 });
+    var covers = skel.covers;
+    var meta = skel.meta;
+    var plank = skel.plank;
+    stage.textContent = "";
+    stage.appendChild(covers);
+    stage.appendChild(plank);
+    stage.appendChild(meta);
+    KutadguSkeleton.busy(root, true);
+
     var path = "books?select=id,title,author,price,image_url&is_active=eq.true" +
       (shelf.query ? "&" + shelf.query : "") + "&order=" + shelf.order + "&limit=12";
-    sbGet(path)
-      .then(function (res) {
-        if (!res.ok) throw new Error("status " + res.status);
-        return res.json();
-      })
+    withTimeout(sbGet(path).then(function (res) {
+      if (!res.ok) throw new Error("status " + res.status);
+      return res.json();
+    }), SHELF_TIMEOUT_MS)
       .then(function (rows) {
+        KutadguSkeleton.busy(root, false);
         if (!Array.isArray(rows) || !rows.length) {
           root.hidden = true;
           return;
         }
-        covers.textContent = "";
-        meta.textContent = "";
-        covers.classList.remove("is-skeleton");
+        var realCovers = document.createElement("ul");
+        realCovers.className = "kt-covers kt-fade-in";
+        realCovers.setAttribute("data-covers", "");
+        var realMeta = document.createElement("ul");
+        realMeta.className = "kt-meta kt-fade-in";
+        realMeta.setAttribute("data-meta", "");
         rows.forEach(function (book) {
-          covers.appendChild(coverItem(book));
-          meta.appendChild(metaItem(book));
+          realCovers.appendChild(coverItem(book));
+          realMeta.appendChild(metaItem(book));
         });
+        stage.replaceChild(realCovers, covers);
+        stage.replaceChild(realMeta, meta);
       })
       .catch(function () {
+        KutadguSkeleton.busy(root, false);
         root.hidden = true;
       });
   }

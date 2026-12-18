@@ -548,7 +548,8 @@
         width: 140,
         height: 203,
         loading: "lazy",
-        decoding: "async"
+        decoding: "async",
+        class: "kt-img-fade"
       });
       link = el("a", { class: "kt-cover", href: card.href, "aria-label": title }, [img]);
       img.addEventListener("error", function () {
@@ -577,19 +578,10 @@
     ]);
   }
 
+  /* Same count per row, size and spacing as the real row (kt-skeleton.js). */
   function skeletonRow(cols) {
-    var covers = el("ul", { class: "kt-cat-covers is-skeleton" });
-    var meta = el("ul", { class: "kt-cat-meta" });
-    for (var i = 0; i < cols; i++) {
-      covers.appendChild(el("li", { class: "kt-cover-item" }, [
-        el("span", { class: "kt-cover kt-cover--skeleton", "aria-hidden": "true" })
-      ]));
-      meta.appendChild(el("li", { class: "kt-meta-item", "aria-hidden": "true" }, [
-        el("span", { class: "kt-cat-skel-line kt-cat-skel-title" }),
-        el("span", { class: "kt-cat-skel-line kt-cat-skel-meta" })
-      ]));
-    }
-    return el("div", { class: "kt-cat-row" }, [covers, el("div", { class: "kt-plank", "aria-hidden": "true" }), meta]);
+    var parts = window.KutadguSkeleton.row({ coversClass: "kt-cat-covers", metaClass: "kt-cat-meta", count: cols });
+    return el("div", { class: "kt-cat-row" }, [parts.covers, parts.plank, parts.meta]);
   }
 
   function showSkeleton() {
@@ -609,7 +601,9 @@
     lastCols = cols;
     els.list.textContent = "";
     for (var i = 0; i < cards.length; i += cols) {
-      els.list.appendChild(shelfRow(cards.slice(i, i + cols)));
+      var row = shelfRow(cards.slice(i, i + cols));
+      row.classList.add("kt-fade-in");
+      els.list.appendChild(row);
     }
   }
 
@@ -736,15 +730,25 @@
 
   /* ---------- Loading ---------- */
 
+  /* Placeholders never spin forever: after 10 seconds the request is cut and the error message shows. */
+  var LOAD_TIMEOUT_MS = 10000;
+
   function load(s, scroll) {
     var seq = ++loadSeq;
     if (controller) controller.abort();
     controller = typeof AbortController === "function" ? new AbortController() : null;
     var signal = controller ? controller.signal : undefined;
+    var timedOut = false;
+    var timer = setTimeout(function () {
+      if (seq !== loadSeq) return;
+      timedOut = true;
+      if (controller) controller.abort();
+    }, LOAD_TIMEOUT_MS);
     showSkeleton();
 
     Promise.all([fetchPage(s, signal), identityFor(s.credit, signal)])
       .then(function (out) {
+        clearTimeout(timer);
         if (seq !== loadSeq) return;
         var res = out[0];
         els.list.setAttribute("aria-busy", "false");
@@ -763,7 +767,9 @@
         }
       })
       .catch(function (err) {
-        if (seq !== loadSeq || (err && err.name === "AbortError")) return;
+        clearTimeout(timer);
+        if (seq !== loadSeq) return;
+        if (err && err.name === "AbortError" && !timedOut) return;
         renderError();
       });
   }

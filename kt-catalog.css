@@ -178,17 +178,7 @@
 .kt-cat-covers .kt-cover-item,
 .kt-cat-meta .kt-meta-item { min-width: 0; }
 
-/* Skeleton rows while a page loads. */
-.kt-cat-skel-line {
-  display: block;
-  height: 10px;
-  margin: 8px auto 0;
-  border-radius: 2px;
-  background: var(--ph-4);
-}
-.kt-cat-skel-title { width: 80%; }
-.kt-cat-skel-meta { width: 50%; height: 8px; }
-.kt-cat-covers.is-skeleton .kt-cover--skeleton { animation: kt-pulse 1.4s ease-in-out infinite; }
+/* Skeleton rows while a page loads: the shared placeholders from kt-home.css. */
 
 /* ---------- Empty and error states ---------- */
 
@@ -298,7 +288,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kt-cat-covers.is-skeleton .kt-cover--skeleton { animation: none; }
 }
 
 /* Server-rendered crawl list: plain links in the initial HTML. The client catalog
