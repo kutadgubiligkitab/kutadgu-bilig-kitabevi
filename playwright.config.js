@@ -53,7 +53,8 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  // CI keeps a machine-readable result per test (durations, retries, errors) so a hang is visible in the artifacts.
+  reporter: process.env.CI ? [["list"], ["json", { outputFile: "e2e-results.json" }], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
     locale: "ug",
