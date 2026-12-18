@@ -1404,3 +1404,32 @@ body.kt-page .shop-floating { display: none !important; }
   .kt-recent-cover { animation: none; }
   .kt-recent-shelf.kt-recent-out { transition: none; }
 }
+
+/* ---------- Cover transition (kt-cover-transition.js) ----------
+   A clicked shelf cover flies into the large cover on the book page (cross-document View
+   Transitions). Only the clicked cover and the book page frame carry the name "kt-cover" (the
+   name is set in the module, never on every cover). The rest of the page, header included,
+   crossfades briefly; the header is identical on both sides, so it reads as still. A named
+   header made Chromium abort the transition on the home page, so it is not named.
+   Browsers without support get normal navigation. */
+@view-transition { navigation: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .book-cover-box { view-transition-name: kt-cover; }
+}
+
+::view-transition-group(kt-cover) {
+  animation-duration: 350ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
