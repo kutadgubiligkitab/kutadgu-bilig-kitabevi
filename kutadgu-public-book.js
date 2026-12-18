@@ -352,11 +352,9 @@ function applyBookSpecificBody(html, book) {
   const image = publicCoverAbsoluteUrl(book);
   if (image) {
     const alt = escapeAttr(`${title} كىتاب مۇقاۋىسى`);
-    out = replaceFirst(
-      out,
-      /<div class="book-cover-box">\s*<img\b[^>]*>\s*<\/div>/,
-      `<div class="book-cover-box"><img src="${escapeAttr(image)}"${coverVariants.deliveryAttributes(image, coverVariants.DETAIL_SIZES)} alt="${alt}" decoding="async"></div>`
-    );
+    // Only the <img> is replaced: the cover box also holds the interior-pages button, which must stay.
+    const coverImg = `<img class="kt-img-fade" src="${escapeAttr(image)}"${coverVariants.deliveryAttributes(image, coverVariants.DETAIL_SIZES)} alt="${alt}" decoding="async">`;
+    out = out.replace(/(<div class="book-cover-box">\s*)<img\b[^>]*>/, (match, open) => open + coverImg);
   }
 
   const description = String(book.description || "").trim();

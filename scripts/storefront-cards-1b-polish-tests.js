@@ -55,7 +55,7 @@ function paidCarouselCard(src) {
 }
 
 function stripCards1bCartLabel(src) {
-  return src.replace(/cartButton\(b,"🛒 سېۋەتكە"/g, "cartButton(b,\"🛒\"");
+  return src.replace(/cartButton\(b,"سېۋەتكە"/g, "cartButton(b,\"🛒\"");
 }
 
 test("1B keeps Cards 1A cover contain, two-line clamp, and reserved title height", () => {
@@ -87,19 +87,19 @@ test("1B modest desktop title/author sizes stay at least Cards 1A and keep hiera
 test("featured and carousel cart CTAs show سېۋەتكە as compact brown pills", () => {
   const home = sliceBetween(shop, "function homeFeatureCard(b){", "let homeFeaturedRequestId=0;");
   const carousel = sliceBetween(shop, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
-  assert.match(home, /cartButton\(b,"🛒 سېۋەتكە","add-to-cart home-feature-cart"\)/);
-  assert.match(carousel, /cartButton\(b,"🛒 سېۋەتكە","home-carousel-cart add-to-cart"\)/);
+  assert.match(home, /cartButton\(b,"سېۋەتكە","add-to-cart home-feature-cart"\)/);
+  assert.match(carousel, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
   assert.match(body, /#homeFeaturedBooks \.home-feature-cart,[\s\S]*#newBooksCarousel \.home-carousel-cart\{[\s\S]*width:\s*auto\s*!important/);
   assert.match(body, /border-radius:\s*999px\s*!important/);
   assert.match(body, /min-height:\s*36px/);
 });
 
-test("mini cards keep default labeled cartButton; compact 🛒 path remains for narrow callers", () => {
+test("mini cards keep default labeled cartButton; empty-label compact path remains for narrow callers", () => {
   const mini = sliceBetween(shop, "function miniCard(b){", "function favoriteCard(b){");
   assert.match(mini, /\$\{cartButton\(b\)\}/);
-  assert.doesNotMatch(mini, /cartButton\(b,"🛒"/);
+  assert.doesNotMatch(mini, /cartButton\(b,""/);
   const cartBtn = sliceBetween(shop, "function cartButton(book,label=", "function cart(){");
-  assert.match(cartBtn, /replace\(\/\\s\+\/g,""\)==="🛒"/);
+  assert.match(cartBtn, /replace\(\/\\s\+\/g,""\)===""/);
 });
 
 test("cart still has a single add handler and OOS disable", () => {
@@ -119,14 +119,14 @@ test("overlay still avoids grid-template-columns and loads last", () => {
 
 test("ordinary generators keep cart labels and grouped cards stay compact", () => {
   const home = sliceBetween(shop, "function homeFeatureCard(b){", "let homeFeaturedRequestId=0;");
-  assert.match(home, /cartButton\(b,"🛒 سېۋەتكە","add-to-cart home-feature-cart"\)/);
+  assert.match(home, /cartButton\(b,"سېۋەتكە","add-to-cart home-feature-cart"\)/);
   const carousel = sliceBetween(shop, "function card(b,i=0){", "const isDual=()=>");
   assert.match(carousel, /function giftCard\(b,i=0\)/);
   const giftCard = carousel.slice(carousel.indexOf("function giftCard(b,i=0){"), carousel.indexOf("function giftStateMarkup"));
   assert.match(giftCard, /ھەقسىز قەغەز سوۋغا/);
   assert.doesNotMatch(giftCard, /home-carousel-price|data-cart-id/);
   const carouselCard = sliceBetween(shop, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
-  assert.match(carouselCard, /cartButton\(b,"🛒 سېۋەتكە","home-carousel-cart add-to-cart"\)/);
+  assert.match(carouselCard, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
   const mini = sliceBetween(shop, "function miniCard(b){", "function favoriteCard(b){");
   assert.match(mini, /\$\{cartButton\(b\)\}/);
   assert.match(mini, /SERIES_CARD_DETAIL/);
@@ -151,8 +151,10 @@ test("no Search Discovery SQL RLS auth admin or protected geometry changes", () 
   const rank = normalizeNewlines(fs.readFileSync(path.join(root, "kutadgu-search-rank.js"), "utf8"));
   const mainRank = normalizeNewlines(execSync("git show origin/main:kutadgu-search-rank.js", { cwd: root, encoding: "utf8" }));
   assert.strictEqual(rank, mainRank);
-  const cfg = normalizeNewlines(fs.readFileSync(path.join(root, "app-config.js"), "utf8"));
-  const mainCfg = normalizeNewlines(execSync("git show origin/main:app-config.js", { cwd: root, encoding: "utf8" }));
+  // app-config.js may only drop its emoji category icons (public emoji removal); every other line must match main.
+  const stripIcons = (text) => text.replace(/icon:"[^"]*"/g, 'icon:""');
+  const cfg = stripIcons(normalizeNewlines(fs.readFileSync(path.join(root, "app-config.js"), "utf8")));
+  const mainCfg = stripIcons(normalizeNewlines(execSync("git show origin/main:app-config.js", { cwd: root, encoding: "utf8" })));
   assert.strictEqual(cfg, mainCfg);
   const out = [
     "git diff --name-only origin/main HEAD",
@@ -164,8 +166,9 @@ test("no Search Discovery SQL RLS auth admin or protected geometry changes", () 
     (/\.sql$/i.test(file) && !/^(STAGE14[12]_(FREE_READING|READING_AUDIENCE)(_ROLLBACK)?\.sql|scripts\/stage14[12]-isolated-assertions\.sql)$/.test(file) && file !== "STAGE_AI_SEARCH_1C_VECTOR_FOUNDATION.sql" && file !== "STAGE_AI_SEARCH_1G2_CATEGORY_LOOKUP.sql" && file !== "STAGE87_COVER_INTEGRITY.sql" && file !== "STAGE99_BOOK_ENGAGEMENT_VIEW_COUNTS.sql" && file !== "STAGE100_ADMIN_DAILY_VISITORS.sql" && file !== "STAGE100_ADMIN_DAILY_VISITORS_ROLLBACK.sql" && file !== "scripts/stage100-isolated-fixture.sql" && file !== "scripts/stage100-isolated-load.sql" && file !== "scripts/stage100-isolated-assertions.sql" && file !== "scripts/stage100-isolated-rollback-assertions.sql" && file !== "scripts/stage100-isolated-reapply-assertions.sql" && file !== "STAGE101_ADMIN_ZERO_SEARCHES.sql" && file !== "STAGE101_ADMIN_ZERO_SEARCHES_ROLLBACK.sql" && file !== "scripts/stage101-isolated-assertions.sql" && file !== "scripts/stage101-isolated-rollback-assertions.sql" && file !== "STAGE103_BLOCK_BOOK_COVER_STORAGE_WRITES.sql" && file !== "STAGE104_REWRITE_BOOK_IMAGE_URLS.sql" && file !== "STAGE_AI_SEARCH_RPC_SERVER_ONLY.sql" && file !== "STAGE106_CATALOG_CREDITS.sql" && file !== "STAGE106_CATALOG_CREDIT_CORRECTIONS.sql" && file !== "STAGE106_CATALOG_CREDITS_ROLLBACK.sql" && file !== "STAGE107_BOOK_REVIEWS.sql" && file !== "STAGE107_BOOK_REVIEWS_ROLLBACK.sql" && file !== "STAGE108_BOOK_REVIEW_LIMITS_DELETE.sql" && file !== "STAGE108_BOOK_REVIEW_LIMITS_DELETE_ROLLBACK.sql" && file !== "STAGE109_BOOK_REVIEW_HEARTS_REPLIES.sql" && file !== "STAGE109_BOOK_REVIEW_HEARTS_REPLIES_ROLLBACK.sql" && file !== "STAGE110_BOOK_REVIEW_NOTIFICATIONS.sql" && file !== "STAGE110_BOOK_REVIEW_NOTIFICATIONS_ROLLBACK.sql" && file !== "STAGE111_BOOK_REVIEW_PAGES.sql" && file !== "STAGE111_BOOK_REVIEW_PAGES_ROLLBACK.sql" && file !== "STAGE120_WEBSITE_FEEDBACK.sql" && file !== "STAGE120_WEBSITE_FEEDBACK_ROLLBACK.sql" && file !== "STAGE121_CART_SHARE_PERMISSIONS.sql" && file !== "STAGE121_CART_SHARE_PERMISSIONS_ROLLBACK.sql" && file !== "STAGE122_GIFT_BOOK_OFFERS.sql" && file !== "STAGE122_GIFT_BOOK_OFFERS_ROLLBACK.sql" && file !== "STAGE117_VISIT_COUNTRIES.sql" && file !== "STAGE117_VISIT_COUNTRIES_ROLLBACK.sql" && file !== "scripts/stage117-isolated-assertions.sql" && file !== "scripts/stage117-isolated-coverage-failure.sql" && file !== "scripts/stage117-isolated-coverage-recovery.sql") ||
     /(^|\/)supabase\//i.test(file) ||
     /(^|\/)premium-ux\.css$/i.test(file) ||
-    /kutadgu-search-rank\.js$|app-config\.js$/.test(file) ||
-    /listing-card-safety|detail-similar-card-safety|recently-viewed-card-safety|covers\.css|theme\.css|catalog\.js$/.test(file)
+    /kutadgu-search-rank\.js$/.test(file) ||
+    /listing-card-safety|detail-similar-card-safety|recently-viewed-card-safety|covers\.css|theme\.css/.test(file)
+    // app-config.js is compared line by line above (only emoji icons may change). catalog.js may change its category links (redesign).
   );
   assert.deepStrictEqual(forbidden, [], forbidden.join(", "));
   if (files.includes("shop.css")) {

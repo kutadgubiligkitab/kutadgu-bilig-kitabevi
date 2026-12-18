@@ -132,7 +132,7 @@ test("out-of-stock cart button is blocked without a giant cover X", () => {
   assert.match(btn, /disabled aria-disabled="true"/);
   assert.match(btn, /aria-label="تۈگەپ كەتتى"/);
   assert.match(btn, /cart-blocked-mark/);
-  assert.match(btn, /✕/);
+  assert.match(btn, /×/); // plain multiplication sign, not the ✕ dingbat (see cartButton)
   assert.doesNotMatch(shop, /giant|huge X|book-cover-x/i);
   assert.doesNotMatch(shop, /class="cover-stock-overlay"|className="cover-stock-overlay"/);
   assert.doesNotMatch(css, /cover-stock-overlay/);

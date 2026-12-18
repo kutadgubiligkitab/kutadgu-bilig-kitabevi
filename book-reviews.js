@@ -67,19 +67,29 @@
   function bookIdFromLocation(loc) {
     const seo = root.KutadguBookSeo;
     if (seo && typeof seo.numericCleanBookIdFromLocation === "function") {
-      return String(seo.numericCleanBookIdFromLocation(loc) || "");
+      const clean = String(seo.numericCleanBookIdFromLocation(loc) || "");
+      if (clean) return clean;
     }
-    return "";
+    /* Preview hosts open the book page as book-shell.html?id=<id>. */
+    const match = /^[?&]id=(\d+)(?:&|$)/.exec(String((loc && loc.search) || ""))
+      || /[?&]id=(\d+)(?:&|$)/.exec(String((loc && loc.search) || ""));
+    return match ? match[1] : "";
+  }
+
+  /* The book page: the older detail layout, or the redesigned kt-book page. */
+  function detailPage(doc) {
+    if (!doc || !doc.querySelector) return null;
+    return doc.querySelector(".book-detail-page") || doc.querySelector(".kt-book-page");
   }
 
   function detailIsPublic(doc) {
-    const page = doc.querySelector(".book-detail-page");
+    const page = detailPage(doc);
     if (!page) return false;
     if (page.querySelector(".detail-unavailable-panel")) return false;
-    const title = page.querySelector(".book-detail-info h1");
+    const title = page.querySelector(".book-detail-info h1, .kt-book-main h1");
     const text = title ? String(title.textContent || "").trim() : "";
     if (!text || text === "كىتاب" || text.indexOf("تەمىنلەنمەيدۇ") !== -1) return false;
-    return !!page.querySelector(".detail-purchase-panel");
+    return !!(page.querySelector(".detail-purchase-panel") || doc.querySelector("#ktBuyBar"));
   }
 
   function el(tag, className, text) {
@@ -95,7 +105,7 @@
       host = el("section", "book-reviews");
       host.setAttribute("data-book-reviews", "1");
       host.setAttribute("aria-label", "كىتاب ئىنكاسلىرى");
-      const top = page.querySelector(".book-detail-top");
+      const top = page.querySelector(".book-detail-top") || page.querySelector(".kt-book-grid");
       if (top) top.insertAdjacentElement("afterend", host);
       else page.appendChild(host);
     }
@@ -706,7 +716,7 @@
     const force = !!(options && options.force);
     const doc = root.document;
     if (!doc) return;
-    const page = doc.querySelector(".book-detail-page");
+    const page = detailPage(doc);
     if (!page) return;
     const bookId = bookIdFromLocation(root.location);
     const op = beginOperation(bookId);
@@ -1104,7 +1114,7 @@
     const hash = String(root.location && root.location.hash || "");
     if (hash.indexOf("#reply-") !== 0 && hash.indexOf("#review-") !== 0) return;
     const doc = root.document;
-    const page = doc && doc.querySelector(".book-detail-page");
+    const page = detailPage(doc);
     if (!page || !detailIsPublic(doc)) return;
     const host = mountHost(page);
     if (hash.indexOf("#review-") === 0) {
@@ -1325,7 +1335,7 @@
     const hash = "#reply-" + String(target.reply_id);
     const here = String(bookIdFromLocation(root.location) || "");
     if (here === bookId) {
-      const page = root.document && root.document.querySelector(".book-detail-page");
+      const page = root.document && detailPage(root.document);
       const host = page ? mountHost(page) : null;
       const node = host ? appendPublicTarget(host, target) : null;
       if (!node || !revealTarget(node)) {
@@ -1397,7 +1407,7 @@
     bootNotices();
     if (!bookIdFromLocation(root.location)) return;
     const doc = root.document;
-    const page = doc && doc.querySelector(".book-detail-page");
+    const page = detailPage(doc);
     if (!page || typeof MutationObserver !== "function") {
       refresh();
       return;

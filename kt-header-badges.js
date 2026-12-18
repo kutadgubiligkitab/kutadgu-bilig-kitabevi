@@ -10,8 +10,25 @@
   "use strict";
 
   var FAV_KEY = "kutadgu-favorites-v1";
+  var OWNER_KEY = "kutadgu-shop-owner-v1";
+
+  /* Same rule as shop.js shopOwnerAllowsLocalDisplay: favorites saved by another account are not
+     counted for the signed-in visitor. A guest owner or no owner counts. */
+  function ownerAllows() {
+    var owner = "";
+    try { owner = String(localStorage.getItem(OWNER_KEY) || "").trim(); } catch (e) { owner = ""; }
+    if (!owner || owner === "guest") return true;
+    if (owner === "stale") return false;
+    var uid = "";
+    try {
+      var user = window.KutadguMember && window.KutadguMember.getUser && window.KutadguMember.getUser();
+      uid = user && user.id ? String(user.id) : "";
+    } catch (e) { uid = ""; }
+    return !!uid && uid === owner;
+  }
 
   function savedCount() {
+    if (!ownerAllows()) return 0;
     try {
       var list = JSON.parse(localStorage.getItem(FAV_KEY));
       if (!Array.isArray(list)) return 0;
@@ -40,4 +57,6 @@
   document.addEventListener("kutadgu:favorites-changed", paint);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paint);
   else paint();
+  /* The signed-in account is known a moment after the page paints; repaint once it is. */
+  window.setTimeout(paint, 1500);
 })();

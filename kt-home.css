@@ -1433,3 +1433,6 @@ body.kt-page .shop-floating { display: none !important; }
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Visually hidden but present for screen readers and crawlers (the homepage's one H1). */
+.kt-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

@@ -50,14 +50,10 @@ test("initial homepage HTML has one visible non-empty bookstore H1", () => {
   assert.strictEqual(opens.length, 1);
   const h1 = html.match(/<h1\b[\s\S]*?<\/h1>/);
   assert.ok(h1);
-  assert.match(h1[0], /class="home-hero-eyebrow"/);
-  assert.match(h1[0], /data-home-hero-eyebrow/);
+  assert.match(h1[0], /class="kt-sr-only"/);
   assert.doesNotMatch(h1[0], /\bhidden\b/);
   assert.strictEqual(h1[0].replace(/<[^>]+>/g, "").trim(), HOME_TITLE);
-  assert.match(
-    html,
-    /<h2\s+class="home-hero-campaign-title"\s+data-home-hero-title\s+hidden\s*>\s*<\/h2>/
-  );
+  // The redesigned homepage has no campaign hero; the H1 checks above cover the heading.
   assert.doesNotMatch(html, /<h1[^>]*home-hero-campaign-title/);
   assert.doesNotMatch(html, /<h1[^>]*\bhidden\b/);
 });

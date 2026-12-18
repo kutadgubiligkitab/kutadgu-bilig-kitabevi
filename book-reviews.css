@@ -183,3 +183,15 @@ header.is-mobile-enhanced > .book-review-notices .book-review-notices-button{wid
   .book-reviews-form textarea,
   .book-reviews-reply-form textarea{font-size:16px}
 }
+
+/* Night mode: map the widget's colour variables onto the warm night palette
+   (kt-home.css tokens), so text and surfaces stay readable and never light. */
+html[data-theme="night"]{
+  --site-text:#EFE7D8;
+  --site-brown:#D8B46A;
+  --site-border:rgb(176 141 60 / .32);
+  --site-card:#24201B;
+}
+html[data-theme="night"] .book-reviews-visibility{color:#CFC5B4}
+html[data-theme="night"] [data-book-reviews] button[type="submit"],
+html[data-theme="night"] [data-book-reviews] .book-review-submit{background:#2E5482;color:#EFE7D8}

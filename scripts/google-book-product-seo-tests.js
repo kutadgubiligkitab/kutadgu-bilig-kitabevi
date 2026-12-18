@@ -345,7 +345,7 @@ async function run() {
     assert.ok(googleProductChecks(coverless).warnings.some((item) => /image/.test(item)));
 
     const noDesc = await invoke("/book/122", rowFrom({ description: "" }));
-    assert.match(noDesc.body, /<section class="dynamic-book-description" hidden>/);
+    assert.match(noDesc.body, /<section class="dynamic-book-description" hidden[^>]*>/); // aria-busy is allowed
     assert.match(productOf(jsonLd(noDesc.body)).description, /يەر ئانا/);
 
     const missing = await invoke("/book/999999999", null);

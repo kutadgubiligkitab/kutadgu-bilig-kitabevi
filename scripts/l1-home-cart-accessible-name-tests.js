@@ -29,8 +29,8 @@ const homeSrc = sliceBetween(shop, "function homeFeatureCard(b){", "let homeFeat
 const carouselSrc = sliceBetween(shop, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
 
 test("homepage featured and carousel pass a visible سېۋەتكە cart label", () => {
-  assert.match(homeSrc, /cartButton\(b,"🛒 سېۋەتكە","add-to-cart home-feature-cart"\)/);
-  assert.match(carouselSrc, /cartButton\(b,"🛒 سېۋەتكە","home-carousel-cart add-to-cart"\)/);
+  assert.match(homeSrc, /cartButton\(b,"سېۋەتكە","add-to-cart home-feature-cart"\)/);
+  assert.match(carouselSrc, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
 });
 
 function loadCartButton() {
@@ -50,18 +50,18 @@ function loadCartButton() {
 }
 
 const api = loadCartButton();
-const featured = api.cartButton({ id: "101", title: "ئىسكەندەرنامە", stock: 4 }, "🛒 سېۋەتكە", "add-to-cart home-feature-cart");
-const carousel = api.cartButton({ id: "101", title: "ئىسكەندەرنامە", stock: 4 }, "🛒 سېۋەتكە", "home-carousel-cart add-to-cart");
-const quoted = api.cartButton({ id: "7", title: 'Kitap "A"', stock: 4 }, "🛒", "add-to-cart home-feature-cart");
+const featured = api.cartButton({ id: "101", title: "ئىسكەندەرنامە", stock: 4 }, "سېۋەتكە", "add-to-cart home-feature-cart");
+const carousel = api.cartButton({ id: "101", title: "ئىسكەندەرنامە", stock: 4 }, "سېۋەتكە", "home-carousel-cart add-to-cart");
+const quoted = api.cartButton({ id: "7", title: 'Kitap "A"', stock: 4 }, "", "add-to-cart home-feature-cart");
 const textBtn = api.cartButton({ id: "2", title: "نورمال", stock: 4 });
-const detailBtn = api.cartButton({ id: "3", title: "نورمال", stock: 4 }, "🛒 سېۋەتكە قوشۇش", "add-to-cart detail-cart");
-const outLabeled = api.cartButton({ id: "0", title: "تۈگەپ", stock: 0 }, "🛒 سېۋەتكە", "home-carousel-cart add-to-cart");
+const detailBtn = api.cartButton({ id: "3", title: "نورمال", stock: 4 }, "سېۋەتكە قوشۇش", "add-to-cart detail-cart");
+const outLabeled = api.cartButton({ id: "0", title: "تۈگەپ", stock: 0 }, "سېۋەتكە", "home-carousel-cart add-to-cart");
 const outText = api.cartButton({ id: "0", title: "تۈگەپ", stock: 0 });
-const outCompact = api.cartButton({ id: "0", title: "تۈگەپ", stock: 0 }, "🛒", "home-carousel-cart add-to-cart");
+const outCompact = api.cartButton({ id: "0", title: "تۈگەپ", stock: 0 }, "", "home-carousel-cart add-to-cart");
 
 test("visible featured and carousel labels include سېۋەتكە and keep data-cart-id", () => {
-  assert.match(featured, />🛒 سېۋەتكە<\/button>/);
-  assert.match(carousel, />🛒 سېۋەتكە<\/button>/);
+  assert.match(featured, />سېۋەتكە<\/button>/);
+  assert.match(carousel, />سېۋەتكە<\/button>/);
   assert.match(featured, /data-cart-id="101"/);
   assert.match(carousel, /data-cart-id="101"/);
   assert.doesNotMatch(featured, /aria-label=/);
@@ -69,14 +69,14 @@ test("visible featured and carousel labels include سېۋەتكە and keep data-
 });
 
 test("compact icon-only cartButton path remains available for narrow callers", () => {
-  assert.match(quoted, />🛒<\/button>/);
+  assert.match(quoted, /class="add-to-cart home-feature-cart" data-cart-id="7" aria-label=/);
   assert.match(quoted, /aria-label="Kitap &quot;A&quot; — سېۋەتكە سېلىش"/);
 });
 
 test("normal text cart buttons stay unchanged", () => {
-  assert.match(textBtn, />🛒 سېۋەتكە سېلىش<\/button>/);
+  assert.match(textBtn, />سېۋەتكە سېلىش<\/button>/);
   assert.doesNotMatch(textBtn, /aria-label=/);
-  assert.match(detailBtn, />🛒 سېۋەتكە قوشۇش<\/button>/);
+  assert.match(detailBtn, />سېۋەتكە قوشۇش<\/button>/);
   assert.doesNotMatch(detailBtn, /aria-label=/);
 });
 
@@ -84,7 +84,7 @@ test("out-of-stock accessible labeling remains تۈگەپ كەتتى", () => {
   assert.match(outLabeled, /aria-label="تۈگەپ كەتتى"/);
   assert.match(outCompact, /aria-label="تۈگەپ كەتتى"/);
   assert.match(outText, /aria-label="تۈگەپ كەتتى"/);
-  assert.match(outCompact, />🛒<span class="cart-blocked-mark" aria-hidden="true">✕<\/span></);
+  assert.match(outCompact, /<span class="cart-blocked-mark" aria-hidden="true">×<\/span></);
   assert.match(outLabeled, /disabled aria-disabled="true"/);
   assert.doesNotMatch(outLabeled, /ئىسكەندەرنامە — سېۋەتكە سېلىش/);
   assert.doesNotMatch(outText, /سېۋەتكە سېلىش"/);

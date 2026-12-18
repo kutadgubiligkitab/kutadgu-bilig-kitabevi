@@ -2639,7 +2639,7 @@ function toggleFav(id){
   }
   else if(!isStorefrontVisible(b)){toast("بۇ كىتاب ھازىرچە تەمىنلەنمەيدۇ");return}
   else{a.push(storeId);toast("ياقتۇرغانلارغا قوشۇلدى ")}
-  if(set(FAV_KEY,a)){renderFavButtons();trackEvent(added?"add_to_favorite":"remove_from_favorite",{bookId:storeId,legacyId:b.legacyId||""})}
+  if(set(FAV_KEY,a)){renderFavButtons();document.dispatchEvent(new CustomEvent("kutadgu:favorites-changed"));trackEvent(added?"add_to_favorite":"remove_from_favorite",{bookId:storeId,legacyId:b.legacyId||""})}
 }
 function recent(id){
   const b=find(id);if(!b)return;
@@ -4936,8 +4936,7 @@ function renderMyBooks(){
   function updateMyBooksCounts(){
     let data=myBooksData(),meta=tabMeta(data);
     Object.keys(meta).forEach(key=>{
-      let badge=host.querySelector(`[data-mybooks-count="${key}"]`);
-      if(badge)badge.textContent=meta[key][2];
+      host.querySelectorAll(`[data-mybooks-count="${key}"]`).forEach(badge=>{badge.textContent=meta[key][2]});
     });
     let total=host.querySelector("#myBooksTotal");
     let cartNum=host.querySelector("#myBooksCartCount");
@@ -4980,6 +4979,15 @@ function renderMyBooks(){
   host.querySelectorAll("[data-mybooks-tab]").forEach(btn=>{
     btn.onclick=()=>draw(btn.dataset.mybooksTab,true);
   });
+
+  // Keep the favorites count current after a heart click anywhere on the page, or a change in another tab.
+  host._updateCounts=updateMyBooksCounts;
+  if(!host._favCountBound){
+    host._favCountBound=true;
+    const refreshCounts=()=>{if(host._updateCounts)host._updateCounts()};
+    document.addEventListener("kutadgu:favorites-changed",refreshCounts);
+    window.addEventListener("storage",e=>{if(e.key===FAV_KEY)refreshCounts()});
+  }
 
   draw(active,false);
 }

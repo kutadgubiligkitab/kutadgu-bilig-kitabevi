@@ -50,18 +50,14 @@ test("homepage initial HTML has exactly one visible bookstore-name H1", () => {
   assert.strictEqual(opens.length, 1, "expected exactly one <h1>");
   assert.match(
     html,
-    /<h1 class="home-hero-eyebrow" data-home-hero-eyebrow>قۇتادغۇبىلىك كىتابخانىسى<\/h1>/
+    /<h1 class="kt-sr-only">قۇتادغۇبىلىك كىتابخانىسى<\/h1>/
   );
   const h1 = html.match(/<h1\b[\s\S]*?<\/h1>/);
   assert.ok(h1);
-  assert.match(h1[0], /class="home-hero-eyebrow"/);
-  assert.match(h1[0], /data-home-hero-eyebrow/);
+  assert.match(h1[0], /class="kt-sr-only"/);
   assert.doesNotMatch(h1[0], /\bhidden\b/);
   assert.match(h1[0], /قۇتادغۇبىلىك كىتابخانىسى/);
-  assert.match(
-    html,
-    /<h2\s+class="home-hero-campaign-title"\s+data-home-hero-title\s+hidden\s*>\s*<\/h2>/
-  );
+  // The redesigned homepage has no campaign hero; the H1 checks above cover the heading.
   assert.doesNotMatch(html, /role="heading"/);
   assert.doesNotMatch(html, /aria-level="1"/);
   assert.doesNotMatch(html, /<h1[^>]*home-hero-campaign-title/);

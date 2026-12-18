@@ -92,7 +92,8 @@ test("HTML keeps cargo address required by default and a toggleable required mar
 });
 
 test("setupCheckout syncs after loadCustomerData and on delivery change; actions stay shared", () => {
-  assert.match(setup, /loadCustomerData\(\);\n  syncDeliveryAddressRequired\(\);/);
+  // The phone validity block sits between the two calls; the order is still load first, then sync.
+  assert.match(setup, /loadCustomerData\(\);[\s\S]*?syncDeliveryAddressRequired\(\);/);
   assert.match(setup, /#deliveryMethod"\)\?\.addEventListener\("change",syncDeliveryAddressRequired\)/);
   assert.match(setup, /whatsapp\)whatsapp\.onclick=orderWithWhatsApp/);
   assert.match(setup, /prepare\)prepare\.onclick=showOrderPreview/);
