@@ -416,6 +416,196 @@
     }
   }
 
+  /* ---------- Favorite: shop.js favorites storage ---------- */
+
+  function favSaved(id) {
+    if (!shopReady() || typeof window.kutadguShop.favHas !== "function") return false;
+    try { return !!window.kutadguShop.favHas(id); } catch (e) { return false; }
+  }
+
+  function paintFavorite(id) {
+    var btn = $("#ktFavorite");
+    if (!btn) return;
+    var saved = favSaved(id);
+    btn.classList.toggle("is-favorite", saved);
+    btn.setAttribute("aria-pressed", saved ? "true" : "false");
+    var label = btn.querySelector(".kt-fav-label");
+    if (label) label.textContent = saved ? "ساقلاندى" : "ساقلاش";
+  }
+
+  function wireFavorite(id) {
+    var btn = $("#ktFavorite");
+    if (!btn || !shopReady()) return;
+    btn.hidden = false;
+    paintFavorite(id);
+    btn.addEventListener("click", function () {
+      var api = window.kutadguShop;
+      function run() {
+        try { api.toggleFav(id); } catch (e) { /* shop.js shows its own message */ }
+        paintFavorite(id);
+      }
+      if (typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
+        Promise.resolve(api.hydrateBooksByIds([id])).then(run, run);
+      } else {
+        run();
+      }
+    });
+    window.addEventListener("storage", function () { paintFavorite(id); });
+  }
+
+  /* ---------- Interior pages: books.gallery_images (the same column the old book page used) ---------- */
+
+  var lightbox = null;
+
+  function svgIcon(d) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function closeLightbox() {
+    if (!lightbox) return;
+    var box = lightbox;
+    lightbox = null;
+    document.removeEventListener("keydown", box.onKey, true);
+    document.body.classList.remove("kt-lightbox-open");
+    box.root.remove();
+    if (box.opener && box.opener.focus) box.opener.focus();
+  }
+
+  function openLightbox(urls, index, title, opener) {
+    closeLightbox();
+    var current = index;
+    var root = document.createElement("div");
+    root.className = "kt-lightbox";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-label", title ? title + " — ئىچكى بەتلەر" : "ئىچكى بەتلەر");
+
+    var img = document.createElement("img");
+    img.className = "kt-lb-img";
+    img.alt = title ? title + " — ئىچكى بەت" : "ئىچكى بەت";
+
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "kt-lb-close";
+    close.setAttribute("aria-label", "ياپ");
+    close.appendChild(svgIcon("M6 6l12 12M18 6L6 18"));
+
+    var prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "kt-lb-nav kt-lb-prev";
+    prev.setAttribute("aria-label", "ئالدىنقى بەت");
+    prev.appendChild(svgIcon("M9 6l6 6-6 6"));
+
+    var next = document.createElement("button");
+    next.type = "button";
+    next.className = "kt-lb-nav kt-lb-next";
+    next.setAttribute("aria-label", "كېيىنكى بەت");
+    next.appendChild(svgIcon("M15 6l-6 6 6 6"));
+
+    var count = document.createElement("div");
+    count.className = "kt-lb-count";
+    count.setAttribute("aria-live", "polite");
+
+    root.appendChild(close);
+    root.appendChild(prev);
+    root.appendChild(img);
+    root.appendChild(next);
+    root.appendChild(count);
+
+    function show(i) {
+      current = (i + urls.length) % urls.length;
+      img.src = urls[current];
+      count.textContent = (current + 1) + " / " + urls.length;
+      var single = urls.length < 2;
+      prev.hidden = single;
+      next.hidden = single;
+    }
+
+    function onKey(event) {
+      if (event.key === "Escape") { event.preventDefault(); closeLightbox(); return; }
+      if (event.key === "ArrowRight") { event.preventDefault(); show(current - 1); return; }
+      if (event.key === "ArrowLeft") { event.preventDefault(); show(current + 1); return; }
+      if (event.key === "Tab") {
+        var focusables = [close, prev, next].filter(function (el) { return !el.hidden; });
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    }
+
+    close.addEventListener("click", closeLightbox);
+    prev.addEventListener("click", function () { show(current - 1); });
+    next.addEventListener("click", function () { show(current + 1); });
+    root.addEventListener("click", function (event) {
+      if (event.target === root) closeLightbox();
+    });
+
+    var startX = null;
+    root.addEventListener("touchstart", function (event) {
+      startX = event.touches && event.touches[0] ? event.touches[0].clientX : null;
+    }, { passive: true });
+    root.addEventListener("touchend", function (event) {
+      if (startX === null || !event.changedTouches || !event.changedTouches[0]) return;
+      var dx = event.changedTouches[0].clientX - startX;
+      startX = null;
+      if (Math.abs(dx) < 40 || urls.length < 2) return;
+      show(dx < 0 ? current + 1 : current - 1);
+    }, { passive: true });
+
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(root);
+    document.body.classList.add("kt-lightbox-open");
+    lightbox = { root: root, onKey: onKey, opener: opener };
+    show(current);
+    close.focus();
+  }
+
+  function renderInterior(urls, title) {
+    var section = $("#ktInterior");
+    var list = $("#ktInteriorThumbs");
+    if (!section || !list || !urls.length) return;
+    list.textContent = "";
+    urls.forEach(function (url, i) {
+      var li = document.createElement("li");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "kt-interior-thumb";
+      btn.setAttribute("aria-label", "ئىچكى بەت " + (i + 1) + "نى ئېچىش");
+      var img = document.createElement("img");
+      img.src = url;
+      img.alt = "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      btn.appendChild(img);
+      btn.addEventListener("click", function () { openLightbox(urls, i, title, btn); });
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+    section.hidden = false;
+  }
+
+  function loadInterior(id, cover, title) {
+    var gallery = window.KutadguGallery;
+    if (!gallery || typeof gallery.normalizeGalleryImages !== "function") return;
+    sbGet("books?select=gallery_images&id=eq." + encodeURIComponent(id) + "&limit=1")
+      .then(function (rows) {
+        var row = Array.isArray(rows) ? rows[0] : null;
+        var urls = gallery.normalizeGalleryImages(row && row.gallery_images, { coverUrl: cover, max: gallery.MAX_GALLERY_IMAGES })
+          .filter(isSafeCover);
+        renderInterior(urls, title);
+      })
+      .catch(function () { /* no interior pages shown */ });
+  }
+
   /* ---------- Boot ---------- */
 
   function bookIdFromPage() {
@@ -440,7 +630,9 @@
         if (!row || row.is_active === false) return;
         if (!isPrefilled()) fillFromRow(row);
         renderRow(id, row);
+        wireFavorite(id);
         loadRelated(id, row);
+        loadInterior(id, row.image_url, String(row.title || "").trim());
       })
       .catch(function () {
         /* keep the server-rendered details; buttons stay hidden without data */

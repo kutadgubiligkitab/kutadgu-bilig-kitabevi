@@ -386,3 +386,94 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 .kt-book-body .detail-category-badge {
   display: none !important;
 }
+
+/* ---------- Favorite toggle beside the cart and WhatsApp buttons ---------- */
+.kt-fav-btn { display: inline-flex; align-items: center; gap: 8px; }
+.kt-fav-btn svg {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-fav-btn.is-favorite svg { fill: currentColor; }
+
+/* ---------- Interior pages under the hero cover ---------- */
+.kt-interior { margin-top: 18px; max-width: 100%; }
+.kt-interior-title {
+  margin: 0 0 10px;
+  font-size: 15px; font-weight: 700; color: #1E1B18;
+}
+.kt-interior-thumbs {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.kt-interior-thumb {
+  width: 64px; aspect-ratio: 1 / 1.45; padding: 3px;
+  border: 1px solid rgba(176, 141, 60, 0.42);
+  border-radius: 2px;
+  background: #FBF9F5;
+  cursor: pointer;
+  overflow: hidden;
+}
+.kt-interior-thumb img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+  border-radius: 1px;
+}
+.kt-interior-thumb:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
+
+/* ---------- Lightbox: soft ivory overlay, full-resolution image ---------- */
+body.kt-lightbox-open { overflow: hidden; }
+.kt-lightbox {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  padding: 56px 72px;
+  background: rgba(246, 242, 233, 0.97);
+}
+.kt-lb-img {
+  display: block;
+  max-width: 100%; max-height: calc(100vh - 150px);
+  width: auto; height: auto;
+  object-fit: contain;
+  padding: 8px;
+  border: 1px solid rgba(176, 141, 60, 0.42);
+  border-radius: 3px;
+  background: #FBF9F5;
+  box-shadow: 0 10px 30px rgba(30, 27, 24, 0.12);
+}
+.kt-lb-close,
+.kt-lb-nav {
+  position: absolute;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid rgba(176, 141, 60, 0.42);
+  border-radius: 50%;
+  background: #FBF9F5;
+  color: #1F3A5F;
+  cursor: pointer;
+}
+.kt-lb-close svg,
+.kt-lb-nav svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-lb-close { top: 18px; inset-inline-end: 18px; }
+.kt-lb-prev { top: 50%; transform: translateY(-50%); inset-inline-end: 16px; }
+.kt-lb-next { top: 50%; transform: translateY(-50%); inset-inline-start: 16px; }
+.kt-lb-close:focus-visible,
+.kt-lb-nav:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
+.kt-lb-count {
+  position: absolute; bottom: 18px; inset-inline: 0;
+  text-align: center;
+  font-size: 14px; color: #7A7268;
+}
+@media (max-width: 600px) {
+  .kt-lightbox { padding: 64px 12px 48px; }
+  .kt-lb-nav { width: 38px; height: 38px; }
+  .kt-lb-prev { inset-inline-end: 6px; }
+  .kt-lb-next { inset-inline-start: 6px; }
+  .kt-lb-img { max-height: calc(100vh - 160px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kt-lb-prev, .kt-lb-next { transition: none; }
+}

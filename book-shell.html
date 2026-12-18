@@ -68,6 +68,10 @@
 
     <div class="kt-book-cover">
       <div class="book-cover-box"><img src="" alt="" hidden></div>
+      <section class="kt-interior" id="ktInterior" aria-labelledby="ktInteriorTitle" hidden>
+        <h2 class="kt-interior-title" id="ktInteriorTitle">ئىچكى بەتلەر</h2>
+        <ul class="kt-interior-thumbs" id="ktInteriorThumbs"></ul>
+      </section>
     </div>
 
     <div class="kt-book-main">
@@ -81,6 +85,10 @@
         <div class="kt-book-actions">
           <button class="kt-btn kt-btn--primary" id="ktAddCart" type="button" hidden>سېۋەتكە قوشۇش</button>
           <a class="kt-btn kt-btn--outline" id="ktWhatsapp" href="https://wa.me/905368999888" target="_blank" rel="noopener noreferrer" hidden>ۋاتساپتا زاكاز قىلىش</a>
+          <button class="kt-btn kt-btn--outline kt-fav-btn" id="ktFavorite" type="button" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+            <span class="kt-fav-label">ساقلاش</span>
+          </button>
         </div>
         <p class="kt-cart-msg" id="ktCartMsg" role="status" aria-live="polite"></p>
 
@@ -150,5 +158,6 @@
 <script defer src="/kutadgu-cover-variants.js?v=5"></script>
 <script defer src="/shop.js?v=192"></script>
 <script defer src="/kt-book.js"></script>
+<script defer src="/kt-shelf.js?v=1"></script>
 </body>
 </html>

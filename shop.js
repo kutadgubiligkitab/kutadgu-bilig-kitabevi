@@ -7261,6 +7261,13 @@ let bootStarted=false;
 async function boot(){
   if(bootStarted)return;
   bootStarted=true;
+  if(document.body&&document.body.hasAttribute("data-shop-bridge")){
+    /* Shelf bridge (homepage, catalog): cart and favorite APIs only, no legacy chrome or homepage renderers. */
+    await settleBoot(loadRemoteCatalog());
+    try{updateBadge()}catch(error){console.warn(error)}
+    document.dispatchEvent(new CustomEvent("kutadgu:shop-bridge-ready"));
+    return;
+  }
   ensureBookViewCounts();
   if(maybeRedirectLegacyBookUrl())return;
   const publicHeaderReady=loadPublicHeader();

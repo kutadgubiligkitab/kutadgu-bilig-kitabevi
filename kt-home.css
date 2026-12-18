@@ -1034,3 +1034,88 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
     transform: none !important;
   }
 }
+
+/* ---------- Shelf quick actions (kt-shelf.js) ----------
+   Desktop: cart and heart fade in at the cover's top corner on hover or keyboard focus.
+   Touch: a smaller row under the price, always visible. Same cream and gold style. */
+.kt-shelf-host { position: relative; }
+
+.kt-shelf-actions,
+.kt-shelf-touch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kt-shelf-btn {
+  width: 34px; height: 34px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(176, 141, 60, 0.42);
+  background: #FBF9F5;
+  color: #1F3A5F;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(30, 27, 24, 0.10);
+}
+.kt-shelf-btn svg {
+  width: 17px; height: 17px;
+  fill: none; stroke: #1F3A5F; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-shelf-btn--fav.is-favorite svg { fill: #1F3A5F; }
+.kt-shelf-btn:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
+
+/* Desktop overlay: hidden until hover or keyboard focus, so the shelf stays clean. */
+.kt-shelf-actions {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 8px;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.kt-shelf-host:focus-within > .kt-shelf-actions,
+.kt-shelf-actions:focus-within { opacity: 1; pointer-events: auto; }
+
+/* Touch row: under the price, smaller controls, always visible. */
+.kt-shelf-touch { display: none; justify-content: center; margin-top: 6px; }
+.kt-shelf-touch .kt-shelf-btn { width: 28px; height: 28px; }
+.kt-shelf-touch .kt-shelf-btn svg { width: 14px; height: 14px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .kt-shelf-host:has(.kt-cover:hover) > .kt-shelf-actions,
+  .kt-shelf-host:has(.favorite-cover:hover) > .kt-shelf-actions,
+  .kt-shelf-actions:hover { opacity: 1; pointer-events: auto; }
+  .kt-shelf-btn:hover { border-color: rgba(31, 58, 95, 0.55); }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .kt-shelf-actions { display: none; }
+  .kt-shelf-touch { display: flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-shelf-actions { transition: none; }
+}
+
+/* Cover-to-pills toast from shop.js (also used on pages without kt-pages.css). */
+.shop-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  max-width: min(92vw, 460px);
+  padding: 11px 18px;
+  border: 1px solid rgba(176, 141, 60, 0.28);
+  border-radius: 6px;
+  background: #FBF9F5;
+  color: #1E1B18;
+  font-size: 14px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(30, 27, 24, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+  z-index: 60;
+}
