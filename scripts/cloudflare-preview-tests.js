@@ -157,14 +157,17 @@ jobs.push(test("vercel redirect and rewrite paths stay classified the same way",
       return;
     }
     const found = preview.classifyPath(rule.source, "");
-    if (categories.has(rule.source)) assert.strictEqual(found.kind, "category", rule.source);
+    // Extensionless category routes are now 301 redirects to /books?category= (see scripts/worker-routes-check.js).
+    if (categories.has(rule.source)) assert.strictEqual(found.kind, "category-moved", rule.source);
     else if (rule.destination === "/api/book-public") assert.strictEqual(found.kind, "book", rule.source);
     else if (rule.destination === "/api/sitemap-index") assert.strictEqual(found.kind, "sitemap-index");
     else if (rule.destination === "/api/sitemap-books") assert.strictEqual(found.kind, "sitemap-books");
     else if (rule.destination.endsWith(".html")) assert.strictEqual(found.kind, "rewrite", rule.source);
   });
   sitemap.CATEGORY_HUB_SLUGS.forEach((slug) => {
-    assert.strictEqual(preview.classifyPath("/" + slug, "").kind, "category", slug);
+    // Reason for the change: the category page is now a 301 to the catalog filter, not a rendered listing.
+    assert.strictEqual(preview.classifyPath("/" + slug, "").kind, "category-moved", slug);
+    assert.strictEqual(preview.classifyPath("/" + slug, "").slug, slug, slug);
     assert.strictEqual(preview.classifyPath("/" + slug + "-1", "").kind, "asset", slug);
   });
   assert.strictEqual(preview.classifyPath("/book.html", "?id=122").kind, "legacy-redirect");
@@ -456,17 +459,16 @@ jobs.push(test("production hosts are refused and R2 can be added beside Supabase
 
 jobs.push(test("category, book, legacy, and sitemap responses keep status, SEO, and cache headers", async () => {
   const deps = baseDeps(catalogFetch("ok"));
+  // Legacy category routes are 301 redirects to the catalog filter now (no server-rendered listing).
+  // Reason: the redesigned catalog renders categories from /books?category=.
   const category = await preview.dispatch(request("http://127.0.0.1:8787/adabiyat"), {}, deps);
-  assert.strictEqual(category.status, 200);
-  const categoryHtml = await category.text();
-  assert.ok(categoryHtml.includes(SUPABASE_IMAGE));
-  assert.ok(categoryHtml.includes("https://www.kutadgubilik.com/"));
-  assert.match(categoryHtml, /application\/ld\+json/);
-  assert.strictEqual(category.headers.get("Cache-Control"), listing.SUCCESS_CACHE_CONTROL);
+  assert.strictEqual(category.status, 301);
+  assert.strictEqual(category.headers.get("Location"), "/books");
+  assert.match(category.headers.get("X-Robots-Tag") || "", /noindex/);
   const categoryHead = await preview.dispatch(request("http://127.0.0.1:8787/romanlar", "HEAD"), {}, deps);
-  assert.strictEqual(categoryHead.status, 200);
+  assert.strictEqual(categoryHead.status, 301);
+  assert.strictEqual(categoryHead.headers.get("Location"), "/books?category=romanlar.html");
   assert.strictEqual(await categoryHead.text(), "");
-  assert.strictEqual(categoryHead.headers.get("Content-Type"), "text/html; charset=utf-8");
   const book = await preview.dispatch(request("http://127.0.0.1:8787/book/106"), {}, deps);
   assert.strictEqual(book.status, 200);
   const bookHtml = await book.text();
@@ -513,7 +515,7 @@ jobs.push(test("category, book, legacy, and sitemap responses keep status, SEO, 
   const r2Book = await preview.dispatch(request("http://127.0.0.1:8787/book/106"), { KUTADGU_R2_PUBLIC_BASE_URL: "https://covers.example.com" }, baseDeps(catalogFetch("r2-image")));
   assert.ok((await r2Book.text()).includes(R2_IMAGE));
   const r2Category = await preview.dispatch(request("http://127.0.0.1:8787/adabiyat"), { KUTADGU_R2_PUBLIC_BASE_URL: "https://covers.example.com" }, baseDeps(catalogFetch("r2-image")));
-  assert.ok((await r2Category.text()).includes(R2_IMAGE));
+  assert.strictEqual(r2Category.status, 301);
 }));
 
 jobs.push(test("AI search route keeps GET, POST, disabled, and enabled contracts", async () => {
@@ -1088,7 +1090,8 @@ jobs.push(test("private preview R2 reads stay same-origin, verified, and off for
     documentElement: { getAttribute() { return ""; }, setAttribute() {} },
     location: { pathname: "/" }
   }, { r2ReadEnabled: true, hostname: "www.kutadgubilik.com", pathname: "/" }), false);
-  const category = await preview.dispatch(request("http://127.0.0.1:8787/adabiyat"), env, deps);
+  // Cover rewriting is checked on the book page now: category routes redirect to the catalog.
+  const category = await preview.dispatch(request("http://127.0.0.1:8787/book/106"), env, deps);
   const categoryHtml = await category.text();
   const categoryImgs = categoryHtml.match(/<img\b[^>]*>/gi) || [];
   assert.ok(categoryImgs.some((tag) => tag.includes('src="http://127.0.0.1:8787/__r2/book-covers/book/106.webp"')));
@@ -1202,7 +1205,8 @@ jobs.push(test("preview and production host policies stay independent", async ()
   assert.ok(rewritten.includes('src="https://www.kutadgubilik.com/__r2/book-covers/book/106.webp"'));
   assert.ok(rewritten.includes('data-kutadgu-cover-origin="' + SUPABASE_IMAGE + '"'));
   assert.ok(!rewritten.includes("r2.dev"));
-  const category = await preview.dispatch(request("https://www.kutadgubilik.com/adabiyat"), productionEnv, deps);
+  // Cover rewriting is checked on the book page now: category routes redirect to the catalog.
+  const category = await preview.dispatch(request("https://www.kutadgubilik.com/book/106"), productionEnv, deps);
   const categoryHtml = await category.text();
   assert.ok(categoryHtml.includes('src="https://www.kutadgubilik.com/__r2/book-covers/book/106.webp"'));
   assert.ok(categoryHtml.includes('content="production"'));
@@ -1342,6 +1346,9 @@ jobs.push(test("managed category documents, hidden links, and the served sitemap
     const href = String(url);
     seen.push(href);
     if (href.includes("list_public_book_categories")) return httpResponse(200, directory);
+    if (href.includes("books?select=source&is_active=eq.true")) {
+      return httpResponse(200, [{ source: "romanlar.html" }, { source: "yengi-tur.html" }]);
+    }
     if (href.includes("source=eq.yengi-tur.html")) {
       const offset = Number((href.match(/offset=(\d+)/) || [])[1] || 0);
       if (offset === 0) {
@@ -1357,24 +1364,17 @@ jobs.push(test("managed category documents, hidden links, and the served sitemap
     return httpResponse(404, {});
   };
   const deps = baseDeps(fetchImpl);
+  // /romanlar is a 301 to /books?category=romanlar.html now, so its listing is no longer rendered here.
   const existing = await preview.dispatch(request("http://127.0.0.1:8787/romanlar"), {}, deps);
-  const existingHtml = await existing.text();
-  assert.strictEqual(existing.status, 200);
-  assert.ok(existingHtml.includes("<h1>رومانلار يېڭى</h1>"));
-  assert.ok(existingHtml.includes('data-catalog-source="romanlar.html"'));
-  assert.ok(existingHtml.includes("يېڭى قىسقىچە"));
+  assert.strictEqual(existing.status, 301);
+  assert.strictEqual(existing.headers.get("Location"), "/books?category=romanlar.html");
+  // Admin-created categories redirect to the catalog filter too (same as the built-in ones).
   const created = await preview.dispatch(request("http://127.0.0.1:8787/yengi-tur"), {}, deps);
-  const createdHtml = await created.text();
-  assert.strictEqual(created.status, 200);
-  assert.ok(createdHtml.includes("<h1>يېڭى تۈر</h1>"));
-  assert.ok(createdHtml.includes('data-catalog-source="yengi-tur.html"'));
-  assert.ok(createdHtml.includes("ئىككىنچى بەت"));
-  assert.ok(seen.some((href) => href.includes("source=eq.yengi-tur.html") && href.includes("offset=1000")));
+  assert.strictEqual(created.status, 301);
+  assert.strictEqual(created.headers.get("Location"), "/books?category=yengi-tur.html");
   const hidden = await preview.dispatch(request("http://127.0.0.1:8787/yoshurun"), {}, deps);
-  const hiddenHtml = await hidden.text();
-  assert.strictEqual(hidden.status, 200);
-  assert.ok(hiddenHtml.includes("<h1>يوشۇرۇن تۈر</h1>"));
-  assert.ok(hiddenHtml.includes('data-catalog-source="yoshurun.html"'));
+  assert.strictEqual(hidden.status, 301);
+  assert.strictEqual(hidden.headers.get("Location"), "/books?category=yoshurun.html");
   const absent = await preview.dispatch(request("http://127.0.0.1:8787/yoq-tur"), {}, deps);
   assert.strictEqual(absent.status, 404);
   assert.match(await absent.text(), /بۇ بەت تېپىلمىدى/);
@@ -1385,17 +1385,17 @@ jobs.push(test("managed category documents, hidden links, and the served sitemap
     if (String(url).includes("list_public_book_categories")) throw new Error("directory down");
     return httpResponse(200, []);
   }));
-  const staticHtml = await staticDuringOutage.text();
-  assert.strictEqual(staticDuringOutage.status, 200);
-  assert.notStrictEqual(staticHtml, "not found");
-  assert.ok(staticHtml.includes("رومان"));
+  // The legacy redirect needs no directory, so it still answers while the directory is down.
+  assert.strictEqual(staticDuringOutage.status, 301);
+  assert.strictEqual(staticDuringOutage.headers.get("Location"), "/books?category=romanlar.html");
+  // Sitemap: /books?category= URLs come from active books (see scripts/sitemap-check.js).
   const xml = await preview.dispatch(request("http://127.0.0.1:8787/sitemap-pages.xml"), {}, deps);
   const xmlText = await xml.text();
   assert.strictEqual(xml.status, 200);
   assert.strictEqual(xml.headers.get("Content-Type"), "application/xml; charset=utf-8");
-  assert.ok(xmlText.includes("https://www.kutadgubilik.com/yengi-tur</loc>"));
-  assert.ok(xmlText.includes("https://www.kutadgubilik.com/romanlar</loc>"));
-  assert.ok(!xmlText.includes("https://www.kutadgubilik.com/yoshurun</loc>"));
+  assert.ok(xmlText.includes("https://www.kutadgubilik.com/books?category=yengi-tur.html</loc>"));
+  assert.ok(xmlText.includes("https://www.kutadgubilik.com/books?category=romanlar.html</loc>"));
+  assert.ok(!xmlText.includes("https://www.kutadgubilik.com/yoshurun"));
 }));
 
 jobs.push(test("a missing category serves the branded 404 without replacing other responses", async () => {
@@ -1450,8 +1450,8 @@ jobs.push(test("a missing category serves the branded 404 without replacing othe
   assert.strictEqual(retired.status, 308);
   assert.strictEqual(retired.headers.get("Location"), "/romanlar?x=1");
   const managed = await preview.dispatch(request("http://127.0.0.1:8787/romanlar"), {}, baseDeps(catalogFetch("ok")));
-  assert.strictEqual(managed.status, 200);
-  assert.doesNotMatch(await managed.text(), /بۇ بەت تېپىلمىدى/);
+  assert.strictEqual(managed.status, 301);
+  assert.strictEqual(managed.headers.get("Location"), "/books?category=romanlar.html");
   const down = await preview.dispatch(request("http://127.0.0.1:8787/missing-page"), {}, baseDeps(async () => {
     throw new Error("directory down");
   }));
