@@ -41,6 +41,8 @@
   var SORT_VALUES = ["new", "relevance", "title", "priceLow", "priceHigh"];
   var CREDIT_ROLES = ["author", "translator", "publisher"];
   var CREDIT_NAMES = { author: "ئاپتور", translator: "تەرجىمان", publisher: "نەشرىيات" };
+  /* ?author=, ?publisher=, ?translator= with a plain name: an exact match on the stored field. */
+  var NAME_ROLES = ["author", "publisher", "translator"];
   /* Columns per shelf row at each viewport width; mirrors kt-catalog.css. */
   var COLUMN_BREAKS = [[1560, 6], [1240, 5], [1024, 4], [769, 3]];
   var PHONE_COLUMNS = 3;
@@ -200,6 +202,7 @@
   /* ---------- DOM handles ---------- */
 
   var els = {
+    clear: null,
     list: $("#catList"),
     pills: $("#catPills"),
     pager: $("#catPager"),
@@ -247,6 +250,14 @@
     return null;
   }
 
+  function readNameFilter(sp) {
+    for (var i = 0; i < NAME_ROLES.length; i++) {
+      var name = cleanText(sp.get(NAME_ROLES[i]), 200);
+      if (name) return { role: NAME_ROLES[i], name: name };
+    }
+    return null;
+  }
+
   function readState() {
     var sp = new URLSearchParams(location.search);
     var shellCategory = document.body ? document.body.getAttribute("data-initial-category") || "" : "";
@@ -261,11 +272,13 @@
       sort: sortSet ? sortRaw : defaultSort(q),
       sortSet: sortSet,
       page: Math.min(page, 10000),
-      credit: readCredit(sp)
+      credit: readCredit(sp),
+      name: readNameFilter(sp)
     };
   }
 
   function baseHref(s) {
+    if (s.name) return "/books.html";
     if (s.credit && s.credit.fromPath && !isPreview) return "/" + s.credit.role + "/" + s.credit.id;
     if (isPreview) return MODE === "credit" ? "credit-books.html" : "books.html";
     return "/books";
@@ -275,6 +288,7 @@
     var params = new URLSearchParams();
     /* A credit given by path already lives in the base URL on production. */
     if (s.credit && !(s.credit.fromPath && !isPreview)) params.set(s.credit.role, s.credit.id);
+    if (s.name) params.set(s.name.role, s.name.name);
     if (s.q) params.set("q", s.q);
     if (s.source) params.set("category", s.source);
     if (s.sortSet) params.set("sort", s.sort);
@@ -444,6 +458,9 @@
         return c + ".ilike.*" + term + "*";
       }).join(",") + ")");
     }
+    if (s.name) {
+      params.set(s.name.role, "in.(" + nameVariants(s.name.name).map(quotedFilterValue).join(",") + ")");
+    }
     if (s.credit && window.KutadguCredits && window.KutadguCredits.applyCreditFilter) {
       window.KutadguCredits.applyCreditFilter(params, { creditId: s.credit.id, creditRole: s.credit.role });
     }
@@ -464,8 +481,17 @@
     });
   }
 
+  /* Exact match on the stored value, also when it has a stray space at either end. */
+  function nameVariants(name) {
+    return [name, " " + name, name + " ", " " + name + " "];
+  }
+  function quotedFilterValue(value) {
+    return '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  }
+
   function fetchPage(s, signal) {
     var storefront = window.KutadguVolumeStorefront;
+    if (s.name) return fetchDirect(s, signal);
     if (!storefront || !storefront.enabled || !storefront.enabled() || !storefront.queryCatalog) {
       return fetchDirect(s, signal);
     }
@@ -587,14 +613,19 @@
     }
   }
 
+  /* Every filter off: the bare catalog address. */
+  function clearedState() {
+    return assign(state, { q: "", source: "", credit: null, name: null, page: 1, sortSet: false, sort: "new" });
+  }
+
   function renderEmpty(s) {
-    var message = s.credit
+    var message = s.name ? "بۇ نامغا تەۋە كىتاب تېپىلمىدى." : s.credit
       ? "بۇ نامغا تەۋە ئاممىۋى كىتاب يوق."
       : s.q ? "بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق." : "بۇ تۈردە ھازىرچە كىتاب يوق.";
     var hint = s.q
       ? "باشقا سۆز بىلەن سىناپ بېقىڭ ياكى تۈرلەرنى كۆرۈڭ."
       : "باشقا تۈرلەردىن كىتاب كۆرەلەيسىز.";
-    var clearHref = hrefFor(assign(s, { q: "", source: "", page: 1, sortSet: false }));
+    var clearHref = hrefFor(assign(s, { q: "", source: "", name: null, page: 1, sortSet: false }));
     els.list.textContent = "";
     els.list.appendChild(el("div", { class: "kt-cat-state" }, [
       el("strong", null, [message]),
@@ -679,7 +710,10 @@
     var count = total !== null && total !== undefined ? "جەمئىي " + total + " كىتاب" : "";
     var title;
     var sub = count;
-    if (s.credit) {
+    if (s.name) {
+      title = s.name.name + " نىڭ كىتابلىرى";
+      sub = count;
+    } else if (s.credit) {
       title = identityName || CREDIT_NAMES[s.credit.role] || ALL_LABEL;
       var C = window.KutadguCredits;
       sub = C && C.summaryText ? C.summaryText(s.credit.role, total) : count;
@@ -690,6 +724,10 @@
       title = labelFor(s.source) || ALL_LABEL;
     } else {
       title = ALL_LABEL;
+    }
+    if (els.clear) {
+      els.clear.hidden = !s.name;
+      els.clear.setAttribute("href", hrefFor(clearedState()));
     }
     if (els.title) els.title.textContent = title;
     if (els.sub) els.sub.textContent = sub;
@@ -733,6 +771,16 @@
   /* ---------- Boot ---------- */
 
   function bindEvents() {
+    if (els.clear) {
+      els.clear.addEventListener("click", function (ev) {
+        if (isModifiedClick(ev)) return;
+        ev.preventDefault();
+        clearTimeout(inputTimer);
+        if (els.input) els.input.value = "";
+        navigate({ q: "", source: "", credit: null, name: null, page: 1, sortSet: false, sort: "new" }, "push", false);
+      });
+    }
+
     if (els.sort) {
       els.sort.addEventListener("change", function () {
         navigate({ sort: els.sort.value, sortSet: true, page: 1 }, "push", false);
@@ -773,6 +821,10 @@
 
   function boot() {
     if (!els.list || !els.pills) return;
+    if (els.sub) {
+      els.clear = el("a", { class: "kt-cat-clear", href: "/books.html", hidden: "" }, ["بارلىق كىتابلار"]);
+      els.sub.parentNode.insertBefore(els.clear, els.sub.nextSibling);
+    }
     state = readState();
     if (els.input) els.input.value = state.q;
     syncControls();

@@ -59,6 +59,13 @@ function creditHref(role,id){
   if(!safeRole||!safeId)return "";
   return "/"+safeRole+"/"+safeId;
 }
+/* Works on every host: the catalog filters by the stored name (books.html?author=<name>). */
+function creditNameHref(role,name){
+  const safeRole=normalizeRole(role);
+  const clean=displayName(name);
+  if(!safeRole||!clean||isOmittedCreditName(clean))return "";
+  return "/books.html?"+safeRole+"="+encodeURIComponent(clean);
+}
 function parseCreditPath(pathname){
   const path=String(pathname||"").split("?")[0].split("#")[0].replace(/\/+$/,"")||"/";
   const match=path.match(/^\/(author|translator|publisher)\/([^/]+)$/i);
@@ -119,10 +126,10 @@ function roleEntries(book,role){
   return single?[{id:"",name:single.name}]:[];
 }
 function renderLinkedPeople(role,entries){
-  const people=(entries||[]).filter(item=>item&&item.name&&normalizeCreditId(item.id));
+  const people=(entries||[]).filter(item=>item&&creditNameHref(role,item.name));
   if(!people.length)return "";
   return `<div class="book-credit-list">`+people.map(item=>{
-    const href=escapeAttr(creditHref(role,item.id));
+    const href=escapeAttr(creditNameHref(role,item.name));
     const name=escapeHtml(item.name);
     return `<div class="book-credit-person"><a class="book-credit-name" href="${href}">${name}</a><a class="book-credit-all" href="${href}">${escapeHtml(HELPER_LABEL)}</a></div>`;
   }).join("")+`</div>`;
@@ -144,7 +151,7 @@ function renderAuthorLine(book){
   const entries=roleEntries(book,"author");
   if(!entries.length)return "";
   const body=entries.map(item=>{
-    const href=creditHref("author",item.id);
+    const href=creditNameHref("author",item.name);
     if(!href)return escapeHtml(item.name);
     return `<a class="book-credit-name" href="${escapeAttr(href)}">${escapeHtml(item.name)}</a>`;
   }).join(escapeHtml(LEGACY_SEPARATOR));
@@ -425,6 +432,7 @@ function summaryText(role,total){
 }
 
 const api={
+  creditNameHref,
   ROLES,
   ROLE_LABELS,
   ROLE_META_LABELS,

@@ -869,9 +869,17 @@
     return /^\d+$/.test(q) ? q : "";
   }
 
+  /* /books is a Vercel rewrite; static preview hosts have no such rewrite, so they use books.html. */
+  function fixCatalogLinks() {
+    if (!isStaticPreviewHost()) return;
+    document.querySelectorAll('a[href="/books"]').forEach(function (a) { a.setAttribute("href", "/books.html"); });
+    document.querySelectorAll('form[action="/books"]').forEach(function (f) { f.setAttribute("action", "/books.html"); });
+  }
+
   function boot() {
     wireSearchFocus();
     watchBadges();
+    fixCatalogLinks();
     setupDescription();
     measureDescription();
 
