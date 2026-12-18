@@ -265,11 +265,15 @@
     var list = $("#ktTocList");
     if (!list) return;
     list.textContent = "";
+    var here = decodeURIComponent(location.pathname);
+    var sp = new URLSearchParams(location.search);
     categories.forEach(function (cat) {
       var count = counts ? counts[cat.source] : null;
       var hasCount = typeof count === "number" && count > 0;
+      var href = "/" + cat.source;
+      var active = here === href || sp.get("category") === cat.source;
       list.appendChild(el("li", null, [
-        el("a", { href: "/" + encodeURIComponent(cat.source) }, [
+        el("a", active ? { href: "/" + encodeURIComponent(cat.source), "aria-current": "true" } : { href: "/" + encodeURIComponent(cat.source) }, [
           el("span", { class: "kt-toc-name" }, [cat.label]),
           el("span", { class: "kt-toc-leader", "aria-hidden": "true" }),
           el("span", { class: "kt-toc-count", hidden: !hasCount }, [hasCount ? String(count) : ""])

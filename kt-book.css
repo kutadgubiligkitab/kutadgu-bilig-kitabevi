@@ -192,7 +192,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
 .kt-btn--primary {

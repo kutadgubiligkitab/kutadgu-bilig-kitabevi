@@ -314,11 +314,12 @@ ul, ol { list-style: none; }
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 9px 0;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  border-radius: 4px;
   font-size: 15px;
   line-height: 1.5;
 }
-.kt-toc-list a:hover .kt-toc-name { color: var(--lapis); }
 
 .kt-toc-name { flex: 0 1 auto; min-width: 0; }
 
@@ -496,7 +497,6 @@ ul, ol { list-style: none; }
   object-fit: cover;
   object-position: center;
 }
-.kt-cover:hover { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 16px 24px -12px rgba(30, 27, 24, 0.55); }
 
 .kt-cover--blank {
   display: flex;
@@ -913,4 +913,124 @@ ul, ol { list-style: none; }
 }
 .mini-heart.is-favorite {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' fill='%231F3A5F' stroke='%231F3A5F' stroke-width='1.7'/%3E%3C/svg%3E");
+}
+
+/* ---------- Motion: subtle hover, keyboard focus parity, reduced-motion off ----------
+   Shared by every redesigned page. Hover effects apply only with a real mouse
+   (hover + fine pointer); keyboard focus gets the same effect on any device;
+   all motion is removed for reduced-motion. No layout, text scale or plank moves. */
+
+/* Shelf covers lift off the walnut plank; the plank and the text stay still. */
+.kt-cover,
+.favorite-cover,
+html body.kt-book-body .kt-book-cover .book-cover-box {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kt-cover:hover,
+  .favorite-cover:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 24px 22px -14px rgba(30, 27, 24, 0.62);
+  }
+  /* Book detail hero: a gentler lift. */
+  html body.kt-book-body .kt-book-cover .book-cover-box:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05), 0 30px 34px -18px rgba(45, 28, 16, 0.62) !important;
+  }
+}
+.kt-cover:focus-visible,
+.favorite-cover:focus-visible {
+  transform: translateY(-8px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 24px 22px -14px rgba(30, 27, 24, 0.62);
+}
+
+/* Buttons and category pills: a 1–2px lift and a richer shadow. */
+.kt-btn--primary, .kt-btn--outline,
+.kt-btn-primary, .kt-btn-secondary,
+.kt-cat-pill,
+.empty-state-button, .catalog-retry-btn, .google-auth-button,
+.account-primary, .feedback-submit, .admin-primary {
+  transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kt-btn--primary:hover:not(:disabled), .kt-btn--outline:hover:not(:disabled),
+  .kt-btn-primary:hover, .kt-btn-secondary:hover,
+  .kt-cat-pill:hover,
+  .empty-state-button:hover, .catalog-retry-btn:hover, .google-auth-button:hover:not(:disabled),
+  .account-primary:hover:not(:disabled), .feedback-submit:hover:not(:disabled), .admin-primary:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px -10px rgba(30, 27, 24, 0.45);
+  }
+}
+.kt-btn--primary:focus-visible, .kt-btn--outline:focus-visible,
+.kt-btn-primary:focus-visible, .kt-btn-secondary:focus-visible,
+.kt-cat-pill:focus-visible,
+.empty-state-button:focus-visible, .catalog-retry-btn:focus-visible, .google-auth-button:focus-visible,
+.account-primary:focus-visible, .feedback-submit:focus-visible, .admin-primary:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px -10px rgba(30, 27, 24, 0.45);
+}
+
+/* Category list (sidebar): the row under the pointer or focus, and the active category,
+   slides about 6px toward the start side, its name and count turn lapis, the leader turns gold. */
+.kt-toc-list a,
+.kt-toc-name,
+.kt-toc-count,
+.kt-toc-leader {
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), color 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}
+.kt-toc-list a[aria-current="true"],
+.kt-toc-list a[aria-current="true"] .kt-toc-name,
+.kt-toc-list a[aria-current="true"] .kt-toc-count {
+  color: var(--lapis);
+}
+.kt-toc-list a[aria-current="true"] .kt-toc-name { font-weight: 600; }
+.kt-toc-list a[aria-current="true"] .kt-toc-leader { border-bottom-color: var(--gold); }
+.kt-toc-list a[aria-current="true"] { background-color: var(--cream); }
+
+@media (hover: hover) and (pointer: fine) {
+  html[dir="rtl"] .kt-toc-list a:hover { transform: translateX(6px); }
+  html:not([dir="rtl"]) .kt-toc-list a:hover { transform: translateX(-6px); }
+}
+.kt-toc-list a:hover,
+.kt-toc-list a:focus-visible,
+.kt-toc-list a[aria-current="true"] {
+  background-color: var(--cream);
+  border-radius: 4px;
+}
+.kt-toc-list a:hover .kt-toc-name,
+.kt-toc-list a:focus-visible .kt-toc-name {
+  color: var(--lapis);
+  font-weight: 600;
+}
+.kt-toc-list a:hover .kt-toc-count,
+.kt-toc-list a:focus-visible .kt-toc-count { color: var(--lapis); }
+.kt-toc-list a:hover .kt-toc-leader,
+.kt-toc-list a:focus-visible .kt-toc-leader { border-bottom-color: var(--gold); }
+.kt-toc-list a:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+html[dir="rtl"] .kt-toc-list a:focus-visible { transform: translateX(6px); }
+html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px); }
+
+/* Reduced motion: no movement or transitions at all; colour and shadow changes stay. */
+@media (prefers-reduced-motion: reduce) {
+  .kt-cover, .favorite-cover,
+  html body.kt-book-body .kt-book-cover .book-cover-box,
+  .kt-btn--primary, .kt-btn--outline, .kt-btn-primary, .kt-btn-secondary, .kt-cat-pill,
+  .empty-state-button, .catalog-retry-btn, .google-auth-button,
+  .account-primary, .feedback-submit, .admin-primary,
+  .kt-toc-list a, .kt-toc-name, .kt-toc-count, .kt-toc-leader {
+    transition: none !important;
+  }
+  .kt-cover:hover, .favorite-cover:hover, .kt-cover:focus-visible, .favorite-cover:focus-visible,
+  html body.kt-book-body .kt-book-cover .book-cover-box:hover,
+  .kt-btn--primary:hover, .kt-btn--outline:hover, .kt-btn-primary:hover, .kt-btn-secondary:hover,
+  .kt-cat-pill:hover, .kt-btn--primary:focus-visible, .kt-btn--outline:focus-visible,
+  .kt-btn-primary:focus-visible, .kt-btn-secondary:focus-visible, .kt-cat-pill:focus-visible,
+  .kt-toc-list a:hover, .kt-toc-list a:focus-visible,
+  .kt-toc-list a:hover .kt-toc-leader, .kt-toc-list a:focus-visible .kt-toc-leader,
+  html[dir="rtl"] .kt-toc-list a:hover, html:not([dir="rtl"]) .kt-toc-list a:hover,
+  html[dir="rtl"] .kt-toc-list a:focus-visible, html:not([dir="rtl"]) .kt-toc-list a:focus-visible {
+    transform: none !important;
+  }
 }

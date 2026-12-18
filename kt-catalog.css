@@ -105,7 +105,7 @@
   line-height: 1.5;
   color: var(--ink);
   white-space: nowrap;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 180ms ease, box-shadow 180ms ease;
 }
 .kt-cat-pill:hover { border-color: var(--hair); color: var(--lapis); }
 .kt-cat-pill[aria-current="true"] {
