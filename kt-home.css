@@ -1227,6 +1227,26 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 html[data-theme="night"] .kt-theme-toggle .kt-ico-moon { display: none; }
 html[data-theme="night"] .kt-theme-toggle .kt-ico-sun { display: block; }
 
+/* Night: placeholders use the muted token at full strength (form-specific rules fade them). */
+html[data-theme="night"] input::placeholder,
+html[data-theme="night"] textarea::placeholder { color: var(--muted); opacity: 1; }
+/* Night: disabled primary buttons keep a legible muted label instead of an opacity fade. */
+html[data-theme="night"] .account-primary:disabled,
+html[data-theme="night"] .admin-primary:disabled,
+html[data-theme="night"] .feedback-submit:disabled,
+html[data-theme="night"] .google-auth-button:disabled,
+html[data-theme="night"] .reset-page .admin-primary:disabled {
+  opacity: 1; background: var(--field); color: var(--muted); border-color: rgb(var(--gold-rgb) / 0.35);
+}
+/* Night: selection, autofill and native select options. */
+html[data-theme="night"] ::selection { background: rgb(var(--gold-rgb) / 0.38); color: var(--ink); }
+html[data-theme="night"] input:-webkit-autofill,
+html[data-theme="night"] input:-webkit-autofill:focus,
+html[data-theme="night"] textarea:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink); caret-color: var(--ink);
+  box-shadow: 0 0 0 1000px var(--field) inset; transition: background-color 9999s ease-out 0s;
+}
+html[data-theme="night"] select option { background: var(--field); color: var(--ink); }
 /* Night: legacy header badge (public-header.css) would keep its gold fill; use the lapis badge. */
 html[data-theme="night"] .kt-cart-count,
 html[data-theme="night"] .cart-count {
