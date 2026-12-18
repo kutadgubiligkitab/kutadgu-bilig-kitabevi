@@ -3965,7 +3965,7 @@ function favoriteCard(b){
 }
 
 function renderFavoritesPage(){
-  const host=document.querySelector("#favoritesList");if(!host)return;
+  const host=document.querySelector("#favoritesList");if(!host||host.hasAttribute("data-shelf-kind"))return;
   const books=favs().map(id=>find(id)).filter(Boolean);
   host.innerHTML=books.length
     ? `<div class="favorites-grid">${books.map(favoriteCard).join("")}</div>`
@@ -4887,11 +4887,13 @@ function renderMyBooks(){
         <span class="mybooks-result-count">${arr.length} دانە</span>
       </div>
       ${arr.length
-        ? `<div class="favorites-grid mybooks-grid"${key==="recent"?' data-recently-viewed="1"':""}>${arr.map(key==="favorites"?favoriteCard:myBookCard).join("")}</div>`
+        ? (window.KutadguShelfRender ? `<div class="mybooks-shelf" data-shelf-kind="${key}"></div>` : `<div class="favorites-grid mybooks-grid"${key==="recent"?' data-recently-viewed="1"':""}>${arr.map(key==="favorites"?favoriteCard:myBookCard).join("")}</div>`)
         : `<div class="empty-state mybooks-empty">${emptyText(key)}</div>`
       }`;
 
     bindDynamicActions(content);
+    const shelfHost=content.querySelector(".mybooks-shelf");
+    if(shelfHost&&window.KutadguShelfRender)window.KutadguShelfRender(shelfHost,arr);
     content.querySelectorAll("[data-remove-favorite]").forEach(button=>button.onclick=()=>{toggleFav(button.dataset.removeFavorite);renderMyBooks()});
 
     // Favorite changes should refresh counts and the favorite tab immediately.

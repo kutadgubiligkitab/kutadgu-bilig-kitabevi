@@ -220,6 +220,7 @@
       api.toggleFav(id);
       if (wasSaved && !api.favHas(id)) notify("ساقلانغانلاردىن ئېلىندى");
       syncStates();
+      document.dispatchEvent(new CustomEvent("kutadgu:favorites-changed"));
     });
   }
 

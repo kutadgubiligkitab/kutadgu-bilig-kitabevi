@@ -186,6 +186,17 @@
     return PHONE_COLUMNS;
   }
 
+  /* Shared shelf markup for other pages (favorites, my-books): the same functions that build
+     books.html rows, so those pages use the same classes and CSS. */
+  window.KutadguShelf = {
+    columnCount: columnCount,
+    bookHref: bookHref,
+    formatPrice: formatPrice,
+    coverItem: coverItem,
+    metaItem: metaItem,
+    shelfRow: shelfRow
+  };
+
   /* ---------- DOM handles ---------- */
 
   var els = {

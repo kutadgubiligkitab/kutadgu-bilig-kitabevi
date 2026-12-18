@@ -10,11 +10,12 @@
 <link rel="preload" href="/UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/kt-home.css">
 <link rel="stylesheet" href="/kt-pages.css">
+<link rel="stylesheet" href="/kt-catalog.css">
 <title>ياقتۇرغان كىتابلار - قۇتادغۇبىلىك كىتابخانىسى</title>
 <meta name="description" content="ياقتۇرغان كىتابلار تىزىمى.">
 <meta name="robots" content="noindex, follow">
 </head>
-<body class="kt-page kt-page-small ">
+<body class="kt-page kt-page-catalog">
 
 <a class="kt-skip" href="#main">مەزمۇنغا ئۆتۈش</a>
 
@@ -59,19 +60,19 @@
   </div>
 </header>
 
-<main class="kt-page-main favorites-page" id="main">
+<main class="kt-cat-wrap" id="main">
 
-    <div class="favorites-top">
-      <a class="back-link" href="index.html">← باش بەتكە قايتىش</a>
-      <a class="continue-shopping" href="my-books.html">مېنىڭ كىتابلىرىم</a>
+  <header class="kt-cat-top">
+    <div class="kt-cat-heading">
+      <h1 class="kt-cat-title">ياقتۇرغانلىرىم</h1>
+      <p class="kt-cat-sub" id="favCount"></p>
     </div>
-    <div class="favorites-heading">
-      <span>ساقلانغان تاللانمىلار</span>
-      <h1>ياقتۇرغان كىتابلىرىم</h1>
-      <p>مېھمان ھالەتتە بۇ تىزىملىك شۇ تور كۆرگۈچىدە ساقلىنىدۇ. ھېسابقا كىرسىڭىز ياقتۇرغانلار ھېسابىڭىزغا ماسلىشىدۇ.</p>
-    </div>
-    <div id="favoritesList" aria-live="polite"></div>
-  
+    <a class="kt-fav-tabs-link" href="my-books.html">مېنىڭ كىتابلىرىم</a>
+  </header>
+  <p class="kt-fav-note">مېھمان ھالەتتە بۇ تىزىملىك شۇ تور كۆرگۈچىدە ساقلىنىدۇ. ھېسابقا كىرسىڭىز ياقتۇرغانلار ھېسابىڭىزغا ماسلىشىدۇ.</p>
+
+  <div id="favoritesList" aria-live="polite" data-shelf-kind="favorites"></div>
+
 </main>
 
 <footer class="kt-footer">
@@ -122,6 +123,8 @@
 <script defer src="kutadgu-cover-variants.js?v=5"></script>
 <script defer src="shop.js?v=193"></script>
 <script defer src="/kt-shelf.js?v=1"></script>
+<script defer src="/kt-catalog.js?v=1"></script>
+<script defer src="/kt-favorites.js?v=1"></script>
 <script defer src="/kt-home.js?v=2"></script>
 <script defer src="/kt-header-badges.js?v=1"></script>
 </body>

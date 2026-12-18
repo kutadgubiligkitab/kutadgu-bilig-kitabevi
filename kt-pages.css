@@ -434,3 +434,45 @@ a.mybooks-summary-link:hover { border-color: var(--pg-hair-strong); }
 @media (max-width: 560px) {
   .mybooks-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- Favorites and my-books: books.html shelf, plus the unsave fade ---------- */
+.kt-cat-covers .kt-cover-item,
+.kt-cat-meta .kt-meta-item { transition: opacity 220ms ease; }
+.kt-cat-covers .kt-cover-item.is-leaving,
+.kt-cat-meta .kt-meta-item.is-leaving { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .kt-cat-covers .kt-cover-item,
+  .kt-cat-meta .kt-meta-item { transition: none; }
+}
+
+.kt-fav-tabs-link {
+  color: #1F3A5F;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.kt-fav-tabs-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.kt-fav-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #7A7268;
+}
+
+.kt-fav-empty {
+  max-width: 520px;
+  margin: 56px auto 0;
+  padding: 28px 24px;
+  text-align: center;
+  border: 1px solid rgba(176, 141, 60, 0.24);
+  border-radius: 6px;
+  background: #FBF9F5;
+}
+.kt-fav-empty p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: #5E554C;
+}
