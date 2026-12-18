@@ -178,12 +178,12 @@
     css.id = STYLE_ID;
     css.textContent =
       "body > header:not(.account-topbar):not(.admin-topbar){" +
-      "flex-wrap:wrap;}" +
+      "flex-wrap:wrap;overflow-x:clip;}" +
       "#" + BAR_ID + "{" +
       "flex:1 0 100%;width:100%;max-width:100%;box-sizing:border-box;" +
       "display:none;flex-direction:column;align-items:center;justify-content:center;" +
       "min-height:0;padding:2px 16px;margin:0;" +
-      "background:rgba(226,201,141,.16);color:#f6ead7;" +
+      "background:rgba(226,201,141,.16);color:var(--ink,#1E1B18);" +
       "border-top:1px solid rgba(226,201,141,.28);" +
       "font-size:13px;font-weight:700;line-height:1.5;" +
       "text-align:center;overflow-x:hidden;overflow-y:visible;pointer-events:auto;}" +
@@ -215,6 +215,8 @@
       "#" + BAR_ID + " #" + INNER_ID + "{width:90%;max-width:none;gap:2px;}" +
       "#" + TOGGLE_ID + "{min-height:32px;padding:2px 10px;}" +
       "}" +
+      "html[data-theme=\"night\"] #" + BAR_ID + ",html[data-theme=\"night\"] #" + TEXT_ID + "{" +
+      "color:var(--ink,#EFE7D8);font-weight:500;text-shadow:none;}" +
       "@media (prefers-reduced-motion:reduce){" +
       "#" + TEXT_ID + "{transition:none;}" +
       "}" +

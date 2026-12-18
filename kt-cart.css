@@ -429,7 +429,7 @@ a.cart-title:focus-visible { color: var(--cart-lapis); text-decoration: underlin
 }
 .checkout-form textarea { resize: vertical; min-height: 64px; }
 .checkout-form input::placeholder,
-.checkout-form textarea::placeholder { color: rgb(var(--muted-rgb) / 0.8); }
+.checkout-form textarea::placeholder { color: var(--muted); }
 .checkout-form input:focus,
 .checkout-form select:focus,
 .checkout-form textarea:focus {

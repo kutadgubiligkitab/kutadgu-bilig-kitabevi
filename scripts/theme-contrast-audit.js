@@ -13,6 +13,7 @@ const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const SHOTS = process.env.SHOTS || '';
 
 const img = '/assets/shelf-walnut.webp';
+const ANNOUNCEMENT = 'ھەقسىز ئوقۇش بۆلۈمىگە يېڭى كىتابلار يېقىندا قوشۇلىدۇ.';
 const books = [1, 2, 3, 4, 5, 6, 7].map(i => ({
   id: i, title: 'كىتاب ' + i, author: 'ئاپتور ' + i, translator: 'تەرجىمان', publisher: 'نەشرىيات',
   price: 100 * i, image_url: '', source: 'romanlar.html', stock: i === 4 ? 0 : 5,
@@ -25,8 +26,8 @@ const PAGES = [
   { name: 'index', path: '/index.html' },
   { name: 'books', path: '/books.html' },
   { name: 'category', path: '/books.html?category=romanlar.html' },
-  { name: 'book', path: '/book-shell.html?id=1', lightbox: true },
-  { name: 'book-soldout', path: '/book-shell.html?id=4' },
+  { name: 'book', path: '/book-shell.html?id=1', lightbox: true, barHidden: 'kt-book.css hides injected header rows on the book page' },
+  { name: 'book-soldout', path: '/book-shell.html?id=4', barHidden: 'kt-book.css hides injected header rows on the book page' },
   { name: 'cart', path: '/cart.html', cart: true },
   { name: 'account', path: '/account.html' },
   { name: 'favorites', path: '/favorites.html' },
@@ -36,7 +37,7 @@ const PAGES = [
   { name: 'returns', path: '/returns.html' },
   { name: 'feedback', path: '/feedback.html' },
   { name: 'order-info', path: '/order-info.html' },
-  { name: 'reset-password', path: '/reset-password.html' },
+  { name: 'reset-password', path: '/reset-password.html', barHidden: 'announcement bar is skipped on reset-password.html by design' },
   { name: 'delete-account', path: '/delete-account.html' },
   { name: '404', path: '/404.html' }
 ];
@@ -132,6 +133,9 @@ function auditInPage(opts) {
     check('text', e, cs.color, e, [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' '), undefined);
   }
   for (const h of revealed) h.hidden = true;
+  // Banners, ribbons and announcements: report how many rendered ones were checked.
+  const bannerSel = '[id*="nnounce"],[class*="announce"],[class*="banner"],[class*="ribbon"],[role="status"],[role="alert"],[aria-live]';
+  const banners = [...document.querySelectorAll(bannerSel)].filter(b => !isHidden(b) && (b.textContent || '').trim());
   // 2. SVG icons (3:1 for non-text graphics)
   for (const s of document.querySelectorAll('svg')) {
     if (s.closest('svg') !== s) continue;
@@ -144,7 +148,7 @@ function auditInPage(opts) {
     if (parse(col).a === 0) continue;
     check('icon', s, col, s, '(icon)', true);
   }
-  return { fails, count: fails.length };
+  return { fails, count: fails.length, banners: banners.length, bannerText: banners.slice(0, 3).map(b => (b.textContent || '').trim().slice(0, 40)) };
 }
 
 async function runState(page, mode, width, pageDef, state) {
@@ -156,6 +160,7 @@ async function runState(page, mode, width, pageDef, state) {
   const browser = await chromium.launch();
   const all = [];
   const summary = [];
+  const bannerInfo = {};
   for (const mode of ['night', 'day']) for (const width of [1440, 390]) for (const pd of PAGES) {
     if (ONLY && !ONLY.test(pd.name)) continue;
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 500, isMobile: width < 500, colorScheme: 'light' });
@@ -169,16 +174,29 @@ async function runState(page, mode, width, pageDef, state) {
     await page.route('**/*', r => {
       const u = r.request().url();
       if (u.startsWith(BASE)) return r.continue();
-      if (u.includes('supabase.co')) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-6/7', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'content-range' }, body: r.request().method() === 'HEAD' ? '' : JSON.stringify(pd.name === 'book-soldout' ? books.filter(b => b.id === 4) : books) });
+      if (u.includes('supabase.co')) {
+        let body = JSON.stringify(pd.name === 'book-soldout' ? books.filter(b => b.id === 4) : books);
+        if (u.includes('store_announcement_settings')) body = JSON.stringify([{ id: 1, rotation_interval_seconds: 5 }]);
+        else if (u.includes('store_announcements')) body = JSON.stringify([{ id: 1, message: ANNOUNCEMENT, enabled: true, sort_order: 1, starts_at: null, ends_at: null, created_at: '2026-01-01T00:00:00Z' }]);
+        return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-6/7', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'content-range' }, body: r.request().method() === 'HEAD' ? '' : body });
+      }
       return r.abort();
     });
     await page.goto(BASE + pd.path, { waitUntil: 'load' });
     await page.waitForTimeout(1000);
+    const loadsBar = await page.evaluate(() => !!document.querySelector('script[src*="supabase-config"]'));
+    let barVisible = null;
+    if (loadsBar && !pd.barHidden) {
+      barVisible = await page.waitForSelector('#kutadguAnnounceBar.is-visible', { timeout: 4000 }).then(() => true).catch(() => false);
+      if (!barVisible) all.push({ mode, width, page: pd.name, state: 'base', kind: 'banner-missing', el: '#kutadguAnnounceBar', text: ANNOUNCEMENT.slice(0, 30), fg: '-', bg: '-', ratio: 0, need: 4.5, hidden: false });
+    }
     if (pd.lightbox) {
       const t = page.locator('.kt-interior button, .kt-interior-thumb, .kt-interior a').first();
       if (await t.count()) { await t.click(); await page.waitForTimeout(400); }
     }
-    all.push(...await runState(page, mode, width, pd, 'base'));
+    const baseRes = await page.evaluate(auditInPage, { night: mode === 'night', reveal: true });
+    all.push(...baseRes.fails.map(f => ({ mode, width, page: pd.name, state: 'base', ...f })));
+    bannerInfo[pd.name + ' ' + width + ' ' + mode] = { checked: baseRes.banners, text: baseRes.bannerText, bar: pd.barHidden ? 'n/a: ' + pd.barHidden : barVisible, overflow: await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) };
     // Hover / focus / toast states on the interactive elements of each page.
     const states = [
       ['hover-toc-row', '.kt-toc-list a'],
@@ -208,7 +226,11 @@ async function runState(page, mode, width, pageDef, state) {
     const mine = all.filter(f => f.mode === mode && f.width === width && f.page === pd.name);
     summary.push({ mode, width, page: pd.name, failures: mine.length });
   }
-  for (const s of summary) console.log(`${s.mode} ${s.width} ${s.page}: ${s.failures} failures`);
+  for (const s of summary) {
+    const bi = bannerInfo[s.page + ' ' + s.width + ' ' + s.mode] || {};
+    const barTxt = bi.bar === null || bi.bar === undefined ? '' : (typeof bi.bar === 'string' ? ' | announce bar ' + bi.bar : ' | announce bar ' + (bi.bar ? 'visible' : 'MISSING'));
+    console.log(`${s.mode} ${s.width} ${s.page}: ${s.failures} failures | banners checked ${bi.checked ?? 0}${barTxt} | overflow ${bi.overflow ?? 'n/a'}px`);
+  }
   const nightFails = all.filter(f => f.mode === 'night');
   const dayFails = all.filter(f => f.mode === 'day');
   console.log(`\nNIGHT failures: ${nightFails.length}`);

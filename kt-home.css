@@ -21,8 +21,9 @@
   --field: #FFFFFF;
   --ink: #1E1B18;
   --ink-2: #5E554C;
-  --ink-3: #8A8077;
-  --muted: #7A7268;
+  --ink-3: #776C63;
+  --muted: #776D63;
+  --gold-ink: #876A22;
   --lapis: #1F3A5F;
   --lapis-fill: #1F3A5F;
   --lapis-fill-hover: #18304F;
@@ -42,7 +43,7 @@
   --ink-rgb: 30 27 24;
   --lapis-rgb: 31 58 95;
   --gold-rgb: 176 141 60;
-  --muted-rgb: 122 114 104;
+  --muted-rgb: 119 109 99;
   --err-rgb: 139 53 46;
   --hair: rgb(var(--gold-rgb) / 0.55);
   --line: rgb(var(--ink-rgb) / 0.10);
@@ -62,6 +63,7 @@ html[data-theme="night"] {
   --ink: #EFE7D8;
   --ink-2: #CFC5B4;
   --ink-3: #9A9083;
+  --gold-ink: #B08D3C;
   --muted: #A89E8F;
   --lapis: #8FB3DD;
   --lapis-fill: #2E5482;
@@ -451,10 +453,11 @@ ul, ol { list-style: none; }
   color: var(--ink);
 }
 
+
 .kt-couplet-source {
   margin-top: 8px;
   font-size: 13px;
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 
 /* ---------- Shelves ---------- */
@@ -709,7 +712,7 @@ ul, ol { list-style: none; }
 .kt-year {
   display: inline-block;
   font-size: 14px;
-  color: var(--gold);
+  color: var(--gold-ink);
   border: 1px solid var(--hair);
   padding: 2px 12px;
   margin-bottom: 12px;
@@ -1247,6 +1250,12 @@ html[data-theme="night"] textarea:-webkit-autofill {
   box-shadow: 0 0 0 1000px var(--field) inset; transition: background-color 9999s ease-out 0s;
 }
 html[data-theme="night"] select option { background: var(--field); color: var(--ink); }
+/* Night: maintenance overlay (kutadgu-maintenance.js) is a full-page light panel by default. */
+html[data-theme="night"] #kutadgu-maintenance-overlay { background: var(--ivory); color: var(--ink); }
+html[data-theme="night"] #kutadgu-maintenance-overlay .kutadgu-maint-brand { color: var(--gold-ink); }
+html[data-theme="night"] #kutadgu-maintenance-overlay .kutadgu-maint-msg { color: var(--ink-2); }
+html[data-theme="night"] #kutadgu-maint-admin-note { background: var(--lapis-fill); color: var(--on-lapis); }
+
 /* Night: legacy header badge (public-header.css) would keep its gold fill; use the lapis badge. */
 html[data-theme="night"] .kt-cart-count,
 html[data-theme="night"] .cart-count {

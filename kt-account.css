@@ -171,7 +171,7 @@
 }
 .account-form textarea { resize: vertical; min-height: 84px; }
 .account-form input::placeholder,
-.account-form textarea::placeholder { color: rgb(var(--muted-rgb) / 0.8); }
+.account-form textarea::placeholder { color: var(--muted); }
 .account-form input:focus,
 .account-form textarea:focus {
   outline: none;
