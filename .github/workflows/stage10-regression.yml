@@ -98,7 +98,6 @@ jobs:
             playwright-report
             test-results
             e2e-results.json
-          if-no-files-found: ignore
           retention-days: 7
           if-no-files-found: ignore
 
