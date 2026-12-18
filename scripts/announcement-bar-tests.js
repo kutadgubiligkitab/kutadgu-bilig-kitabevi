@@ -60,11 +60,12 @@ test("RLS public window vs admin-all and settings public read", () => {
   assert.match(sql, /store_announcement_settings_update_admin/);
 });
 
-test("storefront fail-open, textContent only, mount inside header", () => {
+test("storefront fail-open, textContent only, mount directly after header", () => {
   assert.match(js, /el\.textContent = String\(message/);
   assert.match(js, /el\.textContent = msg/);
   assert.doesNotMatch(js, /innerHTML\s*=/);
-  assert.match(js, /header\.appendChild\(bar\)/);
+  assert.match(js, /header\.parentNode\.insertBefore\(bar, header\.nextSibling\)/);
+  assert.doesNotMatch(js, /header\.appendChild\(bar\)/);
   assert.doesNotMatch(js, /wrapHeader|site-top-stack/);
   assert.match(js, /if \(!res\.ok\) return \{ error: true/);
   assert.match(js, /credentials: "omit"/);

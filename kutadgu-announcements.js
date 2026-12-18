@@ -1,7 +1,7 @@
 /**
  * Storefront announcement bar (PR #36).
  * Fail-open: missing table / request failure → no bar.
- * Mounts inside the existing brown header. Does not wrap header.
+ * Mounts directly after the existing header (not inside it). Does not wrap header.
  * Announcement text is always assigned with textContent (never innerHTML).
  * Short copy stays static; long copy clamps to two lines with in-place expand.
  */
@@ -210,8 +210,8 @@
       "#" + TOGGLE_ID + ":hover,#" + TOGGLE_ID + ":focus-visible{opacity:1;background:rgba(246,234,215,.18);}" +
       "#" + TOGGLE_ID + "[hidden]{display:none!important;}" +
       "@media (max-width:700px){" +
-      "#" + BAR_ID + "{flex:1 0 auto;align-self:stretch;width:calc(100% + 124px);max-width:none;" +
-      "margin-inline:-62px;padding:1px max(48px, 5%) 2px;font-size:12px;line-height:1.5;}" +
+      "#" + BAR_ID + "{width:100%;max-width:none;margin-inline:0;" +
+      "padding:1px max(48px, 5%) 2px;font-size:12px;line-height:1.5;}" +
       "#" + BAR_ID + " #" + INNER_ID + "{width:90%;max-width:none;gap:2px;}" +
       "#" + TOGGLE_ID + "{min-height:32px;padding:2px 10px;}" +
       "}" +
@@ -421,9 +421,11 @@
       bar.setAttribute("role", "status");
       bar.setAttribute("aria-live", "polite");
       bar.hidden = true;
-      header.appendChild(bar);
-    } else if (bar.parentElement !== header) {
-      header.appendChild(bar);
+    }
+    // Mount directly after the header, so the band scrolls away with the page
+    // and only the header row stays sticky.
+    if (bar.previousElementSibling !== header) {
+      header.parentNode.insertBefore(bar, header.nextSibling);
     }
     ensureStructure(bar);
     bindBarPause(bar);
