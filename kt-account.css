@@ -7,14 +7,14 @@
 [hidden] { display: none !important; }
 
 :root {
-  --acc-ivory: #F6F2E9;
-  --acc-cream: #FBF9F5;
-  --acc-ink: #1E1B18;
-  --acc-muted: #7A7268;
-  --acc-lapis: #1F3A5F;
-  --acc-gold: #B08D3C;
-  --acc-hair: rgba(176, 141, 60, 0.24);
-  --acc-hair-strong: rgba(176, 141, 60, 0.32);
+  --acc-ivory: var(--ivory);
+  --acc-cream: var(--cream);
+  --acc-ink: var(--ink);
+  --acc-muted: var(--muted);
+  --acc-lapis: var(--lapis);
+  --acc-gold: var(--gold);
+  --acc-hair: rgb(var(--gold-rgb) / 0.24);
+  --acc-hair-strong: rgb(var(--gold-rgb) / 0.32);
 }
 
 /* ---------- Frame ---------- */
@@ -92,7 +92,7 @@
   cursor: pointer;
 }
 .kt-acc-tabs button + button { border-inline-start: 1px solid var(--acc-hair-strong); }
-.kt-acc-tabs button.is-active { background: var(--acc-lapis); color: #FFFFFF; }
+.kt-acc-tabs button.is-active { background: var(--lapis-fill); color: var(--on-lapis); }
 .kt-acc-tabs button:focus-visible { outline: 2px solid var(--acc-lapis); outline-offset: -3px; }
 
 .auth-heading { margin-bottom: 16px; text-align: center; }
@@ -107,7 +107,7 @@
   padding: 11px 14px;
   border: 1px solid var(--acc-hair-strong);
   border-radius: 4px;
-  background: #FFFFFF;
+  background: var(--field);
   color: var(--acc-ink);
   font: inherit;
   font-size: 15px;
@@ -140,9 +140,9 @@
   font-size: 14px;
   line-height: 1.8;
 }
-.account-status.error { border-color: rgba(139, 53, 46, 0.45); color: #8B352E; }
-.account-status.ok { border-color: rgba(31, 58, 95, 0.35); color: var(--acc-lapis); }
-.account-status.warn { border-color: rgba(176, 141, 60, 0.6); color: var(--acc-ink); }
+.account-status.error { border-color: rgb(var(--err-rgb) / 0.45); color: var(--err); }
+.account-status.ok { border-color: rgb(var(--lapis-rgb) / 0.35); color: var(--acc-lapis); }
+.account-status.warn { border-color: rgb(var(--gold-rgb) / 0.6); color: var(--acc-ink); }
 
 /* ---------- Forms (white inputs, gold hairline, lapis focus ring) ---------- */
 .account-form { display: grid; gap: 14px; }
@@ -163,7 +163,7 @@
   padding: 10px 12px;
   border: 1px solid var(--acc-hair-strong);
   border-radius: 4px;
-  background: #FFFFFF;
+  background: var(--field);
   color: var(--acc-ink);
   font: inherit;
   font-size: 15px;
@@ -171,7 +171,7 @@
 }
 .account-form textarea { resize: vertical; min-height: 84px; }
 .account-form input::placeholder,
-.account-form textarea::placeholder { color: rgba(122, 114, 104, 0.8); }
+.account-form textarea::placeholder { color: rgb(var(--muted-rgb) / 0.8); }
 .account-form input:focus,
 .account-form textarea:focus {
   outline: none;
@@ -210,8 +210,8 @@
   padding: 12px 18px;
   border: 1px solid var(--acc-lapis);
   border-radius: 4px;
-  background: var(--acc-lapis);
-  color: #FFFFFF;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
   font: inherit;
   font-size: 16px;
   font-weight: 700;
@@ -219,16 +219,16 @@
   text-decoration: none;
   cursor: pointer;
 }
-.account-primary:hover { background: #18304F; }
+.account-primary:hover { background: var(--lapis-fill-hover); }
 .account-primary:disabled { opacity: 0.6; cursor: wait; }
-.account-primary:focus-visible { outline: 3px solid rgba(31, 58, 95, 0.3); outline-offset: 2px; }
+.account-primary:focus-visible { outline: 3px solid rgb(var(--lapis-rgb) / 0.3); outline-offset: 2px; }
 .account-inline-link { width: auto; }
 
 .account-secondary {
   padding: 9px 16px;
   border: 1px solid var(--acc-hair-strong);
   border-radius: 4px;
-  background: #FFFFFF;
+  background: var(--field);
   color: var(--acc-ink);
   font: inherit;
   font-size: 14px;
@@ -319,7 +319,7 @@
   padding: 14px 16px;
   border: 1px solid var(--acc-hair);
   border-radius: 4px;
-  background: #FFFFFF;
+  background: var(--field);
 }
 .member-order-head {
   display: flex;
@@ -338,7 +338,7 @@
   white-space: nowrap;
 }
 .member-order-status.is-completed,
-.member-order-status.is-confirmed { border-color: rgba(31, 58, 95, 0.35); color: var(--acc-lapis); }
+.member-order-status.is-confirmed { border-color: rgb(var(--lapis-rgb) / 0.35); color: var(--acc-lapis); }
 .member-order-meta { margin-top: 8px; font-size: 13.5px; color: var(--acc-ink); font-variant-numeric: tabular-nums; }
 .member-order-items { margin-top: 6px; font-size: 13px; line-height: 1.8; color: var(--acc-muted); overflow-wrap: anywhere; }
 

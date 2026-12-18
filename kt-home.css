@@ -11,22 +11,78 @@
   font-display: swap;
 }
 
+/* ---------- Colour tokens ----------
+   Day values are the original palette, so day mode renders exactly as before.
+   Night values live under html[data-theme="night"] (warm reading lamp, never pure black).
+   The *-rgb channels let rgba() tints follow the palette: rgb(var(--lapis-rgb) / 0.08). */
 :root {
   --ivory: #F6F2E9;
   --cream: #FBF9F5;
+  --field: #FFFFFF;
   --ink: #1E1B18;
   --ink-2: #5E554C;
   --ink-3: #8A8077;
+  --muted: #7A7268;
   --lapis: #1F3A5F;
+  --lapis-fill: #1F3A5F;
+  --lapis-fill-hover: #18304F;
+  --on-lapis: #FFFFFF;
+  --on-lapis-soft: #FBF9F5;
   --walnut: #5A3E2B;
   --gold: #B08D3C;
-  --hair: rgba(176, 141, 60, 0.55);
-  --line: rgba(30, 27, 24, 0.10);
+  --err: #8B352E;
+  --green: #2F5D50;
+  --row-hover: #F1EADB;
+  --ph-1: #F3ECDD;
+  --ph-2: #E9DFCB;
+  --ph-3: #EDE5D4;
+  --ph-4: #E9E0CD;
+  --ivory-rgb: 246 242 233;
+  --cream-rgb: 251 249 245;
+  --ink-rgb: 30 27 24;
+  --lapis-rgb: 31 58 95;
+  --gold-rgb: 176 141 60;
+  --muted-rgb: 122 114 104;
+  --err-rgb: 139 53 46;
+  --hair: rgb(var(--gold-rgb) / 0.55);
+  --line: rgb(var(--ink-rgb) / 0.10);
   --header-h: 76px;
   --cover-w: 164px;
   --overlap: 10px;
   --gap: 26px;
   --pad: clamp(16px, 2.5vw, 32px);
+}
+
+/* Night: warm walnut-ink surfaces, cream text, lighter lapis for accents. */
+html[data-theme="night"] {
+  color-scheme: dark;
+  --ivory: #1B1714;
+  --cream: #24201B;
+  --field: #2C2721;
+  --ink: #EFE7D8;
+  --ink-2: #CFC5B4;
+  --ink-3: #9A9083;
+  --muted: #A89E8F;
+  --lapis: #8FB3DD;
+  --lapis-fill: #2E5482;
+  --lapis-fill-hover: #3A6395;
+  --on-lapis: #EFE7D8;
+  --on-lapis-soft: #EFE7D8;
+  --gold: #B08D3C;
+  --err: #E8A39B;
+  --green: #7FB8A4;
+  --row-hover: #2F2A23;
+  --ph-1: #332C24;
+  --ph-2: #2C2721;
+  --ph-3: #2C2721;
+  --ph-4: #2C2721;
+  --ivory-rgb: 27 23 20;
+  --cream-rgb: 36 32 27;
+  --ink-rgb: 239 231 216;
+  --lapis-rgb: 143 179 221;
+  --gold-rgb: 198 164 92;
+  --muted-rgb: 168 158 143;
+  --err-rgb: 232 163 155;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -68,8 +124,8 @@ ul, ol { list-style: none; }
   inset-inline-start: 12px;
   top: -60px;
   z-index: 100;
-  background: var(--lapis);
-  color: #fff;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
   padding: 8px 14px;
   border-radius: 2px;
 }
@@ -84,7 +140,7 @@ ul, ol { list-style: none; }
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(246, 242, 233, 0.96);
+  background: rgb(var(--ivory-rgb) / 0.96);
   backdrop-filter: saturate(1.2) blur(8px);
   -webkit-backdrop-filter: saturate(1.2) blur(8px);
 }
@@ -166,7 +222,7 @@ ul, ol { list-style: none; }
   height: 46px;
   min-width: 0;
   background: var(--cream);
-  border: 1px solid rgba(30, 27, 24, 0.14);
+  border: 1px solid rgb(var(--ink-rgb) / 0.14);
   border-radius: 999px;
   padding-inline: 6px 14px;
   transition: border-color 0.2s, box-shadow 0.2s;
@@ -200,7 +256,7 @@ ul, ol { list-style: none; }
   color: var(--lapis);
   cursor: pointer;
 }
-.kt-search-btn:hover { background: rgba(31, 58, 95, 0.08); }
+.kt-search-btn:hover { background: rgb(var(--lapis-rgb) / 0.08); }
 
 .kt-actions {
   display: flex;
@@ -221,7 +277,7 @@ ul, ol { list-style: none; }
   color: var(--ink);
   cursor: pointer;
 }
-.kt-icon:hover { background: rgba(31, 58, 95, 0.07); color: var(--lapis); }
+.kt-icon:hover { background: rgb(var(--lapis-rgb) / 0.07); color: var(--lapis); }
 
 .kt-icon svg,
 .kt-search-btn svg,
@@ -264,8 +320,8 @@ ul, ol { list-style: none; }
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--lapis);
-  color: #fff;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
   font-size: 11px;
   line-height: 18px;
   text-align: center;
@@ -311,7 +367,7 @@ ul, ol { list-style: none; }
   border-bottom: 1px solid var(--hair);
 }
 
-.kt-toc-list li + li { border-top: 1px dashed rgba(30, 27, 24, 0.06); }
+.kt-toc-list li + li { border-top: 1px dashed rgb(var(--ink-rgb) / 0.06); }
 
 .kt-toc-list a {
   display: flex;
@@ -329,7 +385,7 @@ ul, ol { list-style: none; }
 .kt-toc-leader {
   flex: 1 1 auto;
   min-width: 12px;
-  border-bottom: 1px dotted rgba(30, 27, 24, 0.35);
+  border-bottom: 1px dotted rgb(var(--ink-rgb) / 0.35);
   transform: translateY(-4px);
 }
 
@@ -378,7 +434,7 @@ ul, ol { list-style: none; }
   content: "";
   position: absolute;
   inset: 4px;
-  border: 1px solid rgba(176, 141, 60, 0.45);
+  border: 1px solid rgb(var(--gold-rgb) / 0.45);
   pointer-events: none;
 }
 
@@ -490,7 +546,7 @@ ul, ol { list-style: none; }
   height: auto;
   aspect-ratio: 1 / 1.45;
   overflow: hidden;
-  background: #EDE5D4;
+  background: var(--ph-3);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 12px 10px -9px rgba(30, 27, 24, 0.6);
   border-radius: 2px;
 }
@@ -511,11 +567,11 @@ ul, ol { list-style: none; }
   font-weight: 700;
   line-height: 1.6;
   color: var(--lapis);
-  background: linear-gradient(180deg, #F3ECDD, #E9DFCB);
-  border: 1px solid rgba(176, 141, 60, 0.45);
+  background: linear-gradient(180deg, var(--ph-1), var(--ph-2));
+  border: 1px solid rgb(var(--gold-rgb) / 0.45);
 }
 
-.kt-cover--skeleton { background: #E9E0CD; }
+.kt-cover--skeleton { background: var(--ph-4); }
 .is-skeleton .kt-cover--skeleton { animation: kt-pulse 1.4s ease-in-out infinite; }
 
 @keyframes kt-pulse {
@@ -604,7 +660,7 @@ ul, ol { list-style: none; }
   z-index: 60;
   display: none;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: rgba(251, 249, 245, 0.98);
+  background: rgb(var(--cream-rgb) / 0.98);
   border-top: 1px solid var(--hair);
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
 }
@@ -810,7 +866,7 @@ ul, ol { list-style: none; }
     border-radius: 2px;
     box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 14px 14px -12px rgba(30, 27, 24, 0.6);
   }
-  .kt-cover--blank { background: linear-gradient(180deg, #F3ECDD, #E9DFCB); }
+  .kt-cover--blank { background: linear-gradient(180deg, var(--ph-1), var(--ph-2)); }
   .kt-meta-item { display: flex; flex-direction: column; }
   .kt-meta-link { display: flex; flex-direction: column; flex: 1 1 auto; }
   .kt-meta-title { min-height: 0; }
@@ -871,6 +927,10 @@ ul, ol { list-style: none; }
   .kt-search { grid-column: 1 / -1; grid-row: 2; height: 42px; }
 
   .kt-brand { font-size: 18px; }
+  .kt-actions { gap: 0; }
+  .kt-actions .kt-icon { width: 40px; height: 40px; }
+  /* The full-width search bar already sits under the header on phones. */
+  .kt-actions > .kt-icon.kt-mobile-only[data-focus-search] { display: none; }
   .kt-logo { width: 36px; height: 36px; }
 
   .kt-layout {
@@ -910,7 +970,7 @@ ul, ol { list-style: none; }
 /* Icon-only heart toggle used on book cards: an outlined lapis heart, filled when liked. */
 .mini-heart {
   width: 36px; height: 36px; padding: 0; border-radius: 50%;
-  border: 1px solid rgba(176, 141, 60, 0.28); background: #FBF9F5 center / 16px no-repeat;
+  border: 1px solid rgb(var(--gold-rgb) / 0.28); background: var(--cream) center / 16px no-repeat;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' fill='none' stroke='%231F3A5F' stroke-width='1.7'/%3E%3C/svg%3E");
   cursor: pointer;
 }
@@ -990,7 +1050,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box {
 }
 .kt-toc-list a[aria-current="true"] .kt-toc-name { font-weight: 600; }
 .kt-toc-list a[aria-current="true"] .kt-toc-leader { border-bottom-color: var(--gold); }
-.kt-toc-list a[aria-current="true"] { background-color: #F1EADB; }
+.kt-toc-list a[aria-current="true"] { background-color: var(--row-hover); }
 
 @media (hover: hover) and (pointer: fine) {
   html[dir="rtl"] .kt-toc-list a:hover { transform: translateX(6px); }
@@ -999,7 +1059,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box {
 .kt-toc-list a:hover,
 .kt-toc-list a:focus-visible,
 .kt-toc-list a[aria-current="true"] {
-  background-color: #F1EADB;
+  background-color: var(--row-hover);
   border-radius: 4px;
 }
 .kt-toc-list a:hover .kt-toc-name,
@@ -1054,31 +1114,31 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   width: 34px; height: 34px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%;
-  border: 1px solid rgba(176, 141, 60, 0.42);
-  background: #FBF9F5;
-  color: #1F3A5F;
+  border: 1px solid rgb(var(--gold-rgb) / 0.42);
+  background: var(--cream);
+  color: var(--lapis);
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(30, 27, 24, 0.10);
 }
 .kt-shelf-btn svg {
   width: 17px; height: 17px;
-  fill: none; stroke: #1F3A5F; stroke-width: 1.7;
+  fill: none; stroke: var(--lapis); stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
 /* Already in the cart / saved: solid lapis with a white icon (check mark for the cart). */
 .kt-shelf-btn.is-on,
 .kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn.is-on,
-.kt-shelf-touch .kt-shelf-btn.is-on { background: #1F3A5F; border-color: #1F3A5F; color: #FFFFFF; }
-.kt-shelf-btn.is-on:hover { border-color: #1F3A5F; }
+.kt-shelf-touch .kt-shelf-btn.is-on { background: var(--lapis-fill); border-color: var(--lapis); color: var(--on-lapis); }
+.kt-shelf-btn.is-on:hover { border-color: var(--lapis); }
 .kt-shelf-btn.is-on svg,
-.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn.is-on svg { stroke: #FFFFFF; }
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn.is-on svg { stroke: var(--on-lapis); }
 .kt-shelf-btn--fav.is-on svg,
-.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn--fav.is-on svg { fill: #FFFFFF; }
+.kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn--fav.is-on svg { fill: var(--on-lapis); }
 .kt-shelf-btn .kt-check { opacity: 0; }
 .kt-shelf-btn--cart.is-on .kt-check { opacity: 1; }
 /* A marked control keeps its group visible on desktop, so the state shows without hover. */
 .kt-shelf-frame > .kt-shelf-actions.has-on { opacity: 1; pointer-events: auto; }
-.kt-shelf-btn:focus-visible { outline: 2px solid #1F3A5F; outline-offset: 2px; }
+.kt-shelf-btn:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
 
 /* Frame: the cover's own size; the desktop controls are anchored to its top-left corner. */
 .kt-shelf-frame {
@@ -1103,7 +1163,7 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 }
 .kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn {
   width: 30px; height: 30px;
-  background: rgba(251, 249, 245, 0.94);
+  background: rgb(var(--cream-rgb) / 0.94);
   box-shadow: 0 2px 6px rgba(30, 27, 24, 0.14);
 }
 .kt-shelf-frame > .kt-shelf-actions .kt-shelf-btn svg { width: 16px; height: 16px; }
@@ -1126,7 +1186,7 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   .kt-shelf-frame:has(.kt-cover:hover) > .kt-shelf-actions,
   .kt-shelf-frame:has(.favorite-cover:hover) > .kt-shelf-actions,
   .kt-shelf-actions:hover { opacity: 1; pointer-events: auto; }
-  .kt-shelf-btn:hover { border-color: rgba(31, 58, 95, 0.55); }
+  .kt-shelf-btn:hover { border-color: rgb(var(--lapis-rgb) / 0.55); }
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -1146,10 +1206,10 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   transform: translateX(-50%);
   max-width: min(92vw, 460px);
   padding: 11px 18px;
-  border: 1px solid rgba(176, 141, 60, 0.28);
+  border: 1px solid rgb(var(--gold-rgb) / 0.28);
   border-radius: 6px;
-  background: #FBF9F5;
-  color: #1E1B18;
+  background: var(--cream);
+  color: var(--ink);
   font-size: 14px;
   text-align: center;
   box-shadow: 0 8px 24px rgba(30, 27, 24, 0.12);
@@ -1157,4 +1217,38 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
   pointer-events: none;
   transition: opacity 200ms ease;
   z-index: 60;
+}
+
+/* ---------- Day / night switch ----------
+   The header toggle shows a moon in day mode and a sun in night mode.
+   kt-theme.js swaps data-theme on <html>; the tokens above do the rest. */
+.kt-theme-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kt-theme-toggle .kt-ico-sun { display: none; }
+html[data-theme="night"] .kt-theme-toggle .kt-ico-moon { display: none; }
+html[data-theme="night"] .kt-theme-toggle .kt-ico-sun { display: block; }
+
+/* Night: legacy header badge (public-header.css) would keep its gold fill; use the lapis badge. */
+html[data-theme="night"] .kt-cart-count,
+html[data-theme="night"] .cart-count {
+  background: var(--lapis-fill) !important;
+  color: var(--on-lapis) !important;
+}
+
+/* Night: the walnut plank sits on a dark ground, so its shadow is deeper. */
+html[data-theme="night"] .kt-plank {
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, 0.16), 0 14px 24px -6px rgba(0, 0, 0, 0.6);
+}
+
+/* Colours cross-fade for 200ms when the mode is switched. */
+html.kt-theme-anim,
+html.kt-theme-anim *,
+html.kt-theme-anim *::before,
+html.kt-theme-anim *::after {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, fill 200ms ease, stroke 200ms ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.kt-theme-anim,
+  html.kt-theme-anim *,
+  html.kt-theme-anim *::before,
+  html.kt-theme-anim *::after { transition: none !important; }
 }
