@@ -474,7 +474,7 @@
   ],
   "functions": {
     "api/category-listing.js": {
-      "includeFiles": "{adabiyat,adabiyat-roman,children,dastanlar,derslik,dictionary,dini,dunya-edebiyati,grammar,hekayiler,iqtisad,romanlar,sheirlar,taamlar,tarikhiy-romanlar,terbiye,tibb,universal,uyghur-adabiyati}.html"
+      "includeFiles": "books.html"
     }
   }
 }
