@@ -83,7 +83,7 @@ function switchTab(tab){
   });
   $("#loginForm").hidden=tab!=="login";$("#signupForm").hidden=tab!=="signup";
   $("#authTitle").textContent=tab==="signup"?"يېڭى ئەزالىق ئېچىڭ":"ھېسابىڭىزغا كىرىڭ";
-  $("#authSubtitle").textContent=tab==="signup"?"بىر مىنۇتتا ھېساب قۇرۇپ، كىتابلىرىڭىزنى ساقلاڭ.":"ساقلانغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.";
+  $("#authSubtitle").textContent=tab==="signup"?"بىر مىنۇتتا ھېساب قۇرۇپ، كىتابلىرىڭىزنى ساقلاڭ.":"ياقتۇرغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.";
   clearStatus($("#authStatus"));
 }
 function hideBookStaffEntry(){

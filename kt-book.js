@@ -486,7 +486,7 @@
     btn.classList.toggle("is-favorite", saved);
     btn.setAttribute("aria-pressed", saved ? "true" : "false");
     var label = btn.querySelector(".kt-fav-label");
-    if (label) label.textContent = saved ? "ساقلاندى" : "ساقلاش";
+    if (label) label.textContent = saved ? "ياقتۇرۇلدى" : "ياقتۇرۇش";
   }
 
   function wireFavorite(id) {

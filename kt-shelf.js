@@ -218,7 +218,7 @@
       if (!api) return;
       var wasSaved = !!api.favHas(id);
       api.toggleFav(id);
-      if (wasSaved && !api.favHas(id)) notify("ساقلانغانلاردىن ئېلىندى");
+      if (wasSaved && !api.favHas(id)) notify("ياقتۇرغانلاردىن ئېلىندى");
       syncStates();
       document.dispatchEvent(new CustomEvent("kutadgu:favorites-changed"));
     });
