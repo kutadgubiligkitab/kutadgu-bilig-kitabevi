@@ -34,21 +34,13 @@ html { background: var(--ivory); }
 .kt-book-body .detail-boot-notice,
 .kt-book-body .shop-floating,
 .kt-book-body .site-footer,
-.kt-book-body [class*="toast"],
-.kt-book-body [class*="kutadgu-header-"] {
+.kt-book-body [class*="toast"] {
   display: none !important;
 }
 
-/* public-header.js (loaded by shop.js) tags our header and paints its own dark
-   background inline. The new header stays on the ivory palette. */
-/* Same translucent ivory background as the homepage header. */
-html body.kt-book-body header.kt-header {
-  background: rgb(var(--ivory-rgb) / 0.96) !important;
-  padding-block: 0 !important;
-}
-
-/* Only our header row stays inside the header; injected rows are removed from view. */
-html body.kt-book-body header.kt-header > *:not(.kt-header-inner) {
+/* The announcement bar is hidden on book pages only. The header itself is the shared
+   kt-home.css header, with no book-page overrides. */
+html body.kt-book-body #kutadguAnnounceBar {
   display: none !important;
 }
 
@@ -395,84 +387,126 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 
 /* ---------- Interior pages under the hero cover ---------- */
 .kt-interior { margin-top: 18px; max-width: 100%; }
+.kt-interior-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-bottom: 10px;
+}
 .kt-interior-title {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 15px; font-weight: 700; color: var(--ink);
 }
+.kt-interior-note { font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+/* One row: the cover first, then the interior pages. Scrolls sideways when it does not fit. */
 .kt-interior-thumbs {
-  list-style: none; margin: 0; padding: 0;
-  display: flex; flex-wrap: wrap; gap: 8px;
+  list-style: none; margin: 0; padding: 4px 4px 8px;
+  display: flex; gap: 10px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
+.kt-interior-thumbs li { flex: 0 0 auto; }
 .kt-interior-thumb {
-  width: 64px; aspect-ratio: 1 / 1.45; padding: 3px;
-  border: 1px solid rgb(var(--gold-rgb) / 0.42);
+  display: block;
+  width: 64px; aspect-ratio: 1 / 1.45; padding: 0;
+  border: 1px solid var(--cover-edge);
   border-radius: 2px;
   background: var(--cream);
+  box-shadow: var(--cover-shadow);
   cursor: pointer;
   overflow: hidden;
 }
 .kt-interior-thumb img {
   display: block; width: 100%; height: 100%;
   object-fit: cover; object-position: center;
-  border-radius: 1px;
 }
-.kt-interior-thumb:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+.kt-interior-thumb:focus-visible,
+.kt-interior-thumb.is-active { outline: 1px solid var(--lapis); outline-offset: 2px; }
 
-/* ---------- Lightbox: soft ivory overlay, full-resolution image ---------- */
+/* Small label on the bottom edge of the main cover: opens the interior pages. */
+.kt-cover-peek {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; white-space: nowrap;
+  border: 1px solid rgb(var(--gold-rgb) / 0.42);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--lapis);
+  font: inherit; font-size: 13px; line-height: 1.2;
+  cursor: pointer;
+}
+.kt-cover-peek svg {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-cover-peek:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+
+/* ---------- Lightbox: full-screen dark warm overlay, fits the image to the viewport ---------- */
+html.kt-lightbox-open,
 body.kt-lightbox-open { overflow: hidden; }
+
 .kt-lightbox {
-  position: fixed; inset: 0; z-index: 200;
+  position: fixed; inset: 0; z-index: 10000;
+  box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(27, 23, 20, 0.95);
+  color: #EFE7D8;
+  overscroll-behavior: contain;
+}
+.kt-lb-stage {
   display: flex; align-items: center; justify-content: center;
-  padding: 56px 72px;
-  background: rgb(var(--ivory-rgb) / 0.97);
+  gap: 12px; direction: ltr;
+  max-width: 100%;
 }
 .kt-lb-img {
   display: block;
-  max-width: 100%; max-height: calc(100vh - 150px);
   width: auto; height: auto;
+  max-width: calc(100vw - 136px);
+  max-height: calc(88vh - 36px);
   object-fit: contain;
-  padding: 8px;
-  border: 1px solid rgb(var(--gold-rgb) / 0.42);
   border-radius: 3px;
-  background: var(--cream);
-  box-shadow: 0 10px 30px rgba(30, 27, 24, 0.12);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 .kt-lb-close,
 .kt-lb-nav {
-  position: absolute;
   display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 44px;
   width: 44px; height: 44px; padding: 0;
-  border: 1px solid rgb(var(--gold-rgb) / 0.42);
+  border: 1px solid rgba(239, 231, 216, 0.32);
   border-radius: 50%;
-  background: var(--cream);
-  color: var(--lapis);
+  background: rgba(27, 23, 20, 0.6);
+  color: #EFE7D8;
   cursor: pointer;
 }
+.kt-lb-close:hover,
+.kt-lb-nav:hover { background: rgba(239, 231, 216, 0.14); }
+.kt-lb-close:focus-visible,
+.kt-lb-nav:focus-visible { outline: 2px solid #8FB3DD; outline-offset: 2px; }
 .kt-lb-close svg,
 .kt-lb-nav svg {
   width: 20px; height: 20px;
   fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.kt-lb-close { top: 18px; inset-inline-end: 18px; }
-.kt-lb-prev { top: 50%; transform: translateY(-50%); inset-inline-end: 16px; }
-.kt-lb-next { top: 50%; transform: translateY(-50%); inset-inline-start: 16px; }
-.kt-lb-close:focus-visible,
-.kt-lb-nav:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+.kt-lb-close { position: absolute; top: 16px; inset-inline-end: 16px; }
 .kt-lb-count {
-  position: absolute; bottom: 18px; inset-inline: 0;
-  text-align: center;
-  font-size: 14px; color: var(--muted);
+  direction: ltr; unicode-bidi: isolate;
+  font-size: 14px; line-height: 1;
+  color: #EFE7D8;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 600px) {
-  .kt-lightbox { padding: 64px 12px 48px; }
-  .kt-lb-nav { width: 38px; height: 38px; }
-  .kt-lb-prev { inset-inline-end: 6px; }
-  .kt-lb-next { inset-inline-start: 6px; }
-  .kt-lb-img { max-height: calc(100vh - 160px); }
+  /* Phones: the arrows move to the bottom corners so the image can use the full width. */
+  .kt-lb-stage { display: block; }
+  .kt-lb-img { max-width: 94vw; max-height: calc(88vh - 36px); }
+  .kt-lb-nav { position: absolute; bottom: 16px; }
+  .kt-lb-next { inset-inline-start: 16px; }
+  .kt-lb-prev { inset-inline-end: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .kt-lb-prev, .kt-lb-next { transition: none; }
+  .kt-lb-close, .kt-lb-nav { transition: none; }
 }
 
 /* Book page cart button, "already in cart": solid lapis with a check mark. */

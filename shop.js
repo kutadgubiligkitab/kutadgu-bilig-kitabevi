@@ -3287,6 +3287,7 @@ function setDetailHeroImage(src,alt){
 }
 
 function openCoverLightbox(slides,startIndex,alt,openerEl){
+  if(document.body.classList.contains("kt-book-body")&&window.KutadguBookGallery){window.KutadguBookGallery.open(0,openerEl);return;}
   const list=(slides||[]).map(src=>isSafeCoverUrl(src)?src:"").filter(Boolean);
   if(!list.length)return;
   const opener=(openerEl&&typeof openerEl.focus==="function")?openerEl:document.activeElement;
@@ -7084,7 +7085,8 @@ function whenPublicHeaderScript(){
   });
 }
 function loadPublicHeader(){
-  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return Promise.resolve();
+  // Pages with the redesigned header (header.kt-header) keep their own markup: no legacy header is injected.
+  if(document.querySelector("#cartItems,#favoritesList,#myBooksApp,header.kt-header"))return Promise.resolve();
   return whenPublicHeaderScript().then(()=>{
     if(window.KutadguPublicHeader&&typeof window.KutadguPublicHeader.ensure==="function")window.KutadguPublicHeader.ensure();
   }).catch(error=>console.warn(error));

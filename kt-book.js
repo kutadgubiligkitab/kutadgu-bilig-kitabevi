@@ -512,6 +512,7 @@
   /* ---------- Interior pages: books.gallery_images (the same column the old book page used) ---------- */
 
   var lightbox = null;
+  var gallery = { cover: "", interior: [], title: "" };
 
   function svgIcon(d) {
     var ns = "http://www.w3.org/2000/svg";
@@ -530,13 +531,16 @@
     var box = lightbox;
     lightbox = null;
     document.removeEventListener("keydown", box.onKey, true);
+    document.documentElement.classList.remove("kt-lightbox-open");
     document.body.classList.remove("kt-lightbox-open");
     box.root.remove();
     if (box.opener && box.opener.focus) box.opener.focus();
   }
 
-  function openLightbox(urls, index, title, opener) {
+  /* urls: the full list, cover first. onShow(i) runs whenever the visible image changes. */
+  function openLightbox(urls, index, title, opener, onShow) {
     closeLightbox();
+    if (!urls.length) return;
     var current = index;
     var root = document.createElement("div");
     root.className = "kt-lightbox";
@@ -544,9 +548,13 @@
     root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", title ? title + " — ئىچكى بەتلەر" : "ئىچكى بەتلەر");
 
+    var stage = document.createElement("div");
+    stage.className = "kt-lb-stage";
+
     var img = document.createElement("img");
     img.className = "kt-lb-img";
-    img.alt = title ? title + " — ئىچكى بەت" : "ئىچكى بەت";
+    img.alt = "";
+    img.decoding = "async";
 
     var close = document.createElement("button");
     close.type = "button";
@@ -554,6 +562,7 @@
     close.setAttribute("aria-label", "ياپ");
     close.appendChild(svgIcon("M6 6l12 12M18 6L6 18"));
 
+    /* Reading order is right to left: "previous" sits on the right, "next" on the left. */
     var prev = document.createElement("button");
     prev.type = "button";
     prev.className = "kt-lb-nav kt-lb-prev";
@@ -570,19 +579,23 @@
     count.className = "kt-lb-count";
     count.setAttribute("aria-live", "polite");
 
+    stage.appendChild(next);
+    stage.appendChild(img);
+    stage.appendChild(prev);
     root.appendChild(close);
-    root.appendChild(prev);
-    root.appendChild(img);
-    root.appendChild(next);
+    root.appendChild(stage);
     root.appendChild(count);
 
     function show(i) {
       current = (i + urls.length) % urls.length;
       img.src = urls[current];
-      count.textContent = (current + 1) + " / " + urls.length;
+      img.alt = title ? title + " — " + (current === 0 ? "مۇقاۋا" : "ئىچكى بەت " + current) : "";
       var single = urls.length < 2;
       prev.hidden = single;
       next.hidden = single;
+      count.hidden = single;
+      count.textContent = (current + 1) + " / " + urls.length;
+      if (onShow) onShow(current);
     }
 
     function onKey(event) {
@@ -590,7 +603,7 @@
       if (event.key === "ArrowRight") { event.preventDefault(); show(current - 1); return; }
       if (event.key === "ArrowLeft") { event.preventDefault(); show(current + 1); return; }
       if (event.key === "Tab") {
-        var focusables = [close, prev, next].filter(function (el) { return !el.hidden; });
+        var focusables = [close, next, prev].filter(function (el) { return !el.hidden; });
         var first = focusables[0];
         var last = focusables[focusables.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -602,7 +615,7 @@
     prev.addEventListener("click", function () { show(current - 1); });
     next.addEventListener("click", function () { show(current + 1); });
     root.addEventListener("click", function (event) {
-      if (event.target === root) closeLightbox();
+      if (event.target === root || event.target === stage) closeLightbox();
     });
 
     var startX = null;
@@ -619,48 +632,95 @@
 
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(root);
+    document.documentElement.classList.add("kt-lightbox-open");
     document.body.classList.add("kt-lightbox-open");
     lightbox = { root: root, onKey: onKey, opener: opener };
     show(current);
     close.focus();
   }
 
-  function renderInterior(urls, title) {
+  /* Cover first, then the interior pages. */
+  function coverUrl() {
+    var img = $(".book-cover-box img");
+    var live = img ? img.getAttribute("src") || "" : "";
+    if (isSafeCover(live)) return live;
+    return isSafeCover(gallery.cover) ? gallery.cover : "";
+  }
+
+  function allUrls() {
+    var cover = coverUrl();
+    return (cover ? [cover] : []).concat(gallery.interior);
+  }
+
+  function setActiveThumb(index) {
+    var thumbs = document.querySelectorAll(".kt-interior-thumb");
+    Array.prototype.forEach.call(thumbs, function (btn) {
+      var on = Number(btn.getAttribute("data-index")) === index;
+      btn.classList.toggle("is-active", on);
+      if (on) btn.setAttribute("aria-current", "true");
+      else btn.removeAttribute("aria-current");
+    });
+  }
+
+  function openGallery(index, opener) {
+    var urls = allUrls();
+    if (!urls.length) return;
+    var start = Math.max(0, Math.min(index || 0, urls.length - 1));
+    openLightbox(urls, start, gallery.title, opener || $(".book-cover-box img"), setActiveThumb);
+  }
+
+  function renderInterior(interior, title) {
     var section = $("#ktInterior");
     var list = $("#ktInteriorThumbs");
-    if (!section || !list || !urls.length) return;
+    var note = $("#ktInteriorNote");
+    var peek = $("#ktCoverPeek");
+    if (!section || !list || !interior.length) return;
+    gallery.interior = interior;
+    gallery.title = title;
     list.textContent = "";
-    urls.forEach(function (url, i) {
+    allUrls().forEach(function (url, i) {
       var li = document.createElement("li");
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "kt-interior-thumb";
-      btn.setAttribute("aria-label", "ئىچكى بەت " + (i + 1) + "نى ئېچىش");
+      btn.setAttribute("data-index", String(i));
+      btn.setAttribute("aria-label", i === 0 ? "مۇقاۋا" : "ئىچكى بەت " + i);
       var img = document.createElement("img");
       img.src = url;
       img.alt = "";
       img.loading = "lazy";
       img.decoding = "async";
       btn.appendChild(img);
-      btn.addEventListener("click", function () { openLightbox(urls, i, title, btn); });
+      btn.addEventListener("click", function () { openGallery(i, btn); });
       li.appendChild(btn);
       list.appendChild(li);
     });
+    if (note) note.textContent = interior.length + " بەت";
+    if (peek) {
+      peek.hidden = false;
+      peek.onclick = function () { openGallery(1, peek); };
+    }
     section.hidden = false;
   }
 
   function loadInterior(id, cover, title) {
-    var gallery = window.KutadguGallery;
-    if (!gallery || typeof gallery.normalizeGalleryImages !== "function") return;
+    gallery.cover = cover || "";
+    var gal = window.KutadguGallery;
+    if (!gal || typeof gal.normalizeGalleryImages !== "function") return;
     sbGet("books?select=gallery_images&id=eq." + encodeURIComponent(id) + "&limit=1")
       .then(function (rows) {
         var row = Array.isArray(rows) ? rows[0] : null;
-        var urls = gallery.normalizeGalleryImages(row && row.gallery_images, { coverUrl: cover, max: gallery.MAX_GALLERY_IMAGES })
+        var urls = gal.normalizeGalleryImages(row && row.gallery_images, { coverUrl: cover, max: gal.MAX_GALLERY_IMAGES })
           .filter(isSafeCover);
         renderInterior(urls, title);
       })
       .catch(function () { /* no interior pages shown */ });
   }
+
+  /* shop.js opens the cover through this entry point on book pages (its own overlay has no styles here). */
+  window.KutadguBookGallery = {
+    open: function (index, opener) { openGallery(index, opener); }
+  };
 
   /* ---------- Boot ---------- */
 
