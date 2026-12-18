@@ -3047,7 +3047,8 @@ function populateDynamicBookPage(b){
   if(!keepServerCredits)paintDetailCreditText(b);
 
   let desc=document.querySelector(".dynamic-book-description");
-  if(desc)paintDetailDescription(desc,b.description||"");
+  // Book pages render the description through kt-book.js (4-line clamp); skip the legacy clamp there.
+  if(desc&&!document.body.classList.contains("kt-book-body"))paintDetailDescription(desc,b.description||"");
 }
 
 const DETAIL_DESCRIPTION_BODY_ID="detail-description-body";

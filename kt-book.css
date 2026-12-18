@@ -301,6 +301,43 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   color: var(--ink);
 }
 
+/* Four lines, then a soft fade into the block colour. The height is set from the
+   measured line height in kt-book.js. */
+.kt-desc-body {
+  position: relative;
+  font-size: 17px; line-height: 2;
+  overflow: hidden;
+  transition: max-height 250ms ease;
+}
+.kt-desc-body.is-clamped::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: 2em;
+  background: linear-gradient(to bottom, rgb(var(--cream-rgb) / 0), var(--cream) 85%);
+  pointer-events: none;
+}
+.kt-desc-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 12px; padding: 4px 0;
+  border: 0; background: none;
+  font: inherit; font-size: 15px; line-height: 1.4;
+  color: var(--lapis);
+  cursor: pointer;
+}
+.kt-desc-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.kt-desc-toggle:focus-visible { outline: 2px solid var(--lapis); outline-offset: 3px; border-radius: 2px; }
+.kt-desc-toggle[hidden] { display: none !important; }
+.kt-desc-chevron {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+  transition: transform 250ms ease;
+}
+.kt-desc-toggle[aria-expanded="true"] .kt-desc-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .kt-desc-body, .kt-desc-chevron { transition: none; }
+}
+
 .kt-book-main .dynamic-book-description p {
   margin: 0;
   font-size: 17px;

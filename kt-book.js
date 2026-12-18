@@ -463,13 +463,7 @@
       rows.forEach(function (r) { meta.appendChild(r); });
     }
 
-    var desc = String(row.description || "").trim();
-    var section = $(".dynamic-book-description");
-    if (section && desc) {
-      var p = section.querySelector("p");
-      if (p) p.textContent = desc;
-      section.hidden = false;
-    }
+    showDescription(row.description);
   }
 
   /* ---------- Favorite: shop.js favorites storage ---------- */
@@ -722,6 +716,150 @@
     open: function (index, opener) { openGallery(index, opener); }
   };
 
+  /* ---------- Description: 4 lines, then «تولۇق ئوقۇش» / «يىغىش» ---------- */
+
+  var DESC_LINES = 4;
+  var desc = { section: null, body: null, text: null, button: null, expanded: false, clampPx: 0, fullPx: 0, width: 0, timer: 0 };
+  var reduceQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var descFrame = 0;
+
+  function prefersReducedMotion() {
+    return !!(reduceQuery && reduceQuery.matches);
+  }
+
+  function setDescLabel(expanded) {
+    var label = desc.button.querySelector(".kt-desc-label");
+    if (label) label.textContent = expanded ? "يىغىش" : "تولۇق ئوقۇش";
+    desc.button.setAttribute("aria-expanded", expanded ? "true" : "false");
+  }
+
+  /* Builds the wrapper, the button and the listeners once. The text can be replaced later. */
+  function setupDescription() {
+    if (desc.section) return;
+    var section = $(".dynamic-book-description");
+    var text = section && section.querySelector("p");
+    if (!section || !text) return;
+
+    var body = document.createElement("div");
+    body.className = "kt-desc-body";
+    body.id = "ktDescBody";
+    text.parentNode.insertBefore(body, text);
+    body.appendChild(text);
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "kt-desc-toggle";
+    button.id = "ktDescToggle";
+    button.hidden = true;
+    button.setAttribute("aria-controls", "ktDescBody");
+    button.setAttribute("aria-expanded", "false");
+    var label = document.createElement("span");
+    label.className = "kt-desc-label";
+    label.textContent = "تولۇق ئوقۇش";
+    button.appendChild(label);
+    var svg = svgIcon("M6 9l6 6 6-6");
+    svg.setAttribute("class", "kt-desc-chevron");
+    button.appendChild(svg);
+    button.addEventListener("click", toggleDescription);
+    section.appendChild(button);
+
+    desc.section = section;
+    desc.body = body;
+    desc.text = text;
+    desc.button = button;
+
+    window.addEventListener("resize", scheduleDescMeasure);
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        var width = Math.round(section.getBoundingClientRect().width);
+        if (width !== desc.width) scheduleDescMeasure();
+      }).observe(section);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleDescMeasure);
+  }
+
+  function scheduleDescMeasure() {
+    cancelAnimationFrame(descFrame);
+    descFrame = requestAnimationFrame(measureDescription);
+  }
+
+  /* Measures the real rendered height with the clamp removed, so line wrapping
+     at the current width decides whether the button is needed. */
+  function measureDescription() {
+    if (!desc.section || desc.section.hidden) return;
+    var body = desc.body, text = desc.text, button = desc.button;
+    var style = getComputedStyle(text);
+    var lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 17) * 2;
+
+    body.style.transition = "none";
+    body.style.maxHeight = "none";
+    body.classList.remove("is-clamped");
+    desc.fullPx = text.getBoundingClientRect().height;
+    body.style.transition = "";
+    desc.clampPx = lineHeight * DESC_LINES;
+    desc.width = Math.round(desc.section.getBoundingClientRect().width);
+
+    if (desc.fullPx <= desc.clampPx + 1) {
+      desc.expanded = false;
+      button.hidden = true;
+      setDescLabel(false);
+      body.style.maxHeight = "";
+      return;
+    }
+    button.hidden = false;
+    setDescLabel(desc.expanded);
+    if (desc.expanded) {
+      body.style.maxHeight = "none";
+    } else {
+      body.style.maxHeight = desc.clampPx + "px";
+      body.classList.add("is-clamped");
+    }
+  }
+
+  function toggleDescription() {
+    if (!desc.button || desc.button.hidden) return;
+    var body = desc.body;
+    var next = !desc.expanded;
+    desc.expanded = next;
+    clearTimeout(desc.timer);
+    var duration = prefersReducedMotion() ? 0 : 250;
+
+    if (next) {
+      body.classList.remove("is-clamped");
+      body.style.maxHeight = desc.clampPx + "px";
+      void body.offsetHeight;
+      body.style.maxHeight = desc.fullPx + "px";
+      desc.timer = setTimeout(function () {
+        if (desc.expanded) body.style.maxHeight = "none";
+      }, duration);
+    } else {
+      body.style.maxHeight = desc.fullPx + "px";
+      void body.offsetHeight;
+      body.classList.add("is-clamped");
+      body.style.maxHeight = desc.clampPx + "px";
+      var heading = desc.section.querySelector("h2");
+      if (heading && heading.getBoundingClientRect().top < 0) {
+        heading.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      }
+    }
+    setDescLabel(next);
+  }
+
+  /* Puts a description into the section (or hides the section when it is empty), then measures it. */
+  function showDescription(text) {
+    setupDescription();
+    if (!desc.section) return;
+    var value = String(text || "").trim();
+    desc.text.textContent = value;
+    if (!value) {
+      desc.section.hidden = true;
+      desc.button.hidden = true;
+      return;
+    }
+    desc.section.hidden = false;
+    measureDescription();
+  }
+
   /* ---------- Boot ---------- */
 
   function bookIdFromPage() {
@@ -734,6 +872,8 @@
   function boot() {
     wireSearchFocus();
     watchBadges();
+    setupDescription();
+    measureDescription();
 
     var id = bookIdFromPage();
     if (!id) return;
