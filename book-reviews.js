@@ -177,7 +177,6 @@
     if (reviewId) item.id = "review-" + reviewId;
     item.appendChild(el("p", "book-reviews-name", row && row.display_name ? String(row.display_name) : "ئەزا"));
     item.appendChild(el("p", "book-reviews-body", row && row.body != null ? String(row.body) : ""));
-    if (row && row.heartsKnown) item.appendChild(heartControl(row, state));
     const replies = Array.isArray(row && row.replies) ? row.replies : [];
     if (replies.length) {
       const replyList = el("div", "book-reviews-replies");
@@ -212,45 +211,6 @@
       item.appendChild(link);
     }
     return item;
-  }
-
-  function heartControl(row, state) {
-    const count = Number(row.heartCount) || 0;
-    const mine = !!row.heartMine;
-    if (!state.signedIn) {
-      const link = el("a", "book-reviews-heart", "♡ " + String(count));
-      link.href = "/account.html";
-      link.setAttribute("aria-label", "ياقتۇرۇش ئۈچۈن كىرىڭ");
-      return link;
-    }
-    const button = el("button", "book-reviews-heart", (mine ? "♥ " : "♡ ") + String(count));
-    button.type = "button";
-    button.setAttribute("aria-pressed", mine ? "true" : "false");
-    button.setAttribute("aria-label", mine ? "ياقتۇرۇشنى ئېلىش" : "ياقتۇرۇش");
-    button.addEventListener("click", () => {
-      if (typeof state.onHeart !== "function" || button.disabled) return;
-      button.disabled = true;
-      const showFailure = (message) => {
-        if (!button.isConnected) return;
-        button.disabled = false;
-        const host = button.parentElement;
-        if (!host) return;
-        let note = host.querySelector(".book-reviews-heart-note");
-        if (!note) {
-          note = el("p", "book-reviews-note book-reviews-heart-note", message || HEART_FAILED);
-          button.insertAdjacentElement("afterend", note);
-          return;
-        }
-        note.hidden = false;
-        note.textContent = message || HEART_FAILED;
-      };
-      Promise.resolve(state.onHeart(row.id, !mine)).then((result) => {
-        if (result && result.stale) return;
-        if (result && result.ok) return;
-        showFailure(result && result.message);
-      }, () => showFailure(HEART_FAILED));
-    });
-    return button;
   }
 
   function buildReplyForm(row, state) {
@@ -648,20 +608,7 @@
     const ids = rows.map((row) => row && row.id).filter(Boolean);
     const empty = { hearts: {}, heartsKnown: true, replies: [], repliesKnown: true, ownReplies: [], ownRepliesKnown: !context.memberId };
     if (!ids.length) return empty;
-    const extras = { hearts: {}, heartsKnown: false, replies: [], repliesKnown: false, ownReplies: [], ownRepliesKnown: !context.memberId };
-    try {
-      const summary = await db.rpc("book_review_heart_summary", { p_review_ids: ids });
-      if (!sameContext(context)) return { stale: true };
-      if (summary && !summary.error && Array.isArray(summary.data)) {
-        extras.heartsKnown = true;
-        summary.data.forEach((row) => {
-          if (!row || !row.review_id) return;
-          extras.hearts[String(row.review_id)] = { count: Number(row.heart_count) || 0, mine: !!row.mine };
-        });
-      }
-    } catch (error) {
-      if (!sameContext(context)) return { stale: true };
-    }
+    const extras = { hearts: {}, heartsKnown: true, replies: [], repliesKnown: false, ownReplies: [], ownRepliesKnown: !context.memberId };
     try {
       let query = db.from("book_review_replies").select("id,review_id,display_name,body,created_at").eq("status", "approved");
       if (typeof query.in === "function") query = query.in("review_id", ids);

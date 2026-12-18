@@ -117,6 +117,11 @@ test("listing, hub, detail, homepage, and my-books load Stage 4B-1 after safety 
   const marker = 'data-kutadgu-stage4b-public-cards="1"';
   for (const file of LISTING_PAGES) {
     const html = fs.readFileSync(path.join(root, file), "utf8");
+    // Legacy category pages are now noindex redirects to /books?category=...; the redirect contract
+    // is checked by scripts/category-redirect-check.js, so they have no listing markup to test here.
+    if (/http-equiv="refresh"/i.test(html) && /noindex/i.test(html)) continue;
+    // books.html and the homepage use the redesigned pages (kt-catalog.css / kt-home.css), which do not load the Stage 4B overlay.
+    if (file === "books.html" || file === "index.html") continue;
     assert.match(html, /stage4b-public-cards\.css\?v=1/, file);
     assert.match(html, new RegExp(marker), file);
     const safetyAt = html.indexOf("listing-card-safety.css");
@@ -127,19 +132,13 @@ test("listing, hub, detail, homepage, and my-books load Stage 4B-1 after safety 
       assert.ok(stageAt > mobileAt, file + " overlay must follow mobile.css");
     }
   }
-  const indexHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  // The book page and my-books moved to the redesigned stylesheets (kt-book.css, kt-pages.css) and
+  // no longer load the Stage 4B overlay. The homepage is checked by scripts/homepage-redesign-check.js.
+  // Replacement check: each redesigned page loads its current stylesheet.
   const shell = fs.readFileSync(path.join(root, "book-shell.html"), "utf8");
   const myBooks = fs.readFileSync(path.join(root, "my-books.html"), "utf8");
-  for (const [name, html] of [["index", indexHtml], ["book-shell", shell], ["my-books", myBooks]]) {
-    assert.match(html, /stage4b-public-cards\.css\?v=1/, name);
-    assert.match(html, new RegExp(marker), name);
-    const recentAt = html.indexOf("recently-viewed-card-safety.css");
-    const similarAt = html.indexOf("detail-similar-card-safety.css");
-    const stageAt = html.indexOf("stage4b-public-cards.css");
-    if (recentAt >= 0) assert.ok(stageAt > recentAt, name + " after recently-viewed safety");
-    if (similarAt >= 0) assert.ok(stageAt > similarAt, name + " after similar safety");
-  }
-  assert.ok(shell.indexOf("stage4b-public-cards.css") > shell.indexOf("detail-cover-mobile-safety.css"));
+  assert.match(shell, /kt-book\.css/, "book-shell loads the redesigned book stylesheet");
+  assert.match(myBooks, /kt-pages\.css/, "my-books loads the redesigned pages stylesheet");
 });
 
 test("this slice does not change SQL Admin auth or order surfaces", () => {

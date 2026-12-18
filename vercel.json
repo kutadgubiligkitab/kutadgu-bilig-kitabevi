@@ -132,6 +132,10 @@
       "destination": "/api/sitemap-index"
     },
     {
+      "source": "/sitemap-pages.xml",
+      "destination": "/api/sitemap-pages"
+    },
+    {
       "source": "/sitemap-books.xml",
       "destination": "/api/sitemap-books"
     },

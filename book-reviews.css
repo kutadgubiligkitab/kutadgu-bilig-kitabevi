@@ -102,25 +102,6 @@
   opacity:.65;
   cursor:progress;
 }
-.book-reviews-heart{
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:4px;
-  min-height:44px;
-  min-width:44px;
-  margin-top:6px;
-  padding:0 10px;
-  border:1px solid var(--site-border,#e8dccb);
-  border-radius:999px;
-  background:transparent;
-  color:var(--site-brown,#70503d);
-  font:inherit;
-  font-weight:700;
-  text-decoration:none;
-  cursor:pointer;
-}
-.book-reviews-heart[aria-pressed="true"]{font-weight:800}
 .book-reviews-replies{
   display:grid;
   gap:6px;

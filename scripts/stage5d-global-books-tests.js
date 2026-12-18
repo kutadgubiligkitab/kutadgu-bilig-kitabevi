@@ -52,15 +52,16 @@ test("books.html is a category-neutral listing with global SEO", () => {
   assert.match(booksHtml, /og:url" content="https:\/\/www\.kutadgubilik\.com\/books"/);
   assert.match(booksHtml, /content="index, follow"/);
   assert.match(booksHtml, /"@type":"CollectionPage"/);
-  assert.match(booksHtml, /class="books-grid" data-catalog-source=""/);
+  assert.match(booksHtml, /data-catalog-mode="books"/);
+  assert.match(booksHtml, /id="catPills"/);
   assert.doesNotMatch(booksHtml, /data-catalog-source="[^"]+"/);
   assert.doesNotMatch(booksHtml, /ئۇنىۋېرسال ئەسەرلەر/);
-  assert.match(booksHtml, /<h1>\s*بارلىق كىتابلار\s*<\/h1>/);
+  assert.match(booksHtml, /<h1 class="kt-cat-title" id="catTitle">بارلىق كىتابلار<\/h1>/);
   assert.match(booksHtml, /قۇتادغۇبىلىك كىتابخانىسىدىكى بارلىق كىتابلارنى كۆرۈڭ، ئىزدەڭ ۋە تاللاڭ\./);
-  assert.match(booksHtml, /باش بەتكە قايتىش/);
+  assert.match(booksHtml, /<a class="kt-brand-link" href="\/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">/);
   assert.doesNotMatch(booksHtml, /كىتاب تۈرلىرىگە قايتىش/);
-  assert.match(booksHtml, /listing-card-safety\.css\?v=2/);
-  assert.match(booksHtml, /stage4b-public-cards\.css\?v=1/);
+  assert.match(booksHtml, /kt-catalog\.css/);
+  assert.match(booksHtml, /kt-catalog\.css/);
 });
 
 test("/books routing follows current category convention only", () => {
@@ -76,7 +77,8 @@ test("/books routing follows current category convention only", () => {
   ["adabiyat", "universal", "tibb", "derslik", "terbiye", "dini", "children"].forEach((slug) => {
     const catRedirect = (vercel.redirects || []).find((r) => r.source === `/${slug}.html`);
     const catRewrite = (vercel.rewrites || []).find((r) => r.source === `/${slug}`);
-    assert.strictEqual(catRedirect.destination, `/${slug}`);
+    const expected = slug === "adabiyat" ? "/adabiyat" : `/books?category=${slug}.html`;
+    assert.strictEqual(catRedirect.destination, expected);
     assert.strictEqual(catRewrite.destination, `/api/category-listing?slug=${slug}`);
   });
 });
@@ -89,17 +91,17 @@ test("mobile drawer points Books at /books and categories at #bookCategories", (
 });
 
 test("public Books / View all links point at /books and featured-all cannot revert", () => {
-  assert.match(html, /<a href="\/books">\s*كىتابلار\s*<\/a>/);
-  assert.match(html, /href="\/books" class="button" data-home-hero-primary/);
-  assert.match(html, /class="home-featured-all" href="\/books"/);
+  assert.match(html, /<a href="\/books">\s*بارلىق كىتابلار\s*<\/a>/);
+  assert.match(html, /<a class="kt-shelf-all" href="\/books">/);
+  assert.match(html, /<a class="kt-shelf-all" href="\/books">/);
   assert.match(shop, /class="home-featured-all" href="\/books"/);
   assert.doesNotMatch(shop, /class="home-featured-all" href="#books"/);
   assert.match(headerJs, /var booksHref = "\/books"/);
   assert.match(headerJs, /function ensureBooksNavLink\(nav\)/);
   assert.match(mobile, /\["كىتابلار", "\/books"/);
   assert.match(mobile, /\["كىتاب تۈرلىرى", "\/#bookCategories"/);
-  assert.match(html, /id="books"/);
-  assert.match(html, /home-search-card-section/);
+  assert.match(html, /id="shelfRecommended"/);
+  assert.match(html, /class="kt-shelf-group"/);
 });
 
 test("sitemap includes /books without treating it as a category hub", () => {

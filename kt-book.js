@@ -273,7 +273,7 @@
       var label = CATEGORY_LABELS[source];
       if (label && isSafeCategoryPage(source)) {
         categoryLink.textContent = label;
-        categoryLink.href = "/" + source;
+        categoryLink.href = "/books?category=" + encodeURIComponent(source);
       }
     }
 
@@ -401,7 +401,7 @@
     var section = $("#ktRelated");
     if (!section || !source) return;
     var all = $("#ktRelatedAll");
-    if (all && isSafeCategoryPage(source)) all.href = "/" + source;
+    if (all && isSafeCategoryPage(source)) all.href = "/books?category=" + encodeURIComponent(source);
 
     var path = "books?select=id,title,author,price,image_url" +
       "&is_active=eq.true" +

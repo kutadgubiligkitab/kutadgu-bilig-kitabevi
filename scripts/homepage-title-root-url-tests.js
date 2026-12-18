@@ -99,7 +99,7 @@ test("visible Contact hours match JSON-LD Monday-Saturday and Sunday windows", (
   assert.deepStrictEqual(store.openingHours, ["Mo-Sa 08:30-20:00", "Su 10:30-18:00"]);
   // The visible hours moved to the About page (the redesigned homepage has no contact block).
   const about = fs.readFileSync(path.join(root, "about.html"), "utf8");
-  assert.match(about, /خىزمەت ۋاقتى<\/strong>\s*<small>دۈشەنبە–شەنبە 08:30–20:00<br>يەكشەنبە 10:30–18:00<\/small>/);
+  assert.match(about, /خىزمەت ۋاقتى<\/strong>\s*<small[^>]*>دۈشەنبە–شەنبە 08:30–20:00<br>يەكشەنبە 10:30–18:00<\/small>/);
   assert.doesNotMatch(about, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
   assert.match(cfg, /hours: "دۈشەنبە–شەنبە\\n08:30–20:00\\nيەكشەنبە\\n10:30–18:00"/);
   assert.doesNotMatch(cfg, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
