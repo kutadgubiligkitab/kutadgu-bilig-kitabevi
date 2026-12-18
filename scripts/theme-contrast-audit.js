@@ -28,7 +28,7 @@ const PAGES = [
   { name: 'category', path: '/books.html?category=romanlar.html' },
   { name: 'book', path: '/book-shell.html?id=1', lightbox: true, barHidden: 'kt-book.css hides injected header rows on the book page' },
   { name: 'book-soldout', path: '/book-shell.html?id=4', barHidden: 'kt-book.css hides injected header rows on the book page' },
-  { name: 'cart', path: '/cart.html', cart: true },
+  { name: 'cart', path: '/cart.html', cart: true, barHidden: 'kt-cart.css hides the announcement band on the cart page' },
   { name: 'account', path: '/account.html' },
   { name: 'favorites', path: '/favorites.html' },
   { name: 'my-books', path: '/my-books.html' },
@@ -41,6 +41,27 @@ const PAGES = [
   { name: 'delete-account', path: '/delete-account.html' },
   { name: '404', path: '/404.html' }
 ];
+
+// Runs inside the page after scrolling. Lists fixed or sticky boxes on screen that are not the header,
+// an open lightbox, or a named in-flow layout piece. Stray fly-to-cart clones are always reported.
+function scrollOverlayHits() {
+  const ALLOWED = ['header.kt-header', '.kt-lightbox', '#cartSummaryHost', '.kt-toc', '.kt-bottom-nav'];
+  const vw = innerWidth, vh = innerHeight;
+  const out = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el);
+    if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+    if (ALLOWED.some(sel => el.matches(sel) || (el.closest(sel) && sel !== 'header.kt-header'))) continue;
+    const id = el.id ? '#' + el.id : '';
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(c => '.' + c).join('') : '';
+    out.push(el.tagName.toLowerCase() + id + cls + ' ' + cs.position + ' top=' + Math.round(r.top) + ' h=' + Math.round(r.height));
+  }
+  return out;
+}
 
 // Runs inside the page. Returns failures for the current state.
 function auditInPage(opts) {
@@ -196,6 +217,16 @@ async function runState(page, mode, width, pageDef, state) {
     }
     const baseRes = await page.evaluate(auditInPage, { night: mode === 'night', reveal: true });
     all.push(...baseRes.fails.map(f => ({ mode, width, page: pd.name, state: 'base', ...f })));
+    // Scroll check: while scrolling, only the header (and an open lightbox) may be a fixed or sticky
+    // element on screen. Known in-flow sticky sidebars and the mobile bottom nav are allowed by name.
+    const scrollPositions = await page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight));
+    for (const [where, y] of [['top', 0], ['middle', Math.round(scrollPositions / 2)], ['bottom', scrollPositions]]) {
+      await page.evaluate(v => window.scrollTo(0, v), y);
+      await page.waitForTimeout(250);
+      const hits = await page.evaluate(scrollOverlayHits);
+      for (const h of hits) all.push({ mode, width, page: pd.name, state: 'scroll-' + where, kind: 'fixed-on-screen', el: h, fg: '-', bg: '-', ratio: 0, need: 0, hidden: false });
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
     bannerInfo[pd.name + ' ' + width + ' ' + mode] = { checked: baseRes.banners, text: baseRes.bannerText, bar: pd.barHidden ? 'n/a: ' + pd.barHidden : barVisible, overflow: await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) };
     // Hover / focus / toast states on the interactive elements of each page.
     const states = [

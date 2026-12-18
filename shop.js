@@ -5173,12 +5173,11 @@ function cartPage(){
        <h2 class="cart-summary-heading">زاكاز خۇلاسىسى</h2>
        <div class="cart-summary-meta">
          <div class="cart-summary-row"><span>جەمئىي كىتاب سانى</span><strong>${qtyLabel}</strong></div>
-         <div class="cart-summary-row"><span>كىتاب جەمئىي</span><strong>${amountLabel}</strong></div>
        </div>
        <p class="cart-shipping-note">بۇ سومما پەقەت كىتاب باھاسى. توشۇش ھەققى مەنزىل، ئېغىرلىق ۋە يەتكۈزۈش ئۇسۇلىغا قاراپ WhatsApp تا جەزملىنىدۇ.</p>
        ${readFailed&&!preview?`<div class="catalog-error-state" role="alert" data-cart-quote-error="true"><p>باھا ياكى يۈرۈشلۈك ئۇچۇرى ۋاقىتلىق يۈكلەنمىدى.</p><button type="button" class="catalog-retry-btn" data-set-quote-retry="1">قايتا سىناش</button></div>`:""}
        ${setBlocked&&!preview&&!quotePending&&!readFailed?`<p class="cart-stock-block-note" role="status">سېۋەتتە تۈگەپ كەتكەن ياكى تەمىنلەنمەيدىغان كىتاب بار. زاكاز قىلىشتىن بۇرۇن ئۇنى ئۆچۈرۈڭ.</p>`:""}
-       <div class="cart-total"><span>كىتاب جەمئىي</span><strong>${amountLabel}</strong></div>
+       <div class="cart-total"><span>جەمئىي باھا</span><strong>${amountLabel}</strong></div>
        <div class="cart-summary-actions">
          ${blocked?"":`<button type="button" class="checkout-secondary" id="scrollCheckout">زاكاز ئۇچۇرىنى تولدۇرۇش</button>`}
          ${cartShareVisible()?`<button type="button" class="checkout-secondary" id="shareCart">سېۋەتنى ھەمبەھىرلەش</button>`:""}

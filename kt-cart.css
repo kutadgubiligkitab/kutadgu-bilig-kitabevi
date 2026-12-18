@@ -577,3 +577,7 @@ a.cart-title:focus-visible { color: var(--cart-lapis); text-decoration: underlin
 /* The header already carries the account link; hide the legacy floating account pill. */
 body.kt-page-cart .member-standalone-floating,
 body.kt-page-cart .shop-floating { display: none !important; }
+
+/* The cart page keeps only its header and summary; a site announcement band
+   inside the sticky header would otherwise stay pinned over the cart rows. */
+html body.kt-page-cart #kutadguAnnounceBar { display: none !important; }

@@ -150,13 +150,25 @@ ul, ol { list-style: none; }
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgb(var(--ivory-rgb) / 0.96);
-  backdrop-filter: saturate(1.2) blur(8px);
-  -webkit-backdrop-filter: saturate(1.2) blur(8px);
+  /* Solid, so page content never shows through the header while scrolling. */
+  background: var(--ivory);
 }
 
-/* Antique-gold double hairline under the header (two 1px lines, 2px apart). */
-.kt-header::after {
+.kt-header-inner {
+  position: relative;
+  display: grid;
+  /* Brand and actions share the outer columns equally, so the search sits centred. */
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 500px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: var(--header-h);
+  padding: 12px var(--pad);
+}
+
+/* Antique-gold double hairline directly under the header row (two 1px lines, 2px apart).
+   It belongs to the row, not to the header box, so a visible announcement band can
+   never push it down the page. */
+.kt-header-inner::after {
   content: "";
   position: absolute;
   left: 0;
@@ -165,16 +177,6 @@ ul, ol { list-style: none; }
   height: 4px;
   background: linear-gradient(to bottom, var(--hair) 0 1px, transparent 1px 3px, var(--hair) 3px 4px);
   pointer-events: none;
-}
-
-.kt-header-inner {
-  display: grid;
-  /* Brand and actions share the outer columns equally, so the search sits centred. */
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 500px) minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
-  min-height: var(--header-h);
-  padding: 12px var(--pad);
 }
 
 .kt-brand-group {
@@ -1333,3 +1335,9 @@ html.kt-theme-anim *::after {
   box-shadow: inset 0 0 0 1px var(--cover-edge);
   pointer-events: none;
 }
+
+/* Redesigned pages: the header already carries the account link, so the legacy
+   floating account pill (member.js) is hidden. It would otherwise stay on screen
+   over the content while scrolling. */
+body.kt-page .member-standalone-floating,
+body.kt-page .shop-floating { display: none !important; }
