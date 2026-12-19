@@ -120,14 +120,14 @@ test.describe("guest cart and favorites", () => {
 
   test("9 add/remove favorite persists", async ({ page }) => {
     const book = await startEmptyOnBook(page);
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String)).toContain(String(book.id));
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     expect((await H.readFavs(page)).map(String)).toContain(String(book.id));
 
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String).includes(String(book.id))).toBe(false);
 
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -329,9 +329,9 @@ test.describe("guest cart and favorites", () => {
 
   test("favorited book appears on favorites.html and survives refresh", async ({ page }) => {
     const book = await startEmptyOnBook(page);
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String)).toContain(String(book.id));
-    await expect(page.locator(".detail-purchase-panel [data-fav-id]")).toHaveClass(/is-favorite/);
+    await expect(page.locator("#ktFavorite")).toHaveClass(/is-favorite/);
 
     await page.goto("/favorites.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
