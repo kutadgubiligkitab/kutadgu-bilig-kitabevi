@@ -559,7 +559,7 @@
     return !!h1 && h1.textContent.trim() !== "" && h1.textContent.trim() !== PLACEHOLDER_TITLE;
   }
 
-  function metaRow(label, value) {
+  function metaRow(label, value, role) {
     var text = value === null || value === undefined ? "" : String(value).trim();
     if (!text) return null;
     var row = document.createElement("div");
@@ -569,7 +569,16 @@
     l.textContent = label;
     var v = document.createElement("div");
     v.className = "book-meta-value";
-    v.textContent = text;
+    if (role) {
+      /* Translator and publisher link to the catalog name filter, as the author does. */
+      var link = document.createElement("a");
+      link.className = "book-credit-name";
+      link.href = "/books.html?" + role + "=" + encodeURIComponent(text);
+      link.textContent = text;
+      v.appendChild(link);
+    } else {
+      v.textContent = text;
+    }
     row.appendChild(l);
     row.appendChild(v);
     return row;
@@ -610,8 +619,8 @@
     if (meta) {
       var rows = [
         metaRow("ئاپتورى", row.author),
-        metaRow("تەرجىمە قىلغۇچى", row.translator),
-        metaRow("نەشرىيات", row.publisher),
+        metaRow("تەرجىمە قىلغۇچى", row.translator, "translator"),
+        metaRow("نەشرىيات", row.publisher, "publisher"),
         metaRow("نەشر يىلى", row.publish_year),
         metaRow("ISBN", row.isbn),
         metaRow("بەت سانى", row.pages)
