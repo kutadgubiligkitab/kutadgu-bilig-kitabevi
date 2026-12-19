@@ -16,6 +16,11 @@
 
   var CART_SVG =
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.2 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L20.6 8H6.3"/><circle cx="9.6" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/><path class="kt-check" d="M14.2 6.2l1.8 1.8 3.4-3.6"/></svg>';
+  var HEART_SVG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+  var FAV_ON = "ياقتۇرۇلدى";
+  var FAV_OFF = "ياقتۇرۇش";
+  var UNSAVED = "ياقتۇرغانلاردىن ئېلىندى";
   var SOLD_OUT = "تۈگەپ كەتتى";
   var ADD_LABEL = "سېۋەتكە قوشۇش";
   var IN_CART_LABEL = "سېۋەتتە بار";
@@ -60,7 +65,8 @@
     return document.querySelectorAll("[data-set-cart=\"" + setId + "\"]");
   }
 
-  function makeButton(setId) {
+  /* The cart button adds the set's volumes; the heart saves the set through its representative book. */
+  function makeButton(setId, rep) {
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "kt-shelf-btn kt-shelf-btn--cart";
@@ -75,10 +81,27 @@
     return btn;
   }
 
-  function makeGroup(className, setId) {
+  function makeHeart(rep) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "kt-shelf-btn kt-shelf-btn--fav";
+    btn.setAttribute("data-set-fav", rep);
+    btn.innerHTML = HEART_SVG;
+    btn.setAttribute("aria-label", FAV_OFF);
+    btn.setAttribute("aria-pressed", "false");
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleFavourite(btn);
+    });
+    return btn;
+  }
+
+  function makeGroup(className, setId, rep) {
     var group = document.createElement("div");
     group.className = className;
-    group.appendChild(makeButton(setId));
+    group.appendChild(makeButton(setId, rep));
+    if (rep) group.appendChild(makeHeart(rep));
     return group;
   }
 
@@ -94,12 +117,13 @@
       frame.className = "kt-shelf-frame";
       link.parentNode.insertBefore(frame, link);
       frame.appendChild(link);
-      frame.appendChild(makeGroup("kt-shelf-actions", setId));
+      var rep = cover.getAttribute("data-set-rep") || "";
+      frame.appendChild(makeGroup("kt-shelf-actions", setId, rep));
       var meta = pairOf(cover);
       if (meta && !meta.hasAttribute("data-set-ready")) {
         meta.setAttribute("data-set-ready", "1");
         meta.classList.add("kt-shelf-host");
-        meta.appendChild(makeGroup("kt-shelf-touch", setId));
+        meta.appendChild(makeGroup("kt-shelf-touch", setId, rep));
       }
     });
   }
@@ -160,6 +184,9 @@
       btn.setAttribute("aria-label", allIn ? IN_CART_LABEL : ADD_LABEL);
     });
 
+    var rep = cover.getAttribute("data-set-rep") || "";
+    if (rep) paintFavourite(rep, api);
+
     /* The card's price is the total of the in-stock volumes, in the same format as every other card. */
     var format = window.KutadguCatalogPrice;
     var pair = pairOf(cover);
@@ -172,6 +199,30 @@
       total += amount;
     }
     setText(price, format(total));
+  }
+
+  /* The heart shows filled when the set's representative book is saved. */
+  function paintFavourite(rep, api) {
+    var on = typeof api.favHas === "function" && !!api.favHas(rep);
+    document.querySelectorAll("[data-set-fav=\"" + rep + "\"]").forEach(function (btn) {
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.setAttribute("aria-label", on ? FAV_ON : FAV_OFF);
+      btn.setAttribute("title", on ? FAV_ON : FAV_OFF);
+    });
+  }
+
+  function toggleFavourite(btn) {
+    var rep = btn.getAttribute("data-set-fav") || "";
+    if (!/^\d+$/.test(rep)) return;
+    ensure([rep]).then(function (api) {
+      if (!api) return;
+      var wasSaved = !!api.favHas(rep);
+      api.toggleFav(rep);
+      if (wasSaved && !api.favHas(rep) && typeof api.toast === "function") api.toast(UNSAVED);
+      document.dispatchEvent(new CustomEvent("kutadgu:favorites-changed"));
+      refreshAll();
+    });
   }
 
   function refreshAll() {
