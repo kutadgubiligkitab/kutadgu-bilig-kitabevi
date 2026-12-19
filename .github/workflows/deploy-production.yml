@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (a6620e5)'
+        description: 'Type the first 7 characters of the commit to deploy (8e62097)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: a6620e55689d1d86cf920dc50cab835846f1ac00
+  EXPECTED_SHA: 8e620976ffda7f4e9fc72bb494ba712fc76ba63b
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: a6620e55689d1d86cf920dc50cab835846f1ac00
+          ref: 8e620976ffda7f4e9fc72bb494ba712fc76ba63b
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Set-card cart button: PR #407 (a6620e5)"
+            --message "Tote with two bag layers: PR #409 (8e62097)"
 
       - name: Record the new production version
         env:
