@@ -71,6 +71,7 @@ async function detailState(page) {
 function detailReady(state) {
   return !!(
     state.purchase &&
+    state.cartDisabled === false &&
     state.h1.trim() &&
     state.h1 !== "كىتاب" &&
     state.price.trim() &&
