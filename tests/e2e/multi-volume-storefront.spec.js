@@ -101,7 +101,7 @@ async function openVolumeEditor(page, existing, options) {
         if(window.__seriesHold){
           const gate=window.__seriesHold;
           window.__seriesHold=null;
-          await gate;
+          await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
         }
         const seriesResult=(replayed)=>({id:91,revision:1,slug:"series-new",title:args.p_payload.title,author:args.p_payload.author,category:args.p_payload.category,source:args.p_payload.source,complete_set_price:args.p_payload.complete_set_price,is_public:false,is_active:true,replayed,members:(args.p_payload.parts||[]).map((part,i)=>({book_id:900+i,position:i+1,volume_label:`${i+1}-قىسىم`,title:part.title,price:part.price,image_url:part.image_url,stock:part.stock}))});
         if(window.__seriesLoseOnce){

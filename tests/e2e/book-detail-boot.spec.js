@@ -184,7 +184,7 @@ test("a held page-book request stays pending, then the same request completes th
   await page.route("**/rest/v1/books**", async (route) => {
     if (!pageBookUrl(route.request().url())) return route.continue();
     matched = true;
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     await route.continue();
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
@@ -225,7 +225,7 @@ test("a held app config shows the book without enabling purchase until config ar
   const gate = new Promise((resolve) => { release = resolve; });
   await rememberSavedBooks(page);
   await page.route("**/app-config.js**", async (route) => {
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     await route.continue();
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
@@ -244,7 +244,7 @@ test("a held public header does not keep the detail page incomplete", async ({ p
   await rememberSavedBooks(page);
   await page.route("**/public-header.js**", async (route) => {
     held = true;
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     await route.continue();
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });

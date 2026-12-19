@@ -511,7 +511,7 @@ test.describe("homepage compact first-view", () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await installCategoryDirectory(page, async (route) => {
-      await gate;
+      await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
       await route.fulfill({
         status: 200,
         contentType: "application/json",

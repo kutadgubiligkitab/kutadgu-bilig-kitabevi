@@ -134,7 +134,7 @@ async function holdCategoryDirectory(page) {
   let arrived = false;
   await page.route("**/rpc/list_public_book_categories**", async (route) => {
     arrived = true;
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     await route.fulfill({
       status: 200,
       contentType: "application/json",

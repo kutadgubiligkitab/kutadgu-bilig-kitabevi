@@ -436,7 +436,7 @@ test("mocked duplicate callbacks submit one proof and do not count a rejection",
   });
   await page.route("**/api/visit-proof", async (route) => {
     proofs.push(route.request().postDataJSON().token);
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     return route.fulfill(jsonResult({ ok: true, counted: false, reason: "proof_accepted" }));
   });
   await page.route("**/api/visit-config", (route) => route.fulfill(jsonResult({ configured: true, siteKey: "mocked-site-key", action: "visit" })));
