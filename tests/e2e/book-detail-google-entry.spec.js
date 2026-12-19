@@ -88,7 +88,8 @@ test.describe("book detail Google entry navigation", () => {
     await cta.click();
     await expect.poll(() => new URL(page.url()).pathname.startsWith("/book/")).toBeFalsy();
     expect(new URL(page.url()).pathname).not.toMatch(/book\.html/);
-    await expect(page.locator(".books-grid .book-card, .books-grid .book-card.is-skeleton, #books .book-card, .shop-grid .book-card").first()).toBeVisible({ timeout: 20_000 });
+    /* Redesigned catalog grid: covers are a.kt-cover inside #catList. */
+    await expect(page.locator("#catList .kt-cover").first()).toBeVisible({ timeout: 20_000 });
   });
 
   test("favorites and account from /book/:id stay on root pages", async ({ page }) => {
@@ -199,7 +200,11 @@ test.describe("book detail Google entry related books", () => {
     await expect(grid.first()).toBeVisible({ timeout: 20_000 });
     const related = await page.evaluate((current) => {
       const shop = window.kutadguShop;
-      const ids = [...document.querySelectorAll("[data-detail-related] [data-fav-id]")].map((el) => String(el.getAttribute("data-fav-id") || ""));
+      /* Redesigned related shelf: covers link to the book (/book/<id> or book-shell.html?id=<id>). */
+      const ids = [...document.querySelectorAll("#ktRelated a.kt-cover[href]")].map((a) => {
+        const m = (a.getAttribute("href") || "").match(/(?:\/book\/|[?&]id=)(\d+)/);
+        return m ? m[1] : "";
+      }).filter(Boolean);
       return ids.map((id) => {
         const book = shop.find(id);
         return { id, category: book ? String(book.category || "").trim() : "" };
