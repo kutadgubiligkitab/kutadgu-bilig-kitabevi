@@ -1250,7 +1250,7 @@
   function mountNoticeBell() {
     const doc = root.document;
     if (!doc) return;
-    const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button");
+    const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account.html\"]");
     const member = currentMemberId();
     let bell = doc.querySelector(".book-review-notices");
     if (!account || !member) {
@@ -1433,7 +1433,7 @@
         refreshNotices();
       });
       const place = () => {
-        const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button");
+        const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account.html\"]");
         const bell = doc.querySelector(".book-review-notices");
         placeNoticeBell(bell, account);
       };
