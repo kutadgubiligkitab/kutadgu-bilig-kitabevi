@@ -249,17 +249,6 @@ test("a slow book response that arrives after the page gave up does not overwrit
   expect(late.h1).not.toContain("STALE-TITLE");
   expect(late.purchase).toBe(false);
 });
-  await expect.poll(() => held.length, { timeout: 6000 }).toBe(2);
-  await held[1].fulfill({
-    status: 200,
-    contentType: "application/json",
-    headers: { "content-range": "0-0/1", "content-type": "application/json" },
-    body: JSON.stringify(row(12, "فرەش كىتاب"))
-  });
-  await page.waitForTimeout(1500);
-  await expect.poll(async () => (await detailState(page)).price, { timeout: 6000 }).toContain("12");
-  expect((await detailState(page)).h1).toContain("فرەش كىتاب");
-});
 
 test("a held app config shows the book without enabling purchase until config arrives", async ({ page }) => {
   let release;
