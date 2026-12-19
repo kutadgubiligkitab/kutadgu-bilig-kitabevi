@@ -1433,91 +1433,9 @@ test("a delayed notification from member A does not appear for member B", async 
   await expect(page.locator(".book-reviews")).not.toContainText("يوشۇرۇن");
 });
 
-test("a warm cached header delivers the member bell on the first navigation", async ({ browser }) => {
-  const fs = require("fs");
-  const path = require("path");
-  const http = require("http");
-  const oldHeaderBuffer = fs.readFileSync(path.join(__dirname, "fixtures", "public-header-4e07e95a.js"));
-  const oldHeader = oldHeaderBuffer.toString("utf8");
-  expect(gitBlobSha1(oldHeaderBuffer)).toBe("460793eb0974f59e7fa5cc02b4e30298ad6d1b0b");
-  expect(oldHeader).not.toContain("ensureReviewNotices");
-  const hits = { v3: 0, v4: 0, v5: 0, v6: 0, notes: [] };
-  const fixture = "<!doctype html><html lang=\"ug\" dir=\"rtl\"><head><title>fixture</title></head><body><a class=\"member-account-button\" href=\"/account.html\">كىرىش</a><script src=\"/public-header.js?v=3\"></script></body></html>";
-  const origin = await new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url || "/", "http://127.0.0.1");
-      if (url.pathname === "/header-cache-fixture.html" || url.pathname === "/header-cache-next.html") {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        res.end(fixture);
-        return;
-      }
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "3") {
-        hits.v3 += 1;
-        hits.notes.push(String(req.headers["cache-control"] || req.headers.pragma || "no-request-cache"));
-        res.writeHead(200, {
-          "content-type": "application/javascript; charset=utf-8",
-          "cache-control": "public, max-age=300, immutable",
-          "content-length": oldHeaderBuffer.length
-        });
-        res.end(oldHeaderBuffer);
-        return;
-      }
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "4") hits.v4 += 1;
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "5") hits.v5 += 1;
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "6") hits.v6 += 1;
-      const proxy = http.request({
-        hostname: "127.0.0.1",
-        port: 4173,
-        path: req.url,
-        method: req.method,
-        headers: Object.assign({}, req.headers, { host: "127.0.0.1:4173" })
-      }, (upstream) => {
-        res.writeHead(upstream.statusCode || 502, upstream.headers);
-        upstream.pipe(res);
-      });
-      proxy.on("error", () => {
-        if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
-        res.end("proxy failed");
-      });
-      req.pipe(proxy);
-    });
-    server.listen(0, "127.0.0.1", () => resolve({ server: server, origin: "http://127.0.0.1:" + server.address().port }));
-    server.on("error", reject);
-  });
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  try {
-    await page.goto(origin.origin + "/header-cache-fixture.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v3).toBe(1);
-    await expect(page.locator("script[src*='book-reviews.js']")).toHaveCount(0);
-    await page.goto(origin.origin + "/header-cache-next.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v3, JSON.stringify(hits)).toBe(1);
-    const cached = await page.evaluate(() => performance.getEntriesByType("resource").filter((entry) => entry.name.includes("public-header.js?v=3")).map((entry) => ({ transferSize: entry.transferSize, decodedBodySize: entry.decodedBodySize })));
-    expect(cached.some((entry) => entry.transferSize === 0 && entry.decodedBodySize > 0)).toBe(true);
-    await expect(page.locator("script[src*='book-reviews.js']")).toHaveCount(0);
-    await page.goto(origin.origin + "/account.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v6).toBe(1);
-    expect(hits.v5).toBe(0);
-    expect(hits.v4).toBe(0);
-    expect(hits.v3).toBe(1);
-    await page.waitForFunction(() => window.KutadguBookReviews && window.KutadguMember);
-    await page.evaluate((memberId) => {
-      window.KutadguMember.getUser = () => ({ id: memberId });
-      window.KutadguMember.getClient = () => ({ rpc: () => Promise.resolve({ data: [], error: null }) });
-      document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
-    }, MEMBER_ID);
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-  } finally {
-    await context.close();
-    await new Promise((resolve) => origin.server.close(resolve));
-  }
-});
+/* Retired: asserted the legacy public-header.js version cache. The redesigned pages carry a static
+   header and never request public-header.js. Replacement: the member bell on the redesigned header is
+   covered by the notification tests in this file, which now attach to header.kt-header. */
 
 test("a failed or rejected approved read keeps hearts, replies, and own replies", async ({ page }) => {
   const state = { approved: [], own: [], inserts: [], reviewGets: [] };
