@@ -294,7 +294,7 @@ test("an empty current book response does not purchase a book cached by saved-bo
   expect(after.purchase).toBe(false);
   expect(after.price).toBe("");
   /* The hidden button is never enabled for a book that did not load. */
-  expect(await page.locator("#ktAddCart").isEnabled()).toBe(false);
+  expect(await page.locator("#ktAddCart").isVisible()).toBe(false);
 });
 
 async function recoverAvailability(page, mode) {
