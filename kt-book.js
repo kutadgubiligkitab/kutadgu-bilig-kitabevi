@@ -190,8 +190,9 @@
   /* "Already in cart" state: solid lapis with a check mark. Clicking again removes the book. */
   var outOfStock = false;
 
+  /* The shop toast is hidden on this page, so the visible message line carries the feedback. */
   function notify(text) {
-    if (shopReady() && typeof window.kutadguShop.toast === "function") window.kutadguShop.toast(text);
+    setMessage(text);
   }
 
   function removeFromCart(id) {
