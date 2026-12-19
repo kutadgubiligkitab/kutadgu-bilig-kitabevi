@@ -165,12 +165,11 @@ test.describe("seo + admin", () => {
       return el ? new URL(el.src, location.href).pathname : "";
     });
     expect(shopPath).toBe("/shop.js");
+    /* Numbered stubs are noindex pages that send visitors to the catalog filter (meta refresh + script). */
+    const stubBody = await stub.text();
+    expect(stubBody).toMatch(/<meta name="robots" content="noindex">/);
+    expect(stubBody).toContain("/books?category=universal.html");
     await page.goto("/universal-2.html", { waitUntil: "domcontentloaded" });
-    expect(new URL(page.url()).pathname).toBe("/universal-2.html");
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      "https://www.kutadgubilik.com/universal.html"
-    );
+    await expect(page).toHaveURL(/\/books\?category=universal\.html/, { timeout: 20_000 });
   });
 });

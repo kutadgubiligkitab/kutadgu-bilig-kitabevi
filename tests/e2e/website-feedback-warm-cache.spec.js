@@ -134,7 +134,8 @@ test("warm copies of the old shop and member URLs do not serve the new pages", a
     await expectFreshShop(page, path);
   }
   await page.goto("/account.html", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("footer a[href='/feedback']")).toBeVisible();
+  /* The warm old account.js can hide the page shell; the footer link is static HTML, so check it is in the document. */
+  await expect(page.locator("footer a[href='/feedback']")).toBeAttached();
   const memberSrc = await page.locator("script[src*='member.js']").getAttribute("src");
   expect(memberSrc).toContain(pins.assetQuery("member.js"));
   const memberBody = await page.evaluate(async (url) => (await fetch(url)).text(), memberSrc);

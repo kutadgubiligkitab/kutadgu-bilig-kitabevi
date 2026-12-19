@@ -239,13 +239,36 @@
 
   /* The add button waits for app config AND the member/shop owner sync: shop.js refuses an add
      while identity is still bootstrapping, so enabling early would show "not added" to the visitor. */
-  function addReady() {
+  function addReady(id) {
     if (configState() !== "ready") return false;
     var api = window.kutadguShop;
     if (api && typeof api.identityBootstrapPending === "function") {
       try { if (api.identityBootstrapPending()) return false; } catch (e) { /* treat as settled */ }
     }
+    /* shop.js add() silently ignores a book that is not in its catalog yet, so wait for it to be there. */
+    if (id && !inShopCatalog(id)) {
+      loadShopBook(id);
+      return false;
+    }
     return true;
+  }
+
+  function inShopCatalog(id) {
+    var api = window.kutadguShop;
+    try { return !!(api && typeof api.find === "function" && api.find(id)); } catch (e) { return false; }
+  }
+
+  /* One hydrate at a time per book; when it lands, the buttons repaint. A cache clear that drops the book
+     makes the button wait and hydrate again, never accept a click that cannot add. */
+  var loadingShopBook = {};
+  function loadShopBook(id) {
+    var api = window.kutadguShop;
+    if (!api || typeof api.hydrateBooksByIds !== "function" || loadingShopBook[id]) return;
+    loadingShopBook[id] = true;
+    Promise.resolve(api.hydrateBooksByIds([id])).then(function () {}, function () {}).then(function () {
+      loadingShopBook[id] = false;
+      paintCartButton(id);
+    });
   }
 
   function watchConfig(id) {
@@ -293,7 +316,7 @@
   function paintCartBtn(btn, id) {
     if (!btn || btn.hidden) return;
     var on = inCart(id);
-    var closed = !on && !addReady();
+    var closed = !on && !addReady(id);
     btn.classList.toggle("is-pending", closed);
     btn.classList.toggle("is-on", on);
     btn.disabled = closed || (outOfStock && !on);
@@ -385,10 +408,7 @@
         var api = window.kutadguShop;
         var finish = function () { addToCart(id); paintCartButton(id); };
         if (api && typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
-          /* A catalog availability check that resolves during the first read can clear the cache; one retry covers it. */
-          Promise.resolve(api.hydrateBooksByIds([id]))
-            .then(function () { if (!api.find(id)) return api.hydrateBooksByIds([id]); })
-            .then(finish, finish);
+          Promise.resolve(api.hydrateBooksByIds([id])).then(finish, finish);
         } else {
           finish();
         }
