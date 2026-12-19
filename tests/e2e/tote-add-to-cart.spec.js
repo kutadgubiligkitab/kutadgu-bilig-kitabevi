@@ -103,6 +103,62 @@ test.describe("add-to-cart tote", () => {
   });
 });
 
+test.describe("add-to-cart tote landing", () => {
+  test("the book lands inside the bag: layer order, a visible top part above the rim, and an ivory backdrop", async ({ page }) => {
+    await mockCatalog(page);
+    await openCatalog(page);
+    await cartButton(page, 201).click({ force: true });
+    await expect(page.locator(".kt-tote-scrim")).toBeAttached({ timeout: 10_000 });
+
+    /* Wait for the drop to finish (the cover is in the bag), then read the layers before the bag leaves. */
+    const landed = await page.evaluate(() => new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      (function poll() {
+        const drop = document.getAnimations().find((a) => a.effect && a.effect.target && a.effect.target.classList
+          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 200 && a.playState === "finished");
+        if (drop) {
+          const body = document.querySelector(".kt-tote-body");
+          const front = document.querySelector(".kt-tote-front-img").getBoundingClientRect();
+          const cover = document.querySelector(".kt-tote-cover").getBoundingClientRect();
+          const seam = front.top + front.height * 0.4035;
+          const scrim = document.querySelector(".kt-tote-scrim");
+          return resolve({
+            order: Array.from(body.children).map((n) => n.className),
+            z: Array.from(body.children).map((n) => getComputedStyle(n).zIndex),
+            frontTop: front.top,
+            seam,
+            coverTop: cover.top,
+            coverBottom: cover.bottom,
+            visibleAbovePct: (seam - cover.top) / cover.height,
+            scrimOpacity: Number(getComputedStyle(scrim).opacity),
+            scrimPointer: getComputedStyle(scrim).pointerEvents,
+            rootPointer: getComputedStyle(document.querySelector(".kt-tote")).pointerEvents
+          });
+        }
+        if (Date.now() - t0 > 8000) return reject(new Error("the drop never finished"));
+        setTimeout(poll, 5);
+      })();
+    }));
+
+    /* Layer order inside one container: back layer, the book, front layer, with rising z-index. */
+    expect(landed.order.map((c) => c.split(" ")[0])).toEqual(["kt-tote-back", "kt-tote-cover", "kt-tote-front"]);
+    expect(landed.z).toEqual(["1", "2", "3"]);
+    /* The book's bottom edge ends below the top edge of the front layer: it is inside the bag. */
+    expect(landed.coverBottom).toBeGreaterThan(landed.frontTop);
+    expect(landed.coverBottom).toBeGreaterThan(landed.seam);
+    /* Only the top 25-30% of the cover sticks out above the front rim. */
+    expect(landed.visibleAbovePct).toBeGreaterThanOrEqual(0.24);
+    expect(landed.visibleAbovePct).toBeLessThanOrEqual(0.31);
+    /* The backdrop is there, and nothing is blocked. */
+    expect(landed.scrimOpacity).toBeGreaterThan(0.5);
+    expect(landed.scrimPointer).toBe("none");
+    expect(landed.rootPointer).toBe("none");
+
+    await expect(page.locator(".kt-tote")).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.locator(".kt-tote-scrim")).toHaveCount(0);
+  });
+});
+
 test.describe("add-to-cart tote size", () => {
   test("on a phone the bag is 210px tall and stays on screen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
@@ -114,5 +170,12 @@ test.describe("add-to-cart tote size", () => {
     expect(Math.round(box.height)).toBe(210);
     expect(box.y + box.height).toBeLessThanOrEqual(780);
     expect(box.y).toBeGreaterThanOrEqual(0);
+    /* Its bottom edge sits 12px above the top of the bottom tab bar. */
+    const navTop = await page.evaluate(() => {
+      const nav = document.querySelector(".kt-bottom-nav");
+      return nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : null;
+    });
+    expect(navTop).not.toBeNull();
+    expect(Math.abs((box.y + box.height) - (navTop - 12))).toBeLessThanOrEqual(1);
   });
 });

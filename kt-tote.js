@@ -24,7 +24,9 @@
   var SEAM_Y = 0.4035;               /* the front rim's seam under the centre, as a fraction of the height */
   var OPENING_W = 0.9;               /* the opening's width as a fraction of the bag width (the back rim) */
   var COVER_OF_OPENING = 0.7;        /* the cover is 70% of the opening's width, never larger */
-  var DROP_DEPTH = 0.1;              /* the cover ends this fraction of its own height below the seam */
+  var VISIBLE_ABOVE = 0.275;         /* the part of the cover left above the front rim when it lands: 25-30% */
+  var DROP_DEPTH = 0.5 - VISIBLE_ABOVE; /* the cover's centre sits this fraction of its height below the seam */
+  var NAV_GAP = 12;                  /* on a phone, the bag's bottom edge sits this far above the bottom tab bar */
   var MARGIN = 16;                   /* gap from the bottom of the viewport */
   var HEIGHT_DESKTOP = 300;
   var HEIGHT_PHONE = 210;
@@ -33,6 +35,8 @@
   var DROP_MS = 200;
   var FLIGHT_MS = ARC_MS + DROP_MS;
   var DIP_MS = 350;
+  var SCRIM_LIGHT = "rgba(250, 246, 238, 0.85)";
+  var SCRIM_NIGHT = "rgba(27, 23, 20, 0.85)";
   var EXIT_MS = 500;
   var PENDING_MS = 4000;
   var BUMP_MS = 300;
@@ -42,7 +46,8 @@
   var pendingClick = null;
   var installed = false;
 
-  var tote = null;        /* { root, body, back, front, label, onScreen } while the bag is in the page */
+  var tote = null;        /* { root, body, back, front, label, scrim, onScreen } while the bag is in the page */
+  var scrimAnim = null;
   var queue = [];         /* covers waiting to be dropped in the bag */
   var busy = false;
   var exitAnim = null;
@@ -80,6 +85,16 @@
     return { x: window.innerWidth - 40, y: 28 };
   }
 
+  /* On a phone the bag floats NAV_GAP above the bottom tab bar's real top edge (its safe-area padding
+     is part of the bar's box). Elsewhere, the usual margin. */
+  function bottomGap() {
+    var nav = document.querySelector(".kt-bottom-nav");
+    if (!nav || getComputedStyle(nav).display === "none") return MARGIN;
+    var r = nav.getBoundingClientRect();
+    if (r.height <= 0) return MARGIN;
+    return Math.max(MARGIN, Math.round(window.innerHeight - r.top + NAV_GAP));
+  }
+
   /* Tall enough to read on desktop, smaller on phones, and never taller than the screen allows. */
   function toteSize() {
     var h = window.innerWidth <= 600 ? HEIGHT_PHONE : HEIGHT_DESKTOP;
@@ -96,11 +111,15 @@
     if (!tote) return;
     var g = toteGeometry();
     setStyles(tote.root, {
-      position: "fixed", left: "50%", bottom: MARGIN + "px", width: g.w + "px", height: g.h + "px",
+      position: "fixed", left: "50%", bottom: g.bottom + "px", width: g.w + "px", height: g.h + "px",
       marginLeft: (-g.w / 2) + "px", pointerEvents: "none", zIndex: "9999"
     });
+    /* Stacking inside the bag, bottom to top: back layer, the book, front layer. */
+    setStyles(tote.back, { zIndex: "1" });
+    setStyles(tote.front, { zIndex: "3" });
     setStyles(tote.body, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
     setStyles(tote.back, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
+    setStyles(tote.scrim, { background: scrimColor() });
     setStyles(tote.front, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
     setStyles(tote.front.firstChild, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
     setStyles(tote.label, { position: "absolute", left: "16%", right: "16%", top: "60%", height: "26%", textAlign: "center", direction: "rtl" });
@@ -109,17 +128,32 @@
   /* The bag's box and centre, in viewport pixels, bottom centre. */
   function toteGeometry() {
     var size = toteSize();
+    var bottom = bottomGap();
     return {
       w: size.w,
       h: size.h,
+      bottom: bottom,
       centerX: window.innerWidth / 2,
-      top: window.innerHeight - MARGIN - size.h
+      top: window.innerHeight - bottom - size.h
     };
+  }
+
+  function isNight() {
+    return document.documentElement.getAttribute("data-theme") === "night";
+  }
+
+  function scrimColor() {
+    return isNight() ? SCRIM_NIGHT : SCRIM_LIGHT;
   }
 
   /* Created on the first add: the bag layers are requested then, not on page load. */
   function ensureTote() {
     if (tote) return tote;
+    /* The ivory backdrop behind the bag: it lifts the bag off the page content. Pointer-free. */
+    var scrim = document.createElement("div");
+    scrim.className = "kt-tote-scrim";
+    scrim.setAttribute("aria-hidden", "true");
+    document.body.appendChild(scrim);
     var root = document.createElement("div");
     root.className = "kt-tote";
     root.setAttribute("aria-hidden", "true");
@@ -151,7 +185,7 @@
     body.appendChild(front);
     root.appendChild(body);
     document.body.appendChild(root);
-    tote = { root: root, body: body, back: back, front: front, label: label, onScreen: false };
+    tote = { root: root, body: body, back: back, front: front, label: label, scrim: scrim, onScreen: false };
     applyLayout();
     return tote;
   }
@@ -164,6 +198,8 @@
   function removeTote() {
     if (!tote) return;
     if (tote.root.parentNode) tote.root.parentNode.removeChild(tote.root);
+    if (tote.scrim.parentNode) tote.scrim.parentNode.removeChild(tote.scrim);
+    scrimAnim = null;
     tote = null;
     dropped = 0;
   }
@@ -180,9 +216,13 @@
     t.onScreen = true;
     layout();
     t.root.style.opacity = "0";
+    t.scrim.style.background = scrimColor();
+    t.scrim.style.opacity = "0";
     Promise.all([decoded(t.back), decoded(t.front.firstChild)]).then(function () {
       if (!tote || tote !== t) return;
       t.root.style.opacity = "1";
+      t.scrim.style.opacity = "1";
+      scrimAnim = t.scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: INTRO_MS, easing: "ease-out" });
       var fade = t.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: INTRO_MS, easing: "ease-out" });
       t.body.animate([{ transform: "translateY(40px)" }, { transform: "translateY(0)" }], { duration: INTRO_MS, easing: "ease-out" });
       fade.onfinish = callback;
@@ -230,6 +270,7 @@
     cover.className = "kt-tote-cover";
     cover.style.width = r.width + "px";
     cover.style.height = r.height + "px";
+    cover.style.zIndex = "2";
     var pic = document.createElement("img");
     pic.alt = "";
     pic.src = item.src;
@@ -278,6 +319,10 @@
     var target = cartPoint();
     var dx = target.x - g.centerX;
     var dy = target.y - (g.top + g.h / 2);
+    /* The backdrop fades out as the bag leaves. */
+    if (t.scrim) {
+      scrimAnim = t.scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: EXIT_MS, easing: "ease-in", fill: "forwards" });
+    }
     var anim = t.body.animate([
       { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
       { transform: "translate(" + dx + "px, " + dy + "px) scale(0.16)", opacity: 0 }
@@ -314,6 +359,10 @@
       exitAnim.cancel();
       exitAnim = null;
       if (tote) tote.body.style.opacity = "";
+      if (tote && scrimAnim) {
+        scrimAnim.cancel();
+        scrimAnim = tote.scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: INTRO_MS, easing: "ease-out" });
+      }
     }
     if (!busy) run();
   }
