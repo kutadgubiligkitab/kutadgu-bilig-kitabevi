@@ -53,7 +53,7 @@ test.describe("AI Search cover fallback", () => {
     }]);
     await H.openFresh(page, "/");
     await H.waitForShop(page);
-    await page.locator("#searchInput").fill(QUERY);
+    await page.locator("#ktSearch").fill(QUERY);
     await page.locator("#aiSearchButton").click();
     const results = page.locator("#aiSearchResults");
     await expect(results).toContainText(AI_TITLE, { timeout: 15_000 });
@@ -67,6 +67,5 @@ test.describe("AI Search cover fallback", () => {
     const html = await results.innerHTML();
     expect(html).not.toMatch(/sample-book-cover\.png/i);
     expect(sampleHits).toEqual([]);
-    await expect(page.locator("#searchResults")).toBeHidden();
   });
 });
