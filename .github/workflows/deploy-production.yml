@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Redesign release: PR #398 (98325ae)"
+            --message "Remove AI search block from homepage: PR #401 (98325ae)"
 
       - name: Record the new production version
         env:
