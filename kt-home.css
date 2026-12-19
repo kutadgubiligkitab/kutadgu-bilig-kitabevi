@@ -1058,7 +1058,7 @@ html[data-theme="night"] .kt-gift-request { background: var(--field); }
 
   .kt-brand { font-size: 18px; }
   .kt-actions { gap: 0; }
-  .kt-actions .kt-icon { width: 40px; height: 40px; }
+  .kt-actions .kt-icon { width: 44px; height: 44px; }
   /* The full-width search bar already sits under the header on phones. */
   .kt-actions > .kt-icon.kt-mobile-only[data-focus-search] { display: none; }
   .kt-logo { width: 36px; height: 36px; }

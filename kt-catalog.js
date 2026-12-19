@@ -552,7 +552,16 @@
         class: "kt-img-fade"
       });
       link = el("a", { class: "kt-cover", href: card.href, "aria-label": title }, [img]);
+      /* One bounded retry for a transient cover failure, then the title placeholder. */
       img.addEventListener("error", function () {
+        if (!img.dataset.coverRetried) {
+          img.dataset.coverRetried = "1";
+          setTimeout(function () {
+            if (!img.isConnected) return;
+            img.src = img.getAttribute("src") || img.src;
+          }, 300);
+          return;
+        }
         link.textContent = "";
         link.classList.add("kt-cover--blank");
         link.appendChild(document.createTextNode(title));

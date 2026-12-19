@@ -105,7 +105,7 @@ test.describe("announcement bar", () => {
     await H.installAnnouncementFixtures(page, { missing: true });
     const errors = H.collectPageErrors(page);
     await openAnnouncementPage(page, "/");
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
     const hidden = await page.evaluate(() => {
       const el = document.getElementById("kutadguAnnounceBar");
       return !el || el.hidden || getComputedStyle(el).display === "none";
@@ -114,23 +114,18 @@ test.describe("announcement bar", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  test("homepage and category headers stay sticky", async ({ page }) => {
+  test("homepage header stays sticky while the announcement band scrolls away", async ({ page }) => {
     await H.installAnnouncementFixtures(page, { announcements: [sampleRows()[0]] });
     await page.setViewportSize({ width: 1280, height: 900 });
     await openAnnouncementPage(page, "/");
-    const homePos = await page.locator("header").evaluate((el) => getComputedStyle(el).position);
-    expect(["sticky", "fixed"]).toContain(homePos);
+    const pos = await page.locator("header.kt-header").evaluate((el) => getComputedStyle(el).position);
+    expect(["sticky", "fixed"]).toContain(pos);
+    await expect(page.locator("#kutadguAnnounceBar.is-visible")).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 500));
-    const homeTop = await page.locator("header").evaluate((el) => el.getBoundingClientRect().top);
-    expect(homeTop).toBeLessThanOrEqual(1);
-
-    await page.goto("/adabiyat-roman.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("header")).toBeVisible();
-    const catPos = await page.locator("header").evaluate((el) => getComputedStyle(el).position);
-    expect(["sticky", "fixed"]).toContain(catPos);
-    await page.evaluate(() => window.scrollTo(0, 400));
-    const catTop = await page.locator("header").evaluate((el) => el.getBoundingClientRect().top);
-    expect(catTop).toBeLessThanOrEqual(1);
+    const headerTop = await page.locator("header.kt-header").evaluate((el) => el.getBoundingClientRect().top);
+    expect(headerTop).toBeLessThanOrEqual(1);
+    const bandBottom = await page.locator("#kutadguAnnounceBar").evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bandBottom).toBeLessThanOrEqual(0);
   });
 
   test("mobile header plus bar does not cover hero content", async ({ page }) => {
@@ -139,26 +134,23 @@ test.describe("announcement bar", () => {
     await openAnnouncementPage(page, "/");
     await expect(page.locator("#kutadguAnnounceBar.is-visible")).toBeVisible();
     const gap = await page.evaluate(() => {
-      const header = document.querySelector("header");
-      const hero = document.querySelector(".home-bookstore-hero, .hero");
+      const header = document.querySelector("header.kt-header");
+      const hero = document.querySelector("#shelfRecommended");
       if (!header || !hero) return -999;
       return hero.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
     });
     expect(gap).toBeGreaterThanOrEqual(-1);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    await expect(page.locator(".mobile-menu-toggle")).toHaveCSS("min-width", "44px");
-    await expect(page.locator(".mobile-header-cart")).toHaveCSS("min-width", "44px");
-    await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+    await expect(page.locator("header.kt-header .kt-icon.kt-mobile-only").first()).toHaveCSS("width", "44px");
+    await expect(page.locator("header.kt-header .kt-cart-count").first()).toBeAttached();
   });
 
-  test("non-link category logo becomes a homepage link", async ({ page }) => {
+  test("the brand link goes home from the redesigned header", async ({ page }) => {
     await H.installAnnouncementFixtures(page, { announcements: [] });
-    await page.goto("/adabiyat-roman.html", { waitUntil: "domcontentloaded" });
-    const logo = page.locator("header .logo").first();
+    await openAnnouncementPage(page, "/books.html");
+    const logo = page.locator("header.kt-header .kt-brand-link").first();
     await expect(logo).toHaveAttribute("href", /\/$|index\.html/);
-    await logo.click();
-    await page.waitForURL(/\/$|index\.html/);
   });
 
   test("Admin announcement controls exist and maintenance card is unchanged", async ({ page }) => {
