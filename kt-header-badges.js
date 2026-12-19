@@ -59,4 +59,17 @@
   else paint();
   /* The signed-in account is known a moment after the page paints; repaint once it is. */
   window.setTimeout(paint, 1500);
+
+  /* The notifications bell lives in the redesigned header, so every page with that header loads book-reviews.js
+     (the book page already loads it itself; the script tag is only added once). */
+  function ensureReviewNotices() {
+    if (!document.body || !document.querySelector("header.kt-header")) return;
+    if (document.querySelector("script[src*='book-reviews.js']")) return;
+    var script = document.createElement("script");
+    script.src = "/book-reviews.js?v=9";
+    script.defer = true;
+    document.body.appendChild(script);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ensureReviewNotices);
+  else ensureReviewNotices();
 })();

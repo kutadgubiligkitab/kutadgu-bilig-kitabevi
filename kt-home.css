@@ -32,6 +32,9 @@
   --lapis-fill: #1F3A5F;
   --lapis-fill-hover: #18304F;
   --on-lapis: #FFFFFF;
+  /* Button text on lapis and the secondary button fill, named for the shared button contract. */
+  --button-primary-text: var(--on-lapis);
+  --button-secondary-bg: var(--cream);
   --on-lapis-soft: #FBF9F5;
   --walnut: #5A3E2B;
   --gold: #B08D3C;
@@ -77,6 +80,8 @@ html[data-theme="night"] {
   --lapis-fill: #2E5482;
   --lapis-fill-hover: #3A6395;
   --on-lapis: #EFE7D8;
+  --button-primary-text: var(--on-lapis);
+  --button-secondary-bg: var(--cream);
   --on-lapis-soft: #EFE7D8;
   --gold: #B08D3C;
   --err: #E8A39B;

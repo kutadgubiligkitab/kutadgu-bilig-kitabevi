@@ -150,7 +150,8 @@ test.describe("desktop account header safe cart count", () => {
     await seedShop(page, { owner: "guest", cart: [{ id: "102", qty: 2 }, { id: "103", qty: 3 }] });
     await page.goto("/account.html", { waitUntil: "domcontentloaded" });
     await expect.poll(async () => (await headerBadge(page)).text).toBe("5");
-    expect((await headerBadge(page)).state).toBe("ready");
+    // Poll the visibility too: the header's safe-count script can show the text a moment before it clears its hidden state.
+    await expect.poll(async () => (await headerBadge(page)).state).toBe("ready");
   });
 
   test("B desktop /account.html foreign member cart does not expose qty", async ({ page }) => {

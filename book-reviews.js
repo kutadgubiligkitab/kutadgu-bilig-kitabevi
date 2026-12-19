@@ -1010,18 +1010,17 @@
     if (typeof node.focus === "function") {
       try { node.focus({ preventScroll: true }); } catch (error) { node.focus(); }
     }
-    if (typeof node.scrollIntoView === "function") node.scrollIntoView({ block: "center" });
+    // "instant": the page's smooth-scroll CSS would otherwise keep firing scroll events after the reveal, and those close an open dropdown.
+    if (typeof node.scrollIntoView === "function") node.scrollIntoView({ block: "center", behavior: "instant" });
     const rect = node.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   }
 
   function showNoticeProblem(message) {
+    // Kept as state so a later re-render of the list does not wipe the message.
     noticeOpen = true;
+    noticeProblemText = String(message || "");
     renderNoticeBell();
-    const panel = root.document && root.document.querySelector(".book-review-notices-panel");
-    if (!panel) return;
-    panel.hidden = false;
-    panel.appendChild(el("p", "book-review-notice-error", message));
   }
 
   function showMissingTarget(host) {
@@ -1192,6 +1191,7 @@
   let noticeLast = null;
   let noticeFailed = false;
   let noticeOpen = false;
+  let noticeProblemText = "";
   let noticeMember = "";
   let noticeInflight = null;
   let noticeQueued = false;
@@ -1221,6 +1221,7 @@
     button.setAttribute("aria-label", noticeFailed && !rows ? NOTICE_FAILED : (unread ? ("ئۇقتۇرۇشلار " + String(unread)) : "ئۇقتۇرۇشلار"));
     panel.hidden = !noticeOpen;
     panel.replaceChildren();
+    if (noticeProblemText) panel.appendChild(el("p", "book-review-notice-error", noticeProblemText));
     if (noticeFailed) {
       const retry = el("button", "", RETRY_LABEL);
       retry.type = "button";
@@ -1242,6 +1243,7 @@
   }
 
   function closeNoticeDropdown() {
+    noticeProblemText = "";
     if (!noticeOpen) return;
     noticeOpen = false;
     renderNoticeBell();
@@ -1258,6 +1260,7 @@
       noticeLast = null;
       noticeFailed = false;
       noticeOpen = false;
+      noticeProblemText = "";
       noticeMember = "";
       return;
     }
@@ -1276,6 +1279,7 @@
       button.setAttribute("aria-haspopup", "true");
       button.setAttribute("aria-label", "ئۇقتۇرۇشلار");
       button.addEventListener("click", () => {
+        noticeProblemText = "";
         noticeOpen = !noticeOpen;
         renderNoticeBell();
       });
@@ -1385,6 +1389,8 @@
     const hash = "#reply-" + String(target.reply_id);
     const here = String(bookIdFromLocation(root.location) || "");
     if (here === bookId) {
+      // Choosing a notice closes the list, so the reply is not hidden behind an open dropdown.
+      closeNoticeDropdown();
       const page = root.document && detailPage(root.document);
       const host = page ? mountHost(page) : null;
       const node = host ? appendPublicTarget(host, target) : null;
