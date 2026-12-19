@@ -16,15 +16,16 @@ test.describe("homepage title and root URL", () => {
     expect(new URL(page.url()).pathname).toBe("/");
     const canonical = String(await page.locator('link[rel="canonical"]').first().getAttribute("href") || "").trim();
     expect(canonical.replace(/\/+$/, "/")).toMatch(/^https:\/\/www\.kutadgubilik\.com\/$/);
-    await expect(page.locator("a.logo")).toHaveAttribute("href", "/");
+    await expect(page.locator(".kt-brand-link")).toHaveAttribute("href", "/");
+    await expect(page.locator(".kt-brand-link")).toHaveAttribute("aria-label", HOME_TITLE + " — باش بەت");
     const snippet = "قۇتادغۇبىلىك كىتابخانىسى — ئۇيغۇرچە كىتابلار، ئەدەبىيات، تارىخ، دىن، تەربىيە ۋە پەن-مائارىپقا دائىر نادىر ئەسەرلەرنى بىر يەردىن تېپىش ۋە زاكاز قىلىشقا بولىدىغان ئىشەنچلىك كىتابخانا.";
     await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", snippet);
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", snippet);
     await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute("content", snippet);
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", HOME_TITLE);
-    await expect(page.locator("img.kutadgu-site-logo")).toHaveAttribute("alt", HOME_TITLE);
-    await expect(page.locator("img.kutadgu-site-logo")).toBeVisible();
-    await expect(page.locator(".shop-hero-frame img.is-active")).toBeVisible();
+    await expect(page.locator("img.kt-logo")).toBeVisible();
+    /* Replacement for the retired shop hero: the redesign opens with its couplet. */
+    await expect(page.locator(".kt-couplet")).toBeVisible();
     await expect(page.locator("img.hero-scene-logo")).toHaveCount(0);
   });
 
@@ -40,7 +41,7 @@ test.describe("homepage title and root URL", () => {
     expect(page.url()).toContain(`/book/${encodeURIComponent(book.id)}`);
     expect(page.url()).not.toContain("book.html");
 
-    await page.locator("a.detail-brand").click();
+    await page.locator(".kt-brand-link").click();
     await page.waitForURL((url) => new URL(url).pathname === "/", { timeout: 20_000 });
     await H.waitForShop(page);
     await expect(page).toHaveTitle(HOME_TITLE);
@@ -76,11 +77,12 @@ test.describe("homepage title and root URL", () => {
   test("search, cart, and favorites still open", async ({ page }) => {
     const book = await H.discoverLiveBook(page);
     await H.openFresh(page, "/");
-    await page.locator("#searchInput").fill(book.searchToken);
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".advanced-search-result, .advanced-search-summary", { timeout: 45_000 });
-    await expect(page.locator("#searchResults")).toContainText("كىتاب تېپىلدى");
-    await expect(page.locator(`.advanced-search-result[data-live-book-id="${book.id}"]`)).toBeVisible();
+    /* Header search submits to /books?q= and the catalog lists the book. */
+    await page.locator("#ktSearch").fill(book.searchToken);
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator("#catList")).toContainText(book.title);
 
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
@@ -91,18 +93,18 @@ test.describe("homepage title and root URL", () => {
     await expect(page.locator("body")).toBeVisible();
   });
 
-  test("recently-added view-all goes to public catalog, not my-books", async ({ page }) => {
+  test("new-arrivals view-all goes to public catalog, not my-books", async ({ page }) => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
-    const link = page.locator("#homeFeaturedBooks .home-featured-all");
+    const link = page.locator("#shelfNew .kt-shelf-all");
     await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "/books");
+    await expect(link).toHaveAttribute("href", /(^|\/)books(\.html)?$/);
     const href = await link.getAttribute("href");
     expect(href).not.toMatch(/my-books/);
     await link.click();
     await expect.poll(async () => new URL(page.url()).pathname).toBe("/books");
     await H.waitForShop(page);
-    await expect(page.locator(".page-header h1")).toContainText("بارلىق كىتابلار");
+    await expect(page.locator("#catTitle")).toContainText("بارلىق كىتابلار");
     expect(new URL(page.url()).pathname).not.toMatch(/my-books/);
   });
 });
