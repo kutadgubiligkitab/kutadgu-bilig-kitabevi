@@ -385,7 +385,10 @@
         var api = window.kutadguShop;
         var finish = function () { addToCart(id); paintCartButton(id); };
         if (api && typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
-          Promise.resolve(api.hydrateBooksByIds([id])).then(finish, finish);
+          /* A catalog availability check that resolves during the first read can clear the cache; one retry covers it. */
+          Promise.resolve(api.hydrateBooksByIds([id]))
+            .then(function () { if (!api.find(id)) return api.hydrateBooksByIds([id]); })
+            .then(finish, finish);
         } else {
           finish();
         }
@@ -495,6 +498,28 @@
     }
     if (all && isSafeCategoryPage(String(row.source || ""))) all.href = "/books?category=" + encodeURIComponent(String(row.source));
 
+    /* Honour the storefront flag: wait for app config, then skip the query entirely when it is off. */
+    var waited = 0;
+    (function gate() {
+      var state = typeof shop.configState === "function" ? shop.configState() : "ready";
+      if (state === "pending" && waited < LOAD_TIMEOUT_MS) {
+        waited += 100;
+        window.setTimeout(gate, 100);
+        return;
+      }
+      if (typeof shop.featureEnabled === "function" && !shop.featureEnabled("recommendations")) {
+        section.hidden = true;
+        return;
+      }
+      fetchRelated(id, row, shop);
+    })();
+  }
+
+  function fetchRelated(id, row, shop) {
+    var section = $("#ktRelated");
+    var covers = $("#ktRelatedCovers");
+    var meta = $("#ktRelatedMeta");
+    var category = String(row.category || "").trim();
     section.hidden = false;
     section.setAttribute("aria-busy", "true");
     skeletonInto(covers, meta, 4);

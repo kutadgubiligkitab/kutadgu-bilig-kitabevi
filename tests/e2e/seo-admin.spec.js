@@ -148,21 +148,17 @@ test.describe("seo + admin", () => {
     const pages = await request.get(`${origin}/sitemap-pages.xml`);
     expect(pages.status()).toBe(200);
     const pagesXml = await pages.text();
-    expect(pagesXml).toContain("https://www.kutadgubilik.com/universal</loc>");
+    /* Category hubs are catalog filters now: the pages sitemap lists /books?category=<file>, not /universal. */
+    expect(pagesXml).toContain("https://www.kutadgubilik.com/books?category=universal.html</loc>");
+    expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal.html");
     expect(pagesXml).toContain("https://www.kutadgubilik.com/privacy</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/privacy.html");
 
     await page.goto("/universal.html", { waitUntil: "domcontentloaded" });
-    expect(new URL(page.url()).pathname).toBe("/universal");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      "https://www.kutadgubilik.com/universal"
-    );
-    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-      "content",
-      "https://www.kutadgubilik.com/universal"
-    );
+    /* The legacy hub file lands on the catalog filter; the catalog page owns its canonical. */
+    expect(new URL(page.url()).pathname).toBe("/books");
+    expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
     const shopPath = await page.evaluate(() => {
       const el = document.querySelector('script[src*="shop.js"]');

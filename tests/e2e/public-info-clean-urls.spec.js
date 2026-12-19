@@ -145,7 +145,9 @@ test.describe("public info clean URLs", () => {
     else expect(hub.status()).toBe(200);
     const hubHtml = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
     expect(hubHtml.status()).toBe(308);
-    expect(new URL(hubHtml.headers().location || "", origin).pathname).toBe("/universal");
+    const hubTarget = new URL(hubHtml.headers().location || "", origin);
+    expect(hubTarget.pathname).toBe("/books");
+    expect(hubTarget.searchParams.get("category")).toBe("universal.html");
 
     const book = await request.get(`${origin}/book/122`, { maxRedirects: 0 });
     expect(book.status()).toBe(200);
