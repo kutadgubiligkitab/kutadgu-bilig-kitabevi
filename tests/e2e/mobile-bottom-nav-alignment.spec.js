@@ -65,7 +65,8 @@ test.describe("shared bottom navigation (kt-bottom-nav)", () => {
       expect(first.display).not.toBe("none");
       expect(first.position).toBe("fixed");
       expect(first.bottom).toBe(first.viewportHeight);
-      expect(first.links.length).toBe(5);
+      expect(first.links.length).toBe(6);
+      // Six links: home, categories, search, cart, favorites, account (favorites was added to the phone nav).
       for (const reading of readings) {
         for (const mode of ["light", "scrolled", "dark"]) {
           const nav = reading[mode];

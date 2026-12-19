@@ -176,3 +176,27 @@ html[data-theme="night"]{
 html[data-theme="night"] .book-reviews-visibility{color:#CFC5B4}
 html[data-theme="night"] [data-book-reviews] button[type="submit"],
 html[data-theme="night"] [data-book-reviews] .book-review-submit{background:#2E5482;color:#EFE7D8}
+
+/* Heart toggle on a review: an icon and a label, no count. Lapis when pressed; token colours flip in night mode. */
+.book-reviews-heart {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgb(var(--lapis-rgb, 31 58 95) / 0.3);
+  border-radius: 999px;
+  background: var(--cream, #FBF9F5);
+  color: var(--lapis, #1F3A5F);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.book-reviews-heart svg { flex: 0 0 auto; }
+.book-reviews-heart[aria-pressed="true"] {
+  background: var(--lapis, #1F3A5F);
+  color: var(--cream, #FBF9F5);
+}
+.book-reviews-heart:disabled { opacity: 0.6; cursor: progress; }
+.book-reviews-heart:focus-visible { outline: 2px solid var(--lapis, #1F3A5F); outline-offset: 2px; }

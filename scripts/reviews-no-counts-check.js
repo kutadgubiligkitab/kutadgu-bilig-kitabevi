@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 // Reviews must never show a count (no heart counts, no ♡ N or ♥ N) in markup or styles,
-// in day or night. Static check over the widget source, the book page and its stylesheets.
+// in day or night. The member's heart toggle is an icon and a label only (no number).
+// Static check over the widget source, the book page and its stylesheets.
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
@@ -13,9 +14,6 @@ const sources = ["book-reviews.js", "book-reviews.css", "book-shell.html"].map((
 const forbidden = [
   /♡/,
   /♥/,
-  /book-reviews-heart/,
-  /heartControl/,
-  /\.book-reviews-heart/,
 ];
 
 let failed = 0;
@@ -28,12 +26,10 @@ for (const [file, text] of sources) {
   }
 }
 
-// Night-mode overrides must not reintroduce a heart style either.
-const css = read("book-reviews.css");
-assert.doesNotMatch(css, /heart/i, "reviews CSS must not style hearts in day or night");
-
-// The reviews widget itself must not use aria-pressed (that was the heart toggle state).
-assert.doesNotMatch(read("book-reviews.js"), /aria-pressed/, "reviews widget must not render heart toggle state");
+// The heart toggle may not show a count: its label is fixed text, and no count variable is painted.
+const heartBlock = read("book-reviews.js").match(/function heartControl[\s\S]*?\n  }\n/);
+assert.ok(heartBlock, "heart toggle is expected to exist without a count");
+assert.doesNotMatch(heartBlock[0], /\bcount\b|String\(/i, "heart toggle must not render a count");
 
 // The widget may render only the reviewer, body, date and reply text: no numeric counter next to a review.
 const js = read("book-reviews.js");

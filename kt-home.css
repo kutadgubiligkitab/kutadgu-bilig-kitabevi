@@ -789,7 +789,7 @@ html[data-theme="night"] .kt-gift-request { background: var(--field); }
   bottom: 0;
   z-index: 60;
   display: none;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   background: rgb(var(--cream-rgb) / 0.98);
   border-top: 1px solid var(--hair);
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
@@ -803,9 +803,13 @@ html[data-theme="night"] .kt-gift-request { background: var(--field); }
   justify-content: center;
   gap: 2px;
   min-height: 52px;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
   color: var(--ink-2);
 }
+.kt-bottom-nav .kt-fav-count { top: 4px; inset-inline-end: calc(50% - 22px); }
 .kt-bottom-nav a.is-active { color: var(--lapis); }
 .kt-bottom-nav .kt-cart-count { top: 4px; inset-inline-end: calc(50% - 22px); }
 

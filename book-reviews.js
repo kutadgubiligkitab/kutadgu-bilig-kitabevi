@@ -30,6 +30,7 @@
   const NOTICE_MESSAGE = "ئىنكاسىڭىزغا يېڭى جاۋاب كەلدى";
   const NOTICE_FAILED = "ئۇقتۇرۇش يۈكلەنمىدى.";
   const NOTICE_MISSING = "بۇ جاۋاب تېپىلمىدى.";
+  const HEART_LABEL = "ياقتۇرۇش";
   const HEART_FAILED = "ياقتۇرۇش يوللانمىدى. قايتا سىناڭ.";
 
   function normalizedText(value) {
@@ -177,6 +178,7 @@
     if (reviewId) item.id = "review-" + reviewId;
     item.appendChild(el("p", "book-reviews-name", row && row.display_name ? String(row.display_name) : "ئەزا"));
     item.appendChild(el("p", "book-reviews-body", row && row.body != null ? String(row.body) : ""));
+    if (row && row.heartsKnown) item.appendChild(heartControl(row, state));
     const replies = Array.isArray(row && row.replies) ? row.replies : [];
     if (replies.length) {
       const replyList = el("div", "book-reviews-replies");
@@ -211,6 +213,68 @@
       item.appendChild(link);
     }
     return item;
+  }
+
+  /* Inline SVG heart (no emoji or count). Filled when the member has hearted the review. */
+  function heartIcon(filled) {
+    const doc = root.document;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const path = doc.createElementNS(ns, "path");
+    path.setAttribute("d", "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z");
+    path.setAttribute("fill", filled ? "currentColor" : "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.7");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function heartControl(row, state) {
+    const mine = !!row.heartMine;
+    if (!state.signedIn) {
+      const link = el("a", "book-reviews-heart");
+      link.appendChild(heartIcon(false));
+      link.appendChild(el("span", null, HEART_LABEL));
+      link.href = "/account.html";
+      link.setAttribute("aria-label", "ياقتۇرۇش ئۈچۈن كىرىڭ");
+      return link;
+    }
+    const button = el("button", "book-reviews-heart");
+    button.appendChild(heartIcon(mine));
+    button.appendChild(el("span", null, HEART_LABEL));
+    button.type = "button";
+    button.setAttribute("aria-pressed", mine ? "true" : "false");
+    button.setAttribute("aria-label", mine ? "ياقتۇرۇشنى ئېلىش" : HEART_LABEL);
+    button.addEventListener("click", () => {
+      if (typeof state.onHeart !== "function" || button.disabled) return;
+      button.disabled = true;
+      const showFailure = (message) => {
+        if (!button.isConnected) return;
+        button.disabled = false;
+        const host = button.parentElement;
+        if (!host) return;
+        let note = host.querySelector(".book-reviews-heart-note");
+        if (!note) {
+          note = el("p", "book-reviews-note book-reviews-heart-note", message || HEART_FAILED);
+          button.insertAdjacentElement("afterend", note);
+          return;
+        }
+        note.hidden = false;
+        note.textContent = message || HEART_FAILED;
+      };
+      Promise.resolve(state.onHeart(row.id, !mine)).then((result) => {
+        if (result && result.stale) return;
+        if (result && result.ok) return;
+        showFailure(result && result.message);
+      }, () => showFailure(HEART_FAILED));
+    });
+    return button;
   }
 
   function buildReplyForm(row, state) {
@@ -596,7 +660,6 @@
       const heart = hearts[id] || {};
       return Object.assign({}, row, {
         heartsKnown: !!stored.heartsKnown,
-        heartCount: heart.count || 0,
         heartMine: !!heart.mine,
         replies: replies.filter((reply) => reply && String(reply.review_id) === id),
         ownReplies: ownReplies.filter((reply) => reply && String(reply.review_id) === id)
@@ -608,7 +671,20 @@
     const ids = rows.map((row) => row && row.id).filter(Boolean);
     const empty = { hearts: {}, heartsKnown: true, replies: [], repliesKnown: true, ownReplies: [], ownRepliesKnown: !context.memberId };
     if (!ids.length) return empty;
-    const extras = { hearts: {}, heartsKnown: true, replies: [], repliesKnown: false, ownReplies: [], ownRepliesKnown: !context.memberId };
+    const extras = { hearts: {}, heartsKnown: false, replies: [], repliesKnown: false, ownReplies: [], ownRepliesKnown: !context.memberId };
+    try {
+      const summary = await db.rpc("book_review_heart_summary", { p_review_ids: ids });
+      if (!sameContext(context)) return { stale: true };
+      if (summary && !summary.error && Array.isArray(summary.data)) {
+        extras.heartsKnown = true;
+        summary.data.forEach((row) => {
+          if (!row || !row.review_id) return;
+          extras.hearts[String(row.review_id)] = { mine: !!row.mine };
+        });
+      }
+    } catch (error) {
+      if (!sameContext(context)) return { stale: true };
+    }
     try {
       let query = db.from("book_review_replies").select("id,review_id,display_name,body,created_at").eq("status", "approved");
       if (typeof query.in === "function") query = query.in("review_id", ids);
@@ -1138,7 +1214,9 @@
     const panel = bell.querySelector(".book-review-notices-panel");
     const rows = Array.isArray(noticeLast) ? noticeLast : null;
     const unread = rows ? rows.filter((row) => row && !row.read_at).length : null;
-    button.textContent = unread ? ("🔔 " + String(unread)) : "🔔";
+    button.textContent = "";
+    button.appendChild(bellIcon());
+    if (unread) button.appendChild(el("span", "book-review-notices-count", String(unread)));
     button.setAttribute("aria-expanded", noticeOpen ? "true" : "false");
     button.setAttribute("aria-label", noticeFailed && !rows ? NOTICE_FAILED : (unread ? ("ئۇقتۇرۇشلار " + String(unread)) : "ئۇقتۇرۇشلار"));
     panel.hidden = !noticeOpen;
@@ -1192,7 +1270,8 @@
     }
     if (!bell) {
       bell = el("div", "book-review-notices");
-      const button = el("button", "book-review-notices-button", "🔔");
+      const button = el("button", "book-review-notices-button");
+      button.appendChild(bellIcon());
       button.type = "button";
       button.setAttribute("aria-haspopup", "true");
       button.setAttribute("aria-label", "ئۇقتۇرۇشلار");
@@ -1207,6 +1286,30 @@
     }
     placeNoticeBell(bell, account);
     renderNoticeBell();
+  }
+
+  /* Inline SVG bell: public pages carry no emoji. */
+  function bellIcon() {
+    const doc = root.document;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const body = doc.createElementNS(ns, "path");
+    body.setAttribute("d", "M6 9.5a6 6 0 0 1 12 0c0 4.5 1.8 6 1.8 6H4.2s1.8-1.5 1.8-6z");
+    const clapper = doc.createElementNS(ns, "path");
+    clapper.setAttribute("d", "M10 19a2 2 0 0 0 4 0");
+    [body, clapper].forEach((node) => {
+      node.setAttribute("fill", "none");
+      node.setAttribute("stroke", "currentColor");
+      node.setAttribute("stroke-width", "1.6");
+      node.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(node);
+    });
+    return svg;
   }
 
   function placeNoticeBell(bell, account) {
