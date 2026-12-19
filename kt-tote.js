@@ -24,6 +24,7 @@
   var ASPECT = 489 / 720;            /* width / height of the bag layers */
   var OPEN_TOP = 0.35;               /* the opening's top rim, as a fraction of the bag height */
   var SEAM_Y = 0.4035;               /* the front rim's seam under the centre, as a fraction of the height */
+  var BASE_CLIP = 0.93;              /* the book is clipped above this fraction of the height: the bag's base is transparent below it */
   var OPENING_W = 0.9;               /* the opening's width as a fraction of the bag width (the back rim) */
   var COVER_OF_OPENING = 0.7;        /* the cover is 70% of the opening's width, never larger */
   var TILT_DEG = 6;                  /* the cover tilts this much as it falls */
@@ -300,7 +301,8 @@
       /* At the rim: between the layers, clipped to the opening so nothing shows above it. */
       slot.style.zIndex = "2";
       t.body.insertBefore(slot, t.front);
-      slot.style.clipPath = "inset(" + Math.round(H * OPEN_TOP) + "px 0px 0px 0px)";
+      /* Clipped to the opening's top rim, and above the bag's base: nothing shows below the bag. */
+      slot.style.clipPath = "inset(" + Math.round(H * OPEN_TOP) + "px 0px " + Math.round(H * (1 - BASE_CLIP)) + "px 0px)";
       var drop = cover.animate([
         { transform: pose(xP, yArc, r, tilt, endScale) },
         { transform: pose(xP, yD, r, tilt, endScale) }
