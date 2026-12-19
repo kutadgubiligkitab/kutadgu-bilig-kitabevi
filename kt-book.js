@@ -1049,6 +1049,9 @@
     measureDescription();
   }
 
+  /* Test and debug hook: the same path the boot uses for the description text. */
+  window.KutadguBookDescription = { show: showDescription };
+
   /* ---------- Boot ---------- */
 
   function bookIdFromPage() {

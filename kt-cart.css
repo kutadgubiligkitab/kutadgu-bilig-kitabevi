@@ -364,9 +364,9 @@ a.cart-title:focus-visible { color: var(--cart-lapis); text-decoration: underlin
 }
 
 /* ---------- Guest invite ---------- */
-.checkout-member-note { padding: 16px 18px; font-size: 14px; }
+.checkout-member-note { padding: 16px 18px; font-size: 14px; direction: rtl; text-align: right; overflow-wrap: anywhere; }
 .checkout-member-note p { margin: 0 0 6px; color: var(--cart-ink); }
-.checkout-member-note a { color: var(--cart-lapis); font-weight: 600; }
+.checkout-member-note a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; color: var(--cart-lapis); font-weight: 600; text-underline-offset: 3px; }
 
 /* ---------- Checkout card ---------- */
 .checkout-card { padding: 22px; }

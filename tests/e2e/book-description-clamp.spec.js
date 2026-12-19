@@ -12,13 +12,13 @@ async function openBook(page, width) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/book-shell.html?id=1", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#ktDescToggle")).toHaveCount(1);
+  // The book boot can still hide the description section after load (unknown book), so let it settle first.
+  await expect(page.locator("body")).not.toHaveClass(/kt-book-loading/);
 }
 
 async function setDescription(page, text) {
   await page.evaluate((value) => {
-    const section = document.querySelector(".dynamic-book-description");
-    section.hidden = false;
-    section.querySelector("p").textContent = value;
+    window.KutadguBookDescription.show(value);
     window.dispatchEvent(new Event("resize"));
   }, text);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

@@ -61,7 +61,7 @@ test.describe("order prepared semantics", () => {
     await expect(page.locator("#orderPreviewWrap")).toBeVisible();
     await expect(page.locator("#orderPreview")).toContainText(book.title);
     const previewText = await page.locator("#orderPreview").innerText();
-    const orderNoMatch = previewText.match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/);
+    const orderNoMatch = previewText.replace(/[\u2066-\u2069]/g, "").match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/);
     expect(orderNoMatch).toBeTruthy();
     const preparedOrderNo = orderNoMatch[1];
     await page.locator("#prepareOrder").click();

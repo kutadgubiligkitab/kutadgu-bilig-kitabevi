@@ -113,7 +113,7 @@ test.describe("compact order message", () => {
     const titleLine = strip(preview).split("\n").find((line) => line.includes(LONG_TITLE));
     expect(titleLine.startsWith("1. ")).toBe(true);
     expect(titleLine.endsWith("153 ₺")).toBe(true);
-    const orderNo = preview.match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/)[1];
+    const orderNo = strip(preview).match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/)[1];
     await page.locator("#prepareOrder").click();
     await expect(page.locator("#orderPreview")).toContainText(orderNo);
 
@@ -235,7 +235,7 @@ test.describe("compact order message", () => {
     expect(strip(blank)).toContain("*جەمئىي كىتاب سانى: 7 — جەمئىي: 1.577,20 ₺*");
     const orderNo = blank.match(/KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/)[0];
     await page.locator("#copyOrder").click();
-    await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toContain(`زاكاز نومۇرى: ${orderNo}`);
+    await expect.poll(async () => strip(await page.evaluate(() => navigator.clipboard.readText()))).toContain(`زاكاز نومۇرى: ${orderNo}`);
     await expect(page.locator("#orderPreviewWrap")).toBeHidden();
 
     await page.locator("#customerName").fill("Aygul Test", { force: true });
@@ -285,7 +285,7 @@ test.describe("compact order message", () => {
     await expect.poll(() => opened.length).toBe(2);
     expect(opened[0]).toBe("about:blank");
     expect(opened[1]).toMatch(/^https:\/\/wa\.me\/905368999888\?text=/);
-    const sent = decodeURIComponent(opened[1].split("text=")[1]);
+    const sent = decodeURIComponent(opened[1].split("text=")[1]).replace(/[\u2066-\u2069]/g, "");
     expect(sent).toContain("ئىسمى: Aygul Test");
     expect(sent).toContain("تېلېفون: +905550001111");
     expect(sent).toContain("ئادرېس: Test street 1, door 4");

@@ -5025,7 +5025,9 @@ function guestCartInviteState(){
   let pending=true;
   try{pending=identityBootstrapPending()}catch(e){pending=true}
   return {
-    eventSeen:memberIdentity.eventSeen,
+    /* member.js can finish booting before this page binds its change listener (cart.html loads it
+       as a static script), so a finished boot counts as seen; the user and profile checks still apply. */
+    eventSeen:memberIdentity.eventSeen||boot,
     authError:memberIdentity.authError,
     sessionBootDone:boot,
     configured,

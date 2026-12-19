@@ -59,6 +59,14 @@ test.describe("book detail Google entry navigation", () => {
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
     expect(new URL(page.url()).pathname).toBe(`/book/${book.id}`);
+    // A click before the member session boot can meet a leftover owner value for a moment and be refused.
+    await page.waitForFunction(() => {
+      const member = window.KutadguMember;
+      const shop = window.kutadguShop || {};
+      const booted = !!(member && typeof member.sessionBootDone === "function" && member.sessionBootDone() === true);
+      const pending = typeof shop.identityBootstrapPending === "function" ? shop.identityBootstrapPending() : false;
+      return booted && pending === false;
+    }, null, { timeout: 20_000 });
     await page.locator("#ktAddCart").click();
     try {
       await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
