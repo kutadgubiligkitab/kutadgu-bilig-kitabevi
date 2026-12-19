@@ -801,7 +801,8 @@ async function readFavs(page) {
 }
 
 async function badgeCount(page) {
-  const n = await page.locator(".cart-count").first().textContent().catch(() => "0");
+  // Redesign: the header badge is [data-cart-count]; legacy pages still use .cart-count.
+  const n = await page.locator("[data-cart-count], .cart-count").first().textContent().catch(() => "0");
   return Number(String(n || "0").trim()) || 0;
 }
 

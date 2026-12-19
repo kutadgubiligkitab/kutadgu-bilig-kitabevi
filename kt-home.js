@@ -145,7 +145,25 @@
 
   /* ---------- Header: cart badge ---------- */
 
+  var OWNER_KEY = "kutadgu-shop-owner-v1";
+
+  /* Same rule as shop.js shopOwnerAllowsLocalDisplay: a cart saved by another account is not
+     shown to the signed-in visitor. A guest owner or no owner counts. */
+  function cartOwnerAllows() {
+    var owner = "";
+    try { owner = String(localStorage.getItem(OWNER_KEY) || "").trim(); } catch (e) { owner = ""; }
+    if (!owner || owner === "guest") return true;
+    if (owner === "stale") return false;
+    var uid = "";
+    try {
+      var user = window.KutadguMember && window.KutadguMember.getUser && window.KutadguMember.getUser();
+      uid = user && user.id ? String(user.id) : "";
+    } catch (e) { uid = ""; }
+    return !!uid && uid === owner;
+  }
+
   function cartCount() {
+    if (!cartOwnerAllows()) return 0;
     try {
       var value = JSON.parse(localStorage.getItem(CART_KEY));
       if (!Array.isArray(value)) return 0;
@@ -451,8 +469,12 @@
     wireSearchFocus();
     routePreviewBooksLinks();
     paintCart();
+    /* The signed-in account is known a moment after paint: repaint so a foreign cart never lingers. */
+    window.setTimeout(paintCart, 1500);
+    document.addEventListener("kutadgu-member-change", paintCart);
+    document.addEventListener("kutadgu-member-state-synced", paintCart);
     window.addEventListener("storage", function (e) {
-      if (!e || e.key === CART_KEY || e.key === null) paintCart();
+      if (!e || e.key === CART_KEY || e.key === OWNER_KEY || e.key === null) paintCart();
     });
     window.addEventListener("pageshow", paintCart);
     document.addEventListener("visibilitychange", function () {

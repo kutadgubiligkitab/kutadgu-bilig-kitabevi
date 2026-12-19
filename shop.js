@@ -2562,9 +2562,14 @@ function updateBadge(){
   const sets=setCartLines();
   const n=cartLines().reduce((s,x)=>s+(x.qty||1),0)+setCartPhysicalQty(sets);
   document.querySelectorAll(".cart-count").forEach(e=>{
-    e.hidden=false;
-    e.removeAttribute("hidden");
-    e.removeAttribute("aria-hidden");
+    if(e.hasAttribute("data-cart-count")){
+      /* Redesigned header badge: hidden at zero, like kt-home.js paints it. */
+      e.hidden=n<=0;
+    }else{
+      e.hidden=false;
+      e.removeAttribute("hidden");
+      e.removeAttribute("aria-hidden");
+    }
     e.textContent=n;
     e.setAttribute("data-kutadgu-count-state","ready");
   });

@@ -113,25 +113,28 @@ async function mockMemberShop(page, userId, { cartItems = [] } = {}) {
 
 async function headerBadge(page) {
   return page.evaluate(() => {
-    const el = document.querySelector("header.kutadgu-public-header a[href='/cart.html'] .cart-count");
+    // Redesign: the header badge is .kt-cart-count[data-cart-count] in header.kt-header.
+    // Its state is derived from the hidden attribute (ready when shown, hidden at zero).
+    const el = document.querySelector("header.kt-header a[href='/cart.html'] [data-cart-count]");
     if (!el) return { text: "", state: "", hidden: true };
     const cs = getComputedStyle(el);
+    const hidden = el.hidden || cs.visibility === "hidden";
     return {
       text: String(el.textContent || "").trim(),
-      state: String(el.getAttribute("data-kutadgu-count-state") || ""),
-      hidden: el.hidden || cs.visibility === "hidden"
+      state: hidden ? "hidden" : "ready",
+      hidden
     };
   });
 }
 
 async function bottomBadge(page) {
   return page.evaluate(() => {
-    const el = document.querySelector(".kt-bottom-nav a[href='/cart.html'] .cart-count");
+    const el = document.querySelector(".kt-bottom-nav a[href='/cart.html'] [data-cart-count]");
     if (!el) return { text: "", state: "", present: false };
     return {
       present: true,
       text: String(el.textContent || "").trim(),
-      state: String(el.getAttribute("data-kutadgu-count-state") || "")
+      state: el.hidden ? "hidden" : "ready"
     };
   });
 }
