@@ -247,10 +247,12 @@ test.describe("book detail Google entry related books", () => {
     }, pair);
     const current = related.pop();
     expect(related.length).toBeGreaterThan(0);
-    /* Similar books follow main: up to 4 books from the same category, newest first. */
-    expect(related.length).toBeLessThanOrEqual(4);
+    /* The shelf shows as many books as fit the row at this width; the same category leads, then author,
+       publisher and other in-stock books. */
+    const width = (page.viewportSize() || { width: 1280 }).width;
+    expect(related.length).toBeLessThanOrEqual(require("../../kt-related.js").slotCount(width));
     expect(related.some((row) => row.id === current.currentId)).toBeFalsy();
-    expect(related.every((row) => row.category === current.currentCategory)).toBeTruthy();
+    expect(related[0].category).toBe(current.currentCategory);
     expect(categoryQueries).toBe(1);
   });
 

@@ -41,6 +41,8 @@ jobs:
         run: node scripts/ci-asset-pin-preflight.js
       - name: Check Cloudflare Worker routes against vercel.json
         run: node scripts/worker-route-table-tests.js
+      - name: Check book-page related books selection
+        run: node scripts/related-books-select-tests.js
 
   e2e-shard:
     name: e2e-shard
