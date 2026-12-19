@@ -18,8 +18,6 @@
     key: "sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE"
   };
   var WHATSAPP_NUMBER = "905368999888";
-  var RELATED_LIMIT = 4;
-  var SIMILAR_QUERY_SIZE = 16;
 
   var CATEGORY_LABELS = {
     "romanlar.html": "رومانلار",
@@ -548,57 +546,99 @@
     })();
   }
 
+  /* Candidates: same category, same author, same publisher, then recent books. Each query is capped and a
+     failed query only drops its tier. kt-related.js ranks them and fills the shelf at this width. */
+  var RELATED_POOL = 24;
+  var relatedState = null;
+
+  function relatedSlots() {
+    return window.KutadguRelated ? window.KutadguRelated.slotCount(window.innerWidth) : 4;
+  }
+
   function fetchRelated(id, row, shop) {
     var section = $("#ktRelated");
     var covers = $("#ktRelatedCovers");
     var meta = $("#ktRelatedMeta");
     var category = String(row.category || "").trim();
+    var author = String(row.author || "").trim();
+    var publisher = String(row.publisher || "").trim();
     section.hidden = false;
     section.setAttribute("aria-busy", "true");
-    skeletonInto(covers, meta, 4);
+    skeletonInto(covers, meta, relatedSlots());
 
-    var book = { id: row.id, category: category, subcategory: "", source: row.source };
     /* Candidate rows are read here, not through shop.js queryCatalog: a remote query clears the shop's
        catalog cache, which would drop this book before the cart reads it. */
-    var path = "books?select=*" +
-      "&is_active=eq.true" +
-      "&category=eq." + encodeURIComponent(category) +
-      "&id=neq." + encodeURIComponent(id) +
-      "&order=created_at.desc.nullslast,id.desc&limit=" + SIMILAR_QUERY_SIZE;
+    var base = "books?select=*&is_active=eq.true&id=neq." + encodeURIComponent(id) +
+      "&order=created_at.desc.nullslast,id.desc&limit=" + RELATED_POOL;
+    var paths = [{ path: base + "&category=eq." + encodeURIComponent(category) }];
+    if (author) paths.push({ path: base + "&author=eq." + encodeURIComponent(author) });
+    if (publisher) paths.push({ path: base + "&publisher=eq." + encodeURIComponent(publisher) });
+    paths.push({ path: base });
 
-    withTimeout(sbGet(path), LOAD_TIMEOUT_MS).then(function (candidates) {
+    var failures = 0;
+    Promise.all(paths.map(function (query) {
+      return withTimeout(sbGet(query.path), LOAD_TIMEOUT_MS).catch(function () { failures += 1; return []; });
+    })).then(function (results) {
+      if (failures === paths.length) throw new Error("related queries failed");
       var normalize = shop.normalizeCatalogBook;
-      var pool = (Array.isArray(candidates) ? candidates : []).map(function (raw, index) {
-        return typeof normalize === "function" ? normalize(raw, index, true) : raw;
+      var pool = [];
+      results.forEach(function (list) {
+        (Array.isArray(list) ? list : []).forEach(function (raw, index) {
+          pool.push(typeof normalize === "function" ? normalize(raw, index, true) : raw);
+        });
       });
-      var rows = shop.detailRecommendations(book, RELATED_LIMIT, pool).filter(function (item) {
-        return String(item.id) !== String(id);
-      }).map(function (item) {
-        /* shop.js normalises covers to `image`; the shelf cards read the raw column name. */
-        return { id: item.id, title: item.title, author: item.author, price: item.price, image_url: item.image || item.image_url || "" };
-      });
+      var picked = window.KutadguRelated.select(row, pool, RELATED_POOL,
+        function (item) { return shop.isStorefrontVisible(item); },
+        function (item) { return shop.stockInfo(item).canBuy !== false; });
+      relatedState = {
+        rows: picked.map(function (item) {
+          /* shop.js normalises covers to `image`; the shelf cards read the raw column name. */
+          return { id: item.id, title: item.title, author: item.author, price: item.price, image_url: item.image || item.image_url || "" };
+        })
+      };
       section.setAttribute("aria-busy", "false");
-      if (!rows.length) {
-        section.hidden = true;
-        return;
-      }
-      covers.textContent = "";
-      meta.textContent = "";
-      covers.classList.remove("is-skeleton");
-      covers.removeAttribute("aria-hidden");
-      meta.removeAttribute("aria-hidden");
-      rows.forEach(function (item) {
-        covers.appendChild(coverItem(item));
-        meta.appendChild(metaItem(item));
-      });
-      covers.classList.add("kt-fade-in");
-      meta.classList.add("kt-fade-in");
+      renderRelated();
     }).catch(function () {
-      /* related shelf stays hidden when the request fails or times out; it never falls back to another category */
+      /* related shelf stays hidden when every query fails or times out; it never falls back to another category */
       section.setAttribute("aria-busy", "false");
       section.hidden = true;
     });
   }
+
+  /* Draws as many books as the shelf shows at this width. Fewer books than slots are centered. */
+  function renderRelated() {
+    var section = $("#ktRelated");
+    var covers = $("#ktRelatedCovers");
+    var meta = $("#ktRelatedMeta");
+    if (!section || !covers || !meta || !relatedState) return;
+    var slots = relatedSlots();
+    var rows = relatedState.rows.slice(0, slots);
+    if (!rows.length) {
+      section.hidden = true;
+      return;
+    }
+    covers.textContent = "";
+    meta.textContent = "";
+    covers.classList.remove("is-skeleton");
+    covers.removeAttribute("aria-hidden");
+    meta.removeAttribute("aria-hidden");
+    rows.forEach(function (item) {
+      covers.appendChild(coverItem(item));
+      meta.appendChild(metaItem(item));
+    });
+    section.style.setProperty("--kt-related-count", String(rows.length));
+    section.classList.toggle("is-few", rows.length < slots);
+    covers.classList.add("kt-fade-in");
+    meta.classList.add("kt-fade-in");
+  }
+
+  var relatedResizeTimer = null;
+  window.addEventListener("resize", function () {
+    window.clearTimeout(relatedResizeTimer);
+    relatedResizeTimer = window.setTimeout(function () {
+      if (relatedState && !$("#ktRelated").hidden) renderRelated();
+    }, 150);
+  });
 
   /* ---------- Loading state: placeholders from the first paint until the book arrives ---------- */
 

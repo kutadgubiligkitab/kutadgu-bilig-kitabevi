@@ -429,6 +429,13 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 .kt-book-related {
   margin-top: 8px;
 }
+/* Fewer related books than the row holds: center them instead of pushing them to one side. */
+.kt-book-related.is-few .kt-covers,
+.kt-book-related.is-few .kt-meta {
+  width: 100%;
+  grid-template-columns: repeat(var(--kt-related-count, 1), max-content);
+  justify-content: center;
+}
 
 /* ---------- Mobile ---------- */
 
