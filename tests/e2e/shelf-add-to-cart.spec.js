@@ -3,7 +3,7 @@ const H = require("./helpers");
 
 /*
  * Catalog cards carry a small cart control (kt-shelf.js). It adds through
- * shop.js, flies the cover to the cart (kt-fly-to-cart.js), and an out-of-stock
+ * shop.js, shows the tote animation (kt-tote.js), and an out-of-stock
  * book keeps a disabled control labelled as sold out instead of losing it.
  */
 
@@ -51,7 +51,7 @@ test.describe("catalog card add-to-cart", () => {
     await page.evaluate(() => {
       window.__flyCount = 0;
       new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
-        if (n.nodeType === 1 && (n.classList.contains("kt-fly") || (n.querySelector && n.querySelector(".kt-fly")))) window.__flyCount += 1;
+        if (n.nodeType === 1 && (n.classList.contains("kt-tote") || (n.querySelector && n.querySelector(".kt-tote")))) window.__flyCount += 1;
       }))).observe(document.body, { childList: true, subtree: true });
     });
     const btn = cartButton(page, 201);
