@@ -258,21 +258,28 @@
     try { return !!(api && typeof api.find === "function" && api.find(id)); } catch (e) { return false; }
   }
 
-  /* One hydrate at a time per book; when it lands, the buttons repaint. A cache clear that drops the book
-     makes the button wait and hydrate again, never accept a click that cannot add. */
+  /* One hydrate at a time per book. The repaint runs on a timer, so a hydrate that resolves without the
+     book cannot loop back into itself as an unbroken promise chain. Attempts are capped until app config,
+     member state or the catalog changes (see resetShopLoads), so a book that never arrives stops re-fetching. */
   var loadingShopBook = {};
+  var shopLoadAttempts = {};
+  var SHOP_LOAD_CAP = 3;
+  function resetShopLoads() { shopLoadAttempts = {}; }
   function loadShopBook(id) {
     var api = window.kutadguShop;
     if (!api || typeof api.hydrateBooksByIds !== "function" || loadingShopBook[id]) return;
+    if ((shopLoadAttempts[id] || 0) >= SHOP_LOAD_CAP) return;
+    shopLoadAttempts[id] = (shopLoadAttempts[id] || 0) + 1;
     loadingShopBook[id] = true;
     Promise.resolve(api.hydrateBooksByIds([id])).then(function () {}, function () {}).then(function () {
       loadingShopBook[id] = false;
-      paintCartButton(id);
+      window.setTimeout(function () { paintCartButton(id); }, 0);
     });
   }
 
   function watchConfig(id) {
-    document.addEventListener("kutadgu-member-state-synced", function () { paintCartButton(id); });
+    document.addEventListener("kutadgu-member-state-synced", function () { resetShopLoads(); paintCartButton(id); });
+    document.addEventListener("kutadgu:catalog-ready", function () { resetShopLoads(); paintCartButton(id); });
     function settle() {
       var s = configState();
       if (s === "ready") {
