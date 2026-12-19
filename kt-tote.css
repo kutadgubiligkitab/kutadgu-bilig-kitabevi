@@ -18,11 +18,11 @@
   inset: 0;
   transform-origin: 50% 50%;
   container-type: inline-size;
-  filter: drop-shadow(0 10px 16px rgba(60, 40, 20, 0.22));
+  filter: drop-shadow(0 14px 20px rgba(60, 40, 20, 0.32));
 }
 
 html[data-theme="night"] .kt-tote-body {
-  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.6));
 }
 
 .kt-tote-back,
@@ -33,22 +33,17 @@ html[data-theme="night"] .kt-tote-body {
   height: 100%;
 }
 
-/* Stacking inside the bag, bottom to top: back layer (1), the book (2), front layer (3). */
+/* Stacking inside the bag, bottom to top: the book's slot below the back layer, or between the layers
+   once it has entered (0, 1, 2, 3; set by kt-tote.js). */
 .kt-tote-back { z-index: 1; }
 .kt-tote-front { z-index: 3; }
 
-/* The ivory backdrop behind the bag while it plays: the bag floats above the page content. */
-.kt-tote-scrim {
-  position: fixed;
+/* The book's slot: under the back layer while it approaches, above it and clipped to the opening
+   once it has entered (kt-tote.js sets the stacking and the clip). */
+.kt-tote-slot {
+  position: absolute;
   inset: 0;
-  z-index: 9998;
   pointer-events: none;
-  opacity: 0;
-  background: rgba(250, 246, 238, 0.85);
-}
-
-html[data-theme="night"] .kt-tote-scrim {
-  background: rgba(27, 23, 20, 0.85);
 }
 
 .kt-tote-back,

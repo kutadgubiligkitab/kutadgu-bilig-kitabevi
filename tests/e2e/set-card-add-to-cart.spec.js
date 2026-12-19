@@ -93,8 +93,12 @@ async function openBooks(page) {
 async function countCovers(page) {
   await page.evaluate(() => {
     window.__coverSeen = 0;
+    const seen = new WeakSet();
+    /* Count each book cover element once, wherever it is added (its slot is moved between the layers). */
     new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
-      if (n.nodeType === 1 && (n.classList.contains("kt-tote-cover") || (n.querySelector && n.querySelector(".kt-tote-cover")))) window.__coverSeen += 1;
+      if (n.nodeType !== 1) return;
+      const covers = n.classList.contains("kt-tote-cover") ? [n] : Array.from(n.querySelectorAll(".kt-tote-cover"));
+      covers.forEach((c) => { if (!seen.has(c)) { seen.add(c); window.__coverSeen += 1; } });
     }))).observe(document.body, { childList: true, subtree: true });
   });
 }

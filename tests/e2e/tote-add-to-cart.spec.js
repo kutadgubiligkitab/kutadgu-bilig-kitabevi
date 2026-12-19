@@ -71,7 +71,7 @@ test.describe("add-to-cart tote", () => {
     expect(toteRequests.filter((u) => u.includes("cart-tote-back.webp"))).toHaveLength(1);
     expect(toteRequests.filter((u) => u.includes("cart-tote-front.webp"))).toHaveLength(1);
 
-    /* Layering: back layer, then the book, then the front layer. */
+    /* Layering: back layer, then the book's slot, then the front layer. */
     const order = await page.evaluate(() => {
       const body = document.querySelector(".kt-tote-body");
       return body ? Array.from(body.children).map((n) => n.className) : [];
@@ -79,9 +79,9 @@ test.describe("add-to-cart tote", () => {
     expect(order.length).toBeGreaterThan(0);
     expect(order[0]).toContain("kt-tote-back");
     expect(order[order.length - 1]).toContain("kt-tote-front");
-    /* The bag is 300px tall on desktop. */
+    /* The bag is 200px tall on desktop. */
     const height = await page.evaluate(() => Math.round(document.querySelector(".kt-tote").getBoundingClientRect().height));
-    expect(height).toBe(300);
+    expect(height).toBe(200);
     expect(await page.evaluate(() => document.querySelector(".kt-tote-mask") === null)).toBe(true);
 
     await expect(page.locator(".kt-tote")).toHaveCount(0, { timeout: 10_000 });
@@ -104,34 +104,32 @@ test.describe("add-to-cart tote", () => {
 });
 
 test.describe("add-to-cart tote landing", () => {
-  test("the book lands inside the bag: layer order, a visible top part above the rim, and an ivory backdrop", async ({ page }) => {
+  test("the book ends fully inside the bag: layer order, no part above the front rim, no backdrop", async ({ page }) => {
     await mockCatalog(page);
     await openCatalog(page);
     await cartButton(page, 201).click({ force: true });
-    await expect(page.locator(".kt-tote-scrim")).toBeAttached({ timeout: 10_000 });
+    await expect(page.locator(".kt-tote")).toBeAttached({ timeout: 10_000 });
 
-    /* Wait for the drop to finish (the cover is in the bag), then read the layers before the bag leaves. */
+    /* Wait for the drop to finish (the book is in the bag), then read the layers before the bag leaves. */
     const landed = await page.evaluate(() => new Promise((resolve, reject) => {
       const t0 = Date.now();
       (function poll() {
         const drop = document.getAnimations().find((a) => a.effect && a.effect.target && a.effect.target.classList
-          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 200 && a.playState === "finished");
+          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 150 && a.playState === "finished");
         if (drop) {
           const body = document.querySelector(".kt-tote-body");
           const front = document.querySelector(".kt-tote-front-img").getBoundingClientRect();
           const cover = document.querySelector(".kt-tote-cover").getBoundingClientRect();
-          const seam = front.top + front.height * 0.4035;
-          const scrim = document.querySelector(".kt-tote-scrim");
+          const slot = document.querySelector(".kt-tote-slot");
           return resolve({
             order: Array.from(body.children).map((n) => n.className),
             z: Array.from(body.children).map((n) => getComputedStyle(n).zIndex),
             frontTop: front.top,
-            seam,
+            seam: front.top + front.height * 0.4035,
             coverTop: cover.top,
             coverBottom: cover.bottom,
-            visibleAbovePct: (seam - cover.top) / cover.height,
-            scrimOpacity: Number(getComputedStyle(scrim).opacity),
-            scrimPointer: getComputedStyle(scrim).pointerEvents,
+            clip: getComputedStyle(slot).clipPath,
+            scrims: document.querySelectorAll(".kt-tote-scrim").length,
             rootPointer: getComputedStyle(document.querySelector(".kt-tote")).pointerEvents
           });
         }
@@ -140,18 +138,16 @@ test.describe("add-to-cart tote landing", () => {
       })();
     }));
 
-    /* Layer order inside one container: back layer, the book, front layer, with rising z-index. */
-    expect(landed.order.map((c) => c.split(" ")[0])).toEqual(["kt-tote-back", "kt-tote-cover", "kt-tote-front"]);
+    /* Layer order inside one container: back layer, the book's slot, front layer, with rising z-index. */
+    expect(landed.order.map((c) => c.split(" ")[0])).toEqual(["kt-tote-back", "kt-tote-slot", "kt-tote-front"]);
     expect(landed.z).toEqual(["1", "2", "3"]);
-    /* The book's bottom edge ends below the top edge of the front layer: it is inside the bag. */
-    expect(landed.coverBottom).toBeGreaterThan(landed.frontTop);
-    expect(landed.coverBottom).toBeGreaterThan(landed.seam);
-    /* Only the top 25-30% of the cover sticks out above the front rim. */
-    expect(landed.visibleAbovePct).toBeGreaterThanOrEqual(0.24);
-    expect(landed.visibleAbovePct).toBeLessThanOrEqual(0.31);
-    /* The backdrop is there, and nothing is blocked. */
-    expect(landed.scrimOpacity).toBeGreaterThan(0.5);
-    expect(landed.scrimPointer).toBe("none");
+    /* The book ends fully hidden: its top edge is below the front rim, so nothing shows above it. */
+    expect(landed.coverTop).toBeGreaterThanOrEqual(landed.seam);
+    expect(landed.coverTop).toBeGreaterThan(landed.frontTop);
+    /* The book is clipped to the opening. */
+    expect(landed.clip).toContain("inset(");
+    /* No backdrop, and nothing is blocked. */
+    expect(landed.scrims).toBe(0);
     expect(landed.rootPointer).toBe("none");
 
     await expect(page.locator(".kt-tote")).toHaveCount(0, { timeout: 10_000 });
@@ -160,14 +156,14 @@ test.describe("add-to-cart tote landing", () => {
 });
 
 test.describe("add-to-cart tote size", () => {
-  test("on a phone the bag is 210px tall and stays on screen", async ({ page }) => {
+  test("on a phone the bag is 150px tall and stays on screen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await mockCatalog(page);
     await openCatalog(page);
     await cartButton(page, 201).click({ force: true });
     await expect(page.locator(".kt-tote")).toBeAttached({ timeout: 10_000 });
     const box = await page.locator(".kt-tote").boundingBox();
-    expect(Math.round(box.height)).toBe(210);
+    expect(Math.round(box.height)).toBe(150);
     expect(box.y + box.height).toBeLessThanOrEqual(780);
     expect(box.y).toBeGreaterThanOrEqual(0);
     /* Its bottom edge sits 12px above the top of the bottom tab bar. */
