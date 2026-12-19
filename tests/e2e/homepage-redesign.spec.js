@@ -60,4 +60,28 @@ test.describe("homepage redesign", () => {
     await expect(page.locator("nav.kt-bottom-nav")).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+
+  for (const width of [390, 768, 1366]) {
+    test(`shelf covers keep the uniform 1 / 1.45 frame in a row at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await H.openFresh(page, "/");
+      const covers = page.locator("#shelfNew .kt-cover");
+      await expect(covers.first()).toBeVisible({ timeout: 30_000 });
+      const boxes = await covers.evaluateAll((nodes) => nodes.slice(0, 6).map((n) => {
+        const r = n.getBoundingClientRect();
+        return { w: r.width, h: r.height, top: r.top };
+      }));
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const box of boxes) {
+        expect(box.h / box.w).toBeGreaterThan(1.42);
+        expect(box.h / box.w).toBeLessThan(1.48);
+      }
+      const rowTops = [...new Set(boxes.map((b) => Math.round(b.top / 10)))];
+      if (rowTops.length === 1) {
+        const heights = new Set(boxes.map((b) => Math.round(b.h)));
+        expect(heights.size).toBe(1);
+      }
+      await expectNoHorizontalOverflow(page);
+    });
+  }
 });
