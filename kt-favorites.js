@@ -205,6 +205,10 @@
   });
 
   document.addEventListener("kutadgu:favorites-changed", function () { reconcile(); paintCount(); });
+  /* A signed-in member's saved books arrive with the member sync, which is not a favorites change. */
+  ["kutadgu-member-state-synced", "kutadgu-member-change"].forEach(function (name) {
+    document.addEventListener(name, function () { reconcile(); paintCount(); });
+  });
   window.addEventListener("storage", function () { reconcile(); paintCount(); });
 
   /* shop.js loads its catalog after boot and announces it; paint once the saved books are known. */
