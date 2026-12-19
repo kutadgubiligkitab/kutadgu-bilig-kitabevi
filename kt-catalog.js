@@ -419,7 +419,8 @@
         sub: [item.author, count ? count + " توم" : ""].filter(Boolean).join(" · "),
         image: item.image_url,
         price: price,
-        href: !isPreview && item.href ? item.href : bookHref(rep)
+        /* A set links to its series page on every host, as main does; the single-book fallback is only for unknown rows. */
+        href: item.href || bookHref(rep)
       };
     }
     return {

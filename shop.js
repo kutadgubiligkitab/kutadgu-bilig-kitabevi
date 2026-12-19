@@ -3736,7 +3736,8 @@ function renderVolumeGroupPurchasePanel(box,book,group){
       <button type="button" class="share-button" data-share-id="${escapeAttr(book.id)}">ھەمبەھىرلەش</button>
     </div>`;
   box.appendChild(panel);
-  box.querySelector(".volume-member-picker-static")?.remove();
+  /* The server-rendered static list sits beside .book-detail-info (before the description), so search the page. */
+  document.querySelectorAll(".volume-member-picker-static").forEach(node=>node.remove());
   const initial=group.members.find(member=>String(member.book_id)===selectedId)||group.members[0];
   if(initial)syncVolumePageMeta(initial);
   if(initial)updateVolumeSelectionPreview(group,initial,panel);

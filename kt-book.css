@@ -38,6 +38,63 @@ html { background: var(--ivory); }
   display: none !important;
 }
 
+/* Multi-volume group page: shop.js draws the volume panel into .book-detail-info (the
+   same markup and pricing as before). The panel is the purchase UI here, so it is shown
+   and restyled with the redesign tokens. Its legacy favorite and share buttons stay hidden:
+   the page's own favorite button already covers them. */
+.kt-book-body .book-detail-info .volume-group-purchase-panel {
+  display: block !important;
+  margin: 18px 0 0;
+  padding: 18px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.kt-book-body .volume-group-heading { margin: 0 0 12px; }
+.kt-book-body .volume-set-price {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
+  padding: 12px 14px; background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--muted); font-size: 14px;
+}
+.kt-book-body .volume-set-price strong { color: var(--ink); font-size: 20px; font-weight: 700; }
+.kt-book-body .volume-group-stable-link {
+  display: inline-block; margin: 0 0 12px; color: var(--lapis); font-size: 14px; text-decoration: underline;
+}
+.kt-book-body .volume-member-picker {
+  margin: 0; padding: 0; border: 0; min-width: 0;
+  display: grid; gap: 8px;
+}
+.kt-book-body .volume-member-picker legend {
+  padding: 0; margin: 0 0 8px; color: var(--muted); font-size: 14px;
+}
+.kt-book-body .volume-member-option {
+  display: grid; grid-template-columns: auto 48px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 10px; background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+  cursor: pointer; min-width: 0;
+}
+.kt-book-body .volume-member-option.is-unavailable { opacity: 0.55; cursor: not-allowed; }
+.kt-book-body .volume-member-option img { width: 48px; height: auto; border-radius: 3px; box-shadow: var(--cover-shadow); }
+.kt-book-body .volume-member-copy { display: grid; gap: 2px; min-width: 0; color: var(--ink); text-decoration: none; }
+.kt-book-body .volume-member-copy strong { font-size: 15px; }
+.kt-book-body .volume-member-copy small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.kt-book-body .volume-member-price { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.kt-book-body .volume-selection-summary {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px;
+  margin: 12px 0; color: var(--muted); font-size: 14px;
+}
+.kt-book-body .volume-selection-summary strong { color: var(--ink); }
+.kt-book-body .volume-group-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.kt-book-body .volume-group-actions .add-to-cart { display: inline-flex !important; }
+.kt-book-body .volume-group-actions .add-to-cart,
+.kt-book-body .volume-group-actions .volume-add-selected,
+.kt-book-body .volume-group-actions .volume-add-set {
+  min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.kt-book-body .volume-add-selected { background: var(--cream); color: var(--lapis); border: 1px solid var(--lapis); }
+.kt-book-body .volume-add-set { background: var(--lapis-fill); color: var(--on-lapis); border: 1px solid var(--lapis-fill); }
+.kt-book-body .volume-add-set:disabled { opacity: 0.5; cursor: not-allowed; }
+.kt-book-body .volume-group-purchase-panel .cart-stock-block-note { margin: 12px 0 0; color: var(--err); font-size: 14px; }
+
 /* The announcement bar is hidden on book pages only. The header itself is the shared
    kt-home.css header, with no book-page overrides. */
 html body.kt-book-body #kutadguAnnounceBar {
