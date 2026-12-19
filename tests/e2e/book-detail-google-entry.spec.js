@@ -65,7 +65,25 @@ test.describe("book detail Google entry navigation", () => {
     } catch (err) {
       /* Report what the page told the visitor, not only the badge count. */
       const said = await page.locator("#ktCartMsg").textContent().catch(() => "");
-      throw new Error(`[e2e] add-to-cart did not update the badge. Page cart message: ${JSON.stringify(String(said || "").trim())}. ${err.message}`);
+      const state = await page.evaluate(() => {
+        const m = window.KutadguMember;
+        let boot = null;
+        try { boot = m && typeof m.sessionBootDone === "function" ? m.sessionBootDone() : "no-fn"; } catch (e) { boot = "throw"; }
+        const shop = window.kutadguShop || {};
+        let pending = null;
+        try { pending = typeof shop.identityBootstrapPending === "function" ? shop.identityBootstrapPending() : "no-fn"; } catch (e) { pending = "throw"; }
+        let user = null;
+        try { user = m && m.getUser ? (m.getUser() || {}).id || null : "no-fn"; } catch (e) { user = "throw"; }
+        return {
+          owner: localStorage.getItem("kutadgu-shop-owner-v1"),
+          liveUser: user,
+          sessionBootDone: boot,
+          identityBootstrapPending: pending,
+          cartState: shop.configState ? shop.configState() : "no-api",
+          hasAuthKey: !!localStorage.getItem("kutadgu-member-auth-v1")
+        };
+      }).catch((e) => ({ evaluateError: String(e && e.message) }));
+      throw new Error(`[e2e] add-to-cart did not update the badge. Page cart message: ${JSON.stringify(String(said || "").trim())}. state=${JSON.stringify(state)}. ${err.message}`);
     }
     const stored = await H.readCart(page);
     expect(stored.some((row) => String(row.id) === String(book.id))).toBe(true);
