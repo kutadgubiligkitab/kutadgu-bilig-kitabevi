@@ -121,6 +121,9 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await H.openFresh(page, "/");
+    /* The detail add button toggles: a book already in the cart from the previous width would be removed. */
+    await page.evaluate(() => localStorage.removeItem("kutadgu-cart-v1"));
+    await page.reload({ waitUntil: "domcontentloaded" });
     expect(await themeIsDark(page)).toBe(false);
     await noHorizontalOverflow(page);
     await setTheme(page, true);
