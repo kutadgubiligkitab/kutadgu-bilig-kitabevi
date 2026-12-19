@@ -599,6 +599,11 @@
       img.src = String(row.image_url);
       img.alt = title + " كىتاب مۇقاۋىسى";
       img.hidden = false;
+      /* Clicking the cover enlarges it in the lightbox (openGallery shows the cover first). */
+      if (!img.getAttribute("data-zoom-wired")) {
+        img.setAttribute("data-zoom-wired", "1");
+        img.addEventListener("click", function () { openGallery(0, img); });
+      }
     }
 
     var meta = $(".book-detail-info .book-meta");

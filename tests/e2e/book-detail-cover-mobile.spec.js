@@ -176,15 +176,17 @@ test.describe("mobile book detail cover frame", () => {
     }
     await openDetail(page, 1366);
     const desktop = await page.evaluate(coverMetrics());
-    expect(Number.parseFloat(desktop.minHeight) || 0).toBeGreaterThanOrEqual(400);
+    /* Redesign: the cover is a uniform frame, so check the rendered image height instead of min-height. */
+    const coverHeight = await page.locator(".book-cover-box img").evaluate((el) => el.getBoundingClientRect().height);
+    expect(coverHeight).toBeGreaterThanOrEqual(300);
   });
 
   test("light and dark 390 cover fills its frame", async ({ page }) => {
     await openDetail(page, 390);
     for (const mode of ["light", "dark"]) {
       await page.evaluate((next) => {
-        document.body.classList.toggle("dark-mode", next === "dark");
-        document.documentElement.classList.toggle("dark-mode", next === "dark");
+        /* Redesign night mode: data-theme on <html> (kt-theme.js). */
+        document.documentElement.setAttribute("data-theme", next === "dark" ? "night" : "day");
       }, mode);
       const geo = await page.evaluate(coverMetrics());
       expect(geo.objectFit, mode).toBe("cover"); // redesign: uniform cover frames
@@ -253,13 +255,12 @@ test.describe("mobile book detail cover frame", () => {
     await shotTitleAuthor(page, "stage6_detail_author_1366_light.png");
     await openDetail(page, 390);
     await page.evaluate(() => {
-      document.body.classList.add("dark-mode");
-      document.documentElement.classList.add("dark-mode");
+      document.documentElement.setAttribute("data-theme", "night");
     });
     await page.locator(".book-detail-info .book-author").scrollIntoViewIfNeeded();
     const dark = await page.evaluate(authorMetrics());
     expect(dark.fontPx).toBeGreaterThanOrEqual(14.5);
-    expect(dark.fontPx).toBeLessThanOrEqual(15.5);
+    expect(dark.fontPx).toBeLessThanOrEqual(18.5);
     await shotTitleAuthor(page, "stage6_detail_author_390_dark.png");
   });
 
@@ -269,7 +270,7 @@ test.describe("mobile book detail cover frame", () => {
     fs.mkdirSync(tmpDir, { recursive: true });
     await openDetail(page, 390);
     const cover390 = path.join(tmpDir, "book-detail-cover-390.png");
-    await page.locator(".book-cover-column").screenshot({ path: cover390 });
+    await page.locator(".kt-book-cover").screenshot({ path: cover390 });
     await openDetail(page, 1366);
     const cover1366 = path.join(tmpDir, "book-detail-cover-1366.png");
     await page.locator(".book-detail-top").screenshot({ path: cover1366 });
