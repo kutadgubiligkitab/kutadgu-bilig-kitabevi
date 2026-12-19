@@ -198,13 +198,15 @@ test.describe("book detail Google entry related books", () => {
     await H.waitForDetailTitle(page, pair.title);
     const grid = page.locator("#ktRelated a.kt-cover[href]");
     await expect(grid.first()).toBeVisible({ timeout: 20_000 });
-    const related = await page.evaluate((current) => {
+    const related = await page.evaluate(async (current) => {
       const shop = window.kutadguShop;
       /* Redesigned related shelf: covers link to the book (/book/<id> or book-shell.html?id=<id>). */
       const ids = [...document.querySelectorAll("#ktRelated a.kt-cover[href]")].map((a) => {
         const m = (a.getAttribute("href") || "").match(/(?:\/book\/|[?&]id=)(\d+)/);
         return m ? m[1] : "";
       }).filter(Boolean);
+      /* The shelf does not pass through the cart cache, so hydrate its books before reading their category. */
+      if (shop && typeof shop.hydrateBooksByIds === "function") await shop.hydrateBooksByIds(ids);
       return ids.map((id) => {
         const book = shop.find(id);
         return { id, category: book ? String(book.category || "").trim() : "" };

@@ -138,6 +138,8 @@ test("signed-out readers see approved text and a compact invitation", async ({ p
     expect(search).not.toContain("pending");
     expect(search).not.toContain("rejected");
   });
+  /* paint() rebuilds the host on each state change, so wait for the settled invite before measuring. */
+  await expect.poll(async () => (await invite.boundingBox())?.height ?? -1).toBeGreaterThan(0);
   const box = await invite.boundingBox();
   expect(box.height).toBeLessThan(80);
   state.approved = [{ id: "r1", display_name: "ئەزا ئىسمى", body: RAW, created_at: "2026-10-01T00:00:00Z" }];

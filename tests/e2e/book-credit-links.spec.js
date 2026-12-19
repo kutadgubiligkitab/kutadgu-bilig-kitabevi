@@ -35,7 +35,8 @@ test.describe("book page credit links", () => {
     await expect(link).toBeVisible({ timeout: 20_000 });
     const href = await link.getAttribute("href");
     await link.click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/books.html");
+    /* Preview servers 308 /books.html to the clean /books route, as production does. */
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/books(\.html)?$/);
     const url = new URL(page.url());
     expect(url.searchParams.get("author")).toBe(new URL(href, page.url()).searchParams.get("author"));
   });

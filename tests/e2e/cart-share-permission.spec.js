@@ -347,7 +347,7 @@ test("a granted member sends one authorized create and a denial hides the action
   await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
   const share = page.locator("#shareCart");
   await expect(share).toBeVisible();
-  await expect(share).toHaveText("📤 سېۋەتنى ھەمبەھىرلەش");
+  await expect(share).toHaveText("سېۋەتنى ھەمبەھىرلەش");
   await page.evaluate(() => {
     const button = document.querySelector("#shareCart");
     button.click();
