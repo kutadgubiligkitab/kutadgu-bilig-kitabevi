@@ -380,8 +380,10 @@
     els.sort.textContent = "";
     var options = (state.q ? [RELEVANCE] : []).concat(SORTS);
     options.forEach(function (o) {
-      els.sort.appendChild(el("option", { value: o.value, selected: o.value === state.sort }, [o.label]));
+      els.sort.appendChild(el("option", { value: o.value, selected: !!state.sortSet && o.value === state.sort }, [o.label]));
     });
+    /* No sort chosen: the visit order is shown, so no menu item is marked. */
+    if (!state.sortSet) els.sort.selectedIndex = -1;
   }
 
   function syncControls() {
@@ -481,6 +483,142 @@
     });
   }
 
+  /* ---------- Visit discovery order: the default /books listing when no sort is chosen ----------
+     Same rules as the old catalog (kutadgu-visit-order.js): one shuffled snapshot of the active ids per tab
+     session, kept in sessionStorage, so paging and returning keep one order, and a new tab gets a new order.
+     With multi-volume books on, the snapshot holds unit keys from the volume storefront. */
+  var VISIT_PROBE = "kutadgu-books-visit-probe";
+  var RECORD_SELECT = "id,title,author,price,image_url,source,category,created_at";
+
+  function isDiscovery(s) {
+    return !!window.KutadguVisitOrder && !s.sortSet && !s.q && !s.source && !s.credit && !s.name;
+  }
+
+  function visitStorage() {
+    try {
+      sessionStorage.setItem(VISIT_PROBE, "1");
+      sessionStorage.removeItem(VISIT_PROBE);
+      return sessionStorage;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function groupedCatalog() {
+    var storefront = window.KutadguVolumeStorefront;
+    return storefront && storefront.enabled && storefront.enabled() && storefront.queryCatalog && storefront.listUnitIds ? storefront : null;
+  }
+
+  function indexRows(signal) {
+    var grouped = groupedCatalog();
+    if (grouped) {
+      return routesOnce(grouped)
+        .then(function () { return grouped.listUnitIds({ signal: signal }); })
+        .then(function (ids) { return { grouped: true, rows: (ids || []).map(function (id) { return { id: id }; }) }; });
+    }
+    return window.KutadguVisitOrder.collectIdIndex(function (from, requested) {
+      var params = new URLSearchParams({ select: "id,is_active", is_active: "eq.true", order: "id.asc" });
+      return fetch(SB.url + "/rest/v1/books?" + params.toString(), {
+        signal: signal,
+        headers: sbHeaders({ Prefer: "count=exact", Range: from + "-" + (from + requested - 1), "Range-Unit": "items" })
+      }).then(function (res) {
+        if (!res.ok && res.status !== 416) throw new Error("status " + res.status);
+        var body = res.status === 416 ? Promise.resolve([]) : res.json();
+        return body.then(function (rows) {
+          return { rows: Array.isArray(rows) ? rows : [], status: res.status, contentRange: res.headers.get("content-range") || "" };
+        });
+      });
+    }).then(function (out) { return { grouped: false, rows: out.rows }; });
+  }
+
+  function ensureVisit(signal) {
+    var api = window.KutadguVisitOrder;
+    var store = api.visitStore(visitStorage());
+    var visit = store.load();
+    if (visit && Array.isArray(visit.ids)) return Promise.resolve(visit);
+    return indexRows(signal).then(function (index) {
+      var again = store.load();
+      if (again && Array.isArray(again.ids)) return again;
+      var ids = api.canonicalIds(index.rows, { allowNonCanonical: index.grouped });
+      var seed = api.newSeed();
+      var fresh = { seed: seed, ids: api.permuteIds(ids, seed), cursor: 0 };
+      store.save(fresh);
+      return store.load() || fresh;
+    });
+  }
+
+  function recordRange(ids, from, ask, signal) {
+    var params = new URLSearchParams({ select: RECORD_SELECT, is_active: "eq.true", id: "in.(" + ids.join(",") + ")" });
+    return fetch(SB.url + "/rest/v1/books?" + params.toString(), {
+      signal: signal,
+      headers: sbHeaders({ Prefer: "count=exact", Range: from + "-" + (from + ask - 1), "Range-Unit": "items" })
+    }).then(function (res) {
+      if (!res.ok && res.status !== 416) throw new Error("status " + res.status);
+      var body = res.status === 416 ? Promise.resolve([]) : res.json();
+      return body.then(function (rows) {
+        return { rows: Array.isArray(rows) ? rows : [], status: res.status, contentRange: res.headers.get("content-range") || "" };
+      });
+    });
+  }
+
+  function discoveryWindow(windowIds, signal) {
+    var api = window.KutadguVisitOrder;
+    var grouped = groupedCatalog();
+    if (grouped) {
+      return grouped.queryCatalog({ ids: windowIds, sort: "new", offset: 0, pageSize: windowIds.length }, { signal: signal })
+        .then(function (res) {
+          return (res.items || []).map(function (item) { item.unitKey = item.unit_key; return item; });
+        });
+    }
+    return api.resolveIdWindow(windowIds, function (from, ask) { return recordRange(windowIds, from, ask, signal); });
+  }
+
+  /* Page N starts where page N-1 stopped in the snapshot. A hidden id still uses up its place, so the start is
+     the stored cursor of the previous page, walked from page 1 when it is not known yet (a deep link). */
+  var discoveryCursors = {};
+
+  function pageStart(visit, page, signal) {
+    var api = window.KutadguVisitOrder;
+    var known = discoveryCursors[visit.seed] || (discoveryCursors[visit.seed] = {});
+    if (page <= 1) return Promise.resolve(0);
+    if (typeof known[page - 1] === "number") return Promise.resolve(known[page - 1]);
+    var last = 0;
+    var p;
+    for (p = page - 1; p >= 1; p -= 1) {
+      if (typeof known[p] === "number") { last = known[p]; break; }
+    }
+    var from = p >= 1 ? p + 1 : 1;
+    var step = function (current, n) {
+      if (n >= page) return Promise.resolve(current);
+      return api.collectVisiblePage(visit.ids, current, PAGE_SIZE, function (windowIds) {
+        return discoveryWindow(windowIds, signal);
+      }).then(function (out) {
+        known[n] = out.nextOffset;
+        return step(out.nextOffset, n + 1);
+      });
+    };
+    return step(last, from).then(function () { return known[page - 1]; });
+  }
+
+  function fetchDiscovery(s, signal) {
+    var api = window.KutadguVisitOrder;
+    return ensureVisit(signal).then(function (visit) {
+      return pageStart(visit, s.page, signal).then(function (start) {
+        return api.collectVisiblePage(visit.ids, start, PAGE_SIZE, function (windowIds) {
+          return discoveryWindow(windowIds, signal);
+        }).then(function (page) {
+          var known = discoveryCursors[visit.seed] || (discoveryCursors[visit.seed] = {});
+          known[s.page] = page.nextOffset;
+          return {
+            items: page.items.map(function (item) { return item.kind ? storefrontCard(item) : bookRowCard(item); }),
+            total: visit.ids.length,
+            hasMore: page.hasMore
+          };
+        });
+      });
+    });
+  }
+
   /* Exact match on the stored value, also when it has a stray space at either end. */
   function nameVariants(name) {
     return [name, " " + name, name + " ", " " + name + " "];
@@ -490,6 +628,7 @@
   }
 
   function fetchPage(s, signal) {
+    if (isDiscovery(s)) return fetchDiscovery(s, signal);
     var storefront = window.KutadguVolumeStorefront;
     if (s.name) return fetchDirect(s, signal);
     if (!storefront || !storefront.enabled || !storefront.enabled() || !storefront.queryCatalog) {
