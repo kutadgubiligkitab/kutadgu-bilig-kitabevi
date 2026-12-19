@@ -235,7 +235,19 @@
     return api && typeof api.configState === "function" ? api.configState() : "pending";
   }
 
+  /* The add button waits for app config AND the member/shop owner sync: shop.js refuses an add
+     while identity is still bootstrapping, so enabling early would show "not added" to the visitor. */
+  function addReady() {
+    if (configState() !== "ready") return false;
+    var api = window.kutadguShop;
+    if (api && typeof api.identityBootstrapPending === "function") {
+      try { if (api.identityBootstrapPending()) return false; } catch (e) { /* treat as settled */ }
+    }
+    return true;
+  }
+
   function watchConfig(id) {
+    document.addEventListener("kutadgu-member-state-synced", function () { paintCartButton(id); });
     function settle() {
       var s = configState();
       if (s === "ready") {
@@ -279,7 +291,7 @@
   function paintCartBtn(btn, id) {
     if (!btn || btn.hidden) return;
     var on = inCart(id);
-    var closed = !on && configState() !== "ready";
+    var closed = !on && !addReady();
     btn.classList.toggle("is-pending", closed);
     btn.classList.toggle("is-on", on);
     btn.disabled = closed || (outOfStock && !on);
