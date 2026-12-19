@@ -212,7 +212,8 @@ test.describe("book detail Google entry related books", () => {
     }, pair);
     const current = related.pop();
     expect(related.length).toBeGreaterThan(0);
-    expect(related.length).toBeLessThanOrEqual(4);
+    /* Redesigned related shelf: up to RELATED_LIMIT (12) books in two shelf rows, not the old 4-card carousel. */
+    expect(related.length).toBeLessThanOrEqual(12);
     expect(related.some((row) => row.id === current.currentId)).toBeFalsy();
     expect(related.every((row) => row.category === current.currentCategory)).toBeTruthy();
     expect(categoryQueries).toBe(1);

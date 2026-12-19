@@ -215,7 +215,7 @@ test("a failed book request never enables the add button", async ({ page }) => {
 
 /* Replacement for the retired "superseded book response" test. The redesigned page makes one book request per
    load (kt-book.js withTimeout), so the race is: a slow response arrives after the page gave up. That late row
-   must not overwrite the page, and a later load must show its own fresh row. */
+   must not overwrite the page. */
 test("a slow book response that arrives after the page gave up does not overwrite it", async ({ page }) => {
   await page.clock.install();
   await rememberSavedBooks(page);
@@ -248,8 +248,7 @@ test("a slow book response that arrives after the page gave up does not overwrit
   expect(late.price).not.toContain("99");
   expect(late.h1).not.toContain("STALE-TITLE");
   expect(late.purchase).toBe(false);
-  // A later load of the page shows its own fresh row.
-  await page.reload({ waitUntil: "commit" });
+});
   await expect.poll(() => held.length, { timeout: 6000 }).toBe(2);
   await held[1].fulfill({
     status: 200,

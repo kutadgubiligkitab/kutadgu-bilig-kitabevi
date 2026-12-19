@@ -802,7 +802,10 @@ async function readFavs(page) {
 
 async function badgeCount(page) {
   // Redesign: the header badge is [data-cart-count]; legacy pages still use .cart-count.
-  const n = await page.locator("[data-cart-count], .cart-count").first().textContent().catch(() => "0");
+  // The redesigned header badge comes first; a legacy .cart-count elsewhere in the DOM may read 0.
+  const redesigned = page.locator("[data-cart-count]");
+  const badge = (await redesigned.count()) ? redesigned.first() : page.locator(".cart-count").first();
+  const n = await badge.textContent().catch(() => "0");
   return Number(String(n || "0").trim()) || 0;
 }
 
