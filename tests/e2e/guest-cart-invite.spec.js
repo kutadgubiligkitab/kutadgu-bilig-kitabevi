@@ -263,9 +263,9 @@ test.describe("guest cart membership invitation", () => {
     await page.goto("/account.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginForm")).toBeVisible();
     await expect(page.locator("#signupForm")).toBeHidden();
-    await page.locator("[data-auth-tab='signup']").click();
+    await page.locator("[role=tab][data-auth-tab='signup']").click();
     await expect(page.locator("#signupForm")).toBeVisible();
-    await page.locator("[data-auth-tab='login']").click();
+    await page.locator("[role=tab][data-auth-tab='login']").click();
     await expect(page.locator("#loginForm")).toBeVisible();
 
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });

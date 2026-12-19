@@ -59,8 +59,32 @@ test.describe("book detail Google entry navigation", () => {
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
     expect(new URL(page.url()).pathname).toBe(`/book/${book.id}`);
-    await page.locator(".detail-main-cart").click();
-    await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+    await page.locator("#ktAddCart").click();
+    try {
+      await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+    } catch (err) {
+      /* Report what the page told the visitor, not only the badge count. */
+      const said = await page.locator("#ktCartMsg").textContent().catch(() => "");
+      const state = await page.evaluate(() => {
+        const m = window.KutadguMember;
+        let boot = null;
+        try { boot = m && typeof m.sessionBootDone === "function" ? m.sessionBootDone() : "no-fn"; } catch (e) { boot = "throw"; }
+        const shop = window.kutadguShop || {};
+        let pending = null;
+        try { pending = typeof shop.identityBootstrapPending === "function" ? shop.identityBootstrapPending() : "no-fn"; } catch (e) { pending = "throw"; }
+        let user = null;
+        try { user = m && m.getUser ? (m.getUser() || {}).id || null : "no-fn"; } catch (e) { user = "throw"; }
+        return {
+          owner: localStorage.getItem("kutadgu-shop-owner-v1"),
+          liveUser: user,
+          sessionBootDone: boot,
+          identityBootstrapPending: pending,
+          cartState: shop.configState ? shop.configState() : "no-api",
+          hasAuthKey: !!localStorage.getItem("kutadgu-member-auth-v1")
+        };
+      }).catch((e) => ({ evaluateError: String(e && e.message) }));
+      throw new Error(`[e2e] add-to-cart did not update the badge. Page cart message: ${JSON.stringify(String(said || "").trim())}. state=${JSON.stringify(state)}. ${err.message}`);
+    }
     const stored = await H.readCart(page);
     expect(stored.some((row) => String(row.id) === String(book.id))).toBe(true);
 
@@ -78,7 +102,8 @@ test.describe("book detail Google entry navigation", () => {
     const book = await H.discoverLiveBook(page);
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
-    const cta = page.locator("a.detail-section-link", { hasText: "بۇ بۆلۈمدىكى كىتابلار" });
+    /* Redesign: the related shelf's "all" link (#ktRelatedAll) is the category CTA. */
+    const cta = page.locator("#ktRelatedAll");
     await expect(cta).toBeVisible({ timeout: 20_000 });
     const href = await cta.getAttribute("href");
     expect(href).toBeTruthy();
@@ -87,7 +112,8 @@ test.describe("book detail Google entry navigation", () => {
     await cta.click();
     await expect.poll(() => new URL(page.url()).pathname.startsWith("/book/")).toBeFalsy();
     expect(new URL(page.url()).pathname).not.toMatch(/book\.html/);
-    await expect(page.locator(".books-grid .book-card, .books-grid .book-card.is-skeleton, #books .book-card, .shop-grid .book-card").first()).toBeVisible({ timeout: 20_000 });
+    /* Redesigned catalog grid: covers are a.kt-cover inside #catList. */
+    await expect(page.locator("#catList .kt-cover").first()).toBeVisible({ timeout: 20_000 });
   });
 
   test("favorites and account from /book/:id stay on root pages", async ({ page }) => {
@@ -115,9 +141,9 @@ test.describe("book detail Google entry navigation", () => {
       const paths = await collectedNavPaths(page);
       expect(paths.some((p) => p === "/book/cart.html" || p === "/book/favorites.html" || p === "/book/account.html")).toBeFalsy();
       if (width <= 768) {
-        await expect(page.locator('.mobile-bottom-nav a[href="/cart.html"]')).toBeVisible();
-        await expect(page.locator('.mobile-bottom-nav a[href="/favorites.html"]')).toBeVisible();
-        await expect(page.locator('.mobile-bottom-nav a[href="/account.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/cart.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/favorites.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/account.html"]')).toBeVisible();
       } else {
         await expect(page.locator('a[href="/cart.html"]').first()).toBeVisible();
         await expect(page.locator('a[href="/favorites.html"]').first()).toBeVisible();
@@ -188,17 +214,24 @@ test.describe("book detail Google entry related books", () => {
     let categoryQueries = 0;
     await page.route("**/rest/v1/books**", async (route) => {
       const url = route.request().url();
-      if (url.includes("category=eq.")) categoryQueries += 1;
+      /* The redesigned related shelf queries by source (its category page), so count either filter. */
+      if (url.includes("category=eq.") || url.includes("source=eq.")) categoryQueries += 1;
       return route.fallback();
     });
     await page.goto(`/book/${pair.id}`, { waitUntil: "domcontentloaded" });
     expect(new URL(page.url()).pathname).toBe(`/book/${pair.id}`);
     await H.waitForDetailTitle(page, pair.title);
-    const grid = page.locator("[data-detail-related] .detail-related-grid .shop-mini-card");
+    const grid = page.locator("#ktRelated a.kt-cover[href]");
     await expect(grid.first()).toBeVisible({ timeout: 20_000 });
-    const related = await page.evaluate((current) => {
+    const related = await page.evaluate(async (current) => {
       const shop = window.kutadguShop;
-      const ids = [...document.querySelectorAll("[data-detail-related] [data-fav-id]")].map((el) => String(el.getAttribute("data-fav-id") || ""));
+      /* Redesigned related shelf: covers link to the book (/book/<id> or book-shell.html?id=<id>). */
+      const ids = [...document.querySelectorAll("#ktRelated a.kt-cover[href]")].map((a) => {
+        const m = (a.getAttribute("href") || "").match(/(?:\/book\/|[?&]id=)(\d+)/);
+        return m ? m[1] : "";
+      }).filter(Boolean);
+      /* The shelf does not pass through the cart cache, so hydrate its books before reading their category. */
+      if (shop && typeof shop.hydrateBooksByIds === "function") await shop.hydrateBooksByIds(ids);
       return ids.map((id) => {
         const book = shop.find(id);
         return { id, category: book ? String(book.category || "").trim() : "" };
@@ -206,7 +239,8 @@ test.describe("book detail Google entry related books", () => {
     }, pair);
     const current = related.pop();
     expect(related.length).toBeGreaterThan(0);
-    expect(related.length).toBeLessThanOrEqual(4);
+    /* Redesigned related shelf: up to RELATED_LIMIT (12) books in two shelf rows, not the old 4-card carousel. */
+    expect(related.length).toBeLessThanOrEqual(12);
     expect(related.some((row) => row.id === current.currentId)).toBeFalsy();
     expect(related.every((row) => row.category === current.currentCategory)).toBeTruthy();
     expect(categoryQueries).toBe(1);

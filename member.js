@@ -127,7 +127,7 @@ function loadSdk(){
 }
 function accountButton(){
   if(document.body?.dataset.accountPage==="true")return null;
-  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account");
+  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account, header.kt-header a[href='/account.html']");
   if(headerLink){
     headerLink.classList.add("member-account-button","kutadgu-header-account");
     headerLink.setAttribute("href","/account.html");
@@ -146,12 +146,12 @@ function accountButton(){
 }
 function renderButton(){
   const button=accountButton();if(!button)return;
-  if(blocked){button.textContent="⛔ ھېساب توختىتىلغان";button.classList.add("is-blocked");return}
+  if(blocked){button.textContent="ھېساب توختىتىلغان";button.classList.add("is-blocked");return}
   button.classList.remove("is-blocked");
   if(user){
     const name=String(profile?.full_name||"").trim();
-    button.textContent=`👤 ${name||"ھېسابىم"}`;
-  }else button.textContent="👤 كىرىش / ئەزا بولۇش";
+    button.textContent=name||"ھېسابىم";
+  }else button.textContent="كىرىش / ئەزا بولۇش";
 }
 async function fetchProfile(){
   if(!db||!user)return null;

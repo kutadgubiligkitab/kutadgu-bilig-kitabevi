@@ -1,0 +1,480 @@
+/*
+  kt-pages.css — small public pages (privacy, returns, order info, delete account,
+  feedback, favorites, password reset, 404). Loaded AFTER kt-home.css.
+  One centred cream card (760px) with a thin antique-gold border, white inputs with
+  a gold hairline and a lapis focus ring, lapis primary buttons. No emoji, no dark
+  surfaces, no theme toggle.
+*/
+
+[hidden] { display: none !important; }
+
+:root {
+  --pg-ivory: var(--ivory);
+  --pg-cream: var(--cream);
+  --pg-ink: var(--ink);
+  --pg-muted: var(--muted);
+  --pg-lapis: var(--lapis);
+  --pg-gold: var(--gold);
+  --pg-hair: rgb(var(--gold-rgb) / 0.24);
+  --pg-hair-strong: rgb(var(--gold-rgb) / 0.32);
+}
+
+/* The member.js floating account pill duplicates the header account link. */
+body.kt-page-small .member-standalone-floating,
+body.kt-page-small .shop-floating { display: none !important; }
+
+/* ---------- Frame: centred 760px card ---------- */
+.kt-page-main {
+  max-width: 760px;
+  margin: 36px auto 110px;
+  padding: 32px 36px 36px;
+  background: var(--pg-cream);
+  border: 1px solid var(--pg-hair);
+  border-radius: 6px;
+  color: var(--pg-ink);
+  box-sizing: border-box;
+  min-width: 0;
+}
+.kt-page-main *,
+.kt-page-main *::before,
+.kt-page-main *::after { box-sizing: border-box; }
+
+.kt-page-main h1 {
+  margin: 14px 0 14px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--pg-ink);
+}
+.kt-page-main h2 {
+  margin: 26px 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--pg-lapis);
+}
+.kt-page-main p { margin: 0 0 12px; line-height: 1.95; font-size: 15px; }
+.kt-page-main ol,
+.kt-page-main ul { margin: 0 0 14px; padding-inline-start: 22px; line-height: 1.95; font-size: 15px; }
+.kt-page-main a { color: var(--pg-lapis); text-underline-offset: 3px; }
+.kt-page-main a:hover { color: var(--pg-ink); }
+.kt-page-main :focus-visible { outline: 2px solid var(--pg-lapis); outline-offset: 2px; }
+
+/* Back link on every page: quiet, underlined on hover. */
+.kt-page-main .back-link {
+  display: inline-block;
+  font-size: 14px;
+  color: var(--pg-muted);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.kt-page-main .back-link:hover { color: var(--pg-ink); border-bottom-color: var(--pg-gold); }
+
+/* ---------- Text pages (privacy, returns, order info, delete account) ---------- */
+.trust-page .trust-lang {
+  margin: 26px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--pg-hair-strong);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--pg-lapis);
+}
+.trust-page .trust-ug,
+.trust-page .trust-policy { font-size: 15px; line-height: 1.95; }
+.trust-page .trust-policy { direction: ltr; text-align: left; }
+.trust-page .trust-ug h2,
+.trust-page .trust-policy h2 { font-size: 17px; }
+.trust-page .trust-mail-btn {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 11px 22px;
+  border: 1px solid var(--pg-lapis);
+  border-radius: 4px;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
+  font-weight: 700;
+  text-decoration: none;
+}
+.trust-page .trust-mail-btn:hover { background: var(--lapis-fill-hover); color: var(--on-lapis); }
+
+/* ---------- 404 ---------- */
+.kt-404 { text-align: center; padding: 48px 36px 52px; }
+.kt-404 .code {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pg-lapis);
+  font-variant-numeric: tabular-nums;
+}
+.kt-404 h1 { margin-top: 14px; }
+.kt-404 p { color: var(--pg-muted); max-width: 440px; margin-inline: auto; }
+.kt-404 .kt-404-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 26px;
+}
+.kt-btn-primary,
+.kt-btn-secondary {
+  display: inline-block;
+  padding: 12px 24px;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.kt-btn-primary { border: 1px solid var(--pg-lapis); background: var(--lapis-fill); color: var(--on-lapis); }
+.kt-btn-primary:hover { background: var(--lapis-fill-hover); color: var(--on-lapis); }
+.kt-btn-secondary { border: 1px solid var(--pg-lapis); background: transparent; color: var(--pg-lapis); }
+.kt-btn-secondary:hover { background: var(--pg-ivory); }
+.kt-page-main a.kt-btn-primary { color: var(--on-lapis); }
+.kt-page-main a.kt-btn-primary:hover { color: var(--on-lapis); }
+
+/* ---------- Feedback ---------- */
+.feedback-page .feedback-status {
+  padding: 10px 12px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 4px;
+  background: var(--pg-ivory);
+  font-size: 14px;
+}
+.feedback-page .feedback-link { color: var(--pg-lapis); font-weight: 600; }
+.feedback-page form { display: grid; gap: 8px; margin-top: 16px; }
+.feedback-page form label { font-size: 13px; font-weight: 600; color: var(--pg-ink); }
+.feedback-page textarea {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--pg-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.8;
+  resize: vertical;
+  min-height: 150px;
+}
+.feedback-page textarea:focus {
+  outline: none;
+  border-color: var(--pg-lapis);
+  box-shadow: 0 0 0 3px rgba(31, 58, 95, 0.18);
+}
+.feedback-page .feedback-count { margin: 0; font-size: 12.5px; color: var(--pg-muted); text-align: start; }
+.feedback-page .feedback-submit,
+.feedback-page .feedback-retry {
+  justify-self: start;
+  padding: 11px 26px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.feedback-page .feedback-submit { border: 1px solid var(--pg-lapis); background: var(--lapis-fill); color: var(--on-lapis); }
+.feedback-page .feedback-submit:hover { background: var(--lapis-fill-hover); }
+.feedback-page .feedback-submit:disabled { opacity: 0.6; cursor: wait; }
+.feedback-page .feedback-retry {
+  margin-top: 12px;
+  border: 1px solid var(--pg-lapis);
+  background: transparent;
+  color: var(--pg-lapis);
+}
+
+/* ---------- Password reset (admin-* hooks kept; restyled here) ---------- */
+.reset-page .admin-status {
+  padding: 10px 12px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 4px;
+  background: var(--pg-ivory);
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 0 0 16px;
+}
+.reset-page .admin-status.ok { border-color: rgb(var(--lapis-rgb) / 0.35); color: var(--pg-lapis); }
+.reset-page .admin-status.error { border-color: rgb(var(--err-rgb) / 0.45); color: var(--err); }
+.reset-page .admin-status.warn { border-color: rgb(var(--gold-rgb) / 0.6); }
+.reset-page .admin-form { display: grid; gap: 14px; margin-top: 8px; }
+.reset-page .admin-form label { display: grid; gap: 6px; }
+.reset-page .admin-form label > span { font-size: 13px; font-weight: 600; color: var(--pg-ink); }
+.reset-page .admin-form input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--pg-ink);
+  font: inherit;
+  font-size: 15px;
+  direction: ltr;
+}
+.reset-page .admin-form input:focus {
+  outline: none;
+  border-color: var(--pg-lapis);
+  box-shadow: 0 0 0 3px rgba(31, 58, 95, 0.18);
+}
+.reset-page #resetPasswordForm input:disabled { cursor: not-allowed; opacity: 0.72; background: var(--pg-ivory); }
+.reset-page .admin-primary {
+  padding: 13px 18px;
+  border: 1px solid var(--pg-lapis);
+  border-radius: 4px;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.reset-page .admin-primary:hover { background: var(--lapis-fill-hover); }
+.reset-page .admin-primary:disabled { opacity: 0.6; cursor: wait; }
+.reset-page .admin-help { margin-top: 16px; font-size: 13px; color: var(--pg-muted); }
+
+/* ---------- Favorites: walnut shelf rows of uniform 1 / 1.45 covers ---------- */
+.favorites-page .favorites-heading span {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pg-lapis);
+}
+.favorites-page .favorites-heading p { color: var(--pg-muted); font-size: 14px; line-height: 1.9; margin-bottom: 0; }
+.favorites-page .favorites-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.favorites-page .favorites-top a { color: var(--pg-muted); text-decoration: none; }
+.favorites-page .favorites-top a:hover { color: var(--pg-ink); }
+
+.favorites-grid {
+  --cols: 3;
+  --cover-w: 160px;
+  --gap: 28px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cover-w));
+  justify-content: center;
+  column-gap: var(--gap);
+  row-gap: 52px;
+  margin: 28px 0 0;
+}
+@media (min-width: 1024px) and (max-width: 1239px) { .favorites-grid { --cols: 4; --cover-w: 172px; --gap: 36px; } }
+@media (min-width: 1240px) { .favorites-grid { --cols: 4; --cover-w: 184px; --gap: 40px; } }
+
+/* Each card: cover, then a walnut plank that spans the gap to its neighbours
+   so a row reads as one continuous shelf, then the title and price. */
+.favorite-card {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.favorite-card::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--cover-w) * 1.45 - 10px);
+  left: calc(var(--gap) / -2);
+  right: calc(var(--gap) / -2);
+  height: 32px;
+  border-radius: 3px;
+  background: url("assets/shelf-walnut.webp") center / 100% 100% no-repeat;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, 0.25), 0 8px 16px -6px rgba(45, 28, 16, 0.32);
+  pointer-events: none;
+  z-index: 1;
+}
+.favorite-cover {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: var(--cover-w);
+  aspect-ratio: 1 / 1.45;
+  margin: 0 auto;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: var(--cover-shadow);
+}
+.favorite-cover .cover-stock-wrap { display: block; width: 100%; height: 100%; }
+.favorite-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1.45;
+  object-fit: cover;
+  object-position: center;
+}
+.favorite-card-info {
+  position: relative;
+  z-index: 2;
+  padding-top: 46px;
+  text-align: center;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.favorite-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--pg-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.favorite-card-title:hover { color: var(--pg-lapis); text-decoration: underline; text-decoration-color: var(--pg-gold); text-underline-offset: 3px; }
+.favorite-card-author { font-size: 13px; color: var(--pg-muted); }
+.favorite-card-row { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; align-items: center; }
+.favorite-card-row strong {
+  font-size: 15px;
+  color: var(--pg-lapis);
+  font-variant-numeric: tabular-nums;
+}
+.favorite-card-actions { margin-top: 4px; }
+.favorite-remove {
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--pg-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.favorite-remove:hover { color: var(--pg-ink); }
+.favorite-card-unavailable .favorite-cover img { opacity: 0.55; }
+
+.stock-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--pg-muted);
+}
+
+.empty-state { padding: 48px 16px 52px; text-align: center; }
+.empty-state h2 { margin: 0 0 8px; font-size: 21px; font-weight: 700; color: var(--pg-ink); }
+.empty-state p { margin: 0 auto 22px; max-width: 420px; font-size: 15px; line-height: 1.9; color: var(--pg-muted); }
+.empty-state-button {
+  display: inline-block;
+  padding: 12px 26px;
+  border: 1px solid var(--pg-lapis);
+  border-radius: 4px;
+  background: var(--lapis-fill);
+  color: var(--on-lapis);
+  font-weight: 700;
+  text-decoration: none;
+}
+.empty-state-button:hover { background: var(--lapis-fill-hover); }
+
+.shop-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  max-width: min(92vw, 460px);
+  padding: 11px 18px;
+  border: 1px solid var(--pg-hair-strong);
+  border-radius: 6px;
+  background: var(--pg-cream);
+  color: var(--pg-ink);
+  font-size: 14px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(30, 27, 24, 0.12);
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* ---------- Mobile (390px) ---------- */
+@media (max-width: 768px) {
+  .kt-page-main { margin: 20px 16px 110px; padding: 22px 18px 26px; }
+  .kt-page-main h1 { font-size: 22px; }
+  .kt-404 { padding: 36px 18px 40px; }
+  .kt-404 .code { font-size: 46px; }
+  .feedback-page .feedback-submit,
+  .feedback-page .feedback-retry { justify-self: stretch; text-align: center; }
+  .favorites-grid { --cols: 2; --cover-w: 150px; --gap: 22px; row-gap: 44px; }
+}
+@media (max-width: 400px) {
+  .favorites-grid { --cover-w: 138px; --gap: 18px; }
+}
+
+/* Favorites needs the wider shelf width; the text pages keep the 760px card. */
+.kt-page-main.favorites-page { max-width: 1120px; }
+
+/* ---------- My books (my-books.html) ---------- */
+.mybooks-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 26px;
+}
+.mybooks-summary-card {
+  display: grid; gap: 2px; justify-items: center; text-align: center; padding: 16px 10px;
+  background: var(--pg-cream); border: 1px solid var(--pg-hair); color: var(--pg-ink); text-decoration: none;
+}
+.mybooks-summary-card strong { font-size: 24px; color: var(--pg-lapis); font-variant-numeric: tabular-nums; }
+.mybooks-summary-card small { font-size: 13px; color: var(--pg-muted); }
+a.mybooks-summary-link:hover { border-color: var(--pg-hair-strong); }
+
+.mybooks-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.mybooks-tabs button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  background: var(--pg-cream); border: 1px solid var(--pg-hair); color: var(--pg-ink);
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.mybooks-tabs button b { font-weight: 700; color: var(--pg-muted); font-variant-numeric: tabular-nums; }
+.mybooks-tabs button.is-active { background: var(--lapis-fill); border-color: var(--pg-lapis); color: var(--on-lapis); }
+.mybooks-tabs button.is-active b { color: var(--on-lapis); }
+
+.mybooks-section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.mybooks-section-head h2 { margin: 2px 0 0; font-size: 20px; color: var(--pg-ink); }
+.mybooks-kicker { font-size: 12px; color: var(--pg-muted); }
+.mybooks-result-count { font-size: 13px; color: var(--pg-muted); font-variant-numeric: tabular-nums; }
+.mybooks-empty { padding: 28px 20px; text-align: center; color: var(--pg-muted); background: var(--pg-cream); border: 1px solid var(--pg-hair); }
+.mybooks-content .catalog-loading-state { color: var(--pg-muted); font-size: 14px; padding: 24px 0; text-align: center; }
+
+@media (max-width: 560px) {
+  .mybooks-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Favorites and my-books: books.html shelf, plus the unsave fade ---------- */
+.kt-cat-covers .kt-cover-item,
+.kt-cat-meta .kt-meta-item { transition: opacity 220ms ease; }
+.kt-cat-covers .kt-cover-item.is-leaving,
+.kt-cat-meta .kt-meta-item.is-leaving { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .kt-cat-covers .kt-cover-item,
+  .kt-cat-meta .kt-meta-item { transition: none; }
+}
+
+.kt-fav-tabs-link {
+  color: var(--lapis);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.kt-fav-tabs-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.kt-fav-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.kt-fav-empty {
+  max-width: 520px;
+  margin: 56px auto 0;
+  padding: 28px 24px;
+  text-align: center;
+  border: 1px solid rgb(var(--gold-rgb) / 0.24);
+  border-radius: 6px;
+  background: var(--cream);
+}
+.kt-fav-empty p {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}

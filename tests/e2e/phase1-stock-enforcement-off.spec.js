@@ -151,7 +151,7 @@ test.describe("Phase 1 storefront stock enforcement stays off", () => {
     await mockBooks(page);
     await H.clearShopStorage(page);
     await openBook(page, ZERO_ID, "ئامبار نۆل كىتاب");
-    const cartBtn = page.locator(".detail-main-cart");
+    const cartBtn = page.locator("#ktAddCart");
     await expect(cartBtn).toBeVisible();
     await expect(cartBtn).toBeEnabled();
     await expect(cartBtn).not.toHaveAttribute("aria-disabled", "true");
@@ -168,7 +168,7 @@ test.describe("Phase 1 storefront stock enforcement stays off", () => {
     await mockBooks(page);
     await H.clearShopStorage(page);
     await openBook(page, ONE_ID, "ئامبار بىر كىتاب");
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
@@ -180,7 +180,7 @@ test.describe("Phase 1 storefront stock enforcement stays off", () => {
 
     await H.clearShopStorage(page);
     await openBook(page, THREE_ID, "ئامبار ئۈچ كىتاب");
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
@@ -198,7 +198,7 @@ test.describe("Phase 1 storefront stock enforcement stays off", () => {
     await page.goto(`/book/${INACTIVE_ID}`, { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator(".detail-unavailable-panel")).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".detail-main-cart")).toHaveCount(0);
+    await expect(page.locator("#ktAddCart")).toHaveCount(0);
 
     const visibility = await page.evaluate(() => {
       const vis = window.kutadguShop.isStorefrontVisible;
@@ -215,6 +215,6 @@ test.describe("Phase 1 storefront stock enforcement stays off", () => {
     const slug = await page.goto("/book/romanlar-2", { waitUntil: "domcontentloaded" });
     expect(slug && slug.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".detail-main-cart, .add-to-cart")).toHaveCount(0);
+    await expect(page.locator("#ktAddCart, .add-to-cart")).toHaveCount(0);
   });
 });

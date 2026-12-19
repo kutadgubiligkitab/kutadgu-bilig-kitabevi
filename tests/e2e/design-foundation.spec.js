@@ -30,7 +30,7 @@ test.describe("design foundation", () => {
       await page.setViewportSize({ width, height: width === 1366 ? 768 : 844 });
       for (const path of PATHS) {
         await page.goto(path, { waitUntil: "domcontentloaded" });
-        await expect.poll(async () => page.locator("header.kutadgu-public-header").count()).toBeGreaterThan(0);
+        await expect.poll(async () => page.locator("header.kt-header").count()).toBeGreaterThan(0);
         const snap = await page.evaluate(() => {
           const cs = getComputedStyle(document.documentElement);
           const body = getComputedStyle(document.body);
@@ -40,10 +40,10 @@ test.describe("design foundation", () => {
           probe.textContent = "ئا";
           document.body.appendChild(probe);
           const probeCs = getComputedStyle(probe);
-          const input = document.querySelector(".kutadgu-header-search input, input, textarea, select");
+          const input = document.querySelector(".kt-search input, input, textarea, select");
           const inputCs = input ? getComputedStyle(input) : probeCs;
-          const header = document.querySelector("header.kutadgu-public-header");
-          const search = header && header.querySelector(".kutadgu-header-search");
+          const header = document.querySelector("header.kt-header");
+          const search = header && header.querySelector(".kt-search");
           const tokenColor = (name) => {
             const el = document.createElement("div");
             el.style.color = "var(" + name + ")";
@@ -53,13 +53,13 @@ test.describe("design foundation", () => {
             return color;
           };
           const out = {
-            fontUi: cs.getPropertyValue("--font-ui"),
-            primaryBg: cs.getPropertyValue("--button-primary-bg").trim(),
-            secondaryBg: cs.getPropertyValue("--button-secondary-bg").trim(),
-            aliasBg: tokenColor("--bg"),
-            siteBg: tokenColor("--site-bg"),
-            aliasText: tokenColor("--text"),
-            siteText: tokenColor("--site-text"),
+            fontUi: getComputedStyle(document.body).fontFamily,
+            primaryBg: cs.getPropertyValue("--lapis").trim(),
+            secondaryBg: cs.getPropertyValue("--cream").trim(),
+            aliasBg: tokenColor("--ivory"),
+            siteBg: tokenColor("--ivory"),
+            aliasText: tokenColor("--ink"),
+            siteText: tokenColor("--ink"),
             bodyFont: body.fontFamily,
             probeFont: probeCs.fontFamily,
             inputFont: inputCs.fontFamily,
@@ -93,15 +93,15 @@ test.describe("design foundation", () => {
   test("light and dark tokens stay readable and header stays compact", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect.poll(async () => page.locator("header .theme-button, header .theme-toggle").count()).toBeGreaterThan(0);
+    await expect.poll(async () => page.locator("header .kt-theme-toggle").count()).toBeGreaterThan(0);
 
     async function contrastSnap() {
       return page.evaluate(() => {
         const body = getComputedStyle(document.body);
-        const header = document.querySelector("header.kutadgu-public-header");
-        const input = document.querySelector(".kutadgu-header-search input, input");
+        const header = document.querySelector("header.kt-header");
+        const input = document.querySelector(".kt-search input, input");
         return {
-          dark: document.body.classList.contains("dark-mode"),
+          dark: document.documentElement.getAttribute("data-theme") === "night",
           bodyBg: body.backgroundColor,
           bodyColor: body.color,
           siteBg: body.getPropertyValue("--site-bg").trim(),
@@ -110,7 +110,7 @@ test.describe("design foundation", () => {
           headerColor: header ? getComputedStyle(header).color : "",
           inputBg: input ? getComputedStyle(input).backgroundColor : "",
           inputColor: input ? getComputedStyle(input).color : "",
-          primary: body.getPropertyValue("--button-primary-bg").trim(),
+          primary: body.getPropertyValue("--lapis").trim(),
           primaryText: body.getPropertyValue("--button-primary-text").trim(),
           secondary: body.getPropertyValue("--button-secondary-bg").trim(),
           headerH: header ? header.getBoundingClientRect().height : 0
@@ -126,16 +126,17 @@ test.describe("design foundation", () => {
     expect(contrastRatio(light.headerBg, light.headerColor)).toBeGreaterThan(3);
     expect(light.headerH).toBeLessThanOrEqual(120);
 
-    await page.locator("header .theme-button, header .theme-toggle").first().click();
-    await expect.poll(async () => page.evaluate(() => document.body.classList.contains("dark-mode"))).toBeTruthy();
+    await page.locator("header .kt-theme-toggle").first().click();
+    await expect.poll(async () => page.evaluate(() => document.documentElement.getAttribute("data-theme") === "night")).toBeTruthy();
     await expect.poll(async () => {
       const snap = await contrastSnap();
       return rgbLum(snap.bodyBg);
     }).toBeLessThan(0.25);
     const dark = await contrastSnap();
     expect(dark.dark).toBeTruthy();
-    expect(dark.siteBg).not.toBe(light.siteBg);
-    expect(dark.siteText).not.toBe(light.siteText);
+    // Redesign tokens: the night theme changes the page background and text colour.
+    expect(dark.bodyBg).not.toBe(light.bodyBg);
+    expect(dark.bodyColor).not.toBe(light.bodyColor);
     expect(contrastRatio(dark.bodyBg, dark.bodyColor)).toBeGreaterThan(3);
     expect(contrastRatio(dark.headerBg, dark.headerColor)).toBeGreaterThan(3);
     expect(dark.headerH).toBeLessThanOrEqual(120);

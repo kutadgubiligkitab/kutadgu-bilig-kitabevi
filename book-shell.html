@@ -3,487 +3,208 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>(function(){try{var m=localStorage.getItem('kutadgu-theme');if(m!=='day'&&m!=='night'){m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'night':'day';}document.documentElement.setAttribute('data-theme',m);var c=m==='night'?'#1B1714':'#F6F2E9';var t=document.querySelector('meta[name="theme-color"]');if(!t){t=document.createElement('meta');t.name='theme-color';document.head.appendChild(t);}t.content=c;}catch(e){}})();</script>
   <title>كىتاب - قۇتادغۇبىلىك كىتابخانىسى</title>
   <meta name="description" content="كىتاب تەپسىلاتى قۇتادغۇبىلىك كىتابخانىسىدا يۈكلىنىدۇ.">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="icon" type="image/png" href="/kutadgu-favicon-32.png" sizes="32x32">
-<link rel="apple-touch-icon" type="image/png" href="/kutadgu-apple-touch-icon.png" sizes="180x180">
+  <link rel="icon" type="image/png" href="/kutadgu-favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" type="image/png" href="/kutadgu-apple-touch-icon.png" sizes="180x180">
   <meta property="og:site_name" content="قۇتادغۇبىلىك كىتابخانىسى">
   <meta property="og:type" content="book">
-  <link rel="stylesheet" href="/theme.css?v=13">
-  <link rel="stylesheet" href="/shop.css?v=61">
-  <link rel="stylesheet" href="/catalog-credits.css?v=1">
-<link rel="stylesheet" href="/covers.css?v=2" data-kutadgu-covers="1">
-  <style>
-    *{box-sizing:border-box}
-
-    body.detail-page-body{
-      min-height:100vh;
-      margin:0;
-      background:var(--site-bg,#f6f0e5);
-      color:var(--site-text,#44352d);
-    }
-
-    .book-detail-page{
-      width:min(1160px,calc(100% - 40px));
-      max-width:1160px;
-      margin:0 auto;
-      padding:28px 0 80px;
-    }
-
-    .detail-topbar{
-      min-height:58px;
-      margin-bottom:22px;
-      padding:8px 10px 8px 16px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:16px;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:14px;
-      background:var(--site-card,#fffdf9);
-      box-shadow:0 6px 20px var(--site-shadow,rgba(75,51,39,.08));
-    }
-
-    .detail-brand{
-      min-width:0;
-      display:inline-flex;
-      align-items:center;
-      gap:9px;
-      color:var(--site-text,#44352d);
-      font-size:14px;
-      font-weight:800;
-      text-decoration:none;
-    }
-
-    .detail-brand-icon{
-      width:38px;
-      height:38px;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      flex:0 0 38px;
-      border-radius:10px;
-      background:var(--site-bg-soft,#fbf8f2);
-      border:1px solid var(--site-border,#e8dccb);
-      font-size:20px;
-    }
-
-    .back-link{
-      min-height:40px;
-      padding:8px 15px;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      flex:0 0 auto;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:9px;
-      background:var(--site-bg-soft,#fbf8f2);
-      color:var(--site-brown,#70503d)!important;
-      font-size:13px;
-      font-weight:800;
-      text-decoration:none;
-      transition:.2s ease;
-    }
-
-    .back-link:hover{
-      border-color:var(--site-brown,#70503d);
-      transform:translateY(-1px);
-    }
-
-    .book-detail-top{
-      display:grid;
-      grid-template-columns:minmax(300px,380px) minmax(0,1fr);
-      gap:34px;
-      align-items:start;
-    }
-
-    .book-cover-column{
-      min-width:0;
-      position:sticky;
-      top:22px;
-    }
-
-    .book-cover-box{
-      width:100%;
-      min-height:500px;
-      padding:22px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      overflow:hidden;
-      background:var(--site-card,#fffdf9);
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:18px;
-      box-shadow:0 12px 34px var(--site-shadow,rgba(75,51,39,.08));
-    }
-
-    .book-cover-box img{
-      display:block;
-      width:100%;
-      height:auto;
-      max-height:500px;
-      object-fit:contain;
-      border-radius:8px;
-      box-shadow:0 8px 24px rgba(45,30,22,.12);
-    }
-
-    .book-cover-box.no-cover{
-      min-height:500px;
-    }
-
-    .cover-view-hint{
-      margin:10px 0 0;
-      color:var(--site-text-soft,#806f62);
-      font-size:11.5px;
-      text-align:center;
-    }
-
-    .book-gallery-thumbs{
-      margin-top:10px;
-      display:flex;
-      flex-wrap:wrap;
-      gap:8px;
-      max-width:100%;
-      overflow-x:auto;
-    }
-
-    .book-gallery-thumb{
-      width:64px;
-      height:88px;
-      padding:4px;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:10px;
-      background:var(--site-bg-soft,#fbf8f2);
-      cursor:pointer;
-    }
-
-    .book-gallery-thumb.is-active{
-      border-color:var(--site-brown,#70503d);
-      box-shadow:0 0 0 2px rgba(112,80,61,.18);
-    }
-
-    .book-gallery-thumb img{
-      display:block;
-      width:100%;
-      height:100%;
-      object-fit:contain;
-    }
-
-    .book-cover-box.no-cover + .cover-view-hint{
-      display:none;
-    }
-
-    .book-detail-info{
-      min-width:0;
-      padding:32px;
-      background:var(--site-card,#fffdf9);
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:18px;
-      box-shadow:0 12px 34px var(--site-shadow,rgba(75,51,39,.08));
-    }
-
-    .book-detail-info h1{
-      margin:0 0 10px;
-      color:var(--site-text,#44352d);
-      font-size:clamp(22px,2.6vw,32px);
-      line-height:1.3;
-      overflow-wrap:anywhere;
-    }
-
-    .book-author{
-      margin-bottom:22px;
-      color:var(--site-text-soft,#806f62);
-      font-size:17px;
-      line-height:1.8;
-    }
-
-    .detail-service-list{
-      margin:0 0 22px;
-      padding:12px 14px;
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:8px;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:12px;
-      background:var(--site-bg-soft,#fbf8f2);
-    }
-
-    .detail-service-item{
-      min-width:0;
-      display:flex;
-      align-items:center;
-      gap:8px;
-      color:var(--site-text,#44352d);
-      font-size:12px;
-      font-weight:700;
-      line-height:1.7;
-    }
-
-    .detail-service-icon{
-      flex:0 0 auto;
-      font-size:19px;
-      line-height:1;
-    }
-
-    .book-meta{
-      display:grid;
-      gap:0;
-      border-top:1px solid var(--site-border,#e8dccb);
-    }
-
-    .book-meta-row{
-      min-width:0;
-      padding:13px 2px;
-      display:grid;
-      grid-template-columns:145px minmax(0,1fr);
-      gap:18px;
-      border-bottom:1px solid var(--site-border,#e8dccb);
-    }
-
-    .book-meta-label{
-      color:var(--site-text,#44352d);
-      font-size:13px;
-      font-weight:800;
-    }
-
-    .book-meta-value{
-      min-width:0;
-      color:var(--site-text-soft,#806f62);
-      font-size:13px;
-      overflow-wrap:anywhere;
-    }
-
-    .dynamic-book-description{
-      margin-top:24px;
-      padding:20px;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:13px;
-      background:var(--site-bg-soft,#fbf8f2);
-    }
-
-    .dynamic-book-description h2{
-      margin:0 0 9px;
-      color:var(--site-text,#44352d);
-      font-size:19px;
-    }
-
-    .dynamic-book-description p{
-      margin:0;
-      color:var(--site-text-soft,#806f62);
-      font-size:14px;
-      line-height:2;
-      white-space:pre-line;
-    }
-
-    .detail-description-body.is-clamped p{
-      display:-webkit-box;
-      -webkit-box-orient:vertical;
-      -webkit-line-clamp:7;
-      overflow:hidden;
-    }
-
-    .detail-description-toggle{
-      margin-top:12px;
-      min-height:36px;
-      padding:6px 14px;
-      border:1px solid var(--site-border,#e8dccb);
-      border-radius:999px;
-      background:var(--site-card,#fff);
-      color:var(--site-text,#44352d);
-      font:inherit;
-      font-size:13px;
-      font-weight:800;
-      cursor:pointer;
-    }
-
-    .detail-description-toggle:focus-visible{
-      outline:2px solid var(--site-text,#44352d);
-      outline-offset:3px;
-    }
-
-    .book-detail-page .detail-category-badge{
-      margin-bottom:9px;
-    }
-
-    .book-detail-page .detail-purchase-panel{
-      margin-top:24px;
-      border-radius:14px;
-      box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
-    }
-
-    @media(max-width:900px){
-      .book-detail-page{
-        width:min(100% - 28px,920px);
-      }
-      .book-detail-top{
-        grid-template-columns:minmax(270px,330px) minmax(0,1fr);
-        gap:22px;
-      }
-      .book-cover-box,
-      .book-cover-box.no-cover{
-        min-height:440px;
-      }
-      .book-detail-info{
-        padding:25px 22px;
-      }
-      .detail-service-list{
-        grid-template-columns:1fr;
-      }
-    }
-
-    @media(max-width:760px){
-      .book-detail-page{
-        width:calc(100% - 24px);
-        padding:16px 0 62px;
-      }
-      .detail-topbar{
-        margin-bottom:14px;
-        padding:7px;
-      }
-      .detail-brand{
-        font-size:12.5px;
-      }
-      .detail-brand-icon{
-        width:34px;
-        height:34px;
-        flex-basis:34px;
-        font-size:18px;
-      }
-      .back-link{
-        min-height:36px;
-        padding:7px 10px;
-        font-size:11.5px;
-      }
-      .book-detail-top{
-        grid-template-columns:1fr;
-        gap:18px;
-      }
-      .book-cover-column{
-        width:min(100%,410px);
-        margin:0 auto;
-        position:static;
-      }
-      .book-cover-box,
-      .book-cover-box.no-cover{
-        min-height:420px;
-        padding:16px;
-      }
-      .book-cover-box img{
-        max-height:450px;
-      }
-      .book-gallery-thumb{
-        width:56px;
-        height:80px;
-        min-width:48px;
-        min-height:72px;
-      }
-      .book-detail-info{
-        padding:23px 18px;
-      }
-      .book-detail-info h1{
-        font-size:clamp(21px,6.2vw,28px);
-      }
-      .book-author{
-        margin-bottom:18px;
-        font-size:15px;
-      }
-      .detail-service-list{
-        padding:10px 12px;
-      }
-      .book-meta-row{
-        grid-template-columns:1fr;
-        gap:4px;
-        padding:12px 2px;
-      }
-      .dynamic-book-description{
-        padding:16px 14px;
-      }
-      .detail-description-body.is-clamped p{
-        -webkit-line-clamp:5;
-      }
-    }
-
-    @media(max-width:390px){
-      .detail-brand span:last-child{
-        display:none;
-      }
-      .book-cover-box,
-      .book-cover-box.no-cover{
-        min-height:360px;
-      }
-    }
-  </style>
-  <link rel="stylesheet" href="/mobile.css?v=28">
-  <style>
-    /* Stage 6: listing mobile.css .book-author { 10.5px !important } must not shrink detail. */
-    @media (max-width: 768px) {
-      .detail-page-body .book-detail-info .book-author {
-        font-size: 15px !important;
-        line-height: 1.8 !important;
-      }
-    }
-  </style>
-  <link rel="stylesheet" href="/detail-similar-card-safety.css?v=2" data-kutadgu-similar-card-safety="1">
-  <link rel="stylesheet" href="/recently-viewed-card-safety.css?v=2" data-kutadgu-recently-viewed-card-safety="1">
-  <link rel="stylesheet" href="/detail-cover-mobile-safety.css?v=1" data-kutadgu-detail-cover-mobile-safety="1">
-<link rel="stylesheet" href="/stage4b-public-cards.css?v=1" data-kutadgu-stage4b-public-cards="1">
-<link rel="stylesheet" href="/book-reviews.css?v=5">
+  <link rel="preconnect" href="https://fxlojnqwyojqjskfggmh.supabase.co" crossorigin>
+  <link rel="preload" href="/UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/kt-home.css">
+  <link rel="stylesheet" href="/kt-book.css">
+  <link rel="stylesheet" href="/book-reviews.css?v=7">
 </head>
-<body class="detail-page-body" data-dynamic-book="1">
-  <main class="book-detail-page">
-    <nav class="detail-topbar" aria-label="كىتاب تەپسىلاتى يول باشلاش">
-      <a class="detail-brand" href="/">
-        <span class="detail-brand-icon" aria-hidden="true">📚</span>
-        <span>قۇتادغۇبىلىك كىتابخانىسى</span>
+<body class="kt-book-body kt-book-loading" data-page="book" data-dynamic-book="1">
+
+<header class="kt-header">
+  <div class="kt-header-inner">
+
+    <div class="kt-brand-group">
+      <a class="kt-brand-link" href="/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">
+        <img class="kt-logo" src="/kutadgu-logo-128.png" alt="" width="44" height="44" decoding="async">
+        <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
       </a>
-      <a class="back-link" href="/#books">→ كىتابلارغا قايتىش</a>
-    </nav>
+      <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
+      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
+    </div>
 
-    <section class="book-detail-top">
-      <div class="book-cover-column">
-        <div class="book-cover-box"><img src="" alt="" hidden></div>
-        <p class="cover-view-hint">مۇقاۋىنى بېسىپ چوڭ كۆرەلەيسىز</p>
+    <form class="kt-search" role="search" action="/books" method="get">
+      <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
+      <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
+      <button class="kt-search-btn" type="submit" aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+    </form>
+
+    <div class="kt-actions">
+      <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
+        <span class="kt-cart-count cart-count" data-cart-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
+        <span class="kt-fav-count" data-fav-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
+      </a>
+      <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
+        <svg class="kt-ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="kt-ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+      </button>
+    </div>
+
+  </div>
+</header>
+
+<main class="kt-book-page" id="main">
+
+  <nav class="kt-crumbs" aria-label="ئورۇن يولى">
+    <ol>
+      <li><a href="/">باش بەت</a></li>
+      <li><a id="ktCrumbCategory" href="/books">كىتابلار</a></li>
+      <li id="ktCrumbTitle" aria-current="page">كىتاب</li>
+    </ol>
+  </nav>
+
+  <div class="kt-book-grid">
+
+    <div class="kt-book-cover">
+      <div class="book-cover-box"><img class="kt-img-fade" src="" alt="" hidden>
+        <button class="kt-cover-peek" id="ktCoverPeek" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14.5 3.5V8H19"/><path d="M9 13h7M9 16.5h5"/></svg>
+          <span>ئىچكى بەتلەرنى كۆرۈش</span>
+        </button>
       </div>
+      <section class="kt-interior" id="ktInterior" aria-labelledby="ktInteriorTitle" hidden>
+        <div class="kt-interior-head">
+          <h2 class="kt-interior-title" id="ktInteriorTitle">ئۆرنەك بەتلەر</h2>
+          <span class="kt-interior-note" id="ktInteriorNote"></span>
+        </div>
+        <ul class="kt-interior-thumbs" id="ktInteriorThumbs"></ul>
+      </section>
+    </div>
 
+    <div class="kt-book-main">
       <div class="book-detail-info">
         <h1>كىتاب</h1>
-        <div class="book-author">ئاپتورى: —</div>
+        <div class="book-author"></div>
 
-        <div class="detail-service-list" aria-label="يەتكۈزۈش ئۇچۇرى">
-          <div class="detail-service-item">
-            <span class="detail-service-icon" aria-hidden="true">🚚</span>
-            <span>بەتتە كۆرۈنگىنى كىتاب باھاسى؛ توشۇش ھەققى WhatsApp تا جەزملىنىدۇ</span>
-          </div>
-          <div class="detail-service-item">
-            <span class="detail-service-icon" aria-hidden="true">📦</span>
-            <span>كىتابلارنى بىخەتەر ئوراپ ئەۋەتىمىز</span>
-          </div>
-          <div class="detail-service-item">
-            <span class="detail-service-icon" aria-hidden="true">💬</span>
-            <span>زاكاز سېۋەت ئارقىلىق WhatsApp قا يوللىنىدۇ؛ دۇكاندىن ئېلىش ياكى كارگو تاللىسىڭىز بولىدۇ</span>
-          </div>
+        <p class="kt-book-price" id="ktBookPrice" hidden></p>
+        <p class="kt-stock" id="ktBookStock" hidden></p>
+
+        <div class="kt-book-actions">
+          <button class="kt-btn kt-btn--primary" id="ktAddCart" type="button" hidden>سېۋەتكە قوشۇش</button>
+          <a class="kt-btn kt-btn--outline" id="ktWhatsapp" href="https://wa.me/905368999888" target="_blank" rel="noopener noreferrer" hidden>ۋاتساپتا زاكاز قىلىش</a>
+          <button class="kt-btn kt-btn--outline kt-fav-btn" id="ktFavorite" type="button" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+            <span class="kt-fav-label">ياقتۇرۇش</span>
+          </button>
         </div>
+        <p class="kt-cart-msg" id="ktCartMsg" role="status" aria-live="polite"></p>
 
         <div class="book-meta"></div>
-        <section class="dynamic-book-description" hidden>
-          <h2>كىتاب ھەققىدە</h2>
-          <p></p>
-        </section>
       </div>
-    </section>
-  </main>
-  <script defer src="/theme.js?v=5"></script>
-  <script defer src="/supabase-config.js?v=22"></script>
-  <script defer src="/kutadgu-book-views.js?v=6"></script>
-  <script defer src="/catalog.js?v=1"></script><script defer src="/kutadgu-analytics-core.js?v=6"></script><script defer src="/posthog-config.js?v=1"></script><script defer src="/posthog-analytics.js?v=1"></script><script defer src="/analytics.js?v=12"></script>
-  <script defer src="/legacy-id-utils.js?v=5"></script><script defer src="/catalog-visibility.js?v=3"></script>
-  <script defer src="/catalog-bibliography.js?v=3"></script>
-  <script defer src="/catalog-credits.js?v=1"></script>
-  <script defer src="/gallery-images.js?v=2"></script>
-  <script defer src="/kutadgu-book-seo.js?v=7"></script>
-  <script defer src="/kutadgu-safe-url.js?v=1"></script><script async src="/public-header.js?v=6"></script><script defer src="/kutadgu-search-rank.js?v=1"></script><script defer src="/kutadgu-cover-availability.js?v=1"></script><script defer src="/kutadgu-cover-variants.js?v=5"></script><script defer src="/shop.js?v=192"></script>
-  <script defer src="/book-reviews.js?v=6"></script>
-  <script defer src="/mobile.js?v=11"></script>
+
+      <section class="dynamic-book-description" hidden aria-busy="false">
+        <h2>كىتاب ھەققىدە</h2>
+        <p></p>
+      </section>
+    </div>
+
+  </div>
+
+
+</main>
+
+<div class="kt-related-wrap">
+  <section class="kt-shelf-group kt-book-related" id="ktRelated" aria-labelledby="ktRelatedTitle" hidden>
+    <header class="kt-shelf-head">
+      <h2 class="kt-shelf-label" id="ktRelatedTitle">ئالاقىدار كىتابلار</h2>
+      <a class="kt-shelf-all" id="ktRelatedAll" href="/books">ھەممىسىنى كۆرۈش ←</a>
+    </header>
+    <div class="kt-shelf-scroll"><div class="kt-stage">
+      <ul class="kt-covers" id="ktRelatedCovers"></ul>
+      <div class="kt-plank" aria-hidden="true"></div>
+      <ul class="kt-meta" id="ktRelatedMeta"></ul>
+    </div></div>
+  </section>
+</div>
+
+<div class="kt-buy-bar" id="ktBuyBar" role="region" aria-label="سېتىۋېلىش">
+  <span class="kt-buy-thumb"><img id="ktBuyBarThumb" alt="" width="25" height="36" decoding="async"></span>
+  <span class="kt-buy-info">
+    <span class="kt-buy-title" id="ktBuyBarTitle"></span>
+    <span class="kt-buy-price" id="ktBuyBarPrice"></span>
+  </span>
+  <button class="kt-btn kt-btn--primary kt-buy-cart" id="ktBuyCart" type="button">سېۋەتكە قوشۇش</button>
+  <p class="kt-buy-sold" id="ktBuySold" hidden>تۈگەپ كەتتى</p>
+  <button class="kt-buy-fav" id="ktBuyFav" type="button" aria-pressed="false" aria-label="ياقتۇرۇش" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+  </button>
+</div>
+
+<nav class="kt-bottom-nav" aria-label="ھەرىكەت بالدۇرى">
+  <a href="/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9.5h11V10"/></svg>
+    <span>باش بەت</span>
+  </a>
+  <a href="/#toc">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+    <span>كىتاب تۈرلىرى</span>
+  </a>
+  <a href="/books" data-focus-search>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <span>ئىزدەش</span>
+  </a>
+  <a href="/cart.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
+    <span>سېۋەت</span>
+    <span class="kt-cart-count cart-count" data-cart-count hidden>0</span>
+  </a>
+  <a href="/favorites.html" class="kt-fav-link">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+    <span>ياقتۇرغانلىرىم</span>
+    <span class="kt-fav-count" data-fav-count hidden>0</span>
+  </a>
+  <a href="/account.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+    <span>ھېساباتىم</span>
+  </a>
+</nav>
+
+<script defer src="/supabase-config.js?v=22"></script>
+<script defer src="/catalog.js?v=1"></script>
+<script defer src="/legacy-id-utils.js?v=5"></script>
+<script defer src="/catalog-visibility.js?v=3"></script>
+<script defer src="/catalog-bibliography.js?v=3"></script>
+<script defer src="/catalog-credits.js?v=1"></script>
+<script defer src="/gallery-images.js?v=2"></script>
+<script defer src="/kutadgu-book-seo.js?v=7"></script>
+<script defer src="/kutadgu-safe-url.js?v=1"></script>
+<script defer src="/kutadgu-search-rank.js?v=1"></script>
+<script defer src="/kutadgu-cover-availability.js?v=1"></script>
+<script defer src="/kutadgu-cover-variants.js?v=5"></script>
+<script defer src="/member.js?v=35"></script><script defer src="/shop.js?v=199"></script>
+<script defer src="/kt-skeleton.js?v=1"></script>
+<script defer src="/kt-book.js"></script>
+<script defer src="/book-reviews.js?v=9"></script>
+<script defer src="/kt-recent.js?v=1"></script>
+<script defer src="/kt-shelf.js?v=1"></script>
+<script src="/kt-cover-transition.js?v=1"></script>
+<script defer src="/kt-fly-to-cart.js?v=1"></script>
+<script defer src="/kt-header-badges.js?v=2"></script>
+<script defer src="/kt-theme.js?v=1"></script>
+<script defer src="/kutadgu-analytics-core.js?v=6"></script>
+<script defer src="/posthog-config.js?v=1"></script>
+<script defer src="/posthog-analytics.js?v=1"></script>
+<script defer src="/analytics.js?v=12"></script>
 </body>
 </html>

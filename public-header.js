@@ -168,7 +168,7 @@
       form.innerHTML =
         '<label class="kutadgu-header-search-label" for="kutadguHeaderSearch">كىتاب ئىزدەش</label>' +
         '<input id="kutadguHeaderSearch" name="q" type="search" placeholder="كىتاب ئىسمى، ئاپتور ياكى تۈر…" autocomplete="off" enterkeyhint="search" aria-label="كىتاب ئىزدەش">' +
-        '<button type="submit" class="kutadgu-header-search-submit" aria-label="ئىزدەش">🔎</button>';
+        '<button type="submit" class="kutadgu-header-search-submit" aria-label="ئىزدەش"></button>';
       var logo = main.querySelector(".logo");
       if (logo && logo.nextSibling) main.insertBefore(form, logo.nextSibling);
       else main.appendChild(form);
@@ -277,9 +277,9 @@
   }
 
   function ensureShopLinks(nav) {
-    var fav = upsertLink(nav, "/favorites.html", "❤️", "kutadgu-header-favorites");
+    var fav = upsertLink(nav, "/favorites.html", "", "kutadgu-header-favorites");
     fav.setAttribute("aria-label", "ياقتۇرغانلىرىم");
-    var cart = upsertLink(nav, "/cart.html", "🛒 سېۋەت", "kutadgu-header-cart");
+    var cart = upsertLink(nav, "/cart.html", "سېۋەت", "kutadgu-header-cart");
     if (!cart.querySelector(".cart-count")) {
       var count = document.createElement("span");
       count.className = "cart-count";
@@ -287,7 +287,7 @@
       count.setAttribute("aria-hidden", "true");
       cart.appendChild(count);
     }
-    upsertLink(nav, "/account.html", "👤 ھېسابىم", "kutadgu-header-account");
+    upsertLink(nav, "/account.html", "ھېسابىم", "kutadgu-header-account");
   }
 
   function ensureTheme(nav, header) {
@@ -298,7 +298,7 @@
       button.type = "button";
       button.className = "theme-button";
       button.setAttribute("aria-label", "كۈندۈز ۋە كېچە ھالىتى");
-      button.textContent = "🌙";
+      button.textContent = "";
     }
     button.classList.add("kutadgu-header-theme");
     if (button.parentElement !== nav) nav.appendChild(button);

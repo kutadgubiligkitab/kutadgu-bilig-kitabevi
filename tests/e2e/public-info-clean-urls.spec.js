@@ -123,7 +123,7 @@ test.describe("public info clean URLs", () => {
             await toggle.click();
             await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
           }
-          await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+          await expect(page.locator(".kt-bottom-nav")).toBeVisible();
         }
       }
     });

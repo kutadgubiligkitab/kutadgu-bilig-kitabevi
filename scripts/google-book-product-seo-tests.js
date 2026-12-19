@@ -345,7 +345,7 @@ async function run() {
     assert.ok(googleProductChecks(coverless).warnings.some((item) => /image/.test(item)));
 
     const noDesc = await invoke("/book/122", rowFrom({ description: "" }));
-    assert.match(noDesc.body, /<section class="dynamic-book-description" hidden>/);
+    assert.match(noDesc.body, /<section class="dynamic-book-description" hidden[^>]*>/); // aria-busy is allowed
     assert.match(productOf(jsonLd(noDesc.body)).description, /يەر ئانا/);
 
     const missing = await invoke("/book/999999999", null);
@@ -385,10 +385,11 @@ async function run() {
     assert.strictEqual(after["@graph"][0].name, before["@graph"][0].name);
   });
 
-  await test("19-20 sitemap keeps active canonical books once and drops inactive, private, and legacy URLs", () => {
+  await test("19-20 sitemap keeps active canonical books once and drops inactive, private, and legacy URLs", async () => {
     const robots = fs.readFileSync(path.join(root, "robots.txt"), "utf8");
     const indexXml = fs.readFileSync(path.join(root, "sitemap.xml"), "utf8");
-    const pagesXml = fs.readFileSync(path.join(root, "sitemap-pages.xml"), "utf8");
+    // sitemap-pages.xml is generated from current data by api/sitemap-pages (no static copy).
+    const pagesXml = await sitemap.buildPagesSitemapXml(async () => new Response("[]", { status: 200, headers: { "content-range": "0-0/0" } }));
     assert.match(robots, /Sitemap:\s*https:\/\/www\.kutadgubilik\.com\/sitemap\.xml/);
     assert.match(indexXml, /https:\/\/www\.kutadgubilik\.com\/sitemap-pages\.xml/);
     assert.match(indexXml, /https:\/\/www\.kutadgubilik\.com\/sitemap-books\.xml/);

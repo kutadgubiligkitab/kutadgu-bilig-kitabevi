@@ -1,0 +1,726 @@
+/*
+  kt-book.css — book detail page (/book/<id>), loaded AFTER kt-home.css.
+  Same palette and header/shelf/plank system as the homepage. No legacy store CSS.
+  Also hides the legacy purchase/related markup that shop.js injects, so only the
+  new layout is visible while the existing cart and WhatsApp logic keeps working.
+*/
+
+[hidden] { display: none !important; }
+
+html { background: var(--ivory); }
+
+.kt-book-body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  font-family: "UKIJ CJK", "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Legacy markup injected by shop.js on book pages: hidden, the new layout replaces it. */
+.kt-book-body .detail-actions,
+.kt-book-body .detail-purchase-panel,
+.kt-book-body .detail-price,
+.kt-book-body .add-to-cart,
+.kt-book-body .favorite-button,
+.kt-book-body .share-button,
+.kt-book-body .detail-extra-sections,
+.kt-book-body .detail-service-list,
+.kt-book-body .cover-view-hint,
+.kt-book-body .book-cover-unavailable,
+.kt-book-body .detail-brand,
+.kt-book-body .back-link,
+.kt-book-body .detail-topbar,
+.kt-book-body .detail-boot-notice,
+.kt-book-body .shop-floating,
+.kt-book-body .site-footer,
+.kt-book-body [class*="toast"] {
+  display: none !important;
+}
+
+/* The announcement bar is hidden on book pages only. The header itself is the shared
+   kt-home.css header, with no book-page overrides. */
+html body.kt-book-body #kutadguAnnounceBar {
+  display: none !important;
+}
+
+/* ---------- Page frame: full width, no narrow container ---------- */
+
+/* Centred reading column: the hero and details never stretch across a 1920px screen. */
+.kt-book-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 28px 56px;
+  min-width: 0;
+}
+
+.kt-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.kt-crumbs li + li::before {
+  content: "/";
+  margin-inline-end: 8px;
+  color: var(--ink-3);
+}
+
+.kt-crumbs a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.kt-crumbs a:hover { color: var(--lapis); }
+
+.kt-crumbs [aria-current="page"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- Two columns: cover on the right (RTL start), details on the left ---------- */
+
+.kt-book-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+
+/* Cover frame: the same 8px margin on all four sides, whatever the image's shape.
+   Scoped with the body class so it wins over legacy cover CSS that shop.js loads at runtime. */
+html body.kt-book-body .kt-book-cover .book-cover-box {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px !important;
+  background: var(--cream) !important;
+  border: 1px solid rgb(var(--gold-rgb) / 0.22) !important;
+  border-radius: 6px !important;
+  box-shadow: var(--cover-shadow) !important;
+  position: relative !important;
+}
+
+html body.kt-book-body .kt-book-cover .book-cover-box img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: 1 / 1.45 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 2px !important;
+  max-width: none;
+}
+
+.kt-book-main {
+  min-width: 0;
+}
+
+.kt-book-main h1 {
+  margin: 0 0 10px;
+  font-size: 34px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kt-book-main .book-author {
+  margin: 0 0 22px;
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+.kt-book-price {
+  margin: 0 0 12px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--lapis);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sold-out notice only. There is no in-stock badge. */
+.kt-stock {
+  display: inline-block;
+  margin: 0 0 4px;
+  padding: 4px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  background: transparent;
+}
+
+.kt-stock[hidden] { display: none; }
+
+/* ---------- Actions ---------- */
+
+.kt-book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 26px 0 0;
+}
+
+.kt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 0 28px;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.kt-btn--primary {
+  border: 1px solid var(--lapis);
+  background: var(--lapis-fill);
+  color: var(--on-lapis-soft);
+}
+
+.kt-btn--primary:hover:not(:disabled) { background: var(--lapis-fill-hover); border-color: var(--lapis-fill-hover); }
+
+.kt-btn--outline {
+  border: 1px solid var(--lapis);
+  background: transparent;
+  color: var(--lapis);
+}
+
+.kt-btn--outline:hover { background: var(--cream); }
+
+.kt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kt-btn:focus-visible {
+  outline: 2px solid var(--lapis);
+  outline-offset: 3px;
+}
+
+.kt-cart-msg {
+  min-height: 22px;
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* ---------- Bibliographic rows: only fields that exist ---------- */
+
+.kt-book-main .book-meta {
+  margin-top: 28px;
+  padding: 4px 22px;
+  background: var(--cream);
+  border: 1px solid rgb(var(--gold-rgb) / 0.24);
+}
+
+.kt-book-main .book-meta:empty { display: none; }
+
+.kt-book-main .book-meta-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid rgb(var(--gold-rgb) / 0.24);
+}
+
+.kt-book-main .book-meta-row:last-child { border-bottom: 0; }
+
+/* Author / translator / publisher names with the «بارلىق كىتابلىرى» link as a separate pill. */
+.kt-book-main .book-credit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kt-book-main .book-credit-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.kt-book-main .book-credit-name {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.kt-book-main .book-credit-name:hover { color: var(--lapis); }
+
+.kt-book-main .book-credit-all {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid rgb(var(--lapis-rgb) / 0.22);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--lapis);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kt-book-main .book-credit-all:hover { background: var(--cream); }
+
+.kt-book-main .book-meta-label {
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.kt-book-main .book-meta-value {
+  font-size: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Description: calm cream block with a gold hairline ---------- */
+
+.kt-book-main .dynamic-book-description {
+  margin-top: 36px;
+  padding: 24px 28px;
+  border: 1px solid var(--hair);
+  background: var(--cream);
+}
+
+.kt-book-main .dynamic-book-description h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+/* Four lines, then a soft fade into the block colour. The height is set from the
+   measured line height in kt-book.js. */
+.kt-desc-body {
+  position: relative;
+  font-size: 17px; line-height: 2;
+  overflow: hidden;
+  transition: max-height 250ms ease;
+}
+.kt-desc-body.is-clamped::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: 2em;
+  background: linear-gradient(to bottom, rgb(var(--cream-rgb) / 0), var(--cream) 85%);
+  pointer-events: none;
+}
+.kt-desc-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 12px; padding: 4px 0;
+  border: 0; background: none;
+  font: inherit; font-size: 15px; line-height: 1.4;
+  color: var(--lapis);
+  cursor: pointer;
+}
+.kt-desc-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.kt-desc-toggle:focus-visible { outline: 2px solid var(--lapis); outline-offset: 3px; border-radius: 2px; }
+.kt-desc-toggle[hidden] { display: none !important; }
+.kt-desc-chevron {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+  transition: transform 250ms ease;
+}
+.kt-desc-toggle[aria-expanded="true"] .kt-desc-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .kt-desc-body, .kt-desc-chevron { transition: none; }
+}
+
+.kt-book-main .dynamic-book-description p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 2;
+  color: var(--ink-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Related books: the same walnut shelf as the homepage ---------- */
+
+/* Related shelf: its own 1440px wrapper, the same width as the homepage shelves. */
+.kt-related-wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 56px;
+}
+
+.kt-book-related {
+  margin-top: 8px;
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 768px) {
+  .kt-book-page {
+    padding: 16px 16px 0;
+  }
+
+  .kt-related-wrap {
+    padding: 0 16px 104px;
+  }
+
+  .kt-book-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .kt-book-cover {
+    width: min(220px, 62%);
+    margin-inline: auto;
+  }
+
+  .kt-book-main h1 {
+    font-size: 26px;
+    text-align: start;
+  }
+
+  .kt-book-price {
+    font-size: 26px;
+  }
+
+  .kt-book-actions .kt-btn {
+    flex: 1 1 100%;
+  }
+
+  .kt-book-main .dynamic-book-description {
+    padding: 20px 18px;
+  }
+
+  .kt-book-main .book-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .kt-book-related {
+    margin-top: 28px;
+  }
+}
+
+/* shop.js adds a category chip above the title on book pages: the new breadcrumb replaces it. */
+.kt-book-body .detail-category-badge {
+  display: none !important;
+}
+
+/* ---------- Favorite toggle beside the cart and WhatsApp buttons ---------- */
+.kt-fav-btn { display: inline-flex; align-items: center; gap: 8px; }
+.kt-fav-btn svg {
+  width: 16px; height: 16px; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-fav-btn.is-favorite svg { fill: currentColor; }
+
+/* ---------- Interior pages under the hero cover ---------- */
+.kt-interior { margin-top: 18px; max-width: 100%; }
+.kt-interior-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-bottom: 10px;
+}
+.kt-interior-title {
+  margin: 0;
+  font-size: 15px; font-weight: 700; color: var(--ink);
+}
+.kt-interior-note { font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+/* One row: the cover first, then the interior pages. Scrolls sideways when it does not fit. */
+.kt-interior-thumbs {
+  list-style: none; margin: 0; padding: 4px 4px 8px;
+  display: flex; gap: 10px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.kt-interior-thumbs li { flex: 0 0 auto; }
+.kt-interior-thumb {
+  display: block;
+  width: 64px; aspect-ratio: 1 / 1.45; padding: 0;
+  border: 1px solid var(--cover-edge);
+  border-radius: 2px;
+  background: var(--cream);
+  box-shadow: var(--cover-shadow);
+  cursor: pointer;
+  overflow: hidden;
+}
+.kt-interior-thumb img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.kt-interior-thumb:focus-visible,
+.kt-interior-thumb.is-active { outline: 1px solid var(--lapis); outline-offset: 2px; }
+
+/* Small label on the bottom edge of the main cover: opens the interior pages. */
+.kt-cover-peek {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; white-space: nowrap;
+  border: 1px solid rgb(var(--gold-rgb) / 0.42);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--lapis);
+  font: inherit; font-size: 13px; line-height: 1.2;
+  cursor: pointer;
+}
+.kt-cover-peek svg {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-cover-peek:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+
+/* ---------- Lightbox: full-screen dark warm overlay, fits the image to the viewport ---------- */
+html.kt-lightbox-open,
+body.kt-lightbox-open { overflow: hidden; }
+
+.kt-lightbox {
+  position: fixed; inset: 0; z-index: 10000;
+  box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(27, 23, 20, 0.95);
+  color: #EFE7D8;
+  overscroll-behavior: contain;
+}
+.kt-lb-stage {
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px; direction: ltr;
+  max-width: 100%;
+}
+.kt-lb-img {
+  display: block;
+  width: auto; height: auto;
+  max-width: calc(100vw - 136px);
+  max-height: calc(88vh - 36px);
+  object-fit: contain;
+  border-radius: 3px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.kt-lb-close,
+.kt-lb-nav {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 44px;
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid rgba(239, 231, 216, 0.32);
+  border-radius: 50%;
+  background: rgba(27, 23, 20, 0.6);
+  color: #EFE7D8;
+  cursor: pointer;
+}
+.kt-lb-close:hover,
+.kt-lb-nav:hover { background: rgba(239, 231, 216, 0.14); }
+.kt-lb-close:focus-visible,
+.kt-lb-nav:focus-visible { outline: 2px solid #8FB3DD; outline-offset: 2px; }
+.kt-lb-close svg,
+.kt-lb-nav svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.kt-lb-close { position: absolute; top: 16px; inset-inline-end: 16px; }
+.kt-lb-count {
+  direction: ltr; unicode-bidi: isolate;
+  font-size: 14px; line-height: 1;
+  color: #EFE7D8;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  /* Phones: the arrows move to the bottom corners so the image can use the full width. */
+  .kt-lb-stage { display: block; }
+  .kt-lb-img { max-width: 94vw; max-height: calc(88vh - 36px); }
+  .kt-lb-nav { position: absolute; bottom: 16px; }
+  .kt-lb-next { inset-inline-start: 16px; }
+  .kt-lb-prev { inset-inline-end: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kt-lb-close, .kt-lb-nav { transition: none; }
+}
+
+/* Book page cart button, "already in cart": solid lapis with a check mark. */
+#ktAddCart.is-on { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Waiting for config or sold out: clearly disabled (faded, not clickable). No extra text. */
+#ktAddCart:disabled, #ktBuyCart:disabled, #ktAddCart.is-pending, #ktBuyCart.is-pending {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Phone buy bar (below 768px only) ----------
+   Fixed above the mobile bottom nav; slides up when the main price and buttons
+   scroll off the top (kt-book.js toggles .is-shown). Desktop never shows it. */
+:root { --buy-shadow: rgba(30, 27, 24, 0.12); }
+html[data-theme="night"] { --buy-shadow: rgba(0, 0, 0, 0.5); }
+
+.kt-buy-bar { display: none; }
+/* Desktop guard: the phone buy bar and its controls never render at 768px and wider, even if
+   another rule or a stale copy of this sheet tries to position them. */
+@media (min-width: 768px) {
+  #ktBuyBar, #ktBuyBar .kt-buy-cart, #ktBuyBar .kt-buy-fav {
+    display: none !important;
+    position: static !important;
+    visibility: hidden !important;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .kt-buy-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--kt-buy-offset, 0px);
+    z-index: 58;
+    height: 64px;
+    padding: 0 12px;
+    background: var(--cream);
+    border-top: 1px solid var(--hair);
+    box-shadow: 0 -6px 18px var(--buy-shadow);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 200ms ease, visibility 200ms ease;
+  }
+  .kt-buy-bar.is-shown { transform: none; visibility: visible; }
+
+  .kt-buy-thumb {
+    position: relative;
+    flex: 0 0 auto;
+    height: 36px;
+    aspect-ratio: 1 / 1.45;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--cream);
+    box-shadow: var(--cover-shadow);
+  }
+  .kt-buy-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  .kt-buy-thumb::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px var(--cover-edge);
+    pointer-events: none;
+  }
+
+  .kt-buy-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .kt-buy-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .kt-buy-price {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--lapis);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kt-buy-cart { flex: 0 0 auto; min-height: 40px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+
+  .kt-buy-sold {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    border: 1px solid rgb(var(--gold-rgb) / 0.35);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .kt-buy-fav {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid rgb(var(--gold-rgb) / 0.45);
+    border-radius: 999px;
+    background: var(--cream);
+    color: var(--lapis);
+    cursor: pointer;
+  }
+  .kt-buy-fav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .kt-buy-fav.is-favorite { background: var(--lapis-fill); border-color: var(--lapis); color: var(--on-lapis); }
+  .kt-buy-fav.is-favorite svg { fill: currentColor; }
+  .kt-buy-fav:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+
+  /* Keep the last content clear of the bar (the nav clearance is already in place). */
+  html body.kt-book-body.has-buy-bar .kt-related-wrap { padding-bottom: 168px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-buy-bar { transition: none; }
+}
+
+/* ---------- Book page loading placeholders (body.kt-book-loading, set in book-shell.html) ----------
+   The cover box keeps the real 1 / 1.45 frame while loading, so the cover does not jump in. */
+.kt-book-loading .book-cover-box::before {
+  content: "";
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.45;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-hi) 50%, var(--skel-base) 100%);
+  background-size: 200% 100%;
+  animation: kt-shimmer 1.4s linear infinite;
+}
+.kt-book-loading .book-detail-info h1 {
+  width: 62%;
+  min-height: 1.15em;
+  margin: 0 0 14px;
+  border-radius: 6px;
+  color: transparent;
+  background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-hi) 50%, var(--skel-base) 100%);
+  background-size: 200% 100%;
+  animation: kt-shimmer 1.4s linear infinite;
+}
+.kt-book-loading .book-detail-info .book-author {
+  width: 40%;
+  min-height: 1.2em;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-hi) 50%, var(--skel-base) 100%);
+  background-size: 200% 100%;
+  animation: kt-shimmer 1.4s linear infinite;
+}
+.kt-book-loading #ktBookPrice[hidden] {
+  display: block;
+  width: 30%;
+  min-height: 1.3em;
+  border-radius: 999px;
+  color: transparent;
+  background: linear-gradient(90deg, var(--skel-price) 0%, var(--skel-hi) 50%, var(--skel-price) 100%);
+  background-size: 200% 100%;
+  animation: kt-shimmer 1.4s linear infinite;
+}
+
+/* Description lines while the book loads (kt-book.js descriptionSkeleton). */
+.kt-skel-line { display: block; width: 100%; height: 12px; margin: 0 0 10px; }
+.kt-skel-line--short { width: 60%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-book-loading .book-cover-box::before,
+  .kt-book-loading .book-detail-info h1,
+  .kt-book-loading .book-detail-info .book-author,
+  .kt-book-loading #ktBookPrice[hidden] { animation: none; }
+}

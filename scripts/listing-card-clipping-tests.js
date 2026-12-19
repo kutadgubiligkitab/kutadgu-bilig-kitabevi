@@ -52,6 +52,9 @@ test("cover wrap is a flex contain frame, not a clipping block", () => {
 test("live listing pages load the safety stylesheet after unified layout", () => {
   for (const file of LISTING_PAGES) {
     const html = fs.readFileSync(path.join(root, file), "utf8");
+    // Legacy category pages are now noindex redirects to /books?category=...; the redirect contract
+    // is checked by scripts/category-redirect-check.js, so they have no listing markup to test here.
+    if (/http-equiv="refresh"/i.test(html) && /noindex/i.test(html)) continue;
     assert.match(html, /data-kutadgu-listing-card-safety="1"/, file);
     assert.match(html, /listing-card-safety\.css\?v=2/, file);
     const unified = html.indexOf('id="unified-book-card-layout"');

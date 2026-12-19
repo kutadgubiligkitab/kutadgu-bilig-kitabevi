@@ -86,7 +86,7 @@ function markRecoveryReady(){
   recoveryReady=true;
   setFormEnabled(true);
   stripRecoverySecretsFromUrl();
-  status("✅ پارول يېڭىلاش رۇخسىتى توغرا. يېڭى پارولىڭىزنى كىرگۈزۈڭ.","ok");
+  status("پارول يېڭىلاش رۇخسىتى توغرا. يېڭى پارولىڭىزنى كىرگۈزۈڭ.","ok");
 }
 
 async function waitForSession(){
@@ -208,11 +208,11 @@ async function init(){
     if(error){
       status("پارول ساقلاش مەغلۇپ بولدى: "+error.message,"error");
       btn.disabled=false;
-      btn.textContent="💾 يېڭى پارولنى ساقلاش";
+      btn.textContent="يېڭى پارولنى ساقلاش";
       return;
     }
 
-    status("✅ پارول مۇۋەپپەقىيەتلىك يېڭىلاندى. ھازىر كىرىش بېتىگە قايتىسىز.","ok");
+    status("پارول مۇۋەپپەقىيەتلىك يېڭىلاندى. ھازىر كىرىش بېتىگە قايتىسىز.","ok");
     await db.auth.signOut({scope:"local"});
     authSub?.subscription?.unsubscribe?.();
     setTimeout(()=>location.replace(returnTarget()),1200);

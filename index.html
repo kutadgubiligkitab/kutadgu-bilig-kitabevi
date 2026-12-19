@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ug" dir="rtl">
-
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>(function(){try{var m=localStorage.getItem('kutadgu-theme');if(m!=='day'&&m!=='night'){m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'night':'day';}document.documentElement.setAttribute('data-theme',m);var c=m==='night'?'#1B1714':'#F6F2E9';var t=document.querySelector('meta[name="theme-color"]');if(!t){t=document.createElement('meta');t.name='theme-color';document.head.appendChild(t);}t.content=c;}catch(e){}})();</script>
 
 <title>قۇتادغۇبىلىك كىتابخانىسى</title>
 <meta name="description" content="قۇتادغۇبىلىك كىتابخانىسى — ئۇيغۇرچە كىتابلار، ئەدەبىيات، تارىخ، دىن، تەربىيە ۋە پەن-مائارىپقا دائىر نادىر ئەسەرلەرنى بىر يەردىن تېپىش ۋە زاكاز قىلىشقا بولىدىغان ئىشەنچلىك كىتابخانا.">
@@ -34,318 +34,223 @@
 
 <link rel="preconnect" href="https://fxlojnqwyojqjskfggmh.supabase.co" crossorigin>
 <link rel="preload" href="UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="index.css?v=23">
-<link rel="stylesheet" href="theme.css?v=13">
-<link rel="stylesheet" href="shop.css?v=61">
-<link rel="stylesheet" href="ai-search-ui.css?v=1" data-kutadgu-ai-search-ui="1">
-<link rel="stylesheet" href="covers.css?v=2" data-kutadgu-covers="1">
-<link rel="stylesheet" href="mobile.css?v=28">
-<link rel="stylesheet" href="home-category-tablet-grid.css?v=2">
-<link rel="stylesheet" href="home-category-appended-cards.css?v=3">
-<link rel="stylesheet" href="recently-viewed-card-safety.css?v=2" data-kutadgu-recently-viewed-card-safety="1">
-<link rel="stylesheet" href="stage3-shop-identity.css?v=6" data-kutadgu-stage3-identity="1">
-<link rel="stylesheet" href="stage4b-public-cards.css?v=1" data-kutadgu-stage4b-public-cards="1">
-<link rel="stylesheet" href="home-featured-book-text-rtl.css?v=1" data-kutadgu-home-featured-book-text-rtl="1">
-<link rel="stylesheet" href="premium-discovery-groups-wrap.css?v=1" data-kutadgu-premium-discovery-groups-wrap="1">
-<link rel="stylesheet" href="home-app-store-announcement.css?v=1" data-kutadgu-app-store-announcement="1">
-<script src="recovery-bounce.js?v=1"></script>
-<script defer src="theme.js?v=5"></script>
-<script defer src="supabase-config.js?v=22"></script>
-<script defer src="catalog.js?v=1"></script>
-<script defer src="kutadgu-analytics-core.js?v=6"></script><script defer src="/posthog-config.js?v=1"></script><script defer src="/posthog-analytics.js?v=1"></script><script defer src="analytics.js?v=12"></script>
-<script defer src="legacy-id-utils.js?v=5"></script><script defer src="catalog-visibility.js?v=3"></script><script defer src="catalog-bibliography.js?v=3"></script><script defer src="kutadgu-book-seo.js?v=7"></script><script defer src="kutadgu-safe-url.js?v=1"></script><script defer src="public-header.js?v=6"></script><script defer src="kutadgu-search-rank.js?v=1"></script><script defer src="kutadgu-cover-availability.js?v=1"></script><script defer src="kutadgu-cover-variants.js?v=5"></script><script defer src="shop.js?v=192"></script>
-<script defer src="kutadgu-ai-search-ui.js?v=3"></script>
-<script defer src="mobile.js?v=11"></script>
-<script defer src="home-hero-slideshow.js?v=4"></script>
-<script defer src="home-hero-content.js?v=3"></script>
-<script defer src="home-about-content.js?v=1"></script>
-<script defer src="kutadgu-shop-hours.js?v=1"></script>
-<script defer src="store-hours-content.js?v=2"></script>
-<script defer src="header-diag.js?v=2"></script>
+<link rel="stylesheet" href="kt-home.css">
+<link rel="stylesheet" href="kt-ai-search.css?v=1">
+<script defer src="kt-skeleton.js?v=1"></script>
+<script defer src="kt-home.js"></script>
+<script defer src="kt-recent.js?v=1"></script>
+<script defer src="/supabase-config.js?v=22"></script>
+<script defer src="/legacy-id-utils.js?v=5"></script>
+<script defer src="/catalog-visibility.js?v=3"></script>
+<script defer src="/catalog-bibliography.js?v=3"></script>
+<script defer src="/kutadgu-safe-url.js?v=1"></script>
+<script defer src="/kutadgu-search-rank.js?v=1"></script>
+<script defer src="/kutadgu-cover-availability.js?v=1"></script>
+<script defer src="/kutadgu-cover-variants.js?v=5"></script>
+<script defer src="/member.js?v=35"></script><script defer src="/shop.js?v=199"></script>
+<script defer src="/kt-shelf.js?v=1"></script>
+<script defer src="/kt-gift-shelf.js?v=1"></script>
+<script defer src="/kutadgu-ai-search-ui.js?v=4"></script>
+<script src="/kt-cover-transition.js?v=1"></script>
+<script defer src="/kt-fly-to-cart.js?v=1"></script>
 </head>
 
+<body class="kt-page kt-page-home" data-page="home" data-shop-bridge>
 
-<body>
+<a class="kt-skip" href="#main">مەزمۇنغا ئۆتۈش</a>
 
+<header class="kt-header">
+  <div class="kt-header-inner">
 
-<!-- =========================
-     HEADER
-========================= -->
+    <div class="kt-brand-group">
+      <a class="kt-brand-link" href="/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">
+        <img class="kt-logo" src="/kutadgu-logo-128.png" alt="" width="44" height="44" decoding="async">
+        <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
+      </a>
+      <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
+      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
+    </div>
 
-<header>
+    <form class="kt-search" role="search" action="/books" method="get">
+      <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
+      <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
+      <button class="kt-search-btn" type="submit" aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+    </form>
 
-    <a href="/" class="logo"><picture class="kutadgu-site-logo-picture"><source type="image/webp" srcset="/kutadgu-logo-128.webp"><img src="/kutadgu-logo-128.png" alt="قۇتادغۇبىلىك كىتابخانىسى" class="kutadgu-site-logo" width="38" height="38" decoding="async"></picture><span class="kutadgu-brand-text">
-        قۇتادغۇبىلىك كىتابخانىسى
-    </span></a>
+    <div class="kt-actions">
+      <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
+        <span class="kt-cart-count" data-cart-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
+        <span class="kt-fav-count" data-fav-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
+      </a>
+      <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
+        <svg class="kt-ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="kt-ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+      </button>
+    </div>
 
-    <nav>
-
-        <a href="#home">
-            باش بەت
-        </a>
-
-        <a href="/books">
-            كىتابلار
-        </a>
-
-        <a href="#about">
-            بىز ھەققىدە
-        </a>
-
-        <a href="#contact">
-            ئالاقە
-        </a>
-
-        <!-- كۈندۈز / كېچە -->
-
-        <button
-            class="theme-button"
-            id="themeButton"
-            type="button"
-            aria-label="كۈندۈز ۋە كېچە ھالىتى"
-        >
-            🌙
-        </button>
-
-    <a href="/account.html">👤 ھېسابىم</a><a href="/cart.html">🛒 سېۋەت</a><a href="/favorites.html">❤️</a>
-</nav>
-
+  </div>
 </header>
 
-<!-- App Store announcement: compact block under the header, above the hero -->
-<aside class="home-app-announce" aria-label="قۇتادغۇبىلىك كىتابخانىسى ئەپى">
-    <div class="home-app-announce-text">
-        <p class="home-app-announce-title">قۇتادغۇبىلىك كىتابخانىسى ئەپى <span dir="ltr">App Store</span> دا ئېلان قىلىندى</p>
-        <p class="home-app-announce-sub">كىتابخانا ئەمدى قولىڭىزدا. <span dir="ltr">iPhone</span> ۋە <span dir="ltr">iPad</span> دا ھەقسىز چۈشۈرۈڭ.</p>
+<div class="kt-layout">
+
+  <aside class="kt-toc" id="toc" aria-labelledby="tocTitle">
+    <div class="kt-toc-card">
+      <h2 class="kt-toc-title" id="tocTitle">كىتاب تۈرلىرى</h2>
+      <ul class="kt-toc-list" id="ktTocList"></ul>
+      <a class="kt-toc-all" href="/books">بارلىق كىتابلار</a>
     </div>
-    <a class="home-app-announce-badge" href="https://apps.apple.com/app/id6836555580" target="_blank" rel="noopener noreferrer" aria-label="Download on the App Store"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40" decoding="async"></a>
-</aside>
+    <p class="kt-toc-note">ئىستانبۇلدىكى ئۇيغۇر كىتابخانىسى</p>
+  </aside>
 
+  <main class="kt-main" id="main">
+    <h1 class="kt-sr-only">قۇتادغۇبىلىك كىتابخانىسى</h1>
 
-<!-- =========================
-     HERO — كىتابخانا ئىكەنلىكىنى كۆرۈنۈشتىنلا بىلدۈرىدىغان بۆلەك
-========================= -->
-
-<section class="hero home-bookstore-hero" id="home">
-    <div class="home-hero-inner">
-
-        <div class="hero-content home-hero-copy">
-            <h1 class="home-hero-eyebrow" data-home-hero-eyebrow>قۇتادغۇبىلىك كىتابخانىسى</h1>
-            <div class="home-hero-trust" data-home-hero-trust>2013-يىلدىن بۇيان</div>
-            <h2
-              class="home-hero-campaign-title"
-              data-home-hero-title
-              hidden
-            ></h2>
-
-            <p data-home-hero-body>
-                قۇتادغۇبىلىك كىتابخانىسى — قەدىمكى تۈرك ئەدەبىياتىدىن زامانىۋى ئىلىم-پەنگىچە بولغان تۈرلۈك كىتابلارنى بىر يەرگە جەم قىلىپ، خەلقىمىزنىڭ بىلىم ۋە مەنىۋى ئېھتىياجىغا خىزمەت قىلىدىغان كىتابخانا.
-            </p>
-
-            <div class="home-hero-actions">
-                <a href="/books" class="button" data-home-hero-primary>
-                    كىتابلارنى كۆرۈش
-                </a>
-                <a href="#about" class="home-hero-secondary" data-home-hero-secondary>
-                    بىز ھەققىدە
-                </a>
-            </div>
-        </div>
-
-        <div class="shop-hero-media" data-shop-hero-slideshow="1" data-home-hero-media role="region" aria-roledescription="carousel" aria-label="كىتابخانا رەسىملىرى">
-            <div class="shop-hero-frame">
-                <img data-shop-hero-slide data-hero-shot="main" class="is-active" src="/assets/store/shop-interior-main.webp" width="1440" height="1081" alt="قۇتادغۇبىلىك كىتابخانىسىنىڭ ئىچكى كۆرۈنۈشى" fetchpriority="high" decoding="async" aria-hidden="false">
-                <img data-shop-hero-slide data-hero-shot="library" data-hero-src="/assets/store/shop-interior-library.webp" width="1440" height="1081" alt="قۇتادغۇبىلىك كىتابخانىسىنىڭ كۈتۈپخانا بۆلىكى" decoding="async" aria-hidden="true">
-                <img data-shop-hero-slide data-hero-shot="exterior" data-hero-src="/assets/store/shop-exterior.webp" width="1286" height="965" alt="قۇتادغۇبىلىك كىتابخانىسىنىڭ سىرتقى كۆرۈنۈشى" decoding="async" aria-hidden="true">
-            </div>
-            <div class="shop-hero-dots" role="group" aria-label="رەسىم تاللاش">
-                <button type="button" data-shop-hero-dot class="is-active" aria-label="كىتابخانا ئىچى" aria-current="true"></button>
-                <button type="button" data-shop-hero-dot aria-label="كۈتۈپخانا بۆلىكى"></button>
-                <button type="button" data-shop-hero-dot aria-label="كىتابخانا سىرتى"></button>
-            </div>
-        </div>
-
-    </div>
-</section>
-
-<!-- =========================
-     كىتاب ئىزدەش — Hero دىن كېيىنكى ئاساسلىق action
-========================= -->
-<section class="home-search-card-section" id="books" aria-labelledby="homeSearchTitle">
-    <div class="home-search-card">
-        <div class="home-search-heading">
-            <div class="home-heading-icon" aria-hidden="true">🔎</div>
-            <div>
-                <h2 id="homeSearchTitle">قايسى كىتابنى ئىزدەۋاتىسىز؟</h2>
-            </div>
-        </div>
-
-        <div class="search-box" role="search">
-            <div class="home-search-input-wrap">
-                <input
-                    type="search"
-                    id="searchInput"
-                    placeholder="كىتاب ئىسمى، ئاپتور ياكى تۈر بويىچە ئىزدەڭ…"
-                    autocomplete="off"
-                    enterkeyhint="search"
-                    aria-label="كىتاب ئىزدەش"
-                >
-            </div>
-            <button type="button" id="searchButton"><span aria-hidden="true">🔎</span> <span class="search-button-label">ئىزدەش</span></button>
-            <button type="button" id="aiSearchButton" class="ai-search-button" hidden aria-label="AI ئىزدەش"><span aria-hidden="true">✨</span> <span class="ai-search-button-label">AI ئىزدەش</span></button>
-        </div>
-
-        <nav id="bookCategories" class="category-nav" data-category-nav="1" aria-label="كىتاب تۈرلىرى"></nav>
-
-        <div id="aiSearchResults" class="ai-search-results" hidden aria-live="polite"></div>
-        <div id="searchResults" class="search-results" aria-live="polite"></div>
-    </div>
-</section>
-
-<!-- =========================
-     يېڭى كەلگەن كىتابلار — Auto Carousel
-========================= -->
-<section class="home-book-carousel" id="newBooksCarousel" aria-label="كىتاب تاللانمىلىرى">
-    <div class="home-carousel-inner">
-        <div class="home-carousel-head">
-            <div class="home-carousel-tabs" role="tablist" aria-label="كىتاب تاللانمىلىرى">
-                <button type="button" class="home-carousel-tab" data-carousel-mode="gifts" role="tab" aria-selected="false">🎁 ھەدىيەلىك كىتابلار</button>
-                <button type="button" class="home-carousel-tab is-active" data-carousel-mode="recommended" role="tab" aria-selected="true">⭐ تەۋسىيەلىك كىتابلار</button>
-                <button type="button" class="home-carousel-tab" data-carousel-mode="bestseller" role="tab" aria-selected="false">🔥 كۆپ سېتىلغان كىتابلار</button>
-                <button type="button" class="home-carousel-tab" data-carousel-mode="newest" role="tab" aria-selected="false">🆕 يېڭى كەلگەن كىتابلار</button>
-            </div>
-            <div class="home-carousel-controls" aria-label="Carousel controls">
-                <button type="button" class="home-carousel-arrow" id="carouselPrev" aria-label="ئالدىنقى كىتابلار">‹</button>
-                <button type="button" class="home-carousel-arrow" id="carouselNext" aria-label="كېيىنكى كىتابلار">›</button>
-            </div>
-        </div>
-        <div class="home-carousel-viewport" id="homeCarouselViewport">
-            <div class="home-carousel-track" id="homeCarouselTrack" aria-busy="true">
-                <article class="home-carousel-card is-skeleton" aria-hidden="true"><div class="home-carousel-cover"><span class="home-skel-cover"></span></div><div class="home-carousel-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-carousel-card is-skeleton" aria-hidden="true"><div class="home-carousel-cover"><span class="home-skel-cover"></span></div><div class="home-carousel-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-carousel-card is-skeleton" aria-hidden="true"><div class="home-carousel-cover"><span class="home-skel-cover"></span></div><div class="home-carousel-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-carousel-card is-skeleton" aria-hidden="true"><div class="home-carousel-cover"><span class="home-skel-cover"></span></div><div class="home-carousel-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-            </div>
-        </div>
-        <div class="home-carousel-dots" id="homeCarouselDots" aria-label="Carousel pages"></div>
-    </div>
-</section>
-
-<div id="homeFeaturedBooks">
-    <section class="home-featured-section" data-home-featured-shell="1">
-        <div class="home-featured-head">
-            <div>
-                <h3>🕘 يېقىندا قوشۇلغانلار</h3>
-            </div>
-            <a class="home-featured-all" href="/books">ھەممىسىنى كۆرۈش ←</a>
-        </div>
-        <div class="home-featured-grid is-skeleton-grid" aria-busy="true">
-            <div class="home-featured-row"><div class="home-featured-track">
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-            </div></div>
-            <div class="home-featured-row"><div class="home-featured-track">
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-                <article class="home-feature-card is-skeleton" aria-hidden="true"><div class="home-feature-cover"><span class="home-skel-cover"></span></div><div class="home-feature-info"><div class="home-skel-line home-skel-line-title"></div><div class="home-skel-line home-skel-line-meta"></div></div></article>
-            </div></div>
-        </div>
+    <section class="kt-couplet" aria-labelledby="coupletTitle">
+      <div class="kt-couplet-frame">
+        <h2 class="kt-couplet-title" id="coupletTitle">بۈگۈنكى بېيىت</h2>
+        <p class="kt-couplet-text" id="ktCoupletText">كۆڭۈل بەردى بىلىمگە، يورۇدى جاھان، بىلىمسىز كىشىگە قاراڭغۇ ھامان.</p>
+        <p class="kt-couplet-source" id="ktCoupletSource">«قۇتادغۇبىلىك»تىن</p>
+      </div>
     </section>
+
+    <section class="kt-shelf-group" id="shelfRecommended" aria-labelledby="shelfRecommendedTitle">
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfRecommendedTitle">تەۋسىيەلىك كىتابلار</h2>
+        <a class="kt-shelf-all" href="/books">ھەممىسىنى كۆرۈش ←</a>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage">
+        <ul class="kt-covers is-skeleton" data-covers>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+        </ul>
+        <div class="kt-plank" aria-hidden="true"></div>
+        <ul class="kt-meta" data-meta></ul>
+      </div></div>
+    </section>
+
+    <section class="kt-shelf-group kt-recent-shelf" id="shelfRecent" aria-labelledby="shelfRecentTitle" hidden>
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfRecentTitle">يېقىندا كۆرگەنلىرىم</h2>
+        <button type="button" class="kt-shelf-all kt-recent-clear" id="shelfRecentClear">تازىلاش</button>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage" id="shelfRecentStage"></div></div>
+    </section>
+
+    <div class="kt-ai-search">
+      <button type="button" id="aiSearchButton" class="kt-ai-button" hidden aria-label="AI ئىزدەش">AI ئىزدەش</button>
+      <div id="aiSearchResults" class="kt-ai-results ai-search-results" hidden aria-live="polite"></div>
+    </div>
+
+    <section class="kt-shelf-group" id="shelfNew" aria-labelledby="shelfNewTitle">
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfNewTitle">يېڭى كەلگەن كىتابلار</h2>
+        <a class="kt-shelf-all" href="/books">ھەممىسىنى كۆرۈش ←</a>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage">
+        <ul class="kt-covers is-skeleton" data-covers>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+        </ul>
+        <div class="kt-plank" aria-hidden="true"></div>
+        <ul class="kt-meta" data-meta></ul>
+      </div></div>
+    </section>
+
+    <section class="kt-shelf-group" id="shelfGifts" aria-labelledby="shelfGiftsTitle" hidden>
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfGiftsTitle">ھەدىيەلىك كىتابلار</h2>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage" id="shelfGiftsStage"></div></div>
+    </section>
+
+    <section class="kt-shelf-group" id="shelfLiterature" aria-labelledby="shelfLiteratureTitle">
+      <header class="kt-shelf-head">
+        <h2 class="kt-shelf-label" id="shelfLiteratureTitle">ئۇيغۇر ئەدەبىياتى</h2>
+        <a class="kt-shelf-all" href="/books?category=uyghur-adabiyati.html">ھەممىسىنى كۆرۈش ←</a>
+      </header>
+      <div class="kt-shelf-scroll"><div class="kt-stage">
+        <ul class="kt-covers is-skeleton" data-covers>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+          <li class="kt-cover-item"><span class="kt-cover kt-cover--skeleton" aria-hidden="true"></span></li>
+        </ul>
+        <div class="kt-plank" aria-hidden="true"></div>
+        <ul class="kt-meta" data-meta></ul>
+      </div></div>
+    </section>
+
+  </main>
 </div>
 
+<footer class="kt-footer">
+  <nav aria-label="ئاساسلىق ئۇلانمىلار">
+    <a href="/books">بارلىق كىتابلار</a>
+    <a href="/about.html">بىز ھەققىدە</a>
+    <a href="/about.html#contact">ئالاقە</a>
+    <a href="/cart.html">سېۋەت</a>
+    <a href="/account.html">ھېساباتىم</a>
+  </nav>
+  <p>قۇتادغۇبىلىك كىتابخانىسى · ئىستانبۇل</p>
+</footer>
 
-<section class="home-trust-order" id="orderProcess" aria-labelledby="orderProcessTitle">
-    <div class="home-order-process">
-        <h2 id="orderProcessTitle">زاكاز قانداق بولىدۇ؟</h2>
-        <ol class="order-steps">
-            <li><span>1</span>كىتابنى تاللاڭ</li>
-            <li><span>2</span>سېۋەتكە قوشۇڭ</li>
-            <li><span>3</span>WhatsApp ئارقىلىق زاكاز ئەۋەتىڭ</li>
-            <li><span>4</span>توشۇش ياكى دۇكاندىن ئېلىش تەپسىلاتىنى بىز جەزملەيمىز</li>
-        </ol>
-        <p class="order-steps-note">سېۋەتتىكى جەمئىي پەقەت كىتاب باھاسى. توشۇش ھەققى مەنزىل، ئېغىرلىق ۋە ئۇسۇلغا قاراپ WhatsApp تا ئايرىم جەزملىنىدۇ.</p>
-    </div>
-    <section class="home-trust-strip" aria-label="كىتابخانا مۇلازىمەتلىرى">
-        <div class="home-trust-item">
-            <span class="home-trust-icon" aria-hidden="true">🚚</span>
-            <div>
-                <strong>دۇنيانىڭ ھەرقايسى جايلىرىغا ئەۋەتىش</strong>
-                <small>توشۇش ھەققى مەنزىل ۋە ئېغىرلىققا قاراپ بېكىتىلىدۇ.</small>
-            </div>
-        </div>
-        <div class="home-trust-item home-trust-item--whatsapp">
-            <span class="home-trust-icon" aria-hidden="true">💬</span>
-            <div>
-                <strong>WhatsApp ئارقىلىق تېز زاكاز</strong>
-                <small>سېۋەتنى تەييارلاپ بىۋاسىتە يوللاڭ.</small>
-            </div>
-        </div>
-        <div class="home-trust-item">
-            <span class="home-trust-icon" aria-hidden="true">📦</span>
-            <div>
-                <strong>كىتابلارنى بىخەتەر ئوراپ يوللاش</strong>
-                <small>مۇقاۋا ۋە بۇلۇڭلار قوغدىلىدۇ.</small>
-            </div>
-        </div>
-    </section>
-</section>
+<nav class="kt-bottom-nav" aria-label="ھەرىكەت بالدۇرى">
+  <a href="/" class="is-active" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9.5h11V10"/></svg>
+    <span>باش بەت</span>
+  </a>
+  <a href="#toc">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+    <span>كىتاب تۈرلىرى</span>
+  </a>
+  <a href="#ktSearch" data-focus-search>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <span>ئىزدەش</span>
+  </a>
+  <a href="/cart.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
+    <span>سېۋەت</span>
+    <span class="kt-cart-count" data-cart-count hidden>0</span>
+  </a>
+  <a href="/favorites.html" class="kt-fav-link">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+    <span>ياقتۇرغانلىرىم</span>
+    <span class="kt-fav-count" data-fav-count hidden>0</span>
+  </a>
+  <a href="/account.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+    <span>ھېساباتىم</span>
+  </a>
+</nav>
 
-
-<!-- =========================
-     ABOUT
-========================= -->
-
-<section class="about about-pro" id="about">
-    <div class="section-copy">
-        <span class="about-year-badge">2013</span>
-        <h2 data-about-field="title">بىز ھەققىدە</h2>
-        <p class="about-intro" data-about-field="intro">«بەخت ئېلىپ كېلىدىغان بىلىم» مەنىسىدىكى «قۇتادغۇبىلىك» نامىنى قوللانغان كىتابخانىمىز 2013-يىلى قۇرۇلغان.</p>
-        <div class="about-story">
-            <p data-about-field="paragraph1">خەلقىمىزنىڭ بىلىمگە بولغان تەشنالىقى ۋە مەنىۋى ئېھتىياجىنى قاندۇرۇش، مىللىتىمىزنىڭ مەنىۋى ساپاسىنى بېيىتىش غايىسى بىلەن قۇرۇلغان.</p>
-            <p data-about-field="paragraph2">قۇتادغۇبىلىك كىتابخانىسى كىتاب ۋە ئوقۇش قوراللىرى سېتىش، كىتاب ئارىيەت بېرىش ۋە كۈتۈپخانا قاتارلىق ئۈچ ئاساسلىق بۆلۈمدىن تەركىب تاپقان بولۇپ، تۈركىيە ئىچى ۋە سىرتىدىكى ئوقۇرمەنلىرىمىزنى ھەر خىل كىتابلار بىلەن تەمىنلەپ كەلمەكتە.</p>
-        </div>
-        <p class="about-closing" data-about-field="closing">بىلىم — ئۆزىمىزنى كۈچلەندۈرۈشنىڭ ئەڭ مۇھىم يولى. قۇتادغۇبىلىك كىتابخانىسى بىلىمگە يەتكۈزىدىغان كىتابلىرى بىلەن سىزنى ھەر ۋاقىت قارشى ئالىدۇ.</p>
-    </div>
-    <div class="about-service-chips" aria-label="ئاساسلىق بۆلۈملەر">
-        <div class="about-service-chip" data-about-field="chip1">كىتاب ۋە ئوقۇش قوراللىرى سېتىش</div>
-        <div class="about-service-chip" data-about-field="chip2">كىتاب ئارىيەت بېرىش</div>
-        <div class="about-service-chip" data-about-field="chip3">كۈتۈپخانا</div>
-    </div>
-</section>
-
-
-<!-- =========================
-     CONTACT
-========================= -->
-
-<section class="contact contact-pro" id="contact">
-    <div class="section-copy">
-        <h2>ئالاقە</h2>
-        <p>دۇكان ئادرېسى، خىزمەت ۋاقتى ۋە WhatsApp ئارقىلىق بىز بىلەن ئالاقىلىشىڭ.</p>
-    </div>
-    <div id="contactDetails" class="contact-details" aria-live="polite">
-        <div class="contact-card contact-address"><span aria-hidden="true">📍</span><div><strong>دۇكان ئادرېسى</strong><small>Kemalpaşa Mah. 1. Turna Sk. Akpınar Apt. No: 25/C, Kapı No: K, Küçükçekmece / İstanbul</small></div></div>
-        <div class="contact-card contact-hours"><span aria-hidden="true">🕒</span><div><strong>خىزمەت ۋاقتى</strong><small id="contactHoursText">دۈشەنبە–شەنبە
-<span dir="ltr">08:30–20:00</span>
-يەكشەنبە
-<span dir="ltr">10:30–18:00</span></small></div></div>
-        <a class="contact-card contact-whatsapp" href="https://wa.me/905368999888" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💬</span><div><strong>WhatsApp</strong><small class="contact-number-ltr" dir="ltr"><bdi dir="ltr">+90 536 899 98 88</bdi></small></div></a>
-        <a class="contact-card contact-instagram" href="https://www.instagram.com/kutadgu_bilig_kitabhanisi/" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📷</span><div><strong>Instagram</strong><small class="contact-number-ltr" dir="ltr"><bdi dir="ltr">@kutadgu_bilig_kitabhanisi</bdi></small></div></a>
-    </div>
-</section>
-
-
-<!-- =========================
-     FOOTER
-========================= -->
-
-<footer class="site-footer"></footer>
-
+<script defer src="/kt-header-badges.js?v=2"></script>
+<script defer src="/kt-theme.js?v=1"></script>
+<script defer src="/kutadgu-analytics-core.js?v=6"></script>
+<script defer src="/posthog-config.js?v=1"></script>
+<script defer src="/posthog-analytics.js?v=1"></script>
+<script defer src="/analytics.js?v=12"></script>
 </body>
-
 </html>

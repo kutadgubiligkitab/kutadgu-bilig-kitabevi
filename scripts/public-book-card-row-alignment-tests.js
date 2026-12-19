@@ -139,12 +139,15 @@ function paidCarouselCard(src) {
 
 test("favorite cards stay unchanged and ordinary actions remain", () => {
   const mainShop = gitShowMain("shop.js");
+  // Favorite cards: the cart button was removed on purpose (no «سېۋەتكە» on favorites cards). Only that line may differ from main.
+  const withoutCart = (text) => text.replace(/\s*\$\{cartButton\(b\)\}/g, "");
   assert.strictEqual(
-    sliceBetween(shopJs, "function favoriteCard(b){", "function renderFavoritesPage(){"),
-    sliceBetween(mainShop, "function favoriteCard(b){", "function renderFavoritesPage(){")
+    withoutCart(sliceBetween(shopJs, "function favoriteCard(b){", "function renderFavoritesPage(){")),
+    withoutCart(sliceBetween(mainShop, "function favoriteCard(b){", "function renderFavoritesPage(){"))
   );
+  assert.doesNotMatch(sliceBetween(shopJs, "function favoriteCard(b){", "function renderFavoritesPage(){"), /cartButton\(b\)/);
   const home = sliceBetween(shopJs, "function homeFeatureCard(b){", "let homeFeaturedRequestId=0;");
-  assert.match(home, /cartButton\(b,"🛒 سېۋەتكە","add-to-cart home-feature-cart"\)/);
+  assert.match(home, /cartButton\(b,"سېۋەتكە","add-to-cart home-feature-cart"\)/);
   const listing = sliceBetween(shopJs, "function bookCardMarkup(b,variant=\"listing\",coverOpts={}){", "function searchResultCard(b){");
   assert.match(listing, />تەپسىلات<\/a>/);
   assert.match(listing, /SERIES_CARD_DETAIL/);
@@ -155,7 +158,7 @@ test("favorite cards stay unchanged and ordinary actions remain", () => {
   assert.match(giftCard, /ھەقسىز قەغەز سوۋغا/);
   assert.doesNotMatch(giftCard, /home-carousel-price|data-cart-id/);
   const carouselCard = sliceBetween(shopJs, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
-  assert.match(carouselCard, /cartButton\(b,"🛒 سېۋەتكە","home-carousel-cart add-to-cart"\)/);
+  assert.match(carouselCard, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
   const compact = fs.readFileSync(path.join(root, "premium-ux.js"), "utf8");
   const compactSlice = compactCardSlice(compact);
   assert.match(compactSlice, /data-cover-src="\$\{src\}"/);

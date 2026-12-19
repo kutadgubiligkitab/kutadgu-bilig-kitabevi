@@ -12,7 +12,7 @@
 
         const buttons = document.querySelectorAll(".theme-toggle, .theme-button");
         buttons.forEach(function (button) {
-            button.textContent = isDark ? "☀️" : "🌙";
+            button.textContent = isDark ? "" : "";
             button.setAttribute(
                 "aria-label",
                 isDark ? "كۈندۈز ھالىتىگە ئۆتۈش" : "كېچە ھالىتىگە ئۆتۈش"

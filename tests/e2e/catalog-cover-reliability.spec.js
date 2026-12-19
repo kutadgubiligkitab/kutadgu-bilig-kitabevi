@@ -266,7 +266,7 @@ test("failed metadata refresh keeps a decoded server cover and does not offer pu
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator(".book-cover-unavailable")).toHaveCount(0);
-  await expect(page.locator(".add-to-cart, .detail-main-cart")).toHaveCount(0);
+  await expect(page.locator(".add-to-cart, #ktAddCart")).toHaveCount(0);
   await expect(page.locator("[data-detail-boot]")).toHaveAttribute("data-detail-boot", "unavailable");
   await shot(page, "ssr-cover-kept");
 });
@@ -502,10 +502,10 @@ test("confirmed hidden detail removes the cover and does not keep a buy button",
   await page.goto("/book/91001", { waitUntil: "domcontentloaded" });
   await expect(page.locator("h1")).toHaveText("بۇ كىتاب ھازىرچە تەمىنلەنمەيدۇ.");
   await expect(page.locator(".book-cover-box img")).toHaveCount(0);
-  await expect(page.locator(".add-to-cart, .detail-main-cart")).toHaveCount(0);
+  await expect(page.locator(".add-to-cart, #ktAddCart")).toHaveCount(0);
   await page.waitForTimeout(1600);
   await expect(page.locator(".book-cover-box img")).toHaveCount(0);
-  await expect(page.locator(".add-to-cart, .detail-main-cart")).toHaveCount(0);
+  await expect(page.locator(".add-to-cart, #ktAddCart")).toHaveCount(0);
   await shot(page, "hidden-book");
 });
 

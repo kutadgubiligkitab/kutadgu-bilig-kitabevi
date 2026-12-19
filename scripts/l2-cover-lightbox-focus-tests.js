@@ -35,7 +35,7 @@ test("lightbox keeps existing dialog markup and navigation/close wiring", () => 
   assert.match(lightboxSrc, /cover-zoom-close/);
   assert.match(lightboxSrc, /cover-zoom-prev/);
   assert.match(lightboxSrc, /cover-zoom-next/);
-  assert.match(lightboxSrc, /closeBtn\.textContent="✕"/);
+  assert.match(lightboxSrc, /closeBtn\.textContent="×"/); // plain multiplication sign, not the ✕ dingbat
   assert.match(lightboxSrc, /if\(e\.key==="Escape"\)\{close\(\);return\}/);
   assert.match(lightboxSrc, /e\.key==="ArrowLeft"\|\|e\.key==="ArrowRight"/);
   assert.match(lightboxSrc, /overlay\.onclick=e=>\{if\(e\.target===overlay\)close\(\)\}/);
@@ -75,10 +75,22 @@ function el(tag) {
     listeners: {},
     onclick: null,
     classList: {
-      add(name) {
-        const parts = String(node.className || "").split(/\s+/).filter(Boolean);
-        if (!parts.includes(name)) parts.push(name);
+      list() { return String(node.className || "").split(/\s+/).filter(Boolean); },
+      contains(name) { return this.list().includes(name); },
+      add(...names) {
+        const parts = this.list();
+        names.forEach((name) => { if (!parts.includes(name)) parts.push(name); });
         node.className = parts.join(" ");
+      },
+      remove(...names) {
+        node.className = this.list().filter((name) => !names.includes(name)).join(" ");
+      },
+      toggle(name, force) {
+        const has = this.contains(name);
+        const want = force === undefined ? !has : !!force;
+        if (want && !has) this.add(name);
+        if (!want && has) this.remove(name);
+        return want;
       }
     },
     setAttribute(name, value) { this.attrs[name] = String(value); },
@@ -214,7 +226,7 @@ test("Enter and Space on the cover IMG open the existing lightbox; Space prevent
   loadApi(doc).setupCoverZoom({});
   fireImgKey(img, "Enter");
   assert.ok(overlayOf(doc.body));
-  assert.strictEqual(child(overlayOf(doc.body), "cover-zoom-close").textContent, "✕");
+  assert.strictEqual(child(overlayOf(doc.body), "cover-zoom-close").textContent, "×");
   fireDocKey(doc, "Escape");
   assert.strictEqual(overlayOf(doc.body), undefined);
 

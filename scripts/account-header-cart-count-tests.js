@@ -111,7 +111,8 @@ function badgeApi({ owner, cart, sessionUser, liveUser, sessionBootDone, expires
 
 test("account.html does not load shop.js and member owns the safe badge", () => {
   assert.doesNotMatch(accountHtml, /shop\.js/);
-  assert.match(accountHtml, /public-header\.js/);
+  // The redesigned account page uses the static kt-header with kt-header-badges.js (same owner rule as shop.js).
+  assert.match(accountHtml, /kt-header-badges\.js/);
   assert.match(accountHtml, /member\.js\?v=35/);
   assert.match(member, /function shopOwnerAllowsLocalDisplay\(owner,uid\)\{/);
   assert.match(member, /function identityBootstrapPending\(\)\{/);

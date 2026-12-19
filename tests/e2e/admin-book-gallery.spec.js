@@ -265,12 +265,13 @@ test.describe("storefront still uses image_url only for cards and empty gallery 
         body: JSON.stringify([book])
       });
     });
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    /* Redesign: the category listing is the catalog page (#catList). The old category route now redirects to it. */
+    await page.goto("/books?category=romanlar.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
-    const grid = page.locator('.books-grid[data-catalog-source="romanlar.html"]');
-    const card = grid.locator('[data-live-book-id="91001"]');
+    const grid = page.locator("#catList");
+    const card = grid.locator("a.kt-cover[href*='91001']");
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(grid.locator(".book-card:not(.is-skeleton)")).toHaveCount(1);
+    await expect(grid.locator(".kt-cover-item")).toHaveCount(1);
     const src = await card.locator("img").first().getAttribute("src");
     expect(src).toContain("kutadgu-logo.png");
     expect(src).not.toContain("hero-brand-logo.png");

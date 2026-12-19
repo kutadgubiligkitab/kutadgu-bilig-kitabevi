@@ -337,7 +337,7 @@
       return { mounted: false, visible: false, fetchCalls: 0 };
     }
 
-    var input = doc.getElementById("searchInput");
+    var input = doc.getElementById("searchInput") || doc.getElementById("ktSearch");
     var aiBtn = doc.getElementById("aiSearchButton");
     var aiBox = doc.getElementById("aiSearchResults");
     var normalBox = doc.getElementById("searchResults");

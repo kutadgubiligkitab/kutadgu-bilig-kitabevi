@@ -1,0 +1,144 @@
+/* AI search on the redesigned homepage. Uses kt-home.css tokens only.
+   Results are plain shelf-style rows: no card boxes, no counts, no emoji. */
+
+.kt-ai-search {
+  width: 100%;
+  max-width: 1440px;
+  margin: 18px auto 0;
+  padding: 0 36px;
+  box-sizing: border-box;
+}
+
+.kt-ai-search [hidden] { display: none !important; }
+
+.kt-ai-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--lapis-rgb) / 0.4);
+  background: var(--cream);
+  color: var(--lapis);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+}
+.kt-ai-button:hover,
+.kt-ai-button:focus-visible {
+  background: rgb(var(--lapis-rgb) / 0.08);
+  outline: none;
+}
+.kt-ai-button:focus-visible { box-shadow: 0 0 0 3px rgba(31, 58, 95, 0.18); }
+.kt-ai-button:disabled { opacity: 0.6; cursor: progress; }
+
+.kt-ai-results { margin-top: 18px; }
+
+.ai-search-heading {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ai-search-message {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.ai-search-message.is-error { color: var(--ink); font-weight: 700; }
+
+.ai-search-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+}
+
+.ai-search-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ai-search-cover {
+  position: relative;
+  flex: 0 0 72px;
+  width: 72px;
+  aspect-ratio: 1 / 1.45;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: var(--cover-shadow);
+  background: var(--cream);
+}
+.ai-search-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.ai-search-cover-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--cover-edge);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.ai-search-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-search-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ai-search-title:hover,
+.ai-search-title:focus-visible { color: var(--lapis); }
+
+.ai-search-author,
+.ai-search-category,
+.ai-search-meta {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.ai-search-show-more {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  margin-top: 18px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--lapis-rgb) / 0.4);
+  background: var(--cream);
+  color: var(--lapis);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-search-show-more:hover,
+.ai-search-show-more:focus-visible { background: rgb(var(--lapis-rgb) / 0.08); outline: none; }
+
+@media (max-width: 768px) {
+  .kt-ai-search { padding: 0 16px; }
+  .ai-search-list { grid-template-columns: minmax(0, 1fr); }
+}

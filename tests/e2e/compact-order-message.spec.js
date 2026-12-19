@@ -1,4 +1,6 @@
 const { test, expect } = require("./playwright-test");
+// The order text wraps amounts, the order number and the phone in LRI/PDI isolates; compare without them.
+const strip = (value) => String(value || "").replace(/[\u2066-\u2069]/g, "");
 const H = require("./helpers");
 const pins = require("../../scripts/ci-asset-pins");
 
@@ -96,19 +98,19 @@ test.describe("compact order message", () => {
     await page.locator("#prepareOrder").click();
     await expect(page.locator("#orderPreviewWrap")).toBeVisible();
     const preview = await page.locator("#orderPreview").innerText();
-    expect(preview).toContain(`1. ${LONG_TITLE} — 1 دانە · 153 ₺`);
-    expect(preview).toContain("2. ئاچىل — 2 دانە · 306 ₺");
-    expect(preview).toContain("3. يەنە بىر كىتاب — 2 دانە · 294 ₺");
-    expect(preview).toContain("4. كەسىرلىك كىتاب — 2 دانە · 824,20 ₺");
-    expect(preview).toContain("*جەمئىي كىتاب سانى: 7 — جەمئىي: 1.577,20 ₺*");
-    expect(preview).toContain("ئىسمى: Aygul Test");
-    expect(preview).toContain("تېلېفون: 0555 000 11 11");
-    expect(preview).toContain("شەھەر / رايون: Istanbul / Fatih");
-    expect(preview).toContain("ئادرېس: Test street 1, door 4");
-    expect(preview).toContain("يەتكۈزۈش: كارگو ئارقىلىق");
-    expect(preview).toContain("ئىزاھات: كەلگەندە تېلېفون قىلىڭ");
-    expect(preview).not.toContain("×");
-    const titleLine = preview.split("\n").find((line) => line.includes(LONG_TITLE));
+    expect(strip(preview)).toContain(`1. ${LONG_TITLE} — 1 دانە · 153 ₺`);
+    expect(strip(preview)).toContain("2. ئاچىل — 2 دانە · 306 ₺");
+    expect(strip(preview)).toContain("3. يەنە بىر كىتاب — 2 دانە · 294 ₺");
+    expect(strip(preview)).toContain("4. كەسىرلىك كىتاب — 2 دانە · 824,20 ₺");
+    expect(strip(preview)).toContain("*جەمئىي كىتاب سانى: 7 — جەمئىي: 1.577,20 ₺*");
+    expect(strip(preview)).toContain("ئىسمى: Aygul Test");
+    expect(strip(preview)).toContain("تېلېفون: +905550001111");
+    expect(strip(preview)).toContain("شەھەر / رايون: Istanbul / Fatih");
+    expect(strip(preview)).toContain("ئادرېس: Test street 1, door 4");
+    expect(strip(preview)).toContain("يەتكۈزۈش: كارگو ئارقىلىق");
+    expect(strip(preview)).toContain("ئىزاھات: كەلگەندە تېلېفون قىلىڭ");
+    expect(strip(preview)).not.toContain("×");
+    const titleLine = strip(preview).split("\n").find((line) => line.includes(LONG_TITLE));
     expect(titleLine.startsWith("1. ")).toBe(true);
     expect(titleLine.endsWith("153 ₺")).toBe(true);
     const orderNo = preview.match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/)[1];
@@ -157,9 +159,9 @@ test.describe("compact order message", () => {
     await page.locator("#customerNote").fill("   ", { force: true });
     await page.locator("#prepareOrder").click();
     const blank = await page.locator("#orderPreview").innerText();
-    expect(blank).not.toContain("ئىزاھات");
-    expect(blank).toContain("تېلېفون: 0555 000 11 11");
-    expect(blank).not.toContain(orderNo);
+    expect(strip(blank)).not.toContain("ئىزاھات");
+    expect(strip(blank)).toContain("تېلېفون: +905550001111");
+    expect(strip(blank)).not.toContain(orderNo);
 
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: width === 1280 ? 900 : 800 });
@@ -226,11 +228,11 @@ test.describe("compact order message", () => {
     await page.locator("#copyOrder").click();
     await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toContain("ئىسمى: -");
     const blank = await page.evaluate(() => navigator.clipboard.readText());
-    expect(blank).toContain(`1. ${LONG_TITLE} — 1 دانە · 153 ₺`);
-    expect(blank).toContain("تېلېفون: -");
-    expect(blank).toContain("ئادرېس: -");
-    expect(blank).toContain("يەتكۈزۈش: كارگو ئارقىلىق");
-    expect(blank).toContain("*جەمئىي كىتاب سانى: 7 — جەمئىي: 1.577,20 ₺*");
+    expect(strip(blank)).toContain(`1. ${LONG_TITLE} — 1 دانە · 153 ₺`);
+    expect(strip(blank)).toContain("تېلېفون: -");
+    expect(strip(blank)).toContain("ئادرېس: -");
+    expect(strip(blank)).toContain("يەتكۈزۈش: كارگو ئارقىلىق");
+    expect(strip(blank)).toContain("*جەمئىي كىتاب سانى: 7 — جەمئىي: 1.577,20 ₺*");
     const orderNo = blank.match(/KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/)[0];
     await page.locator("#copyOrder").click();
     await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toContain(`زاكاز نومۇرى: ${orderNo}`);
@@ -285,7 +287,7 @@ test.describe("compact order message", () => {
     expect(opened[1]).toMatch(/^https:\/\/wa\.me\/905368999888\?text=/);
     const sent = decodeURIComponent(opened[1].split("text=")[1]);
     expect(sent).toContain("ئىسمى: Aygul Test");
-    expect(sent).toContain("تېلېفون: 0555 000 11 11");
+    expect(sent).toContain("تېلېفون: +905550001111");
     expect(sent).toContain("ئادرېس: Test street 1, door 4");
     expect(sent).not.toContain("تېلېفون: -");
     expect(sent).not.toContain(orderNo);

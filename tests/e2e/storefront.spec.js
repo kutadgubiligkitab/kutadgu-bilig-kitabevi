@@ -41,7 +41,7 @@ test.describe("storefront smoke", () => {
     await H.openFresh(page, book.detailPath);
     const title = await H.waitForDetailTitle(page, book.title);
     expect(title.trim()).toBe(book.title);
-    await expect(page.locator(".detail-main-cart, .detail-unavailable-panel").first()).toBeVisible();
+    await expect(page.locator("#ktAddCart, .detail-unavailable-panel").first()).toBeVisible();
     expect(page.url()).toContain(`/book/${encodeURIComponent(book.id)}`);
     expect(page.url()).not.toContain("book.html");
   });

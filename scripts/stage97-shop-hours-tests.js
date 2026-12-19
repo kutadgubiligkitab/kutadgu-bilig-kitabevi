@@ -53,7 +53,8 @@ test("default hours match current Contact and JSON-LD fallback", () => {
   const display = Hours.formatContactHours(null);
   assert.match(display.hoursText, /دۈشەنبە–شەنبە\n08:30–20:00\nيەكشەنبە\n10:30–18:00/);
   assert.deepStrictEqual(Hours.formatOpeningHours(null), ["Mo-Sa 08:30-20:00", "Su 10:30-18:00"]);
-  assert.match(indexHtml, /دۈشەنبە–شەنبە\n<span dir="ltr">08:30–20:00<\/span>\nيەكشەنبە\n<span dir="ltr">10:30–18:00<\/span>/);
+  // The visible hours moved from the homepage to about.html (the redesigned homepage has no contact block).
+  assert.match(read("about.html"), /<small id="contactHoursText">دۈشەنبە–شەنبە 08:30–20:00<br>يەكشەنبە 10:30–18:00<\/small>/);
   assert.match(indexHtml, /"openingHours":\["Mo-Sa 08:30-20:00","Su 10:30-18:00"\]/);
   assert.match(cfg, /hours: "دۈشەنبە–شەنبە\\n08:30–20:00\\nيەكشەنبە\\n10:30–18:00"/);
 });
@@ -166,9 +167,9 @@ test("Contact and JSON-LD share the formatter; public overlay fail-open", () => 
   assert.deepStrictEqual(json, ["Mo-Sa 09:15-19:45", "Su 12:00-16:30"]);
   assert.ok(PublicHours.applyHours);
   assert.ok(PublicHours.loadHours);
-  assert.match(indexHtml, /store-hours-content\.js\?v=2/);
-  assert.match(indexHtml, /kutadgu-shop-hours\.js\?v=1/);
-  assert.match(indexHtml, /id="contactHoursText"/);
+  assert.match(read("about.html"), /\/store-hours-content\.js\?v=2/);
+  assert.match(read("about.html"), /kutadgu-shop-hours\.js\?v=1/);
+  assert.match(read("about.html"), /id="contactHoursText"/);
   assert.match(read("store-hours-content.js"), /store_shop_hours\?select=id,content/);
   assert.match(read("store-hours-content.js"), /openingHours/);
   assert.match(read("store-hours-content.js"), /res\.error\) return \{ ok: false \}/);

@@ -4,8 +4,10 @@
   pages so a 20k catalog never becomes one in-memory storefront payload.
 
   Deploy: Vercel rewrites /sitemap.xml → /api/sitemap-index and
-  /sitemap-books.xml → /api/sitemap-books. Static /sitemap-pages.xml is
-  the public page list. robots.txt points at the index URL.
+  /sitemap-books.xml → /api/sitemap-books and /sitemap-pages.xml →
+  /api/sitemap-pages. The pages list (storefront pages plus every
+  /books?category= URL with active books) is generated from current data.
+  robots.txt points at the index URL.
 */
 "use strict";
 
@@ -57,11 +59,11 @@ const PUBLIC_INFO_SLUGS = [
   "delete-account"
 ];
 
+// Category URLs are not static: they come from the current books data (see buildPagesSitemapXml).
+// The legacy /<category> routes redirect to /books?category=..., so they are never listed.
 const PUBLIC_PAGE_PATHS = [
   "/",
   "/books",
-  // Hidden/retired legacy categories retain their routes, but are not sitemap seeds.
-  ...CATEGORY_HUB_SLUGS.filter(slug => !["taamlar", "dastanlar", "adabiyat-roman"].includes(slug)).map(slug => `/${slug}`),
   ...PUBLIC_INFO_SLUGS.map(slug => `/${slug}`)
 ];
 
@@ -444,8 +446,38 @@ function appendManagedCategories(xml, categories) {
   return source.replace("</urlset>", block + "\n</urlset>");
 }
 
-async function buildPagesSitemapXml() {
-  return buildUrlsetXml(publicPageEntries());
+// Hidden or retired legacy categories keep their redirects, but are never sitemap seeds.
+const HIDDEN_CATEGORY_SLUGS = ["taamlar", "dastanlar", "adabiyat-roman"];
+
+// Every category that has at least one active book, as a crawlable catalog URL.
+async function fetchActiveCategorySources(fetchImpl) {
+  const sources = new Set();
+  for (let start = 0; ; start += FETCH_PAGE_SIZE) {
+    const page = await supabaseGet("books?select=source&is_active=eq.true&order=source.asc", start, start + FETCH_PAGE_SIZE - 1, fetchImpl || fetch);
+    (page.rows || []).forEach(row => {
+      const source = String(row && row.source || "").trim();
+      const slug = source.replace(/\.html$/, "");
+      if (/^[a-z0-9-]+\.html$/.test(source) && !HIDDEN_CATEGORY_SLUGS.includes(slug)) sources.add(source);
+    });
+    if (!page.rows || page.rows.length < FETCH_PAGE_SIZE) break;
+  }
+  return [...sources].sort();
+}
+
+function categoryCatalogLoc(source) {
+  return `${SITE_ORIGIN}/books?category=${encodeURIComponent(source)}`;
+}
+
+async function buildPagesSitemapXml(fetchImpl) {
+  let sources = [];
+  try {
+    sources = await fetchActiveCategorySources(fetchImpl);
+  } catch (err) {
+    // If the category query fails, the static pages still ship; the next request retries.
+    sources = [];
+  }
+  const entries = publicPageEntries().concat(sources.map(source => ({ loc: categoryCatalogLoc(source) })));
+  return buildUrlsetXml(entries);
 }
 
 async function groupedSitemapPages(fetchImpl) {
@@ -515,6 +547,8 @@ const api = {
   countActiveBooks,
   fetchActiveBookRows,
   buildPagesSitemapXml,
+  fetchActiveCategorySources,
+  categoryCatalogLoc,
   buildIndexSitemapXml,
   buildBooksSitemapXml
 };

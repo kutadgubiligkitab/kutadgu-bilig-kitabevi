@@ -60,11 +60,12 @@ test("RLS public window vs admin-all and settings public read", () => {
   assert.match(sql, /store_announcement_settings_update_admin/);
 });
 
-test("storefront fail-open, textContent only, mount inside header", () => {
+test("storefront fail-open, textContent only, mount directly after header", () => {
   assert.match(js, /el\.textContent = String\(message/);
   assert.match(js, /el\.textContent = msg/);
   assert.doesNotMatch(js, /innerHTML\s*=/);
-  assert.match(js, /header\.appendChild\(bar\)/);
+  assert.match(js, /header\.parentNode\.insertBefore\(bar, header\.nextSibling\)/);
+  assert.doesNotMatch(js, /header\.appendChild\(bar\)/);
   assert.doesNotMatch(js, /wrapHeader|site-top-stack/);
   assert.match(js, /if \(!res\.ok\) return \{ error: true/);
   assert.match(js, /credentials: "omit"/);
@@ -128,8 +129,10 @@ test("Admin card is separate from book CRUD with Uyghur labels", () => {
   assert.match(adminHtml, /id="announceSaveBtn"/);
   assert.match(adminHtml, /id="maintenanceToggleBtn"/);
   assert.match(adminHtml, /ئېلان بالدىقى/);
-  assert.match(adminHtml, /admin\.js\?v=86/);
-  assert.match(adminHtml, /admin\.css\?v=48/);
+  // Versioned asset pins are checked by scripts/ci-asset-pin-preflight.js (one pin per asset everywhere);
+  // this test only requires that the pins exist, so it does not break on every release.
+  assert.match(adminHtml, /admin\.js\?v=\d+/);
+  assert.match(adminHtml, /admin\.css\?v=\d+/);
   assert.match(adminJs, /from\("store_announcements"\)\.insert/);
   assert.match(adminJs, /from\("store_announcements"\)\.update/);
   assert.match(adminJs, /from\("store_announcements"\)\.delete/);

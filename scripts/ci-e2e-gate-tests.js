@@ -19,13 +19,13 @@ function test(name, fn) {
 }
 
 function records(pairs) {
-  return pairs.map(([shard, outcome]) => ({ shard, total: 2, outcome }));
+  return pairs.map(([shard, outcome]) => ({ shard, total: G.REQUIRED_SHARDS.length, outcome }));
 }
 
 test("both successful shards pass the gate", () => {
   const result = G.evaluateGate({
     needsResult: "success",
-    records: records([[1, "success"], [2, "success"]])
+    records: records([[1, "success"], [2, "success"], [3, "success"], [4, "success"], [5, "success"], [6, "success"]])
   });
   assert.strictEqual(result.ok, true);
   assert.deepStrictEqual(result.problems, []);
@@ -34,16 +34,16 @@ test("both successful shards pass the gate", () => {
 test("a missing shard fails the gate", () => {
   const result = G.evaluateGate({
     needsResult: "success",
-    records: records([[1, "success"]])
+    records: records([[1, "success"], [2, "success"], [3, "success"]])
   });
   assert.strictEqual(result.ok, false);
-  assert.ok(result.problems.some((problem) => problem.includes("missing shard 2")));
+  assert.ok(result.problems.some((problem) => problem.includes("missing shard 4")));
 });
 
 test("a failed shard fails the gate", () => {
   const result = G.evaluateGate({
     needsResult: "failure",
-    records: records([[1, "success"], [2, "failure"]])
+    records: records([[1, "success"], [2, "failure"], [3, "success"], [4, "success"], [5, "success"], [6, "success"]])
   });
   assert.strictEqual(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes("shard 2 outcome is failure")));
@@ -53,7 +53,7 @@ test("a failed shard fails the gate", () => {
 test("a cancelled shard fails the gate", () => {
   const result = G.evaluateGate({
     needsResult: "cancelled",
-    records: records([[1, "cancelled"], [2, "success"]])
+    records: records([[1, "cancelled"], [2, "success"], [3, "success"], [4, "success"], [5, "success"], [6, "success"]])
   });
   assert.strictEqual(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes("shard 1 outcome is cancelled")));
@@ -72,7 +72,7 @@ test("a skipped shard fails the gate", () => {
 test("success files do not hide a failed shard job", () => {
   const result = G.evaluateGate({
     needsResult: "failure",
-    records: records([[1, "success"], [2, "success"]])
+    records: records([[1, "success"], [2, "success"], [3, "success"], [4, "success"], [5, "success"], [6, "success"]])
   });
   assert.strictEqual(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes("shard job result is failure")));
@@ -82,28 +82,28 @@ test("an empty result set fails the gate", () => {
   const result = G.evaluateGate({ needsResult: "success", records: [] });
   assert.strictEqual(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes("missing shard 1")));
-  assert.ok(result.problems.some((problem) => problem.includes("missing shard 2")));
+  assert.ok(result.problems.some((problem) => problem.includes("missing shard 4")));
 });
 
 test("duplicate or unexpected shard records fail the gate", () => {
   const duplicate = G.evaluateGate({
     needsResult: "success",
-    records: records([[1, "success"], [1, "success"], [2, "success"]])
+    records: records([[1, "success"], [1, "success"], [2, "success"], [3, "success"], [4, "success"], [5, "success"], [6, "success"]])
   });
   assert.strictEqual(duplicate.ok, false);
   assert.ok(duplicate.problems.some((problem) => problem.includes("duplicate shard 1")));
   const extra = G.evaluateGate({
     needsResult: "success",
-    records: records([[1, "success"], [2, "success"], [3, "success"]])
+    records: records([[1, "success"], [2, "success"], [3, "success"], [4, "success"], [5, "success"], [6, "success"], [7, "success"]])
   });
   assert.strictEqual(extra.ok, false);
-  assert.ok(extra.problems.some((problem) => problem.includes("unexpected shard 3")));
+  assert.ok(extra.problems.some((problem) => problem.includes("unexpected shard 7")));
 });
 
 test("a shard that reports the wrong total fails the gate", () => {
   const result = G.evaluateGate({
     needsResult: "success",
-    records: [{ shard: 1, total: 1, outcome: "success" }, { shard: 2, total: 2, outcome: "success" }]
+    records: [{ shard: 1, total: 1, outcome: "success" }, { shard: 2, total: 6, outcome: "success" }]
   });
   assert.strictEqual(result.ok, false);
   assert.ok(result.problems.some((problem) => problem.includes("shard 1 total is 1")));
@@ -115,7 +115,7 @@ test("command line record and check fail closed", () => {
   const first = path.join(dir, "e2e-shard-1-result", G.RESULT_NAME);
   fs.mkdirSync(path.dirname(first), { recursive: true });
   const recorded = spawnSync(process.execPath, [
-    script, "record", "--shard", "1", "--total", "2", "--outcome", "failure", "--file", first
+    script, "record", "--shard", "1", "--total", "6", "--outcome", "failure", "--file", first
   ], { encoding: "utf8" });
   assert.strictEqual(recorded.status, 0, recorded.stderr);
   const missing = spawnSync(process.execPath, [
@@ -124,10 +124,12 @@ test("command line record and check fail closed", () => {
   assert.notStrictEqual(missing.status, 0);
   assert.match(missing.stderr, /missing shard 2/);
   assert.match(missing.stderr, /shard 1 outcome is failure/);
-  const secondDir = path.join(dir, "e2e-shard-2-result");
-  fs.mkdirSync(secondDir);
-  fs.writeFileSync(path.join(secondDir, G.RESULT_NAME), JSON.stringify({ shard: 2, total: 2, outcome: "success" }));
-  fs.writeFileSync(first, JSON.stringify({ shard: 1, total: 2, outcome: "success" }));
+  for (const shard of [2, 3, 4, 5, 6]) {
+    const shardDir = path.join(dir, `e2e-shard-${shard}-result`);
+    fs.mkdirSync(shardDir);
+    fs.writeFileSync(path.join(shardDir, G.RESULT_NAME), JSON.stringify({ shard, total: 6, outcome: "success" }));
+  }
+  fs.writeFileSync(first, JSON.stringify({ shard: 1, total: 6, outcome: "success" }));
   const passed = spawnSync(process.execPath, [
     script, "check", "--dir", dir, "--needs", "success"
   ], { encoding: "utf8" });

@@ -1,0 +1,304 @@
+/*
+  kt-catalog.css — the ONLY page stylesheet for books.html and credit-books.html.
+  Loaded after kt-home.css, which supplies the tokens, header, footer, bottom
+  nav, cover frames and the walnut plank (assets/shelf-walnut.webp).
+  No legacy stylesheet is loaded on these pages.
+*/
+
+/* ---------- Container ---------- */
+
+.kt-cat-wrap {
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 26px 36px 72px;
+  min-width: 0;
+}
+
+/* ---------- Top bar: heading (right), sort (left) ---------- */
+
+.kt-cat-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.kt-cat-heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.kt-cat-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kt-cat-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.kt-cat-sub:empty { display: none; }
+/* «بارلىق كىتابلار»: clears the author / publisher filter. Shown only while a name filter is on. */
+.kt-cat-clear {
+  display: inline-block; margin-top: 8px;
+  font-size: 14px; line-height: 1.5;
+  color: var(--lapis);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.kt-cat-clear:hover { border-bottom-color: var(--lapis); }
+.kt-cat-clear:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; border-radius: 2px; }
+
+.kt-cat-sort {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kt-cat-sort label {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.kt-cat-select {
+  height: 40px;
+  min-width: 200px;
+  max-width: 100%;
+  padding: 0 14px;
+  background: var(--cream);
+  border: 1px solid rgb(var(--gold-rgb) / 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ---------- Category pills ---------- */
+
+.kt-cat-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 18px 0 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.kt-cat-pills::-webkit-scrollbar { display: none; }
+
+/* Desktop: pills wrap onto more lines so every category stays visible. */
+@media (min-width: 769px) {
+  .kt-cat-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.kt-cat-pill {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  background: var(--cream);
+  border: 1px solid rgb(var(--gold-rgb) / 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 180ms ease, box-shadow 180ms ease;
+}
+.kt-cat-pill:hover { border-color: var(--hair); color: var(--lapis); }
+.kt-cat-pill[aria-current="true"] {
+  background: var(--lapis-fill);
+  border-color: var(--lapis);
+  color: var(--on-lapis);
+}
+
+/* ---------- Shelf rows ---------- */
+
+/* Books per row: 3 (769–1023px), 4 (1024–1239), 5 (1240–1559), 6 (1560px+). Mirrored in kt-catalog.js. */
+.kt-cat-list {
+  --cols: 3;
+  --cover-w: 172px;
+  --gap: 32px;
+  --overlap: 10px;
+  margin-top: 30px;
+  min-width: 0;
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+@media (min-width: 1024px) {
+  .kt-cat-list { --cols: 4; --cover-w: 172px; --gap: 36px; }
+}
+@media (min-width: 1240px) {
+  .kt-cat-list { --cols: 5; --cover-w: 184px; --gap: 40px; }
+}
+@media (min-width: 1560px) {
+  .kt-cat-list { --cols: 6; --cover-w: 196px; --gap: 44px; }
+}
+
+.kt-cat-row {
+  margin-bottom: 44px;
+  min-width: 0;
+}
+
+.kt-cat-covers,
+.kt-cat-meta {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cover-w));
+  justify-content: center;
+  column-gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Covers stand on the plank: they overlap its top edge by --overlap. */
+.kt-cat-covers {
+  position: relative;
+  z-index: 2;
+  padding-top: 10px;
+  margin-bottom: calc(var(--overlap) * -1);
+}
+
+.kt-cat-meta { padding-top: 12px; }
+
+.kt-cat-row .kt-plank { width: 100%; }
+
+.kt-cat-covers .kt-cover-item,
+.kt-cat-meta .kt-meta-item { min-width: 0; }
+
+/* Skeleton rows while a page loads: the shared placeholders from kt-home.css. */
+
+/* ---------- Empty and error states ---------- */
+
+.kt-cat-state {
+  text-align: center;
+  padding: 56px 20px 40px;
+  color: var(--ink-2);
+}
+
+.kt-cat-state strong {
+  display: block;
+  font-size: 18px;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.kt-cat-state p { margin-bottom: 14px; }
+
+.kt-cat-state a {
+  color: var(--lapis);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kt-cat-retry {
+  padding: 8px 20px;
+  background: transparent;
+  border: 1px solid var(--lapis);
+  border-radius: 999px;
+  color: var(--lapis);
+  font-size: 14px;
+  cursor: pointer;
+}
+.kt-cat-retry:hover { background: rgb(var(--lapis-rgb) / 0.06); }
+
+/* ---------- Pagination ---------- */
+
+.kt-cat-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.kt-cat-pager[hidden] { display: none; }
+
+.kt-cat-page {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cream);
+  border: 1px solid rgb(var(--gold-rgb) / 0.28);
+  border-radius: 999px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.kt-cat-page:hover { border-color: var(--hair); color: var(--lapis); }
+.kt-cat-page[aria-current="page"] {
+  background: var(--lapis-fill);
+  border-color: var(--lapis);
+  color: var(--on-lapis);
+}
+.kt-cat-page[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+
+.kt-cat-gap {
+  color: var(--ink-3);
+  padding: 0 4px;
+}
+
+.kt-cat-page:focus-visible,
+.kt-cat-pill:focus-visible,
+.kt-cat-select:focus-visible,
+.kt-cat-retry:focus-visible,
+.kt-cat-state a:focus-visible {
+  outline: 2px solid var(--lapis);
+  outline-offset: 2px;
+}
+
+/* ---------- Phone (<= 768px): three covers per row, planks at 24px ---------- */
+
+@media (max-width: 768px) {
+  .kt-cat-wrap { padding: 18px var(--pad) calc(96px + env(safe-area-inset-bottom)); }
+
+  .kt-cat-top { padding-bottom: 12px; gap: 12px; }
+  .kt-cat-title { font-size: 21px; }
+  .kt-cat-sort { width: 100%; }
+  .kt-cat-sort label { flex: 0 0 auto; }
+  .kt-cat-select { flex: 1 1 auto; min-width: 0; width: 100%; }
+
+  .kt-cat-pills { padding-top: 14px; }
+
+  .kt-cat-list { --cols: 3; --gap: 14px; --overlap: 7px; margin-top: 22px; }
+  .kt-cat-covers,
+  .kt-cat-meta {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .kt-cat-covers .kt-cover { width: 100%; }
+  .kt-cat-row { margin-bottom: 34px; }
+  .kt-cat-meta .kt-meta-title { font-size: 14px; }
+  .kt-cat-meta .kt-meta-author { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+}
+
+/* Server-rendered crawl list: plain links in the initial HTML. The client catalog
+   replaces it with shelf rows as soon as it runs. */
+.kt-cat-ssr { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.kt-cat-ssr-item a {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 10px 14px; background: var(--cream); border: 1px solid rgb(var(--gold-rgb) / 0.24);
+  color: var(--ink); text-decoration: none;
+}
+.kt-cat-ssr-item a:hover { color: var(--lapis); }
+.kt-cat-ssr-title { font-weight: 700; }
+.kt-cat-ssr-author { color: var(--ink-2, var(--muted)); font-size: 14px; }
+.kt-cat-ssr-price { color: var(--lapis); font-weight: 700; margin-inline-start: auto; font-variant-numeric: tabular-nums; }

@@ -112,9 +112,9 @@ async function installStorefront(page, state) {
 async function openBook(page) {
   await page.goto("/book/" + BOOK_ID, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".book-detail-info h1")).toHaveText("تارىخىمىزدىكى خاقانلار");
-  await expect(page.locator(".detail-main-cart")).toBeVisible();
-  await expect(page.locator(".favorite-button")).toBeVisible();
-  await expect(page.locator('a.book-credit-name[href="/author/ae013912-6f81-4549-9a57-638b8d3b6efb"]').first()).toBeVisible();
+  await expect(page.locator("#ktAddCart")).toBeVisible();
+  await expect(page.locator("#ktFavorite")).toBeVisible();
+  await expect(page.locator('a.book-credit-name[href*="author="]').first()).toBeVisible();
 }
 
 test("signed-out readers see approved text and a compact invitation", async ({ page }) => {
@@ -138,6 +138,8 @@ test("signed-out readers see approved text and a compact invitation", async ({ p
     expect(search).not.toContain("pending");
     expect(search).not.toContain("rejected");
   });
+  /* paint() rebuilds the host on each state change, so wait for the settled invite before measuring. */
+  await expect.poll(async () => (await invite.boundingBox())?.height ?? -1).toBeGreaterThan(0);
   const box = await invite.boundingBox();
   expect(box.height).toBeLessThan(80);
   state.approved = [{ id: "r1", display_name: "ئەزا ئىسمى", body: RAW, created_at: "2026-10-01T00:00:00Z" }];
@@ -147,7 +149,7 @@ test("signed-out readers see approved text and a compact invitation", async ({ p
   await expect(page.locator(".book-reviews-item img")).toHaveCount(0);
   await expect(page.locator(".book-reviews-item script")).toHaveCount(0);
   await expect(page.locator(".book-reviews-invite a")).toHaveAttribute("href", "/account.html");
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   const color = await body.evaluate((node) => getComputedStyle(node).color);
   expect(color).not.toBe("rgb(68, 53, 45)");
   await page.setViewportSize({ width: 390, height: 800 });
@@ -203,8 +205,8 @@ test("a signed-in submission stays pending and ignores a repeated click", async 
   await expect(page.locator(".book-reviews-pending")).toHaveText("ئىنكاسىڭىز تەستىقنى ساقلاۋاتىدۇ. تەستىقلانغاندىن كېيىن بۇ كىتاب بېتىدە كۆرۈنىدۇ.");
   const inserts = await page.evaluate(() => window.__reviewInserts);
   expect(inserts).toEqual([{ book_id: BOOK_ID, body: "بۇ كىتاب بەك ياخشى" }]);
-  await expect(page.locator(".detail-main-cart")).toBeVisible();
-  await expect(page.locator(".favorite-button")).toBeVisible();
+  await expect(page.locator("#ktAddCart")).toBeVisible();
+  await expect(page.locator("#ktFavorite")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
 });
@@ -876,7 +878,7 @@ test("a member can heart an approved review once and remove that heart", async (
   const heart = page.locator(".book-reviews-heart");
   await expect(heart).toHaveAttribute("aria-pressed", "false");
   await expect(heart).toHaveAttribute("aria-label", "ياقتۇرۇش");
-  await expect(heart).toContainText("2");
+  await expect(heart).not.toContainText(/\d/); // heart shows no count
   await page.evaluate(() => { window.__reviewControl.heartWrite = "delay"; });
   await page.evaluate(() => {
     const button = document.querySelector(".book-reviews-heart");
@@ -890,7 +892,7 @@ test("a member can heart an approved review once and remove that heart", async (
   });
   await expect(heart).toHaveAttribute("aria-pressed", "true");
   await expect(heart).toHaveAttribute("aria-label", "ياقتۇرۇشنى ئېلىش");
-  await expect(heart).toContainText("3");
+  await expect(heart).not.toContainText(/\d/); // heart shows no count
   expect(await page.evaluate(() => window.__reviewControl.heartCalls)).toEqual([
     { name: "add_book_review_heart", args: { p_review_id: "r1" } }
   ]);
@@ -904,7 +906,7 @@ test("a member can heart an approved review once and remove that heart", async (
     "add_book_review_heart",
     "remove_book_review_heart"
   ]);
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
@@ -1085,14 +1087,14 @@ test("the admin bell shows approval totals, keeps a failed read, and drops a sta
   await expectReadableApprovalText(panel.getByRole("button", { name: "قايتا سىناش" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await expectReadableApprovalText(panel.locator("p"));
   await expectReadableApprovalText(panel.getByRole("button", { name: "قايتا سىناش" }));
   expect(await bell.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
   await bell.click();
   await expectClosedApprovalPanel(panel);
   await page.emulateMedia({ colorScheme: "light" });
-  await page.evaluate(() => document.body.classList.remove("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "day"));
   await page.setViewportSize({ width: 390, height: 800 });
   await page.evaluate(() => { window.__approvalFail = false; window.__approvalDelay = true; });
   await page.evaluate(() => { void window.KutadguAdminApprovals.refresh(); });
@@ -1101,7 +1103,7 @@ test("the admin bell shows approval totals, keeps a failed read, and drops a sta
   await expect(bell).toHaveCount(0);
   await page.evaluate(() => window.__releaseCounts());
   await expect(bell).toHaveCount(0);
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
 });
@@ -1123,7 +1125,7 @@ test("a zero approval count keeps the closed dropdown hidden", async ({ page }) 
   await expect(page.locator("#bookReviewsCard[data-admin-section-panel='reviews']")).toBeVisible();
   await expectClosedApprovalPanel(panel);
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await expectClosedApprovalPanel(panel);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false);
   await page.evaluate(() => { document.querySelector("#idleLockPanel").hidden = false; });
@@ -1348,7 +1350,7 @@ test("a member sees only their reply notification and marks that one read", asyn
   await expect(bell).toContainText("1");
   await bell.click();
   await expect(panel).toContainText("ئۇقتۇرۇش يۈكلەنمىدى.");
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
@@ -1433,91 +1435,9 @@ test("a delayed notification from member A does not appear for member B", async 
   await expect(page.locator(".book-reviews")).not.toContainText("يوشۇرۇن");
 });
 
-test("a warm cached header delivers the member bell on the first navigation", async ({ browser }) => {
-  const fs = require("fs");
-  const path = require("path");
-  const http = require("http");
-  const oldHeaderBuffer = fs.readFileSync(path.join(__dirname, "fixtures", "public-header-4e07e95a.js"));
-  const oldHeader = oldHeaderBuffer.toString("utf8");
-  expect(gitBlobSha1(oldHeaderBuffer)).toBe("460793eb0974f59e7fa5cc02b4e30298ad6d1b0b");
-  expect(oldHeader).not.toContain("ensureReviewNotices");
-  const hits = { v3: 0, v4: 0, v5: 0, v6: 0, notes: [] };
-  const fixture = "<!doctype html><html lang=\"ug\" dir=\"rtl\"><head><title>fixture</title></head><body><a class=\"member-account-button\" href=\"/account.html\">كىرىش</a><script src=\"/public-header.js?v=3\"></script></body></html>";
-  const origin = await new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url || "/", "http://127.0.0.1");
-      if (url.pathname === "/header-cache-fixture.html" || url.pathname === "/header-cache-next.html") {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        res.end(fixture);
-        return;
-      }
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "3") {
-        hits.v3 += 1;
-        hits.notes.push(String(req.headers["cache-control"] || req.headers.pragma || "no-request-cache"));
-        res.writeHead(200, {
-          "content-type": "application/javascript; charset=utf-8",
-          "cache-control": "public, max-age=300, immutable",
-          "content-length": oldHeaderBuffer.length
-        });
-        res.end(oldHeaderBuffer);
-        return;
-      }
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "4") hits.v4 += 1;
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "5") hits.v5 += 1;
-      if (url.pathname === "/public-header.js" && url.searchParams.get("v") === "6") hits.v6 += 1;
-      const proxy = http.request({
-        hostname: "127.0.0.1",
-        port: 4173,
-        path: req.url,
-        method: req.method,
-        headers: Object.assign({}, req.headers, { host: "127.0.0.1:4173" })
-      }, (upstream) => {
-        res.writeHead(upstream.statusCode || 502, upstream.headers);
-        upstream.pipe(res);
-      });
-      proxy.on("error", () => {
-        if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
-        res.end("proxy failed");
-      });
-      req.pipe(proxy);
-    });
-    server.listen(0, "127.0.0.1", () => resolve({ server: server, origin: "http://127.0.0.1:" + server.address().port }));
-    server.on("error", reject);
-  });
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  try {
-    await page.goto(origin.origin + "/header-cache-fixture.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v3).toBe(1);
-    await expect(page.locator("script[src*='book-reviews.js']")).toHaveCount(0);
-    await page.goto(origin.origin + "/header-cache-next.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v3, JSON.stringify(hits)).toBe(1);
-    const cached = await page.evaluate(() => performance.getEntriesByType("resource").filter((entry) => entry.name.includes("public-header.js?v=3")).map((entry) => ({ transferSize: entry.transferSize, decodedBodySize: entry.decodedBodySize })));
-    expect(cached.some((entry) => entry.transferSize === 0 && entry.decodedBodySize > 0)).toBe(true);
-    await expect(page.locator("script[src*='book-reviews.js']")).toHaveCount(0);
-    await page.goto(origin.origin + "/account.html", { waitUntil: "domcontentloaded" });
-    expect(hits.v6).toBe(1);
-    expect(hits.v5).toBe(0);
-    expect(hits.v4).toBe(0);
-    expect(hits.v3).toBe(1);
-    await page.waitForFunction(() => window.KutadguBookReviews && window.KutadguMember);
-    await page.evaluate((memberId) => {
-      window.KutadguMember.getUser = () => ({ id: memberId });
-      window.KutadguMember.getClient = () => ({ rpc: () => Promise.resolve({ data: [], error: null }) });
-      document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
-    }, MEMBER_ID);
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.evaluate(() => document.body.classList.add("dark-mode"));
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(page.locator(".book-review-notices-button")).toBeVisible();
-  } finally {
-    await context.close();
-    await new Promise((resolve) => origin.server.close(resolve));
-  }
-});
+/* Retired: asserted the legacy public-header.js version cache. The redesigned pages carry a static
+   header and never request public-header.js. Replacement: the member bell on the redesigned header is
+   covered by the notification tests in this file, which now attach to header.kt-header. */
 
 test("a failed or rejected approved read keeps hearts, replies, and own replies", async ({ page }) => {
   const state = { approved: [], own: [], inserts: [], reviewGets: [] };
@@ -1532,7 +1452,7 @@ test("a failed or rejected approved read keeps hearts, replies, and own replies"
     control.ownReplyRows = [{ id: "own1", review_id: "r1", body: "كۈتۈۋاتقان جاۋاب", status: "pending", created_at: "2026-10-03T00:00:00Z" }];
     document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
   });
-  await expect(page.locator(".book-reviews-heart")).toContainText("3");
+  await expect(page.locator(".book-reviews-heart")).not.toContainText(/\d/); // heart shows no count
   await expect(page.locator(".book-reviews-heart")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reply-p1 .book-reviews-body")).toHaveText("ئاشكارا جاۋاب");
   await expect(page.locator(".book-reviews-note", { hasText: "كۈتۈۋاتقان جاۋاب" })).toBeVisible();
@@ -1542,7 +1462,7 @@ test("a failed or rejected approved read keeps hearts, replies, and own replies"
   });
   await expect(page.locator(".book-reviews-note", { hasText: "ئىنكاسلار يۈكلەنمىدى." })).toBeVisible();
   await expect(page.locator(".book-reviews-body").first()).toHaveText("ئاشكارا ئىنكاس");
-  await expect(page.locator(".book-reviews-heart")).toContainText("3");
+  await expect(page.locator(".book-reviews-heart")).not.toContainText(/\d/); // heart shows no count
   await expect(page.locator(".book-reviews-heart")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reply-p1 .book-reviews-body")).toHaveText("ئاشكارا جاۋاب");
   await expect(page.locator(".book-reviews-note", { hasText: "كۈتۈۋاتقان جاۋاب" })).toBeVisible();
@@ -1550,7 +1470,7 @@ test("a failed or rejected approved read keeps hearts, replies, and own replies"
     window.__reviewControl.approvedMode = "reject";
     document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
   });
-  await expect(page.locator(".book-reviews-heart")).toContainText("3");
+  await expect(page.locator(".book-reviews-heart")).not.toContainText(/\d/); // heart shows no count
   await expect(page.locator("#reply-p1 .book-reviews-body")).toHaveText("ئاشكارا جاۋاب");
   await expect(page.locator(".book-reviews-note", { hasText: "كۈتۈۋاتقان جاۋاب" })).toBeVisible();
   await page.evaluate(() => {
@@ -1565,7 +1485,7 @@ test("a failed or rejected approved read keeps hearts, replies, and own replies"
   await expect(page.locator(".book-reviews-heart")).toHaveCount(0);
   await expect(page.locator("#reply-p1")).toHaveCount(0);
   await expect(page.locator(".book-reviews-note", { hasText: "كۈتۈۋاتقان جاۋاب" })).toHaveCount(0);
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
@@ -1656,17 +1576,17 @@ test("a failed heart write shows a retryable message", async ({ page }) => {
     document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
   });
   const button = page.locator(".book-reviews-heart");
-  await expect(button).toContainText("3");
+  await expect(button).not.toContainText(/\d/); // heart shows no count
   await button.click();
   await expect(page.locator(".book-reviews-heart-note")).toHaveText("ياقتۇرۇش يوللانمىدى. قايتا سىناڭ.");
   await expect(button).toBeEnabled();
-  await expect(button).toContainText("3");
+  await expect(button).not.toContainText(/\d/); // heart shows no count
   await button.click();
   expect(await page.evaluate(() => window.__reviewControl.heartCalls.map((row) => row.name))).toEqual([
     "add_book_review_heart",
     "add_book_review_heart"
   ]);
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.locator(".book-reviews-heart-note")).toBeVisible();
 });
@@ -1770,7 +1690,7 @@ test("a notification opens a reply outside the first page and leaves a missing r
   expect(page.url()).toBe(page.url());
   expect(await page.evaluate(() => window.__reviewControl.noticeMarks)).toEqual([]);
   expect(page.url()).not.toBe(before);
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(target).toBeVisible();
 });
@@ -1979,7 +1899,7 @@ test("moderation pages reach every status and name the deleted record", async ({
     await page.locator("#bookReviewReplyList").getByRole("button", { name: "كېيىنكى بەت" }).click();
     await expect(page.locator(".admin-reply-item", { hasText: "جاۋاب-" + status + "-11" })).toBeVisible();
   }
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.setViewportSize({ width: 390, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
@@ -2224,14 +2144,14 @@ test("a failed moderation page keeps the last successful page and retries that p
     { width: 1280, height: 900, dark: true }
   ]) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.evaluate((dark) => document.body.classList.toggle("dark-mode", dark), viewport.dark);
+    await page.evaluate((dark) => document.documentElement.setAttribute("data-theme", dark ? "night" : "day"), viewport.dark);
     await expect(page.locator("#bookReviewModerationStatus")).toBeVisible();
     await expect(page.locator(".admin-review-body", { hasText: /^باھا-pending-1$/ })).toBeVisible();
     await expect(reviewNext).toBeEnabled();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     expect(overflow).toBe(false);
   }
-  await page.evaluate(() => document.body.classList.remove("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "day"));
   await page.setViewportSize({ width: 1280, height: 900 });
 
   const beforeRetry = await callCount(page, "reviews");
@@ -2407,7 +2327,7 @@ test("a delayed moderation page does not land after a filter change, idle lock, 
   await expect(page.locator(".admin-review-body", { hasText: /^باھا-pending-1$/ })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.evaluate(() => document.body.classList.add("dark-mode"));
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   await page.evaluate(() => { window.__delayReview = true; });
   await reviewList.getByRole("button", { name: "كېيىنكى بەت" }).click();
   await expect.poll(() => page.evaluate(() => typeof window.__releaseReview === "function")).toBe(true);
