@@ -124,9 +124,11 @@ test("command line record and check fail closed", () => {
   assert.notStrictEqual(missing.status, 0);
   assert.match(missing.stderr, /missing shard 2/);
   assert.match(missing.stderr, /shard 1 outcome is failure/);
-  const secondDir = path.join(dir, "e2e-shard-2-result");
-  fs.mkdirSync(secondDir);
-  fs.writeFileSync(path.join(secondDir, G.RESULT_NAME), JSON.stringify({ shard: 2, total: 4, outcome: "success" }));
+  for (const shard of [2, 3, 4]) {
+    const shardDir = path.join(dir, `e2e-shard-${shard}-result`);
+    fs.mkdirSync(shardDir);
+    fs.writeFileSync(path.join(shardDir, G.RESULT_NAME), JSON.stringify({ shard, total: 4, outcome: "success" }));
+  }
   fs.writeFileSync(first, JSON.stringify({ shard: 1, total: 4, outcome: "success" }));
   const passed = spawnSync(process.execPath, [
     script, "check", "--dir", dir, "--needs", "success"
