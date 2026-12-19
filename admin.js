@@ -543,11 +543,6 @@ function applyBooksSchema(){
     search.setAttribute("dir","rtl");
     search.dir="rtl";
   }
-  const staticBtn=$("#importStaticBtn");
-  if(staticBtn){
-    staticBtn.hidden=generatedAlwaysId;
-    staticBtn.disabled=generatedAlwaysId;
-  }
   if(!isbnColumn)warnMigrationOnce();
 }
 function stockLib(){
@@ -6106,44 +6101,6 @@ async function deleteBook(id){
   selectedIds.delete(id);
   await Promise.all([loadBooks(),loadStats()]);
 }
-async function importStatic(){
-  if(generatedAlwaysId){
-    alert("بۇ سانداندا كىتاب id نى ئۆزى ھاسىل قىلىدۇ. ستاتىك كاتالوگنى بىۋاسىتە ID بىلەن يازغىلى بولمايدۇ. CSV/Excel ئالدىن كۆرۈش ئارقىلىق كىرگۈزۈڭ.");
-    return;
-  }
-  if(!STATIC.length)return;
-  if(!confirm(`ھازىرقى ${STATIC.length} دانە كىتابنى ساندانغا كىرگۈزەمسىز؟\nبار بولغان ID لار يېڭىلىنىدۇ.`))return;
-  const btn=$("#importStaticBtn");
-  btn.disabled=true;btn.textContent="كىرگۈزۈلۈۋاتىدۇ...";
-  try{
-    const rows=STATIC.map(b=>({
-      id:b.id,
-      title:b.title,
-      author:b.author||"",
-      price:b.price??null,
-      category:b.category||"",
-      source:b.source||"universal.html",
-      href:b.href||`book.html?id=${encodeURIComponent(b.id)}`,
-      is_active:true,
-      is_new:false,
-      is_recommended:false,
-      sales_count:0,
-      stock:0
-    }));
-    for(let i=0;i<rows.length;i+=IMPORT_BATCH){
-      const chunk=rows.slice(i,i+IMPORT_BATCH).map(writeBookRow);
-      const {error}=await db.from("books").upsert(chunk,{onConflict:"id"});
-      if(error)throw error;
-    }
-    await Promise.all([loadBooks(),loadStats()]);
-    alert("ھازىرقى كىتابلار ساندانغا مۇۋەپپەقىيەتلىك كىرگۈزۈلدى ✅");
-  }catch(err){
-    alert("كىرگۈزۈش مەغلۇپ بولدى:\n"+(err.message||err));
-  }finally{
-    btn.disabled=false;btn.textContent="📥 ھازىرقى كىتابلارنى ساندانغا كىرگۈزۈش";
-  }
-}
-
 function catalogForSelectionHint(){
   const master=previewBooksMaster.length?previewBooksMaster:(Array.isArray(window.__kutadguAdminPreviewBooks)?window.__kutadguAdminPreviewBooks:[]);
   return master.length?master:books;
@@ -8666,7 +8623,6 @@ function init(){
   bindHeroAdminUi();
   bindMfaCard();
   bindMfaGate();
-  $("#importStaticBtn").onclick=importStatic;
   $("#createDuplicateConfirm")&&($("#createDuplicateConfirm").onchange=()=>{createConflictAck=!!$("#createDuplicateConfirm").checked});
   $("#bookIsbn")&&$("#bookIsbn").addEventListener("blur",()=>{$("#bookIsbn").value=formatIsbn($("#bookIsbn").value)});
   $("#importCsvBtn").onclick=openImport;
