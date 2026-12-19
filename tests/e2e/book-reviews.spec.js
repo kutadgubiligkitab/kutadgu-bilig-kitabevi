@@ -1682,7 +1682,7 @@ test("a notification opens a reply outside the first page and leaves a missing r
     document.dispatchEvent(new CustomEvent("kutadgu-member-change"));
   });
   await page.locator(".book-review-notices-button").click();
-  await page.locator(".book-review-notice", { hasText: "يوق كىتاب" }).click({ force: true });
+  await page.locator(".book-review-notice", { hasText: "يوق كىتاب" }).click();
   await expect(page.locator(".book-review-notices-panel .book-review-notice-error")).toHaveText("بۇ جاۋاب تېپىلمىدى.");
   await expect(page).toHaveURL(/\/book\/252#reply-old-reply$/);
   expect(page.url()).toBe(page.url());

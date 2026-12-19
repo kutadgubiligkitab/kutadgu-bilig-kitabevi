@@ -213,6 +213,55 @@ test("a failed book request never enables the add button", async ({ page }) => {
   /* The button stays hidden for a book that never loaded (asserted above). */
 });
 
+/* Replacement for the retired "superseded book response" test. The redesigned page makes one book request per
+   load (kt-book.js withTimeout), so the race is: a slow response arrives after the page gave up. That late row
+   must not overwrite the page, and a later load must show its own fresh row. */
+test("a slow book response that arrives after the page gave up does not overwrite it", async ({ page }) => {
+  await page.clock.install();
+  await rememberSavedBooks(page);
+  const held = [];
+  const row = (price, title) => [{
+    id: 252, title, author: "ئاپتور", price, image_url: "/kutadgu-logo.png", source: "romanlar.html",
+    stock: 5, stock_status: "in_stock", is_active: true, description: "تەسۋىر", publisher: "", translator: "", publish_year: "", isbn: "", pages: ""
+  }];
+  await page.route("**/rest/v1/books**", async (route) => {
+    /* Only the page's own row request: the book page's select list includes description. */
+    const text = textUrl(route.request().url());
+    if (!/[?&]select=[^&]*description/.test(text) || !/[?&]id=eq\.252(?:&|$)/.test(text) || route.request().method() !== "GET") return route.continue();
+    held.push(route);
+  });
+  await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
+  await expect.poll(() => held.length, { timeout: 6000 }).toBe(1);
+  // Past the page's own load timeout: the page reports the book as unavailable.
+  await page.clock.runFor(10500);
+  await page.waitForTimeout(300);
+  expect((await detailState(page)).purchase).toBe(false);
+  // The late response for that first request arrives now.
+  await held[0].fulfill({
+    status: 200,
+    contentType: "application/json",
+    headers: { "content-range": "0-0/1", "content-type": "application/json" },
+    body: JSON.stringify(row(99, "STALE-TITLE"))
+  });
+  await page.waitForTimeout(400);
+  const late = await detailState(page);
+  expect(late.price).not.toContain("99");
+  expect(late.h1).not.toContain("STALE-TITLE");
+  expect(late.purchase).toBe(false);
+  // A later load of the page shows its own fresh row.
+  await page.reload({ waitUntil: "commit" });
+  await expect.poll(() => held.length, { timeout: 6000 }).toBe(2);
+  await held[1].fulfill({
+    status: 200,
+    contentType: "application/json",
+    headers: { "content-range": "0-0/1", "content-type": "application/json" },
+    body: JSON.stringify(row(12, "فرەش كىتاب"))
+  });
+  await page.waitForTimeout(1500);
+  await expect.poll(async () => (await detailState(page)).price, { timeout: 6000 }).toContain("12");
+  expect((await detailState(page)).h1).toContain("فرەش كىتاب");
+});
+
 test("a held app config shows the book without enabling purchase until config arrives", async ({ page }) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
