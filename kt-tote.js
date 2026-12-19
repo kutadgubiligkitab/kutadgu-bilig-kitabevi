@@ -1,23 +1,36 @@
 /*
-  kt-tote.js — the add-to-cart animation: a canvas tote bag rises from the bottom of the screen, the
-  book's cover flies in along an arc and drops inside it (the rim masks it), the bag dips and springs,
-  then it shrinks into the header cart.
+  kt-tote.js — the add-to-cart animation: a tote bag rises from the bottom of the screen. The book's
+  cover flies in along an arc, drops straight down into the opening, and goes behind the bag's front
+  panel. The bag then dips and springs, and shrinks into the header cart.
+
+  The bag is two WebP layers cut from one image: a back layer (handles, inside back wall, back rim)
+  and a front layer (the front panel below the rim's slanted seam). The cover sits between them, so
+  it passes in front of the handles and behind the front panel. The store name is real text on the
+  front layer.
 
   Loaded on the redesigned pages after shop.js. shop.js is not changed: this module wraps
   window.kutadguShop.add once, and only plays when a click on a cart control led to a real add.
   Books added while a bag is on screen join its queue; there is only ever one bag.
   Under prefers-reduced-motion nothing moves: the cart badge bumps.
-  The bag image loads on the first add, never on page load.
+  The bag layers load on the first add, never on page load.
 */
 (function () {
   "use strict";
 
-  var TOTE_SRC = "/assets/cart-tote.webp";
-  var ASPECT = 489 / 720;            /* width / height of assets/cart-tote.webp */
-  var RIM = 0.33;                    /* the bag's top edge, as a fraction of its height */
+  var BACK_SRC = "/assets/cart-tote-back.webp";
+  var FRONT_SRC = "/assets/cart-tote-front.webp";
+  var ASPECT = 489 / 720;            /* width / height of the bag layers */
+  var OPEN_Y = 0.385;                /* the opening's centre, as a fraction of the bag height */
+  var SEAM_Y = 0.4035;               /* the front rim's seam under the centre, as a fraction of the height */
+  var COVER_W = 0.72;                /* the cover's width as a fraction of the bag width: a little narrower than the opening */
+  var DROP_DEPTH = 0.1;              /* the cover ends this fraction of its own height below the seam */
   var MARGIN = 16;                   /* gap from the bottom of the viewport */
+  var HEIGHT_DESKTOP = 300;
+  var HEIGHT_PHONE = 210;
   var INTRO_MS = 250;
-  var FLIGHT_MS = 800;
+  var ARC_MS = 600;
+  var DROP_MS = 200;
+  var FLIGHT_MS = ARC_MS + DROP_MS;
   var DIP_MS = 350;
   var EXIT_MS = 500;
   var PENDING_MS = 4000;
@@ -28,10 +41,11 @@
   var pendingClick = null;
   var installed = false;
 
-  var tote = null;        /* { root, mask, body, img, label } while the bag is in the page */
+  var tote = null;        /* { root, body, back, front, label, onScreen } while the bag is in the page */
   var queue = [];         /* covers waiting to be dropped in the bag */
   var busy = false;
   var exitAnim = null;
+  var dropped = 0;        /* covers already in the bag, for a small sideways offset */
 
   function reduced() {
     return !!(reduceQuery && reduceQuery.matches);
@@ -65,49 +79,59 @@
     return { x: window.innerWidth - 40, y: 28 };
   }
 
+  /* Tall enough to read on desktop, smaller on phones, and never taller than the screen allows. */
   function toteSize() {
-    var h = window.innerWidth <= 600 ? 150 : 220;
-    return { h: h, w: Math.round(h * ASPECT) };
+    var h = window.innerWidth <= 600 ? HEIGHT_PHONE : HEIGHT_DESKTOP;
+    h = Math.max(120, Math.min(h, window.innerHeight - MARGIN * 2));
+    return { h: Math.round(h), w: Math.round(h * ASPECT) };
   }
 
-  /* The bag's centre and its rim line, in viewport pixels. */
+  /* The bag's box and centre, in viewport pixels, bottom centre. */
   function toteGeometry() {
     var size = toteSize();
-    var top = window.innerHeight - MARGIN - size.h;
     return {
       w: size.w,
       h: size.h,
       centerX: window.innerWidth / 2,
-      centerY: top + size.h / 2,
-      rimY: top + size.h * RIM
+      top: window.innerHeight - MARGIN - size.h
     };
   }
 
-  /* Created on the first add: the image is requested then, not on page load. */
+  /* Created on the first add: the bag layers are requested then, not on page load. */
   function ensureTote() {
     if (tote) return tote;
     var root = document.createElement("div");
     root.className = "kt-tote";
     root.setAttribute("aria-hidden", "true");
-    var mask = document.createElement("div");
-    mask.className = "kt-tote-mask";
-    mask.setAttribute("aria-hidden", "true");
     var body = document.createElement("div");
     body.className = "kt-tote-body";
-    var img = document.createElement("img");
-    img.className = "kt-tote-img";
-    img.alt = "";
-    img.decoding = "async";
-    img.src = TOTE_SRC;
+
+    /* Back layer: handles, inside back wall and back rim. The cover goes above it. */
+    var back = document.createElement("img");
+    back.className = "kt-tote-back";
+    back.alt = "";
+    back.decoding = "async";
+    back.src = BACK_SRC;
+
+    /* Front layer: the front panel below the rim, with the store name as text on it. */
+    var front = document.createElement("div");
+    front.className = "kt-tote-front";
+    var frontImg = document.createElement("img");
+    frontImg.className = "kt-tote-front-img";
+    frontImg.alt = "";
+    frontImg.decoding = "async";
+    frontImg.src = FRONT_SRC;
     var label = document.createElement("span");
     label.className = "kt-tote-label";
     label.textContent = "قۇتادغۇبىلىك كىتابخانىسى";
-    body.appendChild(img);
-    body.appendChild(label);
+    front.appendChild(frontImg);
+    front.appendChild(label);
+
+    body.appendChild(back);
+    body.appendChild(front);
     root.appendChild(body);
     document.body.appendChild(root);
-    document.body.appendChild(mask);
-    tote = { root: root, mask: mask, body: body, img: img, label: label, onScreen: false };
+    tote = { root: root, body: body, back: back, front: front, label: label, onScreen: false };
     layout();
     return tote;
   }
@@ -117,14 +141,13 @@
     var g = toteGeometry();
     tote.root.style.setProperty("--tote-w", g.w + "px");
     tote.root.style.setProperty("--tote-h", g.h + "px");
-    tote.mask.style.height = Math.max(0, g.rimY) + "px";
   }
 
   function removeTote() {
     if (!tote) return;
     if (tote.root.parentNode) tote.root.parentNode.removeChild(tote.root);
-    if (tote.mask.parentNode) tote.mask.parentNode.removeChild(tote.mask);
     tote = null;
+    dropped = 0;
   }
 
   function whenShown(callback) {
@@ -139,33 +162,41 @@
     fade.oncancel = callback;
   }
 
-  /* The cover flies along an arc into the bag, tilts as it falls, and the mask clips it at the rim. */
+  /* A cover is posed by its centre, in the bag body's pixels, and scaled about that centre. */
+  function pose(x, y, r, deg, sc) {
+    return "translate(" + (x - r.width / 2) + "px, " + (y - r.height / 2) + "px) rotate(" + deg.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+  }
+
+  /* The cover flies along an arc to the opening, then drops straight down behind the front rim.
+     It is a child of the bag body, between the two layers, so the layers do the hiding. It stays
+     in the bag, and leaves with the bag. */
   function flyCover(item, callback) {
     if (!item || !item.rect || !tote) return callback();
     var t = tote;
-    var g = toteGeometry();
+    var bodyBox = t.body.getBoundingClientRect();
+    var W = bodyBox.width;
+    var H = bodyBox.height;
     var r = item.rect;
-    var x0 = r.left + r.width / 2;
-    var y0 = r.top + r.height / 2;
-    var x1 = g.centerX;
-    var y1 = g.rimY + g.h * 0.12;     /* just inside the rim: the mask has hidden it by then */
-    var cx = (x0 + x1) / 2;
-    var cy = Math.min(y0, y1) - Math.max(90, Math.abs(x1 - x0) * 0.3);
-    var targetW = g.w * 0.5;
-    var endScale = targetW / r.width;
-    var tilt = (x1 >= x0 ? 1 : -1) * 6;
+    var x0 = r.left + r.width / 2 - bodyBox.left;
+    var y0 = r.top + r.height / 2 - bodyBox.top;
+    var offset = ((dropped % 3) - 1) * W * 0.03;   /* covers already in the bag sit a little apart */
+    var xP = W / 2 + offset;
+    var yP = H * OPEN_Y;
+    var endScale = (W * COVER_W) / r.width;
+    var coverH = r.height * endScale;
+    var yD = H * SEAM_Y + coverH * DROP_DEPTH;
+    var tilt = (x0 <= W / 2 ? 1 : -1) * 6;
+    var cx = (x0 + xP) / 2;
+    var cy = Math.min(y0, yP) - Math.max(60, Math.abs(xP - x0) * 0.3);
     var steps = 24;
     var frames = [];
     for (var i = 0; i <= steps; i++) {
       var s = i / steps;                /* the easing is applied by the animation itself */
       var mt = 1 - s;
-      var x = mt * mt * x0 + 2 * mt * s * cx + s * s * x1;
-      var y = mt * mt * y0 + 2 * mt * s * cy + s * s * y1;
+      var x = mt * mt * x0 + 2 * mt * s * cx + s * s * xP;
+      var y = mt * mt * y0 + 2 * mt * s * cy + s * s * yP;
       var sc = 1 + (endScale - 1) * s;
-      frames.push({
-        offset: s,
-        transform: "translate(" + (x - r.width / 2) + "px, " + (y - r.height / 2) + "px) rotate(" + (tilt * s).toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")"
-      });
+      frames.push({ offset: s, transform: pose(x, y, r, tilt * s, sc) });
     }
     var cover = document.createElement("div");
     cover.className = "kt-tote-cover";
@@ -175,17 +206,26 @@
     pic.alt = "";
     pic.src = item.src;
     cover.appendChild(pic);
-    t.mask.appendChild(cover);
+    /* Between the layers: after the back layer, before the front layer. */
+    t.body.insertBefore(cover, t.front);
+    dropped += 1;
+
     var done = false;
     function finish() {
       if (done) return;
       done = true;
-      if (cover.parentNode) cover.parentNode.removeChild(cover);
       callback();
     }
-    var anim = cover.animate(frames, { duration: FLIGHT_MS, easing: EASE_IN_OUT, fill: "forwards" });
-    anim.onfinish = finish;
-    anim.oncancel = finish;
+    var arc = cover.animate(frames, { duration: ARC_MS, easing: EASE_IN_OUT, fill: "forwards" });
+    arc.onfinish = function () {
+      var drop = cover.animate([
+        { transform: pose(xP, yP, r, tilt, endScale) },
+        { transform: pose(xP, yD, r, tilt, endScale) }
+      ], { duration: DROP_MS, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+      drop.onfinish = finish;
+      drop.oncancel = finish;
+    };
+    arc.oncancel = finish;
     window.setTimeout(finish, FLIGHT_MS + 300);
   }
 
@@ -202,14 +242,14 @@
     anim.oncancel = callback;
   }
 
-  /* Nothing left to drop: the bag shrinks into the header cart and is removed. */
+  /* Nothing left to drop: the bag, with the books in it, shrinks into the header cart and is removed. */
   function leave() {
     var t = tote;
     if (!t) return;
     var g = toteGeometry();
     var target = cartPoint();
     var dx = target.x - g.centerX;
-    var dy = target.y - g.centerY;
+    var dy = target.y - (g.top + g.h / 2);
     var anim = t.body.animate([
       { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
       { transform: "translate(" + dx + "px, " + dy + "px) scale(0.16)", opacity: 0 }
