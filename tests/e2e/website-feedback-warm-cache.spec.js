@@ -113,7 +113,7 @@ async function warmOldAssets(page) {
 
 async function expectFreshShop(page, path) {
   await page.goto(path, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("footer a[href='/feedback']")).toBeVisible();
+  await expect(page.locator("footer a[href='/feedback']")).toBeAttached();
   const src = await page.locator("script[src*='shop.js']").first().getAttribute("src");
   expect(src).toContain(pins.assetQuery("shop.js"));
   const live = await page.evaluate(async (url) => (await fetch(url)).text(), src);

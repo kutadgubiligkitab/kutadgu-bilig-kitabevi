@@ -136,6 +136,7 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     const add = page.locator("#ktAddCart").first();
     await expect(add).toBeEnabled();
     await add.click();
+    await expect.poll(async () => H.badgeCount(page)).toBe(1);
     await clickVisibleHref(page, "/cart.html");
     await expect(page).toHaveURL(/\/cart\.html$/);
     await expect(page.locator("#cartItems")).toBeVisible();

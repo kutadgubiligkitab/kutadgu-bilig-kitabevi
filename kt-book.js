@@ -258,22 +258,27 @@
     try { return !!(api && typeof api.find === "function" && api.find(id)); } catch (e) { return false; }
   }
 
-  /* One hydrate at a time per book. The repaint runs on a timer, so a hydrate that resolves without the
-     book cannot loop back into itself as an unbroken promise chain. Attempts are capped until app config,
-     member state or the catalog changes (see resetShopLoads), so a book that never arrives stops re-fetching. */
+  /* One hydrate at a time per book. A hydrate can resolve before the remote catalog is ready and leave the
+     book out, so a miss is retried on a timer with a growing delay (never a tight promise loop, which starved
+     the page). Retries stop after SHOP_LOAD_CAP misses and start again when app config, member state or the
+     catalog changes (resetShopLoads). The button stays disabled until the book is in the shop catalog. */
   var loadingShopBook = {};
   var shopLoadAttempts = {};
-  var SHOP_LOAD_CAP = 3;
+  var SHOP_LOAD_CAP = 40;
+  var SHOP_RETRY_STEP_MS = 300;
+  var SHOP_RETRY_MAX_MS = 4000;
   function resetShopLoads() { shopLoadAttempts = {}; }
   function loadShopBook(id) {
     var api = window.kutadguShop;
     if (!api || typeof api.hydrateBooksByIds !== "function" || loadingShopBook[id]) return;
-    if ((shopLoadAttempts[id] || 0) >= SHOP_LOAD_CAP) return;
-    shopLoadAttempts[id] = (shopLoadAttempts[id] || 0) + 1;
+    var attempts = shopLoadAttempts[id] || 0;
+    if (attempts >= SHOP_LOAD_CAP) return;
+    shopLoadAttempts[id] = attempts + 1;
     loadingShopBook[id] = true;
     Promise.resolve(api.hydrateBooksByIds([id])).then(function () {}, function () {}).then(function () {
       loadingShopBook[id] = false;
-      window.setTimeout(function () { paintCartButton(id); }, 0);
+      var delay = inShopCatalog(id) ? 0 : Math.min(SHOP_RETRY_MAX_MS, SHOP_RETRY_STEP_MS * (attempts + 1));
+      window.setTimeout(function () { paintCartButton(id); }, delay);
     });
   }
 
@@ -283,6 +288,7 @@
     function settle() {
       var s = configState();
       if (s === "ready") {
+        resetShopLoads();
         clearTimeout(configTimer);
         configTimer = null;
       } else if (s === "failed") {
