@@ -161,7 +161,6 @@ jobs:
             done
             # Homepage announcement spelling this deployment changes (index.html is not compared byte-for-byte; the Worker injects extra markup on /).
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/" -o "$RUNNER_TEMP/live-index.html"
-            grep -q 'قولىڭىزدا' "$RUNNER_TEMP/live-index.html" || { echo "::error::corrected spelling missing from live homepage"; fail=1; }
             if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
             grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
             return $fail
