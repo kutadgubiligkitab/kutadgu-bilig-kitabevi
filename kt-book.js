@@ -303,9 +303,19 @@
       outOfStock = state === "out";
       paintCartButton(id);
       add.addEventListener("click", function () {
-        if (inCart(id)) removeFromCart(id);
-        else addToCart(id);
-        paintCartButton(id);
+        if (inCart(id)) {
+          removeFromCart(id);
+          paintCartButton(id);
+          return;
+        }
+        /* shop.js add() ignores books it has not loaded yet, so fetch this book first (as the heart does). */
+        var api = window.kutadguShop;
+        var finish = function () { addToCart(id); paintCartButton(id); };
+        if (api && typeof api.hydrateBooksByIds === "function" && typeof api.find === "function" && !api.find(id)) {
+          Promise.resolve(api.hydrateBooksByIds([id])).then(finish, finish);
+        } else {
+          finish();
+        }
       });
       /* Keep the button in step with the cart changed elsewhere (shelves, other tabs). */
       window.addEventListener("storage", function () { paintCartButton(id); });

@@ -13,8 +13,10 @@ async function startEmptyOnBook(page) {
 
 async function addBookOnce(page) {
   const book = await startEmptyOnBook(page);
+  /* Wait for the redesigned add button to be enabled before clicking; a disabled button would ignore the click. */
+  await expect(page.locator("#ktAddCart")).toBeEnabled({ timeout: 20_000 });
   await page.locator("#ktAddCart").click();
-  await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+  await expect.poll(async () => H.badgeCount(page), { timeout: 20_000 }).toBeGreaterThan(0);
   return book;
 }
 
