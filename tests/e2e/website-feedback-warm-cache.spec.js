@@ -148,7 +148,8 @@ test("warm copies of the old shop and member URLs do not serve the new pages", a
   expect(accountBody).toContain('"#signup"');
   await page.goto("/feedback", { waitUntil: "domcontentloaded" });
   await expect(page.locator("h1")).toHaveText("پىكىر ۋە تەكلىپ");
-  await expect(page.locator("script[src*='shop.js']")).toHaveAttribute("src", pins.assetPattern("shop.js"));
+  /* The feedback page does not load shop.js (it has no cart); it loads member.js and feedback.js only. */
+  await expect(page.locator("script[src*='feedback.js']")).toHaveCount(1);
   await expect(page.locator("script[src*='member.js']")).toHaveAttribute("src", pins.assetQuery("member.js"));
   const feedbackMember = await page.evaluate(async () => (await fetch(document.querySelector("script[src*='member.js']").src)).text());
   const warmedProductionMember = await page.evaluate(async () => (await fetch("/member.js?v=31")).text());

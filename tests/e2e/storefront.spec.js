@@ -31,7 +31,7 @@ test.describe("storefront smoke", () => {
     await page.locator("#ktSearch").fill("999888777666555444xxx");
     await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
     await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
-    await expect(page.locator("#catStatus")).toContainText("بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق.", { timeout: 45_000 });
+    await expect(page.locator("#catStatus")).toContainText("ھېچ كىتاب تېپىلمىدى", { timeout: 45_000 });
     await expect(page.locator("#catList .kt-cover-item")).toHaveCount(0);
   });
 

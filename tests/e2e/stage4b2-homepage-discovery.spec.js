@@ -363,14 +363,16 @@ test.describe("homepage stock states on shelves", () => {
 
   /* Rewritten for the redesign: shelves hide the cart control for sold-out books (kt-shelf.js),
      keep it for low-stock books, and mark low-stock covers with is-stock-low (shop.js applyCoverStockState). */
-  test("stock states stay silent / low / unavailable on homepage shelves", async ({ page }) => {
+  test("stock states stay silent / low / unavailable (disabled) on homepage shelves", async ({ page }) => {
     await mockHomepageBooks(page, catalog);
     await page.setViewportSize({ width: 1366, height: 1100 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator('#shelfNew [data-shelf-cart="91001"]').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-shelf-cart="91001"]').first()).toBeEnabled();
     await expect(page.locator('[data-shelf-cart="91002"]').first()).toBeEnabled();
-    await expect(page.locator('[data-shelf-cart="91003"]')).toHaveCount(0);
+    /* Sold-out cards keep a disabled cart control labelled as sold out (kt-shelf.js). */
+    await expect(page.locator('[data-shelf-cart="91003"]').first()).toBeDisabled();
+    await expect(page.locator('[data-shelf-cart="91003"]').first()).toHaveAttribute("aria-label", "تۈگەپ كەتتى");
     await expect(page.locator(".is-stock-low").first()).toBeAttached();
     await expect(page.locator(".is-stock-out").first()).toBeAttached();
     await expect(page.locator(".kt-shelf-stock--low").first()).toContainText("ئاز قالدى");

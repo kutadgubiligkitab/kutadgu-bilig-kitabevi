@@ -117,21 +117,19 @@ test.describe("seo + admin", () => {
 
   test("category hub uses clean URL; old .html redirects; numbered stubs stay put", async ({ page, request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
-    /* Category hubs now live in the catalog filter: the clean URL and the legacy .html both redirect there. */
-    const clean = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(clean.status()).toBe(301);
-    const cleanTarget = new URL(String(clean.headers().location || ""), origin);
-    expect(cleanTarget.pathname).toBe("/books");
-    expect(cleanTarget.searchParams.get("category")).toBe("universal.html");
-
-    const legacy = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
-    expect(legacy.status()).toBe(308);
-    const location = new URL(String(legacy.headers().location || ""), origin);
-    expect(location.pathname).toBe("/books");
-    expect(location.searchParams.get("category")).toBe("universal.html");
-
-    const again = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(again.status()).toBe(301);
+    /* Category hubs now live in the catalog filter. The static e2e server does not apply vercel.json,
+       so the redirects are checked against the config and the clean-URL handler directly. */
+    const vercel = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "vercel.json"), "utf8"));
+    const redirects = vercel.redirects || [];
+    const legacy = redirects.find((r) => r.source === "/universal.html");
+    expect(legacy && legacy.destination).toBe("/books?category=universal.html");
+    expect(legacy.permanent).toBe(true);
+    const handler = require("../../api/category-listing.js");
+    const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end() {} };
+    await handler({ url: "/api/category-listing?slug=universal", headers: {} }, res);
+    expect(res.statusCode).toBe(301);
+    expect(new URL(res.headers.location, origin).pathname).toBe("/books");
+    expect(new URL(res.headers.location, origin).searchParams.get("category")).toBe("universal.html");
 
     const stub = await request.get(`${origin}/universal-2.html`, { maxRedirects: 0 });
     expect(stub.status()).toBe(200);

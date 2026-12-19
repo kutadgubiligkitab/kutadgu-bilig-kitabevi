@@ -51,7 +51,8 @@ test.describe("homepage redesign", () => {
     const links = page.locator("#ktTocList a");
     await expect.poll(async () => links.count()).toBe(2);
     const hrefs = await links.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href")));
-    expect(hrefs).toEqual(["/romanlar.html", "/tur-4.html"]);
+    /* Production links to /books?category=<file>; the static preview host links to books.html?category=<file>. */
+    expect(hrefs.map((h) => h.replace(/^\/?(books(\.html)?)/, "/books"))).toEqual(["/books?category=romanlar.html", "/books?category=tur-4.html"]);
   });
 
   test("mobile shows the bottom navigation and does not overflow at 390px", async ({ page }) => {

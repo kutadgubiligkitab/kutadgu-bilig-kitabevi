@@ -129,7 +129,7 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     await setTheme(page, false);
     await closeMobileMenu(page);
 
-    const book = page.locator(".kt-shelf-group a[href^='/book/']:visible").first();
+    const book = page.locator(".kt-shelf-group a[href^='/book/']:visible, .kt-shelf-group a[href*='book-shell.html?id=']:visible").first();
     await expect(book).toBeVisible();
     await book.click();
     await expect(page).toHaveURL(/\/book\/\d+/);

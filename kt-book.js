@@ -499,7 +499,7 @@
     section.setAttribute("aria-busy", "true");
     skeletonInto(covers, meta, 4);
 
-    var book = { id: row.id, category: category, subcategory: String(row.subcategory || "").trim(), source: row.source };
+    var book = { id: row.id, category: category, subcategory: "", source: row.source };
     var query = { category: category, pageSize: SIMILAR_QUERY_SIZE, offset: 0, sort: "new" };
 
     withTimeout(Promise.resolve(shop.queryCatalog(query)), LOAD_TIMEOUT_MS).then(function () {
@@ -1171,7 +1171,7 @@
     descriptionSkeleton(true);
 
     var columns = "id,title,author,price,image_url,source,stock,stock_status,is_active," +
-      "description,publisher,translator,publish_year,isbn,pages,category,subcategory";
+      "description,publisher,translator,publish_year,isbn,pages,category";
     withTimeout(sbGet("books?select=" + columns + "&id=eq." + encodeURIComponent(id) + "&limit=1"), LOAD_TIMEOUT_MS)
       .then(function (rows) {
         var row = Array.isArray(rows) ? rows[0] : null;

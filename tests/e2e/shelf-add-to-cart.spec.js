@@ -40,6 +40,8 @@ async function openCatalog(page) {
   await H.openFresh(page, "/books.html?q=" + encodeURIComponent("ئانا"));
   await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("[data-shelf-cart=\"201\"]").first()).toBeAttached({ timeout: 15_000 });
+  // The cart reads the book from the shop catalog; wait for it so a click never races the first read.
+  await page.waitForFunction(() => !!(window.kutadguShop && window.kutadguShop.find && window.kutadguShop.find("201")), null, { timeout: 20_000 });
 }
 
 test.describe("catalog card add-to-cart", () => {
