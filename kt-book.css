@@ -217,6 +217,19 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 
 .kt-stock[hidden] { display: none; }
 
+/* Low-stock notice (shop.js stock engine): same pill, gold hairline, ink text. */
+.kt-stock.kt-stock--low,
+.kt-stock.stock-badge.stock-low {
+  color: var(--ink);
+  border-color: rgba(176, 141, 60, 0.45);
+  background: var(--cream);
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 4px 14px;
+  margin: 0 0 4px;
+  box-shadow: none;
+}
+
 /* ---------- Actions ---------- */
 
 .kt-book-actions {

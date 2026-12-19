@@ -352,11 +352,19 @@
     }
 
     var state = stockState(row);
-    /* Only the sold-out notice is shown; an in-stock badge is not displayed. */
+    /* Sold-out and low-stock notices use shop.js's stock engine (as on main); an in-stock badge is not displayed. */
     var stock = $("#ktBookStock");
+    var lowInfo = null;
+    if (state !== "out" && window.kutadguShop && typeof window.kutadguShop.stockInfo === "function") {
+      lowInfo = window.kutadguShop.stockInfo({ stock: row.stock, stockStatus: row.stock_status });
+    }
     if (stock && state === "out") {
       stock.textContent = "تۈگەپ كەتتى";
-      stock.className = "kt-stock kt-stock--out";
+      stock.className = "kt-stock kt-stock--out stock-badge stock-out";
+      stock.hidden = false;
+    } else if (stock && lowInfo && lowInfo.key === "low" && lowInfo.label) {
+      stock.textContent = lowInfo.label;
+      stock.className = "kt-stock kt-stock--low stock-badge stock-low";
       stock.hidden = false;
     }
 
