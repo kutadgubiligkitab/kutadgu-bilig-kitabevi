@@ -1,14 +1,15 @@
 /*
   kt-tote.js — the add-to-cart animation: a small tote bag rises from the bottom of the screen. The
-  book's cover flies to the bag's opening, tilts about 6 degrees, and drops through the opening
-  until it is fully behind the bag's front panel. The bag then does a short soft bounce, and shrinks
-  into the header cart. The cart count changes when the bag arrives.
+  book's cover flies to a point just above the bag, centred between the front handle's attachment
+  points and small enough to pass between them, then goes straight down, upright, into the bag
+  until the front panel hides it. The bag then does a short soft bounce, and shrinks into the
+  header cart. The cart count changes when the bag arrives.
 
-  The bag is two WebP layers cut from one image: a back layer (handles, inside back wall, back rim)
-  and a front layer (the front panel below the rim's slanted seam). The book sits between them, in
-  its own slot: below the back layer while it approaches (so the handles pass in front of it), and
-  above the back layer, clipped to the opening, once it has entered. The store name is real text on
-  the front layer.
+  The bag is two WebP layers cut from one image: a back layer (back handle, back rim, inside back
+  wall) and a front layer (front handle, front rim and front panel). The book sits between them, so
+  the back handle passes behind it and the front handle in front of it, and the front rim hides it
+  part by part as it goes down. It is only clipped at the opening's sides and above the bag's base.
+  The store name is real text on the front layer.
 
   Loaded on the redesigned pages after shop.js. shop.js is not changed: this module wraps
   window.kutadguShop.add once, and only plays when a click on a cart control led to a real add.
@@ -19,22 +20,31 @@
 (function () {
   "use strict";
 
-  var BACK_SRC = "/assets/cart-tote-back.webp";
-  var FRONT_SRC = "/assets/cart-tote-front.webp";
+  var BACK_SRC = "/assets/cart-tote-back.webp?v=2";
+  var FRONT_SRC = "/assets/cart-tote-front.webp?v=2";
   var ASPECT = 489 / 720;            /* width / height of the bag layers */
-  var OPEN_TOP = 0.35;               /* the opening's top rim, as a fraction of the bag height */
-  var SEAM_Y = 0.4035;               /* the front rim's seam under the centre, as a fraction of the height */
-  var BASE_CLIP = 0.93;              /* the book is clipped above this fraction of the height: the bag's base is transparent below it */
-  var OPENING_W = 0.9;               /* the opening's width as a fraction of the bag width (the back rim) */
-  var COVER_OF_OPENING = 0.7;        /* the cover is 70% of the opening's width, never larger */
-  var TILT_DEG = 6;                  /* the cover tilts this much as it falls */
+  /* Measured on the bag images (489 x 720). The front handle is riveted to the front rim at these
+     points, as fractions of the bag width; the book passes between them. */
+  var HANDLE_LEFT = 161.9 / 489;
+  var HANDLE_RIGHT = 347.4 / 489;
+  var HANDLE_CENTER = (HANDLE_LEFT + HANDLE_RIGHT) / 2;
+  var BOOK_OF_GAP = 0.9;             /* the tilted book's width is 90% of the gap between the attachment points */
+  /* The front rim's top edge (x, y) on the bag image: below it the front panel hides the book. */
+  var RIM = [[0, 271], [210, 272], [300, 270], [345, 264], [440, 252], [489, 250]];
+  var IMG_W = 489;
+  var IMG_H = 720;
+  var SIDE_LEFT = 0.02;              /* the book is clipped inside the opening's width ... */
+  var SIDE_RIGHT = 0.91;
+  var BASE_CLIP = 0.93;              /* ... and above the bag's base, which is transparent below this fraction */
+  var ABOVE_GAP = 0.03;              /* the descent starts with the book's bottom this far above the bag */
+  var TILT_DEG = 3;                  /* the book stays upright: at most 4 degrees */
   var NAV_GAP = 12;                  /* on a phone, the bag's bottom edge sits this far above the bottom tab bar */
   var MARGIN = 16;                   /* gap from the bottom of the viewport */
   var HEIGHT_DESKTOP = 200;
   var HEIGHT_PHONE = 150;
   var INTRO_MS = 150;
-  var ARC_MS = 400;
-  var DROP_MS = 150;
+  var ARC_MS = 300;
+  var DROP_MS = 320;
   var FLIGHT_MS = ARC_MS + DROP_MS;
   var BOUNCE_MS = 180;
   var EXIT_MS = 360;
@@ -237,10 +247,22 @@
     return "translate(" + (x - r.width / 2) + "px, " + (y - r.height / 2) + "px) rotate(" + deg.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
   }
 
-  /* The cover flies to the opening's top rim, tilting, then drops through the opening until it is
-     fully behind the front rim. Its slot sits under the back layer while it approaches, so the
-     handles pass in front of it; at the rim it moves above the back layer and is clipped to the
-     opening, so it never paints outside the bag. */
+  /* The front rim's top edge at a point across the bag, as a fraction of the bag height. */
+  function rimAt(fx) {
+    var x = Math.max(0, Math.min(IMG_W, fx * IMG_W));
+    for (var i = 1; i < RIM.length; i++) {
+      var a = RIM[i - 1];
+      var b = RIM[i];
+      if (x <= b[0]) return (a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])) / IMG_H;
+    }
+    return RIM[RIM.length - 1][1] / IMG_H;
+  }
+
+  /* The book flies to a point just above the bag, centred between the front handle's attachment
+     points and already small enough to pass between them. Then it goes straight down, upright,
+     between the layers: the back wall and back handle behind it, the front handle and front panel
+     in front of it. The front rim hides it part by part until it is gone. It is only clipped at the
+     opening's sides and above the bag's base. */
   function flyCover(item, callback) {
     if (!item || !item.rect || !tote) return callback();
     var t = tote;
@@ -250,33 +272,37 @@
     var r = item.rect;
     var x0 = r.left + r.width / 2 - bodyBox.left;
     var y0 = r.top + r.height / 2 - bodyBox.top;
-    var offset = ((dropped % 3) - 1) * W * 0.03;   /* covers already in the bag sit a little apart */
-    var xP = W / 2 + offset;
-    var endScale = (W * OPENING_W * COVER_OF_OPENING) / r.width;
+    var tilt = (x0 <= W * HANDLE_CENTER ? 1 : -1) * TILT_DEG;
+    var tiltRad = TILT_DEG * Math.PI / 180;
+    var gap = W * (HANDLE_RIGHT - HANDLE_LEFT);
+    /* The tilted book's box is BOOK_OF_GAP of the gap between the attachment points. */
+    var endScale = (gap * BOOK_OF_GAP) / (r.width * Math.cos(tiltRad) + r.height * Math.sin(tiltRad));
     var coverW = r.width * endScale;
     var coverH = r.height * endScale;
-    var tilt = (x0 <= W / 2 ? 1 : -1) * TILT_DEG;
-    var tiltRad = Math.abs(TILT_DEG) * Math.PI / 180;
-    /* The cover's top edge meets the opening's top rim at the end of the arc. */
-    var yArc = H * OPEN_TOP + coverH / 2;
-    /* Fully behind the front rim: the top-most corner of the tilted cover sits just below the seam. */
-    var yD = H * SEAM_Y + H * 0.01 + (coverH / 2) * Math.cos(tiltRad) + (coverW / 2) * Math.sin(tiltRad);
+    var halfBoxH = (coverH / 2) * Math.cos(tiltRad) + (coverW / 2) * Math.sin(tiltRad);
+    var halfBoxW = (coverW / 2) * Math.cos(tiltRad) + (coverH / 2) * Math.sin(tiltRad);
+    var xP = W * HANDLE_CENTER;
+    /* Start of the descent: the whole book is above the bag. */
+    var yTop = -H * ABOVE_GAP - halfBoxH;
+    /* End: the book's highest corner is just below the front rim across its width. */
+    var rimLow = Math.max(rimAt((xP - halfBoxW) / W), rimAt((xP + halfBoxW) / W));
+    var yEnd = H * rimLow + H * 0.01 + halfBoxH;
     var cx = (x0 + xP) / 2;
-    var cy = Math.min(y0, yArc) - Math.max(60, Math.abs(xP - x0) * 0.3);
+    var cy = Math.min(y0, yTop) - Math.max(60, Math.abs(xP - x0) * 0.3);
     var steps = 24;
     var frames = [];
     for (var i = 0; i <= steps; i++) {
       var s = i / steps;                /* the easing is applied by the animation itself */
       var mt = 1 - s;
       var x = mt * mt * x0 + 2 * mt * s * cx + s * s * xP;
-      var y = mt * mt * y0 + 2 * mt * s * cy + s * s * yArc;
+      var y = mt * mt * y0 + 2 * mt * s * cy + s * s * yTop;
       var sc = 1 + (endScale - 1) * s;
       frames.push({ offset: s, transform: pose(x, y, r, tilt * s, sc) });
     }
 
     var slot = document.createElement("div");
     slot.className = "kt-tote-slot";
-    slot.style.zIndex = "0";
+    slot.style.zIndex = "2";
     var cover = document.createElement("div");
     cover.className = "kt-tote-cover";
     cover.style.width = r.width + "px";
@@ -286,8 +312,8 @@
     pic.src = item.src;
     cover.appendChild(pic);
     slot.appendChild(cover);
-    /* Under the back layer: the handles and back wall pass in front of the book while it approaches. */
-    t.body.insertBefore(slot, t.back);
+    /* Between the layers for the whole flight: back layer, the book, front layer. */
+    t.body.insertBefore(slot, t.front);
     dropped += 1;
 
     var done = false;
@@ -298,15 +324,15 @@
     }
     var arc = cover.animate(frames, { duration: ARC_MS, easing: EASE_IN_OUT, fill: "forwards" });
     arc.onfinish = function () {
-      /* At the rim: between the layers, clipped to the opening so nothing shows above it. */
-      slot.style.zIndex = "2";
-      t.body.insertBefore(slot, t.front);
-      /* Clipped to the opening's top rim, and above the bag's base: nothing shows below the bag. */
-      slot.style.clipPath = "inset(" + Math.round(H * OPEN_TOP) + "px 0px " + Math.round(H * (1 - BASE_CLIP)) + "px 0px)";
+      /* Inside the opening's width and above the base only: no top clip, the book stays visible above the bag. */
+      var l = Math.round(W * SIDE_LEFT);
+      var rr = Math.round(W * SIDE_RIGHT);
+      var bt = Math.round(H * BASE_CLIP);
+      slot.style.clipPath = "polygon(" + l + "px -3000px, " + rr + "px -3000px, " + rr + "px " + bt + "px, " + l + "px " + bt + "px)";
       var drop = cover.animate([
-        { transform: pose(xP, yArc, r, tilt, endScale) },
-        { transform: pose(xP, yD, r, tilt, endScale) }
-      ], { duration: DROP_MS, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+        { transform: pose(xP, yTop, r, tilt, endScale) },
+        { transform: pose(xP, yEnd, r, tilt, endScale) }
+      ], { duration: DROP_MS, easing: "cubic-bezier(0.45, 0, 0.9, 0.6)", fill: "forwards" });
       drop.onfinish = finish;
       drop.oncancel = finish;
     };
