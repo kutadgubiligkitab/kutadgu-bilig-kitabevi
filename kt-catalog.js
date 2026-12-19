@@ -441,24 +441,34 @@
     return routesReady;
   }
 
+  /* The direct REST path ranks one read window (eight pages) with the same relevance rules as the
+     server RPC (kutadgu-search-rank.js), so a search still puts the best matches first if the RPC is down. */
+  var RANK_WINDOW = PAGE_SIZE * 8;
+
   function fetchDirect(s, signal) {
     var offset = (s.page - 1) * PAGE_SIZE;
+    var term = searchTerm(s.q);
+    var rank = window.KutadguSearchRank && typeof window.KutadguSearchRank.rankHits === "function";
+    var ranked = !!(term && rank && s.sort === "relevance");
     var params = new URLSearchParams({
-      select: "id,title,author,price,image_url,source,category,created_at",
+      select: "id,title,author,price,image_url,source,category,created_at,isbn",
       is_active: "eq.true",
       order: DIRECT_ORDER[s.sort] || DIRECT_ORDER.new,
-      limit: String(PAGE_SIZE),
-      offset: String(offset)
+      limit: String(ranked ? RANK_WINDOW : PAGE_SIZE),
+      offset: String(ranked ? 0 : offset)
     });
     if (s.source === HUB_SOURCE) {
       params.set("source", "in.(" + HUB_SOURCES.map(function (v) { return '"' + v + '"'; }).join(",") + ")");
     } else if (s.source) {
       params.set("source", "eq." + s.source);
     }
-    var term = searchTerm(s.q);
     if (term) {
-      params.set("or", "(" + ["title", "author", "category"].map(function (c) {
-        return c + ".ilike.*" + term + "*";
+      /* ISBN: digits (hyphens and spaces dropped) match the isbn column, as the RPC does. */
+      var digits = term.replace(/[\s-]/g, "");
+      var cols = ["title", "author", "category"];
+      if (/^[0-9Xx]{5,}$/.test(digits)) cols.push("isbn");
+      params.set("or", "(" + cols.map(function (c) {
+        return c + ".ilike.*" + (c === "isbn" ? digits : term) + "*";
       }).join(",") + ")");
     }
     if (s.name) {
@@ -475,10 +485,19 @@
       var total = totalFromRange(res.headers.get("content-range"));
       return res.json().then(function (rows) {
         var list = Array.isArray(rows) ? rows : [];
+        if (!ranked) {
+          return {
+            items: list.map(bookRowCard),
+            total: total,
+            hasMore: total !== null ? offset + list.length < total : list.length === PAGE_SIZE
+          };
+        }
+        var ordered = window.KutadguSearchRank.rankHits(list, s.q);
+        var reachable = Math.min(total !== null ? total : ordered.length, RANK_WINDOW);
         return {
-          items: list.map(bookRowCard),
+          items: ordered.slice(offset, offset + PAGE_SIZE).map(bookRowCard),
           total: total,
-          hasMore: total !== null ? offset + list.length < total : list.length === PAGE_SIZE
+          hasMore: offset + PAGE_SIZE < reachable
         };
       });
     });

@@ -18,7 +18,8 @@
     key: "sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE"
   };
   var WHATSAPP_NUMBER = "905368999888";
-  var RELATED_LIMIT = 12;
+  var RELATED_LIMIT = 4;
+  var SIMILAR_QUERY_SIZE = 16;
 
   var CATEGORY_LABELS = {
     "romanlar.html": "رومانلار",
@@ -478,29 +479,38 @@
     metaUl.setAttribute("aria-hidden", "true");
   }
 
+  /* Similar books follow main's rule: same category, same subcategory first, this book excluded,
+     storefront-visible only, newest first. The selection itself is shop.js detailRecommendations. */
   function loadRelated(id, row) {
-    var source = String(row.source || "");
     var section = $("#ktRelated");
-    if (!section || !source) return;
-    var all = $("#ktRelatedAll");
-    if (all && isSafeCategoryPage(source)) all.href = "/books?category=" + encodeURIComponent(source);
-
-    var path = "books?select=id,title,author,price,image_url" +
-      "&is_active=eq.true" +
-      "&source=eq." + encodeURIComponent(source) +
-      "&id=neq." + encodeURIComponent(id) +
-      "&order=id.desc&limit=" + RELATED_LIMIT;
-
     var covers = $("#ktRelatedCovers");
     var meta = $("#ktRelatedMeta");
-    if (!covers || !meta || !window.KutadguSkeleton) return;
+    var all = $("#ktRelatedAll");
+    var shop = window.kutadguShop;
+    var category = String(row.category || "").trim();
+    if (!section || !covers || !meta || !window.KutadguSkeleton) return;
+    if (!shop || typeof shop.queryCatalog !== "function" || typeof shop.detailRecommendations !== "function" || !category) {
+      section.hidden = true;
+      return;
+    }
+    if (all && isSafeCategoryPage(String(row.source || ""))) all.href = "/books?category=" + encodeURIComponent(String(row.source));
+
     section.hidden = false;
     section.setAttribute("aria-busy", "true");
-    skeletonInto(covers, meta, 8);
+    skeletonInto(covers, meta, 4);
 
-    withTimeout(sbGet(path), LOAD_TIMEOUT_MS).then(function (rows) {
+    var book = { id: row.id, category: category, subcategory: String(row.subcategory || "").trim(), source: row.source };
+    var query = { category: category, pageSize: SIMILAR_QUERY_SIZE, offset: 0, sort: "new" };
+
+    withTimeout(Promise.resolve(shop.queryCatalog(query)), LOAD_TIMEOUT_MS).then(function () {
+      var rows = shop.detailRecommendations(book, RELATED_LIMIT).filter(function (item) {
+        return String(item.id) !== String(id);
+      }).map(function (item) {
+        /* shop.js normalises covers to `image`; the shelf cards read the raw column name. */
+        return { id: item.id, title: item.title, author: item.author, price: item.price, image_url: item.image || item.image_url || "" };
+      });
       section.setAttribute("aria-busy", "false");
-      if (!Array.isArray(rows) || rows.length === 0) {
+      if (!rows.length) {
         section.hidden = true;
         return;
       }
@@ -509,14 +519,14 @@
       covers.classList.remove("is-skeleton");
       covers.removeAttribute("aria-hidden");
       meta.removeAttribute("aria-hidden");
-      rows.forEach(function (book) {
-        covers.appendChild(coverItem(book));
-        meta.appendChild(metaItem(book));
+      rows.forEach(function (item) {
+        covers.appendChild(coverItem(item));
+        meta.appendChild(metaItem(item));
       });
       covers.classList.add("kt-fade-in");
       meta.classList.add("kt-fade-in");
     }).catch(function () {
-      /* related shelf stays hidden when the request fails or times out */
+      /* related shelf stays hidden when the request fails or times out; it never falls back to another category */
       section.setAttribute("aria-busy", "false");
       section.hidden = true;
     });
@@ -1161,7 +1171,7 @@
     descriptionSkeleton(true);
 
     var columns = "id,title,author,price,image_url,source,stock,stock_status,is_active," +
-      "description,publisher,translator,publish_year,isbn,pages";
+      "description,publisher,translator,publish_year,isbn,pages,category,subcategory";
     withTimeout(sbGet("books?select=" + columns + "&id=eq." + encodeURIComponent(id) + "&limit=1"), LOAD_TIMEOUT_MS)
       .then(function (rows) {
         var row = Array.isArray(rows) ? rows[0] : null;

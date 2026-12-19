@@ -1310,6 +1310,16 @@ html:not([dir="rtl"]) .kt-toc-list a:focus-visible { transform: translateX(-6px)
 /* A marked control keeps its group visible on desktop, so the state shows without hover. */
 .kt-shelf-frame > .kt-shelf-actions.has-on { opacity: 1; pointer-events: auto; }
 .kt-shelf-btn:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+/* Visible control stays small; the hit area is 44px so touch targets meet the minimum. */
+.kt-shelf-btn { position: relative; }
+.kt-shelf-btn::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; }
+.kt-shelf-btn--cart.is-unavailable,
+.kt-shelf-btn--cart:disabled {
+  opacity: 0.5; cursor: not-allowed; box-shadow: none;
+  background: transparent; border-style: dashed;
+}
+.kt-shelf-btn--cart.is-unavailable::before,
+.kt-shelf-btn--cart:disabled::before { cursor: not-allowed; }
 
 /* Frame: the cover's own size; the desktop controls are anchored to its top-left corner. */
 .kt-shelf-frame {

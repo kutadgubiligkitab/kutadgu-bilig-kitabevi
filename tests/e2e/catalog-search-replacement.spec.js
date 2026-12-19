@@ -91,3 +91,39 @@ test.describe("catalog search failure stays distinct from an empty result", () =
     await expect(list.locator(".kt-cat-state[role='alert']")).toHaveCount(0);
   });
 });
+
+// Replacement for the retired "a new query cancels an in-flight load-more" and
+// "editing the query drops the old request" race checks (catalog-search-failure.spec.js).
+// The catalog is one page per query now, so the race that remains is a slow response
+// for an older list arriving after a newer sort or query has been chosen. It must not
+// replace the newer results.
+test.describe("catalog drops a superseded response", () => {
+  test("a slow earlier list does not replace the newer sort's results", async ({ page }) => {
+    const OLD = { id: 901, title: "كېچىككە قالغان", author: "A", price: 10, category: "رومانلار", source: "romanlar.html", image_url: "/covers/901.jpg", is_active: true, stock: 3, stock_status: "in_stock", created_at: "2023-01-01T00:00:00Z" };
+    const NEW = { id: 902, title: "يېڭى تەرتىپ", author: "B", price: 11, category: "رومانلار", source: "romanlar.html", image_url: "/covers/902.jpg", is_active: true, stock: 3, stock_status: "in_stock", created_at: "2025-01-01T00:00:00Z" };
+    await H.installReadSafeNetwork(page);
+    await H.installCategoryDirectoryFixture(page);
+    await page.route("**/app-config.js*", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("multiVolumeBooks:true", "multiVolumeBooks:false");
+      return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body });
+    });
+    let reads = 0;
+    await page.route("**/rest/v1/books**", async (route) => {
+      if (route.request().method() !== "GET") return route.fulfill({ status: 201, contentType: "application/json", body: "[]" });
+      reads += 1;
+      const headers = { "access-control-allow-origin": "*", "access-control-expose-headers": "content-range" };
+      // The first read is the slow, older one; every later read answers at once.
+      if (reads === 1) await new Promise((resolve) => setTimeout(resolve, 2500));
+      const rows = reads === 1 ? [OLD] : [NEW];
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { ...headers, "content-range": `0-0/1` }, body: JSON.stringify(rows) });
+    });
+    await H.openFresh(page, "/books.html");
+    await expect(page.locator("#catSort")).toBeVisible({ timeout: 30_000 });
+    await page.locator("#catSort").selectOption("title");
+    await expect(page.locator("#catList .kt-meta-title").first()).toHaveText("يېڭى تەرتىپ", { timeout: 20_000 });
+    await page.waitForTimeout(3000);
+    const titles = (await page.locator("#catList .kt-meta-title").allTextContents()).map((t) => t.trim());
+    expect(titles).toEqual(["يېڭى تەرتىپ"]);
+  });
+});

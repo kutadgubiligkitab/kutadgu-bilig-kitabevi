@@ -121,9 +121,23 @@
       var info = book ? api.stockInfo(book) : null;
       if (info && (info.key === "low" || info.key === "out")) markCover(api, id, book, info);
       var canBuy = !!(book && api.stockInfo(book).canBuy);
-      if (canBuy || api.cartHas(id)) return;
+      if (canBuy || api.cartHas(id)) {
+        document.querySelectorAll("[data-shelf-cart=\"" + id + "\"]").forEach(function (btn) {
+          btn.disabled = false;
+          btn.removeAttribute("aria-disabled");
+          btn.classList.remove("is-unavailable");
+          btn.setAttribute("aria-label", "سېۋەتكە قوشۇش");
+          btn.removeAttribute("title");
+        });
+        return;
+      }
+      /* Out of stock: keep the control visible but disabled, labelled as sold out. */
       document.querySelectorAll("[data-shelf-cart=\"" + id + "\"]").forEach(function (btn) {
-        btn.remove();
+        btn.disabled = true;
+        btn.setAttribute("aria-disabled", "true");
+        btn.classList.add("is-unavailable");
+        btn.setAttribute("aria-label", "تۈگەپ كەتتى");
+        btn.setAttribute("title", "تۈگەپ كەتتى");
       });
     });
   }
@@ -155,6 +169,11 @@
     var api = shop();
     document.querySelectorAll("[data-shelf-cart]").forEach(function (btn) {
       var on = !!(api && api.cartHas && api.cartHas(btn.getAttribute("data-shelf-cart")));
+      /* Sold-out controls keep their disabled "تۈگەپ كەتتى" label; only the on state follows the cart. */
+      if (btn.classList.contains("is-unavailable")) {
+        btn.classList.toggle("is-on", on);
+        return;
+      }
       setOn(btn, on, "سېۋەتتە بار", "سېۋەتكە قوشۇش");
     });
     document.querySelectorAll("[data-shelf-fav]").forEach(function (btn) {
