@@ -159,7 +159,9 @@ test.describe("mobile book detail cover frame", () => {
     await expect.poll(async () => thumbs.count()).toBeGreaterThan(0);
     await thumbs.nth(1).click();
     await expect(thumbs.nth(1)).toHaveClass(/is-active/);
-    await page.locator(".book-cover-box img").click();
+    /* The cover fades in (kt-img-fade), so wait for it to load before the click. */
+    await expect(page.locator(".book-cover-box img.is-loaded")).toBeVisible();
+    await page.locator(".book-cover-box img").click({ force: true });
     /* Redesigned lightbox (kt-book.js) replaces the legacy cover-zoom overlay. */
     await expect(page.locator(".kt-lightbox")).toBeVisible();
     await page.locator(".kt-lb-close").click();
@@ -273,7 +275,7 @@ test.describe("mobile book detail cover frame", () => {
     await page.locator(".kt-book-cover").screenshot({ path: cover390 });
     await openDetail(page, 1366);
     const cover1366 = path.join(tmpDir, "book-detail-cover-1366.png");
-    await page.locator(".book-detail-top").screenshot({ path: cover1366 });
+    await page.locator(".kt-book-cover").screenshot({ path: cover1366 });
     try {
       fs.mkdirSync(outDir, { recursive: true });
       fs.copyFileSync(cover390, path.join(outDir, "book-detail-cover-390.png"));

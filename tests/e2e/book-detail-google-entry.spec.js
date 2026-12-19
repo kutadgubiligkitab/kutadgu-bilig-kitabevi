@@ -78,7 +78,8 @@ test.describe("book detail Google entry navigation", () => {
     const book = await H.discoverLiveBook(page);
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
-    const cta = page.locator("a.detail-section-link", { hasText: "بۇ بۆلۈمدىكى كىتابلار" });
+    /* Redesign: the related shelf's "all" link (#ktRelatedAll) is the category CTA. */
+    const cta = page.locator("#ktRelatedAll");
     await expect(cta).toBeVisible({ timeout: 20_000 });
     const href = await cta.getAttribute("href");
     expect(href).toBeTruthy();
@@ -194,7 +195,7 @@ test.describe("book detail Google entry related books", () => {
     await page.goto(`/book/${pair.id}`, { waitUntil: "domcontentloaded" });
     expect(new URL(page.url()).pathname).toBe(`/book/${pair.id}`);
     await H.waitForDetailTitle(page, pair.title);
-    const grid = page.locator("[data-detail-related] .detail-related-grid .shop-mini-card");
+    const grid = page.locator("#ktRelated a.kt-cover[href]");
     await expect(grid.first()).toBeVisible({ timeout: 20_000 });
     const related = await page.evaluate((current) => {
       const shop = window.kutadguShop;
