@@ -161,6 +161,9 @@
     return (negative ? "-" : "") + parts.join(",") + " ₺";
   }
 
+  /* Shared with kt-set-cart.js: a set card's total uses the same currency format as every other card. */
+  window.KutadguCatalogPrice = formatPrice;
+
   function firstAmount(values) {
     for (var i = 0; i < values.length; i++) {
       var v = values[i];
@@ -420,7 +423,11 @@
         image: item.image_url,
         price: price,
         /* A set links to its series page on every host, as main does; the single-book fallback is only for unknown rows. */
-        href: item.href || bookHref(rep)
+        href: item.href || bookHref(rep),
+        /* The volumes of the set: kt-set-cart.js adds them all from the card's cart button. */
+        set: item.group_id && (item.member_book_ids || []).length
+          ? { id: String(item.group_id), members: item.member_book_ids.map(String) }
+          : null
       };
     }
     return {
@@ -728,14 +735,25 @@
     } else {
       link = el("a", { class: "kt-cover kt-cover--blank", href: card.href, "aria-label": title }, [title]);
     }
-    return el("li", { class: "kt-cover-item" }, [link]);
+    var li = el("li", { class: "kt-cover-item" }, [link]);
+    markSet(li, card);
+    return li;
+  }
+
+  /* A set card carries its group and volume ids, so kt-set-cart.js can add every volume at once. */
+  function markSet(li, card) {
+    if (!card.set) return;
+    li.setAttribute("data-set-id", card.set.id);
+    li.setAttribute("data-set-members", card.set.members.join(","));
   }
 
   function metaItem(card) {
     var children = [el("span", { class: "kt-meta-title" }, [card.title])];
     if (card.sub) children.push(el("span", { class: "kt-meta-author" }, [card.sub]));
     children.push(el("span", { class: "kt-meta-price" }, [formatPrice(card.price)]));
-    return el("li", { class: "kt-meta-item" }, [el("a", { class: "kt-meta-link", href: card.href }, children)]);
+    var li = el("li", { class: "kt-meta-item" }, [el("a", { class: "kt-meta-link", href: card.href }, children)]);
+    markSet(li, card);
+    return li;
   }
 
   function shelfRow(cards) {

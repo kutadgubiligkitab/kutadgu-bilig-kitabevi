@@ -304,6 +304,19 @@
     return true;
   }
 
+  /* kt-set-cart.js plays the bag once per set click, with the set's cover. A missing cover drops nothing. */
+  window.KutadguTote = {
+    play: function (img) {
+      if (reduced()) {
+        bumpBadges();
+        return;
+      }
+      var rect = img && img.getBoundingClientRect ? img.getBoundingClientRect() : null;
+      var usable = !!rect && rect.width > 4;
+      drop(usable ? { src: img.currentSrc || img.src, rect: rect } : { src: "", rect: null });
+    }
+  };
+
   function install() {
     if (installed) return;
     if (!wrapAdd()) return;

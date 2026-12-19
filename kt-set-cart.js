@@ -1,0 +1,253 @@
+/*
+  kt-set-cart.js — the cart button on a multi-volume set card (books and credit listings).
+
+  A set card has one cart button, on the cover and under the price on touch. A click adds every
+  volume of the set that is in stock and not yet in the cart: one shop add per volume, so each
+  volume stays its own cart line with its own price. Volumes already in the cart are skipped, never
+  duplicated. The card shows the total of the in-stock volumes. When every volume is sold out the
+  button is disabled with the sold-out label, as on a single book.
+
+  Cart, stock and price rules stay in shop.js (window.kutadguShop). The bag animation (kt-tote.js)
+  plays once per click, with the set's cover. A single volume keeps its own cart button and the
+  book page.
+*/
+(function () {
+  "use strict";
+
+  var CART_SVG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.2 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L20.6 8H6.3"/><circle cx="9.6" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/><path class="kt-check" d="M14.2 6.2l1.8 1.8 3.4-3.6"/></svg>';
+  var SOLD_OUT = "تۈگەپ كەتتى";
+  var ADD_LABEL = "سېۋەتكە قوشۇش";
+  var IN_CART_LABEL = "سېۋەتتە بار";
+  var RETRY_MS = 3000;
+
+  var asked = {};        /* volume id -> time of the last hydrate request */
+  var scheduled = false;
+  var started = false;
+
+  function shop() {
+    var api = window.kutadguShop;
+    return api && typeof api.add === "function" && typeof api.find === "function" ? api : null;
+  }
+
+  function membersOf(cover) {
+    return (cover.getAttribute("data-set-members") || "").split(",").filter(Boolean);
+  }
+
+  function setIdOf(li) {
+    var id = li.getAttribute("data-set-id") || "";
+    return /^\d+$/.test(id) ? id : "";
+  }
+
+  /* A set card is two list items: the cover (in .kt-cat-covers) and the meta (in .kt-cat-meta), same index. */
+  function pairOf(li) {
+    var row = li.closest(".kt-cat-row");
+    if (!row) return null;
+    var covers = row.querySelector(".kt-cat-covers");
+    var meta = row.querySelector(".kt-cat-meta");
+    var list = li.classList.contains("kt-cover-item") ? covers : meta;
+    var other = li.classList.contains("kt-cover-item") ? meta : covers;
+    if (!list || !other) return null;
+    var index = Array.prototype.indexOf.call(list.children, li);
+    return index >= 0 ? other.children[index] || null : null;
+  }
+
+  function coverOf(li) {
+    return li.classList.contains("kt-cover-item") ? li : pairOf(li);
+  }
+
+  function buttonsFor(setId) {
+    return document.querySelectorAll("[data-set-cart=\"" + setId + "\"]");
+  }
+
+  function makeButton(setId) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "kt-shelf-btn kt-shelf-btn--cart";
+    btn.setAttribute("data-set-cart", setId);
+    btn.innerHTML = CART_SVG;
+    btn.setAttribute("aria-label", ADD_LABEL);
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      addSet(btn);
+    });
+    return btn;
+  }
+
+  function makeGroup(className, setId) {
+    var group = document.createElement("div");
+    group.className = className;
+    group.appendChild(makeButton(setId));
+    return group;
+  }
+
+  /* Adds the set's cart controls once: beside the cover (desktop) and under the price (touch). */
+  function decorate() {
+    document.querySelectorAll("li.kt-cover-item[data-set-id]:not([data-set-ready])").forEach(function (cover) {
+      var link = cover.querySelector("a.kt-cover[href]");
+      var setId = setIdOf(cover);
+      if (!link || !setId) return;
+      cover.setAttribute("data-set-ready", "1");
+      cover.classList.add("kt-shelf-host");
+      var frame = document.createElement("div");
+      frame.className = "kt-shelf-frame";
+      link.parentNode.insertBefore(frame, link);
+      frame.appendChild(link);
+      frame.appendChild(makeGroup("kt-shelf-actions", setId));
+      var meta = pairOf(cover);
+      if (meta && !meta.hasAttribute("data-set-ready")) {
+        meta.setAttribute("data-set-ready", "1");
+        meta.classList.add("kt-shelf-host");
+        meta.appendChild(makeGroup("kt-shelf-touch", setId));
+      }
+    });
+  }
+
+  /* Volume data (price, stock) is needed to decide; request missing volumes once per few seconds. */
+  function ensure(ids) {
+    var api = shop();
+    if (!api) return Promise.resolve(null);
+    var now = Date.now();
+    var missing = ids.filter(function (id) {
+      if (api.find(id)) return false;
+      return !asked[id] || now - asked[id] > RETRY_MS;
+    });
+    if (!missing.length || typeof api.hydrateBooksByIds !== "function") return Promise.resolve(api);
+    missing.forEach(function (id) { asked[id] = now; });
+    return Promise.resolve(api.hydrateBooksByIds(missing)).catch(function () {}).then(function () { return api; });
+  }
+
+  function volumeState(api, id) {
+    var book = api.find(id);
+    var canBuy = !!book && !!api.stockInfo(book).canBuy &&
+      (typeof api.isStorefrontVisible !== "function" || !!api.isStorefrontVisible(book));
+    return { id: id, book: book, found: !!book, canBuy: canBuy, inCart: !!api.cartHas(id) };
+  }
+
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
+  function paintSet(cover) {
+    var api = shop();
+    var setId = setIdOf(cover);
+    if (!api || !setId) return;
+    var ids = membersOf(cover);
+    if (!ids.length) return;
+    var states = ids.map(function (id) { return volumeState(api, id); });
+    var allFound = states.every(function (s) { return s.found; });
+    var inStock = states.filter(function (s) { return s.canBuy; });
+    /* Sold out only when every volume is known and none can be bought; before that the button stays usable. */
+    var soldOut = allFound && inStock.length === 0;
+    var allIn = inStock.length > 0 && inStock.every(function (s) { return s.inCart; });
+
+    buttonsFor(setId).forEach(function (btn) {
+      if (soldOut) {
+        btn.disabled = true;
+        btn.setAttribute("aria-disabled", "true");
+        btn.classList.add("is-unavailable");
+        btn.setAttribute("aria-label", SOLD_OUT);
+        btn.setAttribute("title", SOLD_OUT);
+        btn.classList.remove("is-on");
+        return;
+      }
+      btn.disabled = false;
+      btn.removeAttribute("aria-disabled");
+      btn.classList.remove("is-unavailable");
+      btn.removeAttribute("title");
+      btn.classList.toggle("is-on", allIn);
+      btn.setAttribute("aria-label", allIn ? IN_CART_LABEL : ADD_LABEL);
+    });
+
+    /* The card's price is the total of the in-stock volumes, in the same format as every other card. */
+    var format = window.KutadguCatalogPrice;
+    var pair = pairOf(cover);
+    var price = pair && pair.querySelector(".kt-meta-price");
+    if (!price || !format || !allFound || !inStock.length) return;
+    var total = 0;
+    for (var i = 0; i < inStock.length; i++) {
+      var amount = Number(inStock[i].book.price);
+      if (inStock[i].book.price === null || inStock[i].book.price === "" || !isFinite(amount)) return;
+      total += amount;
+    }
+    setText(price, format(total));
+  }
+
+  function refreshAll() {
+    var covers = Array.prototype.slice.call(document.querySelectorAll("li.kt-cover-item[data-set-ready][data-set-id]"));
+    if (!covers.length || !shop()) return;
+    var ids = [];
+    covers.forEach(function (cover) {
+      membersOf(cover).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    });
+    ensure(ids).then(function (api) {
+      if (api) covers.forEach(paintSet);
+    });
+  }
+
+  function addSet(btn) {
+    var api = shop();
+    var host = btn.closest("li[data-set-id]");
+    var cover = host ? coverOf(host) : null;
+    if (!api || !cover) return;
+    var ids = membersOf(cover);
+    var image = cover.querySelector("img");
+    ensure(ids).then(function (ready) {
+      if (!ready) return;
+      var added = [];
+      var soldOut = 0;
+      var alreadyIn = 0;
+      ids.forEach(function (id) {
+        var s = volumeState(api, id);
+        if (!s.canBuy) soldOut += 1;
+        else if (s.inCart) alreadyIn += 1;
+        else added.push(id);
+      });
+      added.forEach(function (id) { api.add(id, 1); });
+      if (typeof api.updateBadge === "function") api.updateBadge();
+
+      var parts = [];
+      if (added.length) parts.push(added.length + " قىسىم سېۋەتكە قوشۇلدى");
+      if (soldOut) parts.push(soldOut + " قىسىم تۈگەپ كەتكەن");
+      if (!added.length && alreadyIn && !soldOut) parts.push("ھەممە قىسىم سېۋەتتە بار");
+      if (parts.length && typeof api.toast === "function") api.toast(parts.join(" · "));
+
+      if (added.length && window.KutadguTote && typeof window.KutadguTote.play === "function") {
+        window.KutadguTote.play(image);
+      }
+      refreshAll();
+    });
+  }
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    window.requestAnimationFrame(function () {
+      scheduled = false;
+      decorate();
+      refreshAll();
+    });
+  }
+
+  function start() {
+    if (!shop()) return;
+    schedule();
+    if (started) return;
+    started = true;
+    if (window.MutationObserver) {
+      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    }
+    window.addEventListener("storage", refreshAll);
+    document.addEventListener("click", function () {
+      window.setTimeout(refreshAll, 0);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+  document.addEventListener("kutadgu:shop-bridge-ready", start);
+})();
