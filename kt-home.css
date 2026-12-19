@@ -786,6 +786,23 @@ html[data-theme="night"] .kt-gift-request { background: var(--field); }
 }
 .kt-footer a:hover { color: var(--lapis); }
 
+/* Policy and help links (same set as main's footer): one wrapped row, 44px touch targets. */
+.kt-footer .site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: 0 0 10px;
+}
+.kt-footer .site-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ---------- Bottom navigation (mobile only) ---------- */
 
 .kt-bottom-nav {
