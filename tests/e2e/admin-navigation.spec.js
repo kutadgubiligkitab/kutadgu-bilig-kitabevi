@@ -138,4 +138,17 @@ test.describe("admin navigation", () => {
     await page.locator("#closeImportModal").click();
     await expect(page.locator("#importModal")).toBeHidden();
   });
+
+  test("Books toolbar has no action that copies the sample catalog into the database", async ({ page }) => {
+    await openAuthorizedAdmin(page);
+    await expectOnlySection(page, "books");
+    await expect(page.locator("#importStaticBtn")).toHaveCount(0);
+    await expect(page.locator("#booksCard")).not.toContainText("ھازىرقى كىتابلارنى ساندانغا كىرگۈزۈش");
+    await expect(page.locator("#newBookBtn")).toBeVisible();
+    await expect(page.locator("#importCsvBtn")).toBeVisible();
+    await expect(page.locator("#downloadImportTemplate")).toBeVisible();
+    await expect(page.locator("#bulkPriceOpenBtn")).toHaveCount(1);
+    const source = await page.evaluate(() => fetch("/admin.js", { cache: "no-store" }).then((r) => r.text()));
+    expect(source).not.toContain("importStatic");
+  });
 });
