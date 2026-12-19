@@ -1,20 +1,21 @@
-/* The add-to-cart tote (kt-tote.js). Pointer-free and aria-hidden: it never blocks scrolling or clicks. */
+/* The add-to-cart tote (kt-tote.js). Pointer-free and aria-hidden: it never blocks scrolling or clicks.
+   The bag is two layers. The back layer sits under the book, the front layer over it, so the book
+   drops behind the front rim. */
 
 .kt-tote {
   position: fixed;
   left: 50%;
   bottom: 16px;
-  width: var(--tote-w, 149px);
-  height: var(--tote-h, 220px);
-  margin-left: calc(var(--tote-w, 149px) / -2);
+  width: var(--tote-w, 204px);
+  height: var(--tote-h, 300px);
+  margin-left: calc(var(--tote-w, 204px) / -2);
   pointer-events: none;
   z-index: 9999;
 }
 
 .kt-tote-body {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   transform-origin: 50% 50%;
   container-type: inline-size;
   filter: drop-shadow(0 10px 16px rgba(60, 40, 20, 0.22));
@@ -24,13 +25,25 @@ html[data-theme="night"] .kt-tote-body {
   filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
 }
 
-.kt-tote-img {
-  display: block;
+.kt-tote-back,
+.kt-tote-front {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.kt-tote-back,
+.kt-tote-front-img {
+  display: block;
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
+}
+
+.kt-tote-front-img {
+  width: 100%;
+  height: 100%;
 }
 
 /* The store name on the front panel: real text, walnut, RTL, lower half of the panel. */
@@ -56,17 +69,7 @@ html[data-theme="night"] .kt-tote-body {
   overflow-wrap: anywhere;
 }
 
-/* Everything below the bag's rim is hidden, so a cover that goes in disappears at the rim. */
-.kt-tote-mask {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 100%;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 9998;
-}
-
+/* A book in the bag. It sits between the two layers; the front layer hides it below the rim. */
 .kt-tote-cover {
   position: absolute;
   left: 0;

@@ -57,7 +57,7 @@ test.describe("add-to-cart tote", () => {
     await openCatalog(page);
     await watchTote(page);
     const toteRequests = [];
-    page.on("request", (req) => { if (req.url().includes("cart-tote.webp")) toteRequests.push(req.url()); });
+    page.on("request", (req) => { if (/cart-tote-(back|front)\.webp/.test(req.url())) toteRequests.push(req.url()); });
     expect(toteRequests).toHaveLength(0);
 
     const btn = cartButton(page, 201);
@@ -68,10 +68,23 @@ test.describe("add-to-cart tote", () => {
 
     await expect(page.locator(".kt-tote-label")).toHaveText("قۇتادغۇبىلىك كىتابخانىسى", { timeout: 5_000 });
     expect(await page.evaluate(() => window.__toteSeen)).toBeGreaterThan(0);
-    expect(toteRequests.length).toBeGreaterThan(0);
+    expect(toteRequests.filter((u) => u.includes("cart-tote-back.webp"))).toHaveLength(1);
+    expect(toteRequests.filter((u) => u.includes("cart-tote-front.webp"))).toHaveLength(1);
+
+    /* Layering: back layer, then the book, then the front layer. */
+    const order = await page.evaluate(() => {
+      const body = document.querySelector(".kt-tote-body");
+      return body ? Array.from(body.children).map((n) => n.className) : [];
+    });
+    expect(order.length).toBeGreaterThan(0);
+    expect(order[0]).toContain("kt-tote-back");
+    expect(order[order.length - 1]).toContain("kt-tote-front");
+    /* The bag is 300px tall on desktop. */
+    const height = await page.evaluate(() => Math.round(document.querySelector(".kt-tote").getBoundingClientRect().height));
+    expect(height).toBe(300);
+    expect(await page.evaluate(() => document.querySelector(".kt-tote-mask") === null)).toBe(true);
 
     await expect(page.locator(".kt-tote")).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.locator(".kt-tote-mask")).toHaveCount(0);
     await expect(page.locator(".kt-tote-cover")).toHaveCount(0);
     expect(await page.evaluate(() => window.kutadguShop.cartHas("201"))).toBe(true);
   });
@@ -87,5 +100,19 @@ test.describe("add-to-cart tote", () => {
     await expect(page.locator("[data-cart-count]").filter({ hasText: "1" }).first()).toBeAttached({ timeout: 10_000 });
     expect(await page.evaluate(() => window.__toteSeen)).toBe(0);
     await expect(page.locator(".kt-tote")).toHaveCount(0);
+  });
+});
+
+test.describe("add-to-cart tote size", () => {
+  test("on a phone the bag is 210px tall and stays on screen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await mockCatalog(page);
+    await openCatalog(page);
+    await cartButton(page, 201).click({ force: true });
+    await expect(page.locator(".kt-tote")).toBeAttached({ timeout: 10_000 });
+    const box = await page.locator(".kt-tote").boundingBox();
+    expect(Math.round(box.height)).toBe(210);
+    expect(box.y + box.height).toBeLessThanOrEqual(780);
+    expect(box.y).toBeGreaterThanOrEqual(0);
   });
 });
