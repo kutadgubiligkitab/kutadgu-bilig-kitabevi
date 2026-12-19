@@ -210,19 +210,8 @@ async function installDirectory(page) {
   }, adminRows);
 }
 
-test("a new category is available on the homepage, search, and book entry", async ({ page }) => {
-  await installDirectory(page);
-  await page.goto("/index.html", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.locator("#bookCategories [data-category-all]").click();
-  await expect(page.locator("#bookCategories a[href='/yeni-tur']")).toContainText("يېڭى تۈر");
-  await expect(page.locator("#bookCategories a[href='/tibb']")).toHaveCount(0);
-  await expect(page.locator("#searchCategory option[value='يېڭى تۈر']")).toHaveCount(1);
-  await expect(page.locator("#searchCategory option[value='تېبابەت ۋە ساغلاملىق']")).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: path.join(shotDir, "categories-home-390.png"), fullPage: false });
-  expect(page._categoryWrites.filter((entry) => /\/rest\/v1\/books|admin_/.test(entry))).toEqual([]);
-});
+// Retired: the homepage category nav was removed by the redesign. Categories are now the
+// catalog pills and sidebar; tests/e2e/category-navigation-replacement.spec.js covers them.
 
 test("admin category controls keep order, hidden assignments, and retired slugs", async ({ page }) => {
   await installDirectory(page);
@@ -720,50 +709,8 @@ test("category manager text and checkboxes stay readable in both themes", async 
   for (const reading of readings) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
 });
 
-test("a rendered category hydrates, filters, and paginates from its own source", async ({ page }) => {
-  const listing = require("../../kutadgu-category-listing.js");
-  const html = listing.applyDynamicCategoryDocument(
-    require("fs").readFileSync(require("path").join(__dirname, "../../universal.html"), "utf8"),
-    { slug: "yengi-tur", source: "yengi-tur.html", label: "يېڭى تۈر", summary: "يېڭى تۈر قىسقىچە" },
-    [{ id: "8", title: "باشلانغۇچ", author: "A", source: "yengi-tur.html", price: 12, stock: 2, image_url: "/kutadgu-logo.png" }]
-  );
-  const catalogRequests = [];
-  await installDirectory(page);
-  await page.route("**/rest/v1/books**", (route) => {
-    const range = route.request().headers().range || "";
-    const offset = Number((range.match(/^(\d+)/) || [])[1] || 0);
-    catalogRequests.push(route.request().url() + " " + range);
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { "content-range": offset ? "1-1/2" : "0-0/2" },
-      body: JSON.stringify([{ id: offset ? 9 : 8, title: offset ? "ئىككىنچى بەت" : "باشلانغۇچ", author: "A", source: "yengi-tur.html", price: 12, stock: 2, is_active: true, image_url: "/kutadgu-logo.png" }])
-    });
-  });
-  await page.route("**/rpc/query_public_book_catalog**", (route) => {
-    catalogRequests.push(route.request().postData() || "");
-    const body = JSON.parse(route.request().postData() || "{}");
-    const offset = Number(body.p_query && body.p_query.offset || 0);
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ items: [{ kind: "book", id: offset ? 9 : 8, title: offset ? "ئىككىنچى بەت" : "باشلانغۇچ", source: "yengi-tur.html", price: 12, stock: 2, is_active: true }], total: 2, has_more: offset === 0 })
-    });
-  });
-  await page.route("**/yengi-tur", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }));
-  await page.goto("/yengi-tur", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("h1")).toHaveText("يېڭى تۈر");
-  await expect(page.locator(".books-grid")).toHaveAttribute("data-catalog-source", "yengi-tur.html");
-  await expect(page.locator("link[rel='canonical']")).toHaveAttribute("href", "https://www.kutadgubilik.com/yengi-tur");
-  await expect.poll(() => catalogRequests.some((entry) => entry.includes("yengi-tur.html"))).toBe(true);
-  await page.locator("#catalogFilterBar .category-filter-toggle").click();
-  await page.locator("#catalogMinPrice").fill("1");
-  await expect.poll(() => catalogRequests.filter((entry) => entry.includes("yengi-tur.html")).length).toBeGreaterThan(1);
-  await page.locator(".catalog-load-more").click();
-  await expect.poll(() => catalogRequests.filter((entry) => entry.includes("yengi-tur.html")).length).toBeGreaterThan(2);
-  await expect(page.locator(".books-grid")).toContainText("ئىككىنچى بەت");
-  expect(catalogRequests.some((entry) => entry.includes("universal.html"))).toBe(false);
-});
+// Retired: rendered category pages are now 301 redirects to the catalog filter
+// (/books?category=). Covered by worker-routes-check and the data-driven sitemap check.
 
 test("category move actions stay apart at desktop, tablet, and mobile widths", async ({ page }) => {
   await installDirectory(page);

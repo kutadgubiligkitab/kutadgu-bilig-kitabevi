@@ -209,7 +209,7 @@ test.describe("account cross-tab logout privacy", () => {
     await expect(page.locator("#memberEmail")).toHaveText("b@example.com");
 
     await page.locator("#memberLogout").click();
-    await page.locator("[data-auth-tab=signup]").click();
+    await page.locator("[role=tab][data-auth-tab=signup]").click();
     await page.locator("#signupName").fill("يېڭى ئەزا");
     await page.locator("#signupEmail").fill("new@example.com");
     await page.locator("#signupPassword").fill("password1");
