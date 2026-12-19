@@ -155,7 +155,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await mockBooks(page);
     await H.clearShopStorage(page);
     await openBook(page, ZERO_ID, "ئامبار نۆل كىتاب");
-    const cartBtn = page.locator(".detail-main-cart");
+    const cartBtn = page.locator("#ktAddCart");
     await expect(cartBtn).toBeVisible();
     await expect(cartBtn).toBeDisabled();
     await expect(cartBtn).toHaveAttribute("aria-disabled", "true");
@@ -168,7 +168,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await H.clearShopStorage(page);
     await openBook(page, ONE_ID, "ئامبار بىر كىتاب");
     await expect(page.locator(".detail-purchase-panel .stock-badge.stock-low")).toBeVisible();
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
@@ -185,7 +185,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await page.locator(".detail-qty-plus").click();
     await page.locator(".detail-qty-plus").click();
     await page.locator(".detail-qty-plus").click();
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await H.waitForHydratedCartTitle(page, "ئامبار ئۈچ كىتاب");
@@ -196,7 +196,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await openBook(page, FOUR_ID, "ئامبار تۆت كىتاب");
     await expect(page.locator(".detail-purchase-panel .stock-badge.stock-in")).toHaveCount(0);
     await expect(page.locator(".detail-purchase-panel")).not.toContainText("ئامباردا بار");
-    await expect(page.locator(".detail-main-cart")).toBeEnabled();
+    await expect(page.locator("#ktAddCart")).toBeEnabled();
     await expect(page.locator(".book-cover-box")).not.toHaveClass(/is-stock-out/);
   });
 
@@ -225,12 +225,12 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await page.goto(`/book/${INACTIVE_ID}`, { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator(".detail-unavailable-panel")).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".detail-main-cart")).toHaveCount(0);
+    await expect(page.locator("#ktAddCart")).toHaveCount(0);
 
     const slug = await page.goto("/book/romanlar-2", { waitUntil: "domcontentloaded" });
     expect(slug && slug.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".detail-main-cart, .add-to-cart")).toHaveCount(0);
+    await expect(page.locator("#ktAddCart, .add-to-cart")).toHaveCount(0);
   });
 
   test("customer stock UX is silent in-stock, low, and out without exposing qty", async ({ page }) => {
@@ -277,7 +277,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await expect(page.locator(".book-cover-box")).toHaveClass(/is-stock-out/);
     await expect(page.locator(".book-cover-box .cover-stock-overlay")).toHaveCount(0);
     await expect(page.locator(".detail-price-line .stock-badge.stock-out")).toHaveText(/تۈگەپ كەتتى/);
-    await expect(page.locator(".detail-main-cart")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("#ktAddCart")).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator("h1")).toContainText("ئامبار نۆل كىتاب");
     await expect(page.locator(".detail-price")).toBeVisible();
 

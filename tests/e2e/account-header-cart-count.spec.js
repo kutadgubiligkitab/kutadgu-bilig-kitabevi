@@ -126,7 +126,7 @@ async function headerBadge(page) {
 
 async function bottomBadge(page) {
   return page.evaluate(() => {
-    const el = document.querySelector(".mobile-bottom-nav a[href='/cart.html'] .cart-count");
+    const el = document.querySelector(".kt-bottom-nav a[href='/cart.html'] .cart-count");
     if (!el) return { text: "", state: "", present: false };
     return {
       present: true,
@@ -205,7 +205,7 @@ test.describe("desktop account header safe cart count", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedShop(page, { owner: "guest", cart: [{ id: "102", qty: 2 }] });
     await page.goto("/account.html", { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => !!document.querySelector(".mobile-bottom-nav"));
+    await page.waitForFunction(() => !!document.querySelector(".kt-bottom-nav"));
     await expect.poll(async () => (await bottomBadge(page)).text).toBe("2");
     await expect.poll(async () => (await headerBadge(page)).text).toBe("2");
   });

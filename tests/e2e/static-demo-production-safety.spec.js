@@ -143,7 +143,7 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${DEMO_ID}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart, .detail-price")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart, .detail-price")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(DEMO_TITLE);
     await expect(page.locator("body")).not.toContainText("200 ₺");
   });
@@ -234,7 +234,7 @@ test.describe("static demo production safety", () => {
     await page.goto("/romanlar-2.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator(".book-detail-info h1")).toContainText(REAL_TITLE);
-    await expect(page.locator(".add-to-cart, .detail-main-cart")).toBeVisible();
+    await expect(page.locator(".add-to-cart, #ktAddCart")).toBeVisible();
     const state = await page.evaluate((slug) => {
       const book = window.kutadguShop.find(slug);
       return { id: book && String(book.id), remote: !!(book && book.isRemote) };
@@ -249,7 +249,7 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${OLD_SLUG}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".book-detail-info h1, .add-to-cart, .detail-main-cart")).toHaveCount(0);
+    await expect(page.locator(".book-detail-info h1, .add-to-cart, #ktAddCart")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(REAL_TITLE);
   });
 
@@ -259,7 +259,7 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${OLD_SLUG}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart")).toHaveCount(0);
   });
 
   test("supabase unavailable in production does not sell static demo inventory", async ({ page }) => {
@@ -268,7 +268,7 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${DEMO_ID}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart, .detail-price")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart, .detail-price")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(DEMO_TITLE);
   });
 

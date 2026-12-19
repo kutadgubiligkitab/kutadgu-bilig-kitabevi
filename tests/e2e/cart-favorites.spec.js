@@ -13,7 +13,7 @@ async function startEmptyOnBook(page) {
 
 async function addBookOnce(page) {
   const book = await startEmptyOnBook(page);
-  await page.locator(".detail-main-cart").click();
+  await page.locator("#ktAddCart").click();
   await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
   return book;
 }
@@ -261,7 +261,7 @@ test.describe("guest cart and favorites", () => {
     await H.waitForDetailTitle(page, book.title);
     const before = await page.evaluate(() => window.kutadguShop.cart());
     expect(before).toEqual([]);
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const after = await page.evaluate(() => ({
       owner: localStorage.getItem("kutadgu-shop-owner-v1"),
@@ -296,7 +296,7 @@ test.describe("guest cart and favorites", () => {
     expect(before.owner).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     expect(before.visible).toEqual([]);
     expect(before.favs).toEqual([]);
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const after = await page.evaluate(() => ({
       owner: localStorage.getItem("kutadgu-shop-owner-v1"),

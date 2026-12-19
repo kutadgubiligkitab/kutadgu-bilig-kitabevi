@@ -59,7 +59,7 @@ test.describe("book detail Google entry navigation", () => {
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
     expect(new URL(page.url()).pathname).toBe(`/book/${book.id}`);
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
     const stored = await H.readCart(page);
     expect(stored.some((row) => String(row.id) === String(book.id))).toBe(true);
@@ -115,9 +115,9 @@ test.describe("book detail Google entry navigation", () => {
       const paths = await collectedNavPaths(page);
       expect(paths.some((p) => p === "/book/cart.html" || p === "/book/favorites.html" || p === "/book/account.html")).toBeFalsy();
       if (width <= 768) {
-        await expect(page.locator('.mobile-bottom-nav a[href="/cart.html"]')).toBeVisible();
-        await expect(page.locator('.mobile-bottom-nav a[href="/favorites.html"]')).toBeVisible();
-        await expect(page.locator('.mobile-bottom-nav a[href="/account.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/cart.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/favorites.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/account.html"]')).toBeVisible();
       } else {
         await expect(page.locator('a[href="/cart.html"]').first()).toBeVisible();
         await expect(page.locator('a[href="/favorites.html"]').first()).toBeVisible();

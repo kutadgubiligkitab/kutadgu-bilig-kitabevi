@@ -420,7 +420,7 @@ test.describe("book clean URLs — responsive", () => {
         await expect(booksLink).toBeVisible();
         await page.locator(".mobile-menu-toggle").click();
         await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
-        await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+        await expect(page.locator(".kt-bottom-nav")).toBeVisible();
       } else {
         await expect(page.locator(".mobile-menu-toggle")).toBeHidden();
         await expect(page.locator("a.detail-brand")).toBeVisible();

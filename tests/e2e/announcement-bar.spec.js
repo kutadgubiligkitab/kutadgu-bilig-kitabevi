@@ -327,7 +327,7 @@ test.describe("announcement expandable text", () => {
         await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
       }
       if (vp.width <= 700) {
-        await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+        await expect(page.locator(".kt-bottom-nav")).toBeVisible();
       }
     });
   }

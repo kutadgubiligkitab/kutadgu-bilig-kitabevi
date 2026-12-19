@@ -87,7 +87,7 @@ function jsonResult(body, status) {
 async function layoutFacts(page) {
   return page.evaluate(() => {
     const panel = document.getElementById("kutadgu-visit-check");
-    const nav = document.querySelector(".mobile-bottom-nav");
+    const nav = document.querySelector(".kt-bottom-nav");
     const home = document.querySelector("#home-link");
     const slot = panel && panel.querySelector("[data-turnstile]");
     const panelStyle = panel ? getComputedStyle(panel) : null;
@@ -114,7 +114,7 @@ async function layoutFacts(page) {
       overlap,
       navShown,
       homeIsLink: !!(homeHit && homeHit.closest && homeHit.closest("#home-link")),
-      navIsLink: !navShown || !!(navHit && navHit.closest && navHit.closest(".mobile-bottom-nav")),
+      navIsLink: !navShown || !!(navHit && navHit.closest && navHit.closest(".kt-bottom-nav")),
       scrollGap: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       activeId: document.activeElement && document.activeElement.id,
       retryFocused: document.activeElement === (panel && panel.querySelector("[data-visit-retry]")),

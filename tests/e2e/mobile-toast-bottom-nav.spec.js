@@ -6,7 +6,7 @@ async function addOnceOnMobile(page) {
   await H.openFresh(page, book.detailPath);
   await H.waitForDetailTitle(page, book.title);
   await H.clearShopStorage(page);
-  await page.locator(".detail-main-cart").click();
+  await page.locator("#ktAddCart").click();
   return book;
 }
 
@@ -23,10 +23,10 @@ test.describe("mobile toast stays above bottom nav", () => {
     const toast = page.locator(".shop-toast");
     await expect(toast).toBeVisible();
     await expect(toast).toHaveText(/كىتاب سېۋەتكە قوشۇلدى/);
-    await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+    await expect(page.locator(".kt-bottom-nav")).toBeVisible();
     const geometry = await page.evaluate(() => {
       const toastEl = document.querySelector(".shop-toast");
-      const nav = document.querySelector(".mobile-bottom-nav");
+      const nav = document.querySelector(".kt-bottom-nav");
       const toastBox = toastEl.getBoundingClientRect();
       const navBox = nav.getBoundingClientRect();
       return {
@@ -59,13 +59,13 @@ test.describe("mobile toast stays above bottom nav", () => {
     await page.evaluate(() => {
       document.documentElement.style.setProperty("--mobile-bottom-safe", "34px");
     });
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const toast = page.locator(".shop-toast");
     await expect(toast).toBeVisible();
     const geometry = await page.evaluate(() => {
       const toastEl = document.querySelector(".shop-toast");
-      const nav = document.querySelector(".mobile-bottom-nav");
+      const nav = document.querySelector(".kt-bottom-nav");
       return {
         toastBottom: toastEl.getBoundingClientRect().bottom,
         navTop: nav.getBoundingClientRect().top,
@@ -84,7 +84,7 @@ test.describe("mobile toast stays above bottom nav", () => {
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const toast = page.locator(".shop-toast");
     await expect(toast).toBeVisible();
-    await expect(page.locator(".mobile-bottom-nav")).toBeHidden();
+    await expect(page.locator(".kt-bottom-nav")).toBeHidden();
     const geometry = await page.evaluate(() => {
       const toastEl = document.querySelector(".shop-toast");
       const box = toastEl.getBoundingClientRect();

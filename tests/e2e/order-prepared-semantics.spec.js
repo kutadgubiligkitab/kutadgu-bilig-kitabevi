@@ -11,7 +11,7 @@ async function startEmptyOnBook(page) {
 
 async function addBookOnce(page) {
   const book = await startEmptyOnBook(page);
-  await page.locator(".detail-main-cart").click();
+  await page.locator("#ktAddCart").click();
   await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
   return book;
 }

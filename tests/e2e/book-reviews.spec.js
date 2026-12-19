@@ -112,7 +112,7 @@ async function installStorefront(page, state) {
 async function openBook(page) {
   await page.goto("/book/" + BOOK_ID, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".book-detail-info h1")).toHaveText("تارىخىمىزدىكى خاقانلار");
-  await expect(page.locator(".detail-main-cart")).toBeVisible();
+  await expect(page.locator("#ktAddCart")).toBeVisible();
   await expect(page.locator(".favorite-button")).toBeVisible();
   await expect(page.locator('a.book-credit-name[href="/author/ae013912-6f81-4549-9a57-638b8d3b6efb"]').first()).toBeVisible();
 }
@@ -203,7 +203,7 @@ test("a signed-in submission stays pending and ignores a repeated click", async 
   await expect(page.locator(".book-reviews-pending")).toHaveText("ئىنكاسىڭىز تەستىقنى ساقلاۋاتىدۇ. تەستىقلانغاندىن كېيىن بۇ كىتاب بېتىدە كۆرۈنىدۇ.");
   const inserts = await page.evaluate(() => window.__reviewInserts);
   expect(inserts).toEqual([{ book_id: BOOK_ID, body: "بۇ كىتاب بەك ياخشى" }]);
-  await expect(page.locator(".detail-main-cart")).toBeVisible();
+  await expect(page.locator("#ktAddCart")).toBeVisible();
   await expect(page.locator(".favorite-button")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
