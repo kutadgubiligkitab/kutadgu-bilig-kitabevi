@@ -10,7 +10,7 @@ test.describe("stage 2B books RLS storefront/admin/auth smoke", () => {
   test("storefront homepage still loads active catalog UI", async ({ page }) => {
     await page.goto("/index.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("body")).toBeVisible();
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
   });
 
   test("Admin login gate still hides dashboard", async ({ page }) => {
@@ -42,7 +42,7 @@ for (const [width, height] of [[390, 844], [412, 915], [768, 1024], [1280, 800]]
       await H.installReadSafeNetwork(page);
       H.allowLiveCatalogReads(page);
       await page.goto("/index.html", { waitUntil: "domcontentloaded" });
-      await expect(page.locator("#searchInput")).toBeVisible();
+      await expect(page.locator("#ktSearch")).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
       expect(overflow).toBe(false);
     });

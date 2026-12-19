@@ -61,13 +61,13 @@ test.describe("maintenance mode", () => {
     await expect(page.locator(OVERLAY)).toHaveCount(0);
     await expect(page).toHaveTitle("قۇتادغۇبىلىك كىتابخانىسى");
     expect(new URL(page.url()).pathname).toBe("/");
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
 
     const book = await H.discoverLiveBook(page);
-    await page.locator("#searchInput").fill(book.searchToken);
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".advanced-search-result, .advanced-search-summary", { timeout: 45_000 });
-    await expect(page.locator("#searchResults")).toContainText("كىتاب تېپىلدى");
+    await page.locator("#ktSearch").fill(book.searchToken);
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
+    await expect(page.locator("#catList")).toContainText(book.title, { timeout: 45_000 });
     await expect(page.locator(`.advanced-search-result[data-live-book-id="${book.id}"]`)).toBeVisible();
 
     await page.goto(book.detailPath, { waitUntil: "domcontentloaded" });
@@ -96,16 +96,16 @@ test.describe("maintenance mode", () => {
     await expect(page.locator(OVERLAY)).toHaveAttribute("dir", "rtl");
     await expect(page.locator(OVERLAY)).toContainText("قۇتادغۇبىلىك كىتابخانىسى");
     await expect(page.locator(OVERLAY)).toContainText("ۋاقىتلىق ئاسراش");
-    await expect(page.locator("#searchInput")).toBeHidden();
+    await expect(page.locator("#ktSearch")).toBeHidden();
     await expect(page.locator("#kutadgu-maint-admin-note")).toHaveCount(0);
 
     await page.goto("/book/415", { waitUntil: "domcontentloaded" });
     await expect(page.locator(OVERLAY)).toBeVisible();
     await expect(page.locator(".book-detail-info h1")).toBeHidden();
 
-    await page.goto("/children.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator(OVERLAY)).toBeVisible();
-    await expect(page.locator(".book-card").first()).toBeHidden();
+    await expect(page.locator("#catList .kt-cover-item").first()).toBeHidden();
   });
 
   test("C authenticated member does not bypass and cannot write", async ({ page }) => {
@@ -114,7 +114,7 @@ test.describe("maintenance mode", () => {
     await seedSession(page, MEMBER_ID);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator(OVERLAY)).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator("#searchInput")).toBeHidden();
+    await expect(page.locator("#ktSearch")).toBeHidden();
 
     const writeStatus = await page.evaluate(async () => {
       const cfg = window.KUTADGU_SUPABASE_CONFIG || {};
@@ -141,7 +141,7 @@ test.describe("maintenance mode", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator(OVERLAY)).toHaveCount(0);
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
     await expect(page.locator("#kutadgu-maint-admin-note")).toBeVisible();
 
     const book = await H.discoverLiveBook(page);
@@ -184,6 +184,6 @@ test.describe("maintenance mode", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator(OVERLAY)).toHaveCount(0);
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
   });
 });
