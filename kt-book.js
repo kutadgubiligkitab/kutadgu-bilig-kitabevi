@@ -489,7 +489,7 @@
     var shop = window.kutadguShop;
     var category = String(row.category || "").trim();
     if (!section || !covers || !meta || !window.KutadguSkeleton) return;
-    if (!shop || typeof shop.queryCatalog !== "function" || typeof shop.detailRecommendations !== "function" || !category) {
+    if (!shop || typeof shop.detailRecommendations !== "function" || !category) {
       section.hidden = true;
       return;
     }
@@ -500,10 +500,20 @@
     skeletonInto(covers, meta, 4);
 
     var book = { id: row.id, category: category, subcategory: "", source: row.source };
-    var query = { category: category, pageSize: SIMILAR_QUERY_SIZE, offset: 0, sort: "new" };
+    /* Candidate rows are read here, not through shop.js queryCatalog: a remote query clears the shop's
+       catalog cache, which would drop this book before the cart reads it. */
+    var path = "books?select=*" +
+      "&is_active=eq.true" +
+      "&category=eq." + encodeURIComponent(category) +
+      "&id=neq." + encodeURIComponent(id) +
+      "&order=created_at.desc.nullslast,id.desc&limit=" + SIMILAR_QUERY_SIZE;
 
-    withTimeout(Promise.resolve(shop.queryCatalog(query)), LOAD_TIMEOUT_MS).then(function () {
-      var rows = shop.detailRecommendations(book, RELATED_LIMIT).filter(function (item) {
+    withTimeout(sbGet(path), LOAD_TIMEOUT_MS).then(function (candidates) {
+      var normalize = shop.normalizeCatalogBook;
+      var pool = (Array.isArray(candidates) ? candidates : []).map(function (raw, index) {
+        return typeof normalize === "function" ? normalize(raw, index, true) : raw;
+      });
+      var rows = shop.detailRecommendations(book, RELATED_LIMIT, pool).filter(function (item) {
         return String(item.id) !== String(id);
       }).map(function (item) {
         /* shop.js normalises covers to `image`; the shelf cards read the raw column name. */

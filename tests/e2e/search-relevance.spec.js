@@ -71,9 +71,14 @@ async function mockCatalog(page, extra = []) {
 /* Force the direct REST path: the storefront RPC is the live gate's job. */
 async function useDirectCatalog(page) {
   await page.route("**/app-config.js*", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace("multiVolumeBooks:true", "multiVolumeBooks:false");
-    return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body });
+    // The page can navigate away while this response is read; then let the request finish normally.
+    try {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("multiVolumeBooks:true", "multiVolumeBooks:false");
+      return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body });
+    } catch (err) {
+      return route.continue().catch(() => {});
+    }
   });
 }
 

@@ -139,6 +139,14 @@ const server = http.createServer((req, res) => {
       return;
     }
   }
+  if (url.pathname === "/sitemap-pages.xml") {
+    // Same handler as the Vercel rewrite /sitemap-pages.xml -> /api/sitemap-pages.
+    const handler = require(path.join(root, "api/sitemap-pages.js"));
+    Promise.resolve(handler({ url: req.url, method: req.method }, res)).catch(() => {
+      send(res, 503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }, "page sitemap unavailable");
+    });
+    return;
+  }
   if (isSitemapPath(url.pathname)) {
     const build = url.pathname === "/sitemap.xml"
       ? sitemap.buildIndexSitemapXml()

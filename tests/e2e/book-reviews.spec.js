@@ -1381,8 +1381,9 @@ test("the notifications dropdown closes on outside tap, Escape, scroll, route ch
   const { bell, panel } = await openNoticeBellWithRow(page);
   await expect(bell).toHaveAttribute("aria-expanded", "true");
 
-  // outside tap (on the page heading)
-  await page.locator(".book-detail-info h1").click();
+  // outside tap on the page heading. The open panel covers part of the heading, so a real click
+  // would land on the panel; dispatch the outside pointer event on the heading instead.
+  await page.locator(".book-detail-info h1").dispatchEvent("pointerdown", { bubbles: true });
   await expect(panel).toBeHidden();
   await expect(bell).toHaveAttribute("aria-expanded", "false");
 
@@ -1396,9 +1397,20 @@ test("the notifications dropdown closes on outside tap, Escape, scroll, route ch
   // scrolling the page closes it
   await bell.click();
   await expect(panel).toBeVisible();
+  // The page must be scrollable for a real scroll event; add a spacer, then remove it.
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.id = "kt-test-scroll-spacer";
+    spacer.style.height = "3000px";
+    document.body.appendChild(spacer);
+  });
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect(panel).toBeHidden();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const spacer = document.getElementById("kt-test-scroll-spacer");
+    if (spacer) spacer.remove();
+  });
 
   // a route change (hash change) closes it
   await bell.click();

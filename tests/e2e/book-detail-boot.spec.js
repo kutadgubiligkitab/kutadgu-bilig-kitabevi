@@ -138,7 +138,8 @@ test("phone-width direct entry completes the same detail page without reload", a
 test("a storefront card opens a complete detail page without reload", async ({ page }) => {
   await page.goto("/books", { waitUntil: "commit" });
   /* Redesigned shelves link covers with a.kt-cover; preview hosts use book-shell.html?id=. */
-  const card = page.locator("a.kt-cover[href]").first();
+  /* Series covers link to /series/...; this test is about a single book's detail page. */
+  const card = page.locator("a.kt-cover[href*='/book/'], a.kt-cover[href*='book-shell.html?id=']").first();
   await expect(card).toBeVisible({ timeout: 15000 });
   await card.click();
   await expect(page).toHaveURL(/\/book\/\d+|book-shell\.html\?id=\d+/);

@@ -132,7 +132,7 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     const book = page.locator(".kt-shelf-group a[href^='/book/']:visible, .kt-shelf-group a[href*='book-shell.html?id=']:visible").first();
     await expect(book).toBeVisible();
     await book.click();
-    await expect(page).toHaveURL(/\/book\/\d+/);
+    await expect(page).toHaveURL(/\/book\/\d+|book-shell\.html\?id=\d+/);
     const add = page.locator("#ktAddCart").first();
     await expect(add).toBeEnabled();
     await add.click();
