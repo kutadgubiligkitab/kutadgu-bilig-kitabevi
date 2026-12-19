@@ -148,21 +148,22 @@ test.describe("mobile book detail cover frame", () => {
     expect(geo.padX).toBeLessThanOrEqual(16);
     expect(geo.minHeight === "0px" || Number.parseFloat(geo.minHeight) === 0).toBeTruthy();
     expect(geo.aspectRatio === "auto" || geo.aspectRatio === "none").toBeTruthy();
-    expect(geo.objectFit).toBe("contain");
+    expect(geo.objectFit).toBe("cover"); // redesign: uniform cover frames
     expect(geo.fillRatio).toBeGreaterThan(0.9);
     expect(geo.overflowX).toBeLessThanOrEqual(2);
   });
 
   test("J gallery thumb and zoom still work", async ({ page }) => {
     await openDetail(page, 390);
-    const thumbs = page.locator(".book-gallery-thumb");
+    const thumbs = page.locator(".kt-interior-thumb");
     await expect.poll(async () => thumbs.count()).toBeGreaterThan(0);
     await thumbs.nth(1).click();
     await expect(thumbs.nth(1)).toHaveClass(/is-active/);
     await page.locator(".book-cover-box img").click();
-    await expect(page.locator(".cover-zoom-overlay")).toBeVisible();
-    await page.locator(".cover-zoom-close").click();
-    await expect(page.locator(".cover-zoom-overlay")).toHaveCount(0);
+    /* Redesigned lightbox (kt-book.js) replaces the legacy cover-zoom overlay. */
+    await expect(page.locator(".kt-lightbox")).toBeVisible();
+    await page.locator(".kt-lb-close").click();
+    await expect(page.locator(".kt-lightbox")).toHaveCount(0);
   });
 
   test("K L 768 and 1366 stay usable without overflow", async ({ page }) => {
@@ -171,14 +172,14 @@ test.describe("mobile book detail cover frame", () => {
       const geo = await page.evaluate(coverMetrics());
       expect(geo.missing, String(width)).toBeFalsy();
       expect(geo.overflowX, String(width)).toBeLessThanOrEqual(2);
-      expect(geo.objectFit, String(width)).toBe("contain");
+      expect(geo.objectFit, String(width)).toBe("cover"); // redesign: uniform cover frames
     }
     await openDetail(page, 1366);
     const desktop = await page.evaluate(coverMetrics());
     expect(Number.parseFloat(desktop.minHeight) || 0).toBeGreaterThanOrEqual(400);
   });
 
-  test("light and dark 390 cover stays contained", async ({ page }) => {
+  test("light and dark 390 cover fills its frame", async ({ page }) => {
     await openDetail(page, 390);
     for (const mode of ["light", "dark"]) {
       await page.evaluate((next) => {
@@ -186,7 +187,7 @@ test.describe("mobile book detail cover frame", () => {
         document.documentElement.classList.toggle("dark-mode", next === "dark");
       }, mode);
       const geo = await page.evaluate(coverMetrics());
-      expect(geo.objectFit, mode).toBe("contain");
+      expect(geo.objectFit, mode).toBe("cover"); // redesign: uniform cover frames
       expect(geo.padX, mode).toBeLessThanOrEqual(16);
     }
   });
@@ -219,7 +220,7 @@ test.describe("mobile book detail cover frame", () => {
     }
   }
 
-  test("detail author is 15px on mobile and 17px on desktop", async ({ page }) => {
+  test("detail author is 18px on mobile and desktop (redesign)", async ({ page }) => {
     test.setTimeout(120_000);
     for (const width of [390, 430, 768]) {
       await openDetail(page, width);
@@ -229,8 +230,9 @@ test.describe("mobile book detail cover frame", () => {
       expect(geo.missing, String(width)).toBeFalsy();
       expect(geo.hidden, String(width)).toBeFalsy();
       expect(geo.text, String(width)).toContain(DETAIL_AUTHOR);
-      expect(geo.fontPx, String(width)).toBeGreaterThanOrEqual(14.5);
-      expect(geo.fontPx, String(width)).toBeLessThanOrEqual(15.5);
+      /* Redesign: one author size (18px) on every width. */
+      expect(geo.fontPx, String(width)).toBeGreaterThanOrEqual(17.5);
+      expect(geo.fontPx, String(width)).toBeLessThanOrEqual(18.5);
       expect(geo.fontPx, String(width)).not.toBeCloseTo(10.5, 1);
       expect(geo.clipped, String(width)).toBeFalsy();
       expect(geo.height, String(width)).toBeGreaterThan(16);
@@ -244,8 +246,8 @@ test.describe("mobile book detail cover frame", () => {
     expect(desktop.missing).toBeFalsy();
     expect(desktop.hidden).toBeFalsy();
     expect(desktop.text).toContain(DETAIL_AUTHOR);
-    expect(desktop.fontPx).toBeGreaterThanOrEqual(16.5);
-    expect(desktop.fontPx).toBeLessThanOrEqual(17.5);
+    expect(desktop.fontPx).toBeGreaterThanOrEqual(17.5);
+    expect(desktop.fontPx).toBeLessThanOrEqual(18.5);
     expect(desktop.clipped).toBeFalsy();
     expect(desktop.overflowX).toBeLessThanOrEqual(2);
     await shotTitleAuthor(page, "stage6_detail_author_1366_light.png");
