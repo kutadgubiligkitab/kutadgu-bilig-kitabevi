@@ -33,6 +33,24 @@ html[data-theme="night"] .kt-tote-body {
   height: 100%;
 }
 
+/* Stacking inside the bag, bottom to top: back layer (1), the book (2), front layer (3). */
+.kt-tote-back { z-index: 1; }
+.kt-tote-front { z-index: 3; }
+
+/* The ivory backdrop behind the bag while it plays: the bag floats above the page content. */
+.kt-tote-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(250, 246, 238, 0.85);
+}
+
+html[data-theme="night"] .kt-tote-scrim {
+  background: rgba(27, 23, 20, 0.85);
+}
+
 .kt-tote-back,
 .kt-tote-front-img {
   display: block;
@@ -74,6 +92,7 @@ html[data-theme="night"] .kt-tote-body {
   position: absolute;
   left: 0;
   top: 0;
+  z-index: 2;
   transform-origin: 50% 50%;
   will-change: transform;
 }
