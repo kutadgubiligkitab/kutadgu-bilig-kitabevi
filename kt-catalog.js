@@ -163,6 +163,8 @@
 
   /* Shared with kt-set-cart.js: a set card's total uses the same currency format as every other card. */
   window.KutadguCatalogPrice = formatPrice;
+  /* The favorites page builds set cards with the same card shape as the catalog. */
+  window.KutadguCatalogStorefrontCard = storefrontCard;
 
   function firstAmount(values) {
     for (var i = 0; i < values.length; i++) {
@@ -426,7 +428,7 @@
         href: item.href || bookHref(rep),
         /* The volumes of the set: kt-set-cart.js adds them all from the card's cart button. */
         set: item.group_id && (item.member_book_ids || []).length
-          ? { id: String(item.group_id), members: item.member_book_ids.map(String) }
+          ? { id: String(item.group_id), members: item.member_book_ids.map(String), rep: String(rep) }
           : null
       };
     }
@@ -745,6 +747,7 @@
     if (!card.set) return;
     li.setAttribute("data-set-id", card.set.id);
     li.setAttribute("data-set-members", card.set.members.join(","));
+    li.setAttribute("data-set-rep", card.set.rep);
   }
 
   function metaItem(card) {

@@ -42,16 +42,45 @@
     return api ? api.favorites().map(String) : [];
   }
 
+  /* A set is saved through its representative book. saved id -> catalog set unit, or null for a single book. */
+  var setUnits = {};
+  var setPending = {};
+
+  function resolveSets(ids) {
+    var storefront = window.KutadguVolumeStorefront;
+    var missing = ids.filter(function (id) { return !(id in setUnits) && !setPending[id]; });
+    if (!missing.length || !storefront || typeof storefront.mapBookIdsToUnits !== "function") return;
+    missing.forEach(function (id) { setPending[id] = true; });
+    var settle = function (units) {
+      missing.forEach(function (id) { setUnits[id] = null; setPending[id] = false; });
+      (units || []).forEach(function (u) {
+        var rep = u && String(u.representative_book_id || "");
+        if (u && u.kind === "group" && missing.indexOf(rep) >= 0) setUnits[rep] = u;
+      });
+      repaintFavorites();
+    };
+    Promise.resolve(storefront.mapBookIdsToUnits(missing)).then(settle, function () { settle([]); });
+  }
+
   function favBooks() {
     var api = shop();
     if (!api) return [];
-    return favIds()
-      .map(function (id) { return api.find(id); })
-      .filter(function (b) { return b && api.isStorefrontVisible(b); });
+    var ids = favIds();
+    resolveSets(ids);
+    return ids.map(function (id) {
+      if (setUnits[id]) return { id: id, setUnit: setUnits[id] };
+      var b = api.find(id);
+      return b && api.isStorefrontVisible(b) ? b : null;
+    }).filter(Boolean);
   }
 
   function cardFor(book) {
     var s = shelf();
+    if (book.setUnit && window.KutadguCatalogStorefrontCard) {
+      /* One card for the whole set: its title, cover, total and link to the series page. */
+      var set = window.KutadguCatalogStorefrontCard(book.setUnit);
+      return { id: String(book.id), title: set.title, sub: set.sub, image: set.image, price: set.price, href: set.href, set: set.set };
+    }
     return {
       id: String(book.id),
       title: String(book.title || ""),
@@ -121,6 +150,17 @@
     box.appendChild(text);
     box.appendChild(link);
     return box;
+  }
+
+  /* Re-render the favorites shelves once a set's representative has been resolved. */
+  function repaintFavorites() {
+    document.querySelectorAll('[data-shelf-kind="favorites"]').forEach(function (host) {
+      var books = favBooks();
+      host._books = books;
+      renderShelf(host, books);
+      if (host.id === "favoritesList" && !books.length) host.appendChild(emptyState());
+    });
+    paintCount();
   }
 
   function paintCount() {
