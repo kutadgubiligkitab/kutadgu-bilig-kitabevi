@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Add the tote add-to-cart animation: PR #405 (a6620e5)"
+            --message "Set-card cart button: PR #407 (a6620e5)"
 
       - name: Record the new production version
         env:
