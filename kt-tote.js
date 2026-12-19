@@ -22,7 +22,8 @@
   var ASPECT = 489 / 720;            /* width / height of the bag layers */
   var OPEN_Y = 0.385;                /* the opening's centre, as a fraction of the bag height */
   var SEAM_Y = 0.4035;               /* the front rim's seam under the centre, as a fraction of the height */
-  var COVER_W = 0.72;                /* the cover's width as a fraction of the bag width: a little narrower than the opening */
+  var OPENING_W = 0.9;               /* the opening's width as a fraction of the bag width (the back rim) */
+  var COVER_OF_OPENING = 0.7;        /* the cover is 70% of the opening's width, never larger */
   var DROP_DEPTH = 0.1;              /* the cover ends this fraction of its own height below the seam */
   var MARGIN = 16;                   /* gap from the bottom of the viewport */
   var HEIGHT_DESKTOP = 300;
@@ -86,6 +87,25 @@
     return { h: Math.round(h), w: Math.round(h * ASPECT) };
   }
 
+  function setStyles(el, styles) {
+    Object.keys(styles).forEach(function (k) { el.style[k] = styles[k]; });
+  }
+
+  /* The layout is set inline by this module, so a stale or missing stylesheet cannot collapse the bag. */
+  function applyLayout() {
+    if (!tote) return;
+    var g = toteGeometry();
+    setStyles(tote.root, {
+      position: "fixed", left: "50%", bottom: MARGIN + "px", width: g.w + "px", height: g.h + "px",
+      marginLeft: (-g.w / 2) + "px", pointerEvents: "none", zIndex: "9999"
+    });
+    setStyles(tote.body, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
+    setStyles(tote.back, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
+    setStyles(tote.front, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
+    setStyles(tote.front.firstChild, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
+    setStyles(tote.label, { position: "absolute", left: "16%", right: "16%", top: "60%", height: "26%", textAlign: "center", direction: "rtl" });
+  }
+
   /* The bag's box and centre, in viewport pixels, bottom centre. */
   function toteGeometry() {
     var size = toteSize();
@@ -132,15 +152,13 @@
     root.appendChild(body);
     document.body.appendChild(root);
     tote = { root: root, body: body, back: back, front: front, label: label, onScreen: false };
-    layout();
+    applyLayout();
     return tote;
   }
 
   function layout() {
     if (!tote) return;
-    var g = toteGeometry();
-    tote.root.style.setProperty("--tote-w", g.w + "px");
-    tote.root.style.setProperty("--tote-h", g.h + "px");
+    applyLayout();
   }
 
   function removeTote() {
@@ -150,16 +168,26 @@
     dropped = 0;
   }
 
+  /* Both layers are decoded before the bag appears, so the flight never starts on a half-drawn bag. */
+  function decoded(img) {
+    if (!img || !img.decode) return Promise.resolve();
+    return img.decode().catch(function () {});
+  }
+
   function whenShown(callback) {
     var t = ensureTote();
     if (t.onScreen) return callback();
     t.onScreen = true;
     layout();
-    t.root.style.opacity = "1";
-    var fade = t.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: INTRO_MS, easing: "ease-out" });
-    t.body.animate([{ transform: "translateY(40px)" }, { transform: "translateY(0)" }], { duration: INTRO_MS, easing: "ease-out" });
-    fade.onfinish = callback;
-    fade.oncancel = callback;
+    t.root.style.opacity = "0";
+    Promise.all([decoded(t.back), decoded(t.front.firstChild)]).then(function () {
+      if (!tote || tote !== t) return;
+      t.root.style.opacity = "1";
+      var fade = t.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: INTRO_MS, easing: "ease-out" });
+      t.body.animate([{ transform: "translateY(40px)" }, { transform: "translateY(0)" }], { duration: INTRO_MS, easing: "ease-out" });
+      fade.onfinish = callback;
+      fade.oncancel = callback;
+    });
   }
 
   /* A cover is posed by its centre, in the bag body's pixels, and scaled about that centre. */
@@ -182,7 +210,7 @@
     var offset = ((dropped % 3) - 1) * W * 0.03;   /* covers already in the bag sit a little apart */
     var xP = W / 2 + offset;
     var yP = H * OPEN_Y;
-    var endScale = (W * COVER_W) / r.width;
+    var endScale = (W * OPENING_W * COVER_OF_OPENING) / r.width;
     var coverH = r.height * endScale;
     var yD = H * SEAM_Y + coverH * DROP_DEPTH;
     var tilt = (x0 <= W / 2 ? 1 : -1) * 6;
