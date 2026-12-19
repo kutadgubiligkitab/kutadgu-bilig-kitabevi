@@ -218,7 +218,9 @@ test.describe("guest cart and favorites", () => {
     expect(text).toMatch(/1 دانە/);
     expect(text).toMatch(/كىتاب/);
     expect(text).toMatch(/Playwright Test/);
-    expect(text).toMatch(/زاكاز نومۇرى: KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/);
+    /* The order number is wrapped in bidi isolate marks; strip them before matching the label. */
+    const plain = text.replace(/[\u2066-\u2069\u200e\u200f]/g, "");
+    expect(plain).toMatch(/زاكاز نومۇرى: KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/);
   });
 
   test("stale leftover cart is not shown as guest cart", async ({ page }) => {
@@ -338,11 +340,11 @@ test.describe("guest cart and favorites", () => {
     await page.goto("/favorites.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator("#favoritesList")).not.toContainText(/ھازىرچە ياقتۇرغان كىتاب يوق/);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible();
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible();
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible();
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible();
     expect((await H.readFavs(page)).map(String)).toContain(String(book.id));
   });
 
@@ -370,7 +372,7 @@ test.describe("guest cart and favorites", () => {
       const favs = shop.favorites ? shop.favorites() : [];
       return favs.map(String).includes(String(id)) && !!shop.find(id);
     }, book.id), { timeout: 20_000 }).toBe(true);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#favoritesList")).not.toContainText(/ھازىرچە ياقتۇرغان كىتاب يوق/);
   });
 
