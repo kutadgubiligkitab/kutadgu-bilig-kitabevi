@@ -54,7 +54,7 @@ async function detailState(page) {
     const cart = document.querySelector("#ktAddCart");
     return {
       h1: (document.querySelector(".book-detail-info h1") || {}).textContent || "",
-      purchase: !!document.querySelector("#ktAddCart"),
+      purchase: !!(cart && !cart.hidden),
       price: (document.querySelector("#ktBookPrice") || {}).textContent || "",
       cartDisabled: cart ? cart.disabled : null,
       fav: !!document.querySelector("#ktFavorite"),
@@ -139,10 +139,11 @@ test("phone-width direct entry completes the same detail page without reload", a
 
 test("a storefront card opens a complete detail page without reload", async ({ page }) => {
   await page.goto("/books", { waitUntil: "commit" });
-  const card = page.locator("a[href*='/book/']").first();
+  /* Redesigned shelves link covers with a.kt-cover; preview hosts use book-shell.html?id=. */
+  const card = page.locator("a.kt-cover[href]").first();
   await expect(card).toBeVisible({ timeout: 15000 });
   await card.click();
-  await expect(page).toHaveURL(/\/book\/\d+/);
+  await expect(page).toHaveURL(/\/book\/\d+|book-shell\.html\?id=\d+/);
   await expectCompleteDetail(page);
 });
 

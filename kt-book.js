@@ -532,7 +532,14 @@
 
     var author = $(".book-detail-info .book-author");
     if (author && row.author) {
-      author.textContent = String(row.author);
+      /* The author name links to the catalog filter, as the legacy credit line did. */
+      var authorName = String(row.author).trim();
+      author.textContent = "";
+      var authorLink = document.createElement("a");
+      authorLink.className = "book-credit-name";
+      authorLink.href = "/books.html?author=" + encodeURIComponent(authorName);
+      authorLink.textContent = authorName;
+      author.appendChild(authorLink);
       author.hidden = false;
     }
 
