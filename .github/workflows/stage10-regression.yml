@@ -39,6 +39,8 @@ jobs:
           node-version: "22"
       - name: Check current asset pins
         run: node scripts/ci-asset-pin-preflight.js
+      - name: Check Cloudflare Worker routes against vercel.json
+        run: node scripts/worker-route-table-tests.js
 
   e2e-shard:
     name: e2e-shard
