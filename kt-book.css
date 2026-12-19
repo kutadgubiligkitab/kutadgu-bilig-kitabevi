@@ -549,6 +549,12 @@ body.kt-lightbox-open { overflow: hidden; }
 /* Book page cart button, "already in cart": solid lapis with a check mark. */
 #ktAddCart.is-on { display: inline-flex; align-items: center; gap: 8px; }
 
+/* Waiting for config or sold out: clearly disabled (faded, not clickable). No extra text. */
+#ktAddCart:disabled, #ktBuyCart:disabled, #ktAddCart.is-pending, #ktBuyCart.is-pending {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ---------- Phone buy bar (below 768px only) ----------
    Fixed above the mobile bottom nav; slides up when the main price and buttons
    scroll off the top (kt-book.js toggles .is-shown). Desktop never shows it. */

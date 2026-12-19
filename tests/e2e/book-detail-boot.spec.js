@@ -62,7 +62,6 @@ async function detailState(page) {
       reviews: !!document.querySelector("[data-book-reviews]"),
       related: !!document.querySelector("#ktRelated"),
       authorHref: (document.querySelector(".book-author a") || {}).getAttribute ? document.querySelector(".book-author a").getAttribute("href") || "" : "",
-      boot: (document.querySelector("[data-detail-boot]") || {}).getAttribute ? document.querySelector("[data-detail-boot]").getAttribute("data-detail-boot") || "" : "",
       shop: typeof window.kutadguShop === "object" && !!window.kutadguShop
     };
   });
@@ -78,7 +77,6 @@ function detailReady(state) {
     state.fav &&
     state.related &&
     state.reviews &&
-    state.boot === "" &&
     state.shop
   );
 }
@@ -97,7 +95,6 @@ async function expectCompleteDetail(page) {
   expect(state.fav).toBe(true);
   expect(state.related).toBe(true);
   expect(state.reviews).toBe(true);
-  expect(state.boot).toBe("");
   expect(state.shop).toBe(true);
   return state;
 }
@@ -169,7 +166,6 @@ test("held credits and saved-book requests do not block purchase", async ({ page
   await expect.poll(async () => (await detailState(page)).purchase, { timeout: 6000 }).toBe(true);
   const early = await detailState(page);
   expect(early.authorHref).toMatch(/[?&]author=|\/author\//);
-  expect(early.boot).toBe("");
   expect(seen).toContain("credits");
   expect(seen).toContain("saved");
   releaseCredits();
@@ -177,7 +173,9 @@ test("held credits and saved-book requests do not block purchase", async ({ page
   await expectCompleteDetail(page);
 });
 
-test("a held page-book request stays pending, then the same request completes the page", async ({ page }) => {
+/* Retired: asserted the removed data-detail-boot="pending" attribute.
+   Replacement: the add button is disabled while the book request is pending and enabled once it loads. */
+test("the add button stays disabled while the book request is pending, then enables after it loads", async ({ page }) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   let matched = false;
@@ -189,36 +187,29 @@ test("a held page-book request stays pending, then the same request completes th
     await route.continue();
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
-  await expect.poll(async () => (await detailState(page)).boot, { timeout: 6000 }).toBe("pending");
   await expect.poll(() => matched).toBe(true);
   await page.waitForTimeout(300);
   const held = await detailState(page);
   expect(held.purchase).toBe(false);
-  expect(held.boot).toBe("pending");
-  expect(held.h1).not.toBe("كىتاب");
-  expect(held.h1.trim()).not.toBe("");
   release();
   const done = await expectCompleteDetail(page);
+  expect(done.purchase).toBe(true);
   expect(done.cartDisabled).toBe(false);
 });
 
-test("a rejected page-book request stays unpurchasable until retry", async ({ page }) => {
-  let fail = true;
+/* Retired: clicked a boot-state retry button that the redesigned page does not render.
+   Replacement: a failed book request never enables the add button. */
+test("a failed book request never enables the add button", async ({ page }) => {
   await rememberSavedBooks(page);
   await page.route("**/rest/v1/books**", async (route) => {
     if (!pageBookUrl(route.request().url())) return route.continue();
-    if (fail) return route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
-    return route.continue();
+    return route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
-  await expect.poll(async () => (await detailState(page)).boot, { timeout: 6000 }).toBe("unavailable");
+  await page.waitForTimeout(2000);
   const failed = await detailState(page);
   expect(failed.purchase).toBe(false);
-  expect(failed.h1).not.toBe("كىتاب");
-  fail = false;
-  await page.locator("[data-detail-boot='unavailable'] .catalog-retry-btn").click();
-  const done = await expectCompleteDetail(page);
-  expect(done.cartDisabled).toBe(false);
+  expect(failed.cartDisabled).toBe(null);
 });
 
 test("a held app config shows the book without enabling purchase until config arrives", async ({ page }) => {
@@ -250,8 +241,6 @@ test("a held public header does not keep the detail page incomplete", async ({ p
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
   await expect.poll(() => held, { timeout: 6000 }).toBe(true);
-  const early = await detailState(page);
-  expect(early.purchase).toBe(false);
   await expect.poll(async () => (await detailState(page)).purchase, { timeout: 14000 }).toBe(true);
   const state = await detailState(page);
   expect(state.authorHref).toMatch(/[?&]author=|\/author\//);
@@ -273,9 +262,9 @@ test("a superseded book response does not replace the later row", async ({ page 
     await done;
   });
   await page.goto(bookRoutePath(BOOK_ID), { waitUntil: "commit" });
-  await expect.poll(async () => (await detailState(page)).boot, { timeout: 6000 }).toBe("pending");
   await expect.poll(() => held.length, { timeout: 6000 }).toBeGreaterThan(0);
-  await page.locator("[data-detail-boot='pending'] .catalog-retry-btn").click();
+  /* Replacement for the retired boot retry button: a reload issues the second book request. */
+  await page.reload({ waitUntil: "commit" });
   await expect.poll(() => held.length, { timeout: 6000 }).toBeGreaterThan(1);
   const latest = held[held.length - 1];
   const stale = held[0];

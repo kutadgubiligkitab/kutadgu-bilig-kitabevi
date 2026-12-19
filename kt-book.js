@@ -222,6 +222,55 @@
   }
 
   /* Both cart buttons (main and phone buy bar) always show the same state. */
+  /* ---------- App config gate: purchase waits for the book and app-config.js ----------
+     Matches main: the add button stays disabled until config is ready. One retry on a
+     failed or stalled config load, then the cart error line is shown. */
+  var CONFIG_STALL_MS = 8000;
+  var CONFIG_ERROR_TEXT = "كىتاب سېۋەتكە قوشۇلمىدى. بەتنى يېڭىلاپ قايتا سىناڭ.";
+  var configRetried = false;
+  var configTimer = null;
+
+  function configState() {
+    var api = window.kutadguShop;
+    return api && typeof api.configState === "function" ? api.configState() : "pending";
+  }
+
+  function watchConfig(id) {
+    function settle() {
+      var s = configState();
+      if (s === "ready") {
+        clearTimeout(configTimer);
+        configTimer = null;
+      } else if (s === "failed") {
+        onConfigStall(id);
+        return;
+      }
+      paintCartButton(id);
+    }
+    document.addEventListener("kutadgu-app-config-state", settle);
+    if (configState() === "pending") {
+      configTimer = setTimeout(function () { onConfigStall(id); }, CONFIG_STALL_MS);
+    }
+    settle();
+  }
+
+  function onConfigStall(id) {
+    clearTimeout(configTimer);
+    configTimer = null;
+    if (configState() === "ready") return paintCartButton(id);
+    var api = window.kutadguShop;
+    if (!configRetried) {
+      configRetried = true;
+      if (api && typeof api.retryAppConfig === "function") {
+        try { api.retryAppConfig(); } catch (e) { /* the error line below still reports it */ }
+      }
+      configTimer = setTimeout(function () { onConfigStall(id); }, CONFIG_STALL_MS);
+      return paintCartButton(id);
+    }
+    setMessage(CONFIG_ERROR_TEXT);
+    paintCartButton(id);
+  }
+
   function paintCartButton(id) {
     paintCartBtn($("#ktAddCart"), id);
     paintCartBtn($("#ktBuyCart"), id);
@@ -230,8 +279,10 @@
   function paintCartBtn(btn, id) {
     if (!btn || btn.hidden) return;
     var on = inCart(id);
+    var closed = !on && configState() !== "ready";
+    btn.classList.toggle("is-pending", closed);
     btn.classList.toggle("is-on", on);
-    btn.disabled = outOfStock && !on;
+    btn.disabled = closed || (outOfStock && !on);
     btn.setAttribute("aria-label", on ? "سېۋەتتە بار" : "سېۋەتكە قوشۇش");
     btn.textContent = "";
     if (on) btn.appendChild(checkIcon());
@@ -1063,6 +1114,7 @@
 
     var id = bookIdFromPage();
     if (!id) return bookLoadFailed();
+    watchConfig(id);
     descriptionSkeleton(true);
 
     var columns = "id,title,author,price,image_url,source,stock,stock_status,is_active," +
