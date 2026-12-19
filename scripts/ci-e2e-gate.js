@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const REQUIRED_SHARDS = [1, 2, 3, 4];
+const REQUIRED_SHARDS = [1, 2, 3, 4, 5, 6];
 const RESULT_NAME = "e2e-shard-result.json";
 
 function evaluateGate(input) {
