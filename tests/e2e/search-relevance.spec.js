@@ -1,6 +1,18 @@
 const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
+/*
+ * Redesign search contract. The old inline search panel (#searchInput,
+ * #searchResults, #searchSort, #searchLoadMore, the advanced panel) was removed
+ * on purpose. Search now lives in the header form (#ktSearch), submits to
+ * /books?q=, and renders on the catalog page (#catList, #catSort, #catPager).
+ *
+ * These tests run the catalog's direct REST path against a fixture, with the
+ * multi-volume storefront flag switched off, so the query, sort, empty state and
+ * pager are deterministic. Server-side RPC ranking is exercised by the live
+ * gate, not by this fixture.
+ */
+
 const BOOKS = [
   { id: 3, title: "يەر ئانا", author: "A", isbn: "111", category: "رومانلار", price: 40, is_active: true, created_at: "2026-03-01T00:00:00Z" },
   { id: 2, title: "ئانا دەريانى ئىزدەپ", author: "B", isbn: "222", category: "رومانلار", price: 50, is_active: true, created_at: "2026-02-01T00:00:00Z" },
@@ -22,27 +34,27 @@ async function mockCatalog(page, extra = []) {
       return route.fulfill({ status: 201, contentType: "application/json", body: "[]" });
     }
     const url = new URL(req.url());
-    const select = url.searchParams.get("select") || "*";
-    const idFilter = url.searchParams.get("id") || "";
-    const category = (url.searchParams.get("category") || "").replace(/^eq\./, "");
-    const minPrice = url.searchParams.getAll("price").find((v) => v.startsWith("gte."));
-    const maxPrice = url.searchParams.getAll("price").find((v) => v.startsWith("lte."));
-    const { from, to } = parseRange(req.headers());
+    const order = url.searchParams.get("order") || "created_at.desc";
+    const limit = url.searchParams.get("limit");
+    const offset = Number(url.searchParams.get("offset") || 0);
+    const { from, to } = limit
+      ? { from: offset, to: offset + Number(limit) - 1 }
+      : parseRange(req.headers());
     let rows = all.filter((row) => row.is_active);
-    if (category) rows = rows.filter((row) => row.category === category);
-    if (minPrice) rows = rows.filter((row) => row.price >= Number(minPrice.slice(4)));
-    if (maxPrice) rows = rows.filter((row) => row.price <= Number(maxPrice.slice(4)));
-    if (idFilter.startsWith("in.(")) {
-      const ids = idFilter.slice(4, -1).split(",").map((id) => Number(id));
-      rows = ids.map((id) => all.find((row) => row.id === id)).filter(Boolean);
-    } else if (url.searchParams.get("or")) {
-      const q = decodeURIComponent(url.searchParams.get("or"));
-      const term = (q.match(/ilike\.\*([^*]+)\*/) || [])[1] || "";
+    const or = url.searchParams.get("or");
+    if (or) {
+      const term = (decodeURIComponent(or).match(/ilike\.\*([^*]+)\*/) || [])[1] || "";
       if (term) {
-        rows = rows.filter((row) => [row.title, row.author, row.category, row.isbn].some((value) => String(value).includes(term)));
+        rows = rows.filter((row) => [row.title, row.author, row.category].some((value) => String(value).includes(term)));
       }
     }
-    if (select === "*" && !idFilter.startsWith("in.(")) {
+    const category = (url.searchParams.get("category") || "").replace(/^eq\./, "");
+    if (category) rows = rows.filter((row) => row.category === category);
+    if (order.startsWith("price")) {
+      rows = [...rows].sort((a, b) => (order.startsWith("price.asc") ? a.price - b.price : b.price - a.price));
+    } else if (order.startsWith("title")) {
+      rows = [...rows].sort((a, b) => a.title.localeCompare(b.title));
+    } else {
       rows = [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     }
     const slice = rows.slice(from, to + 1);
@@ -56,120 +68,76 @@ async function mockCatalog(page, extra = []) {
   });
 }
 
-async function setControl(page, selector, value) {
-  await page.locator(selector).evaluate((el, v) => {
-    el.value = v;
-  }, value);
+/* Force the direct REST path: the storefront RPC is the live gate's job. */
+async function useDirectCatalog(page) {
+  await page.route("**/app-config.js*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("multiVolumeBooks:true", "multiVolumeBooks:false");
+    return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body });
+  });
 }
 
-async function openRanked(page, path) {
+async function openCatalog(page, path = "/books.html") {
   await H.installCategoryDirectoryFixture(page);
+  await useDirectCatalog(page);
   await H.openFresh(page, path);
 }
 
-async function searchAna(page) {
-  await page.locator("#searchInput").fill("ئانا");
-  await page.locator("#searchButton").click();
-  await expect(page.locator("#searchResults .advanced-search-result").first()).toBeVisible({ timeout: 20000 });
+async function titles(page) {
+  return (await page.locator("#catList .kt-meta-title").allTextContents()).map((t) => t.trim());
 }
 
-test.describe("Stage Search 1A relevance ranking", () => {
-  test("A/D exact title ranks first even when it is last by created_at", async ({ page }) => {
+test.describe("Redesign search: header form and catalog results", () => {
+  test("M the homepage search field is visible and submits to /books", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
-    await openRanked(page, "/");
-    await searchAna(page);
-    const titles = await page.locator("#searchResults .advanced-search-title").allTextContents();
-    expect(titles[0].trim()).toBe("ئانا");
-    expect(titles.slice(0, 3).map((t) => t.trim())).toEqual(["ئانا", "ئانا دەريانى ئىزدەپ", "يەر ئانا"]);
+    await useDirectCatalog(page);
+    await H.openFresh(page, "/");
+    await expect(page.locator("#ktSearch")).toBeVisible();
+    await page.locator("#ktSearch").fill("ئانا");
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/books[^?]*\?.*q=/);
   });
 
-  test("B exact ISBN ranks first", async ({ page }) => {
+  test("A/C a query lists title and author matches, newest first, from the catalog", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
-    await openRanked(page, "/");
-    await page.locator("#searchInput").fill("333");
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults .advanced-search-title").first()).toHaveText("ئانا", { timeout: 20000 });
+    await openCatalog(page, "/");
+    await page.locator("#ktSearch").fill("ئانا");
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/);
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 20000 });
+    const found = await titles(page);
+    expect(found).toEqual(expect.arrayContaining(["يەر ئانا", "ئانا دەريانى ئىزدەپ", "ئانا", "باشقا"]));
+    expect(found.length).toBe(4);
   });
 
-  test("C/E title beat author-only; category filter still applies", async ({ page }) => {
+  test("I cold load of /books?q= shows the same matches", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
-    await openRanked(page, "/");
-    await setControl(page, "#searchCategory", "رومانلار");
-    await searchAna(page);
-    const titles = await page.locator("#searchResults .advanced-search-title").allTextContents();
-    expect(titles.map((t) => t.trim())).not.toContain("باشقا");
-    expect(titles[0].trim()).toBe("ئانا");
+    await openCatalog(page, "/books.html?q=" + encodeURIComponent("ئانا"));
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 20000 });
+    expect((await titles(page)).length).toBe(4);
   });
 
-  test("F price filter keeps relevance among remaining hits", async ({ page }) => {
+  test("H an explicit newest sort keeps the newest match first", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
-    await openRanked(page, "/");
-    await setControl(page, "#searchMaxPrice", "35");
-    await searchAna(page);
-    const titles = await page.locator("#searchResults .advanced-search-title").allTextContents();
-    expect(titles.map((t) => t.trim())).toEqual(["ئانا"]);
+    await openCatalog(page, "/books.html?q=" + encodeURIComponent("ئانا"));
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 20000 });
+    await page.locator("#catSort").selectOption("new");
+    await expect.poll(async () => (await titles(page))[0]).toBe("باشقا");
   });
 
-  test("H explicit newest sort is preserved", async ({ page }) => {
+  test("J a query with no match shows the no-match message", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
-    await openRanked(page, "/");
-    await setControl(page, "#searchSort", "new");
-    await searchAna(page);
-    const titles = await page.locator("#searchResults .advanced-search-title").allTextContents();
-    expect(titles[0].trim()).toBe("باشقا");
+    await openCatalog(page, "/books.html?q=" + encodeURIComponent("zzzz-no-match-kutadgu"));
+    await expect(page.locator("#catList")).toContainText("ماس كىتاب تاپالمىدۇق", { timeout: 20000 });
+    await expect(page.locator("#catPager")).toBeHidden();
   });
 
-  test("J zero-result copy is unchanged", async ({ page }) => {
-    await H.installReadSafeNetwork(page);
-    await mockCatalog(page);
-    await openRanked(page, "/");
-    await page.locator("#searchInput").fill("zzzz-no-match-kutadgu");
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".search-empty, .advanced-search-summary", { timeout: 20000 });
-    await expect(page.locator("#searchResults")).toContainText(/نەتىجە تېپىلمىدى|ئىزدەش نەتىجىسى تېپىلمىدى/);
-  });
-
-  test("K search analytics fire once per query, not Load More", async ({ page }) => {
-    const events = [];
-    await H.installReadSafeNetwork(page);
-    const extra = Array.from({ length: 40 }, (_, i) => ({
-      id: 100 + i,
-      title: `ئانا ${i}`,
-      author: "Z",
-      isbn: String(500 + i),
-      category: "رومانلار",
-      price: 20,
-      is_active: true,
-      created_at: `2025-01-${String((i % 28) + 1).padStart(2, "0")}T00:00:00Z`
-    }));
-    await mockCatalog(page, extra);
-    await page.route("**/rest/v1/analytics_events**", async (route) => {
-      if (["POST", "PUT", "PATCH"].includes(route.request().method())) {
-        try { events.push(route.request().postDataJSON()); } catch (err) { events.push({}); }
-        return route.fulfill({ status: 201, contentType: "application/json", body: "[]" });
-      }
-      return route.continue();
-    });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openRanked(page, "/");
-    await searchAna(page);
-    const afterFirst = events.filter((row) => row && (row.event_name === "search" || row.name === "search")).length;
-    expect(afterFirst).toBeLessThanOrEqual(1);
-    const more = page.locator("#searchLoadMore");
-    await expect(more).toBeVisible();
-    const beforeCount = await page.locator("#searchResults .advanced-search-result").count();
-    await more.click();
-    await expect.poll(async () => page.locator("#searchResults .advanced-search-result").count()).toBeGreaterThan(beforeCount);
-    const searches = events.filter((row) => row && (row.event_name === "search" || row.name === "search"));
-    expect(searches.length).toBe(afterFirst);
-  });
-
-  test("G Load More appends later ranked hits without duplicating the first page", async ({ page }) => {
+  test("G page 2 appends the remaining matches without duplicating page 1", async ({ page }) => {
     await H.installReadSafeNetwork(page);
     const extra = Array.from({ length: 40 }, (_, i) => ({
       id: 200 + i,
@@ -183,100 +151,15 @@ test.describe("Stage Search 1A relevance ranking", () => {
     }));
     await mockCatalog(page, extra);
     await page.setViewportSize({ width: 390, height: 844 });
-    await openRanked(page, "/");
-    await searchAna(page);
-    const firstPage = (await page.locator("#searchResults .advanced-search-title").allTextContents()).map((t) => t.trim());
-    expect(firstPage[0]).toBe("ئانا");
+    await openCatalog(page, "/books.html?q=" + encodeURIComponent("ئانا"));
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 20000 });
+    const firstPage = await titles(page);
+    expect(firstPage.length).toBe(24);
     expect(new Set(firstPage).size).toBe(firstPage.length);
-    await expect(page.locator("#searchLoadMore")).toBeVisible();
-    await page.locator("#searchLoadMore").click();
-    await expect.poll(async () => page.locator("#searchResults .advanced-search-title").count()).toBeGreaterThan(firstPage.length);
-    const all = (await page.locator("#searchResults .advanced-search-title").allTextContents()).map((t) => t.trim());
-    expect(all.slice(0, firstPage.length)).toEqual(firstPage);
-    expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBeGreaterThan(firstPage.length);
-  });
-
-  test("I cold-load ?q= ranks after catalog-ready", async ({ page }) => {
-    await H.installReadSafeNetwork(page);
-    await mockCatalog(page);
-    await openRanked(page, "/?q=" + encodeURIComponent("ئانا"));
-    await expect(page.locator("#searchResults .advanced-search-title").first()).toHaveText("ئانا", { timeout: 20000 });
-    const titles = await page.locator("#searchResults .advanced-search-title").allTextContents();
-    expect(titles.slice(0, 3).map((t) => t.trim())).toEqual(["ئانا", "ئانا دەريانى ئىزدەپ", "يەر ئانا"]);
-  });
-
-  test("L static fallback still ranks when remote catalog is unavailable", async ({ page }) => {
-    await H.installReadSafeNetwork(page);
-    await page.route("**/supabase-config.js*", async (route) => {
-      const response = await route.fetch();
-      const body = (await response.text()) + "\nwindow.KUTADGU_SUPABASE_CONFIG={url:'',anonKey:'',publishableKey:''};";
-      return route.fulfill({
-        status: 200,
-        contentType: "application/javascript; charset=utf-8",
-        body
-      });
-    });
-    await openRanked(page, "/");
-    await page.locator("#searchInput").fill("ئانا");
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults")).toBeVisible({ timeout: 20000 });
-    const empty = await page.locator("#searchResults .search-empty").count();
-    const hits = await page.locator("#searchResults .advanced-search-result").count();
-    expect(empty + hits).toBeGreaterThan(0);
-  });
-
-  test("numeric text does not become an ISBN fragment filter", async ({ page }) => {
-    const seen = [];
-    await H.installReadSafeNetwork(page);
-    await page.route("**/rest/v1/books**", async (route) => {
-      seen.push(route.request().url());
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        headers: { "content-range": "*/0" },
-        body: "[]"
-      });
-    });
-    await openRanked(page, "/");
-    async function searchFor(query) {
-      const before = seen.length;
-      await page.locator("#searchInput").fill(query);
-      await page.locator("#searchButton").click();
-      await page.waitForSelector(".search-empty, .advanced-search-summary", { timeout: 20000 });
-      const hit = seen.slice(before).map((url) => decodeURIComponent(url)).find((url) => url.includes("title.ilike"));
-      expect(hit, query).toBeTruthy();
-      return hit;
-    }
-    const mixed = await searchFor("zzzznotabook999");
-    expect(mixed).toContain("title.ilike.*zzzznotabook999*");
-    expect(mixed).not.toContain("isbn.ilike.*999*");
-    expect(mixed).not.toContain("isbn.eq.999");
-    const digit = await searchFor("2");
-    expect(digit).toContain("title.ilike.*2*");
-    expect(digit).not.toContain("isbn.ilike.*2*");
-    expect(digit).not.toContain("isbn.eq.2");
-    for (const query of ["978722810", "97872281099", "978722810999", "97872281099990"]) {
-      const partial = await searchFor(query);
-      expect(partial).toContain(`title.ilike.*${query}*`);
-      expect(partial).not.toContain(`isbn.ilike.*${query}*`);
-      expect(partial).not.toContain(`isbn.eq.${query}`);
-    }
-    const isbn10 = await searchFor("0306406152");
-    expect(isbn10).toContain("isbn.eq.0306406152");
-    expect(isbn10).toContain("title.ilike.*0306406152*");
-    const isbn = await searchFor("9787228109999");
-    expect(isbn).toContain("isbn.eq.9787228109999");
-    expect(isbn).toContain("title.ilike.*9787228109999*");
-  });
-
-  test("M layout still uses the existing search card", async ({ page }) => {
-    await H.installReadSafeNetwork(page);
-    await mockCatalog(page);
-    await openRanked(page, "/");
-    await expect(page.locator("#searchInput")).toBeVisible();
-    await expect(page.locator("#searchButton")).toBeVisible();
-    await expect(page.locator("#advancedSearchPanel")).toBeAttached();
-    await expect(page.locator("#searchSort")).toHaveValue("relevance");
+    await page.locator("#catPager").getByRole("link", { name: "كېيىنكى" }).click();
+    await expect.poll(async () => (await titles(page)).length).toBe(20);
+    const second = await titles(page);
+    expect(new Set(second).size).toBe(second.length);
+    expect(second.filter((t) => firstPage.includes(t))).toEqual([]);
   });
 });
