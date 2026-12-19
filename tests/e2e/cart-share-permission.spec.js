@@ -347,7 +347,7 @@ test("a granted member sends one authorized create and a denial hides the action
   await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
   const share = page.locator("#shareCart");
   await expect(share).toBeVisible();
-  await expect(share).toHaveText("📤 سېۋەتنى ھەمبەھىرلەش");
+  await expect(share).toHaveText("سېۋەتنى ھەمبەھىرلەش");
   await page.evaluate(() => {
     const button = document.querySelector("#shareCart");
     button.click();
@@ -373,7 +373,7 @@ test("a delayed permission for account A does not enable account B or survive lo
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     jobs.push(release);
-    const allowed = await gate;
+    const allowed = await Promise.race([gate, new Promise((r) => setTimeout(() => r(false), 20000))]);
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -747,7 +747,7 @@ async function routeHeldCreates(page, posts) {
       body: route.request().postData() || "",
       release
     });
-    const outcome = await gate;
+    const outcome = await Promise.race([gate, new Promise((r) => setTimeout(() => r(false), 20000))]);
     return route.fulfill({
       status: outcome.status,
       contentType: "application/json",
@@ -814,7 +814,7 @@ test("an owned operation rejects another account session", async ({ page }) => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     posts.push({ authorization: route.request().headers().authorization || "", release: release });
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     return route.fulfill({
       status: 200,
       contentType: "application/json",

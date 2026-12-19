@@ -3,160 +3,245 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0, viewport-fit=cover">
+<script src="/kt-theme-boot.js?v=1"></script>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" href="/kutadgu-favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" type="image/png" href="/kutadgu-apple-touch-icon.png" sizes="180x180">
   <title>ھېسابىم - قۇتادغۇبىلىك كىتابخانىسى</title>
 <meta name="description" content="شەخسىي ھېساب بېتى — ئىزدەش نەتىجىسىگە چىقمىسۇن.">
 <meta name="robots" content="noindex, follow">
-
-  <link rel="stylesheet" href="theme.css?v=13">
-  <link rel="stylesheet" href="member.css?v=2">
-  <link rel="stylesheet" href="account.css?v=9">
-  <link rel="stylesheet" href="mobile.css?v=28">
+<link rel="preconnect" href="https://fxlojnqwyojqjskfggmh.supabase.co" crossorigin>
+<link rel="preload" href="/UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/kt-home.css">
+<link rel="stylesheet" href="/kt-account.css">
 </head>
-<body data-account-page="true">
-  <header class="account-topbar">
-    <a class="account-brand" href="/">
-      <picture class="kutadgu-site-logo-picture"><source type="image/webp" srcset="/kutadgu-logo-128.webp"><img src="/kutadgu-logo-128.png" alt="قۇتادغۇبىلىك لوگوسى" width="38" height="38" decoding="async"></picture>
-      <span>قۇتادغۇبىلىك كىتابخانىسى</span>
-    </a>
-    <a class="account-home" href="/">🏠 باش بەت</a>
-  </header>
+<body class="kt-page kt-page-account" data-account-page="true">
 
-  <main class="account-main">
-    <section id="accountLoading" class="account-card account-loading">
-      <div class="account-spinner" aria-hidden="true"></div>
-      <p>ھېساب ئۇچۇرى تەكشۈرۈلۈۋاتىدۇ...</p>
-    </section>
+<a class="kt-skip" href="#main">مەزمۇنغا ئۆتۈش</a>
 
-    <section id="accountSetup" class="account-card account-message" hidden>
-      <h1>ئەزالىق مۇلازىمىتى تېخى ئېچىلمىدى</h1>
-      <p>باشقۇرغۇچى Supabase ئەزالىق قۇرۇلمىسىنى بىر قېتىم تەييارلىغاندىن كېيىن بۇ يەردىن تىزىملاتقىلى بولىدۇ.</p>
-      <a class="account-primary account-inline-link" href="index.html">باش بەتكە قايتىش</a>
-    </section>
+<header class="kt-header">
+  <div class="kt-header-inner">
 
-    <section id="authPanel" class="auth-layout" hidden>
-      <div class="account-card auth-card">
-        <div class="auth-heading">
-          <span class="auth-icon" aria-hidden="true">📚</span>
-          <div>
-            <span class="auth-kicker">شەخسىي كىتاب ھېسابىڭىز</span>
-            <h1 id="authTitle">ھېسابىڭىزغا كىرىڭ</h1>
-            <p id="authSubtitle">ساقلانغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.</p>
-          </div>
+    <div class="kt-brand-group">
+      <a class="kt-brand-link" href="/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">
+        <img class="kt-logo" src="/kutadgu-logo-128.png" alt="" width="44" height="44" decoding="async">
+        <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
+      </a>
+      <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
+      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
+    </div>
+
+    <form class="kt-search" role="search" action="/books" method="get">
+      <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
+      <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
+      <button class="kt-search-btn" type="submit" aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+    </form>
+
+    <div class="kt-actions">
+      <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
+        <span class="kt-cart-count" data-cart-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
+        <span class="kt-fav-count" data-fav-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
+      </a>
+      <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
+        <svg class="kt-ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="kt-ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+      </button>
+    </div>
+
+  </div>
+</header>
+
+<main class="kt-account-wrap" id="main">
+
+  <section id="accountLoading" class="kt-acc-card account-card account-loading">
+    <div class="account-spinner" aria-hidden="true"></div>
+    <p>ھېساب ئۇچۇرى تەكشۈرۈلۈۋاتىدۇ...</p>
+  </section>
+
+  <section id="accountSetup" class="kt-acc-card account-card account-message" hidden>
+    <h1>ئەزالىق مۇلازىمىتى تېخى ئېچىلمىدى</h1>
+    <p>باشقۇرغۇچى Supabase ئەزالىق قۇرۇلمىسىنى بىر قېتىم تەييارلىغاندىن كېيىن بۇ يەردىن تىزىملاتقىلى بولىدۇ.</p>
+    <a class="kt-acc-primary account-primary account-inline-link" href="/">باش بەتكە قايتىش</a>
+  </section>
+
+  <section id="authPanel" class="kt-acc-auth" hidden>
+    <div class="kt-acc-card account-card auth-card">
+      <div class="kt-acc-tabs" role="tablist" aria-label="كىرىش ياكى ئەزالىق">
+        <button type="button" role="tab" id="tabLogin" data-auth-tab="login" aria-selected="true">كىرىش</button>
+        <button type="button" role="tab" id="tabSignup" data-auth-tab="signup" aria-selected="false">ئەزالىق</button>
+      </div>
+
+      <div class="auth-heading">
+        <div>
+          <h1 id="authTitle">ھېسابىڭىزغا كىرىڭ</h1>
+          <p id="authSubtitle">ياقتۇرغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.</p>
         </div>
+      </div>
 
-        <button id="googleSignIn" class="google-auth-button" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+      <button id="googleSignIn" class="google-auth-button" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"/>
             <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.62A10 10 0 0 0 12 22Z"/>
             <path fill="#FBBC05" d="M6.39 13.93A6 6 0 0 1 6.07 12c0-.67.11-1.32.32-1.93V7.45H3.04A10 10 0 0 0 2 12c0 1.63.39 3.17 1.04 4.55l3.35-2.62Z"/>
             <path fill="#EA4335" d="M12 5.94c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.63 9.63 0 0 0 12 2a10 10 0 0 0-8.96 5.45l3.35 2.62C7.18 7.7 9.39 5.94 12 5.94Z"/>
           </svg>
-          <span>Google ئارقىلىق داۋاملاشتۇرۇش</span>
-        </button>
+        <span>Google ئارقىلىق داۋاملاشتۇرۇش</span>
+      </button>
 
-        <div class="auth-divider"><span>ياكى ئېلخەت بىلەن</span></div>
-        <div id="authStatus" class="account-status" hidden></div>
+      <div class="auth-divider"><span>ياكى ئېلخەت بىلەن</span></div>
+      <div id="authStatus" class="account-status" hidden></div>
 
-        <form id="loginForm" class="account-form auth-view" data-auth-view="login">
-          <label><span>ئېلخەت ئادرېسى</span><input id="loginEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
-          <label><span>پارول</span><div class="password-field"><input id="loginPassword" dir="ltr" type="password" autocomplete="current-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="loginPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
-          <button class="account-primary" type="submit">كىرىش</button>
-          <button id="forgotPassword" class="account-link-button" type="button">پارولنى ئۇنتۇپ قالدىڭىزمۇ؟</button>
-          <div class="auth-switch">ھېسابىڭىز يوقمۇ؟ <button type="button" data-auth-tab="signup">يېڭى ئەزالىق ئېچىڭ</button></div>
-        </form>
+      <form id="loginForm" class="account-form auth-view" data-auth-view="login">
+        <label><span>ئېلخەت ئادرېسى</span><input id="loginEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
+        <label><span>پارول</span><div class="password-field"><input id="loginPassword" dir="ltr" type="password" autocomplete="current-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="loginPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+        <button class="account-primary" type="submit">كىرىش</button>
+        <button id="forgotPassword" class="account-link-button" type="button">پارولنى ئۇنتۇپ قالدىڭىزمۇ؟</button>
+        <div class="auth-switch">ھېسابىڭىز يوقمۇ؟ <button type="button" data-auth-tab="signup">يېڭى ئەزالىق ئېچىڭ</button></div>
+      </form>
 
-        <form id="signupForm" class="account-form auth-view" data-auth-view="signup" hidden>
-          <label><span>ئىسمى-فامىلىسى</span><input id="signupName" dir="auto" type="text" autocomplete="name" required maxlength="100"></label>
-          <label><span>ئېلخەت ئادرېسى</span><input id="signupEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
-          <label><span>پارول</span><div class="password-field"><input id="signupPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small>كەم دېگەندە 8 ھەرپ ياكى بەلگە</small></label>
-          <label><span>پارولنى قايتا يېزىڭ</span><div class="password-field"><input id="signupConfirm" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupConfirm" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
-          <p class="auth-privacy-note">ھېساب بىخەتەرلىكى ئۈچۈن تىزىملاتقان ۋاقىت ۋە زىيارەت ئۇچۇرى ساقلىنىدۇ. تەپسىلات: <a href="/privacy">مەخپىيەتلىك</a>.</p>
-          <button class="account-primary" type="submit">ئەزالىق ئېچىش</button>
-          <div class="auth-switch">ھېسابىڭىز بارمۇ؟ <button type="button" data-auth-tab="login">كىرىش بېتىگە قايتىڭ</button></div>
-        </form>
-      </div>
-
-      <div class="auth-benefits" aria-label="ئەزالىق ئەۋزەللىكى">
-        <span>❤️ ياقتۇرغانلار</span>
-        <span>🛒 ساقلانغان سېۋەت</span>
-        <span>📦 زاكاز تارىخى</span>
-        <span>🏠 تەييار ئادرېس</span>
-      </div>
-    </section>
-
-    <section id="memberPanel" hidden>
-      <div class="account-welcome account-card">
-        <div>
-          <span class="auth-kicker">👋 خۇش كەلدىڭىز</span>
-          <h1 id="memberWelcome">ھېسابىم</h1>
-          <p id="memberEmail"></p>
-        </div>
-        <button id="memberLogout" class="account-secondary" type="button">چىقىش</button>
-      </div>
-
-      <section id="bookStaffEntry" class="account-card book-staff-entry" hidden>
-        <div class="account-section-head">
-          <div>
-            <span class="auth-kicker">📚 كىتاب قوشۇش خادىمى</span>
-            <h2>كىتاب قوشۇش</h2>
-            <p>يېڭى كىتاب ئۇچۇرىنى كىرگۈزۈپ باشقۇرغۇچىنىڭ تەستىقىغا يوللاڭ.</p>
-          </div>
-        </div>
-        <a id="bookStaffOpen" class="account-primary account-inline-link" href="/book-staff.html">📚 كىتاب قوشۇش</a>
-      </section>
-
-      <section class="account-stats" aria-label="ھېساب خۇلاسىسى">
-        <div class="account-stat"><span>📅</span><strong id="memberCreated">—</strong><small>ئەزا بولغان ۋاقىت</small></div>
-        <div class="account-stat"><span>🕘</span><strong id="memberLastSeen">—</strong><small>ئاخىرقى زىيارەت</small></div>
-        <div class="account-stat"><span>👣</span><strong id="memberVisits">0</strong><small>زىيارەت سانى</small></div>
-        <div class="account-stat"><span>📦</span><strong id="memberOrders">0</strong><small>زاكاز سانى</small></div>
-      </section>
-
-      <div class="account-grid">
-        <section class="account-card">
-          <div class="account-section-head"><div><span class="auth-kicker">👤 شەخسىي ئۇچۇر</span><h2>ئارخىپىم</h2></div></div>
-          <div id="profileStatus" class="account-status" hidden></div>
-          <form id="profileForm" class="account-form account-profile-form">
-            <label><span>ئىسمى-فامىلىسى</span><input id="profileName" dir="auto" required maxlength="100" autocomplete="name"></label>
-            <label><span>تېلېفون نومۇرى</span><input id="profilePhone" dir="ltr" type="tel" maxlength="40" autocomplete="tel"></label>
-            <label><span>دۆلەت</span><input id="profileCountry" dir="auto" maxlength="80" autocomplete="country-name"></label>
-            <label><span>شەھەر / رايون</span><input id="profileCity" dir="auto" maxlength="100" autocomplete="address-level2"></label>
-            <label class="account-wide"><span>يەتكۈزۈش ئادرېسى</span><textarea id="profileAddress" dir="auto" rows="3" maxlength="500" autocomplete="street-address"></textarea></label>
-            <button class="account-primary account-wide" type="submit">ئارخىپنى ساقلاش</button>
-          </form>
-        </section>
-
-        <section class="account-card">
-          <div class="account-section-head"><div><span class="auth-kicker">📦 سېتىۋېلىش</span><h2>زاكاز تارىخىم</h2></div><a href="cart.html">سېۋەتكە بېرىش</a></div>
-          <div id="orderList" class="member-order-list"><div class="account-empty">زاكازلار يۈكلىنىۋاتىدۇ...</div></div>
-        </section>
-      </div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <div class="site-footer-inner">
-      <strong class="site-footer-name">قۇتادغۇبىلىك كىتابخانىسى</strong>
-      <nav class="site-footer-links" aria-label="ئىشەنچ ۋە ئالاقە">
-        <a href="index.html#contact">ئالاقە</a>
-        <a href="/feedback">پىكىر ۋە تەكلىپ</a>
-        <a href="/order-info">زاكاز قانداق بولىدۇ</a>
-        <a href="/privacy">مەخپىيەتلىك</a>
-        <a href="/returns">قايتۇرۇش / ئالماشتۇرۇش</a>
-      </nav>
-      <p class="site-footer-copy">© 2026 قۇتادغۇبىلىك كىتابخانىسى — بارلىق ھوقۇقلار قوغدىلىدۇ.</p>
+      <form id="signupForm" class="account-form auth-view" data-auth-view="signup" hidden>
+        <label><span>ئىسمى-فامىلىسى</span><input id="signupName" dir="auto" type="text" autocomplete="name" required maxlength="100"></label>
+        <label><span>ئېلخەت ئادرېسى</span><input id="signupEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
+        <label><span>پارول</span><div class="password-field"><input id="signupPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small>كەم دېگەندە 8 ھەرپ ياكى بەلگە</small></label>
+        <label><span>پارولنى قايتا يېزىڭ</span><div class="password-field"><input id="signupConfirm" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupConfirm" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+        <p class="auth-privacy-note">ھېساب بىخەتەرلىكى ئۈچۈن تىزىملاتقان ۋاقىت ۋە زىيارەت ئۇچۇرى ساقلىنىدۇ. تەپسىلات: <a href="/privacy">مەخپىيەتلىك</a>.</p>
+        <button class="account-primary" type="submit">ئەزالىق ئېچىش</button>
+        <div class="auth-switch">ھېسابىڭىز بارمۇ؟ <button type="button" data-auth-tab="login">كىرىش بېتىگە قايتىڭ</button></div>
+      </form>
     </div>
-  </footer>
-  <script defer src="theme.js?v=5"></script>
-  <script defer src="public-header.js?v=6"></script>
-  <script defer src="supabase-config.js?v=22"></script>
-  <script defer src="legacy-id-utils.js?v=5"></script><script defer src="catalog-visibility.js?v=3"></script>
-  <script defer src="app-config.js?v=6"></script>
-  <script defer src="kutadgu-volume-groups.js?v=2"></script>
-  <script defer src="member.js?v=35"></script>
-  <script defer src="account.js?v=8"></script>
-  <script defer src="mobile.js?v=11"></script>
+
+    <ul class="auth-benefits" aria-label="ئەزالىق ئەۋزەللىكى">
+      <li>ياقتۇرغانلار</li>
+      <li>ساقلانغان سېۋەت</li>
+      <li>زاكاز تارىخى</li>
+      <li>تەييار ئادرېس</li>
+    </ul>
+  </section>
+
+  <section id="memberPanel" class="kt-acc-member" hidden>
+    <div class="kt-acc-card account-card account-welcome">
+      <div>
+        <p class="auth-kicker">خۇش كەلدىڭىز</p>
+        <h1 id="memberWelcome">ھېسابىم</h1>
+        <p id="memberEmail" class="kt-acc-muted"></p>
+      </div>
+      <button id="memberLogout" class="account-secondary" type="button">چىقىش</button>
+    </div>
+
+    <section id="bookStaffEntry" class="kt-acc-card account-card book-staff-entry" hidden>
+      <div class="account-section-head">
+        <div>
+          <p class="auth-kicker">كىتاب قوشۇش خادىمى</p>
+          <h2>كىتاب قوشۇش</h2>
+          <p>يېڭى كىتاب ئۇچۇرىنى كىرگۈزۈپ باشقۇرغۇچىنىڭ تەستىقىغا يوللاڭ.</p>
+        </div>
+      </div>
+      <a id="bookStaffOpen" class="account-primary account-inline-link" href="/book-staff.html">كىتاب قوشۇش</a>
+    </section>
+
+    <section class="account-stats" aria-label="ھېساب خۇلاسىسى">
+      <div class="kt-acc-card account-card account-stat"><strong id="memberCreated">—</strong><small>ئەزا بولغان ۋاقىت</small></div>
+      <div class="kt-acc-card account-card account-stat"><strong id="memberLastSeen">—</strong><small>ئاخىرقى زىيارەت</small></div>
+      <div class="kt-acc-card account-card account-stat"><strong id="memberOrders">0</strong><small>زاكاز سانى</small></div>
+      <span id="memberVisits" hidden>0</span>
+    </section>
+
+    <section class="kt-acc-card account-card account-saved-card">
+      <div class="account-section-head"><div><h2>ياقتۇرغانلىرىم</h2><p>ياقتۇرغان كىتابلىرىڭىزنى بۇ يەردە كۆرۈڭ</p></div></div>
+      <a class="account-primary account-inline-link" href="/favorites.html">ياقتۇرغانلىرىمنى كۆرۈش</a>
+    </section>
+
+    <div class="account-grid">
+      <section class="kt-acc-card account-card">
+        <div class="account-section-head"><div><h2>ئارخىپىم</h2><p>شەخسىي ۋە يەتكۈزۈش ئۇچۇرىڭىز</p></div></div>
+        <div id="profileStatus" class="account-status" hidden></div>
+        <form id="profileForm" class="account-form account-profile-form">
+          <label><span>ئىسمى-فامىلىسى</span><input id="profileName" dir="auto" required maxlength="100" autocomplete="name"></label>
+          <label><span>تېلېفون نومۇرى</span><input id="profilePhone" dir="ltr" type="tel" maxlength="40" autocomplete="tel"></label>
+          <label><span>دۆلەت</span><input id="profileCountry" dir="auto" maxlength="80" autocomplete="country-name"></label>
+          <label><span>شەھەر / رايون</span><input id="profileCity" dir="auto" maxlength="100" autocomplete="address-level2"></label>
+          <label class="account-wide"><span>يەتكۈزۈش ئادرېسى</span><textarea id="profileAddress" dir="auto" rows="3" maxlength="500" autocomplete="street-address"></textarea></label>
+          <button class="account-primary account-wide" type="submit">ئارخىپنى ساقلاش</button>
+        </form>
+      </section>
+
+      <section class="kt-acc-card account-card">
+        <div class="account-section-head"><div><h2>زاكاز تارىخىم</h2></div><a class="kt-acc-link" href="/cart.html">سېۋەتكە بېرىش</a></div>
+        <div id="orderList" class="member-order-list"><div class="account-empty">زاكازلار يۈكلىنىۋاتىدۇ...</div></div>
+      </section>
+    </div>
+  </section>
+
+</main>
+
+<footer class="kt-footer">
+  <nav aria-label="ئاساسلىق ئۇلانمىلار">
+    <a href="/books">بارلىق كىتابلار</a>
+    <a href="/about.html">بىز ھەققىدە</a>
+    <a href="/about.html#contact">ئالاقە</a>
+    <a href="/cart.html">سېۋەت</a>
+    <a href="/account.html">ھېساباتىم</a>
+  </nav>
+  <nav class="site-footer-links" aria-label="ئىشەنچ ۋە ئالاقە">
+    <a href="/order-info">زاكاز قانداق بولىدۇ</a>
+    <a href="/returns">قايتۇرۇش / ئالماشتۇرۇش</a>
+    <a href="/privacy">مەخپىيەتلىك</a>
+    <a href="/feedback">پىكىر ۋە تەكلىپ</a>
+  </nav>
+  <p>قۇتادغۇبىلىك كىتابخانىسى · ئىستانبۇل</p>
+</footer>
+
+<nav class="kt-bottom-nav" aria-label="ھەرىكەت بالدۇرى">
+  <a href="/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9.5h11V10"/></svg>
+    <span>باش بەت</span>
+  </a>
+  <a href="/books">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+    <span>بارلىق كىتابلار</span>
+  </a>
+  <a href="#ktSearch" data-focus-search>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <span>ئىزدەش</span>
+  </a>
+  <a href="/cart.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
+    <span>سېۋەت</span>
+    <span class="kt-cart-count" data-cart-count hidden>0</span>
+  </a>
+  <a href="/favorites.html" class="kt-fav-link">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+    <span>ياقتۇرغانلىرىم</span>
+    <span class="kt-fav-count" data-fav-count hidden>0</span>
+  </a>
+  <a href="/account.html" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+    <span>ھېساباتىم</span>
+  </a>
+</nav>
+
+
+<script defer src="supabase-config.js?v=22"></script>
+<script defer src="legacy-id-utils.js?v=5"></script><script defer src="catalog-visibility.js?v=3"></script>
+<script defer src="app-config.js?v=6"></script>
+<script defer src="kutadgu-volume-groups.js?v=2"></script>
+<script defer src="member.js?v=35"></script>
+<script defer src="account.js?v=9"></script>
+<script defer src="/kt-home.js?v=99"></script>
+<script defer src="/kt-header-badges.js?v=2"></script>
+<script defer src="/kt-theme.js?v=1"></script>
 </body>
 </html>

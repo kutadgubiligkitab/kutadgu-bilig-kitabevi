@@ -70,7 +70,7 @@
       injected.setAttribute("href", href);
       return;
     }
-    injected = link("كىتاب تۈرلىرى", "/#bookCategories", "🗂️");
+    injected = link("كىتاب تۈرلىرى", "/#bookCategories", "");
     injected.setAttribute("data-mobile-categories", "1");
     const books = menu.querySelector("a[href='/books'], a.kutadgu-header-books");
     if (books && books.parentNode) books.after(injected);
@@ -90,14 +90,14 @@
     menu.id = "mobileSiteMenu";
     menu.setAttribute("aria-label", "ئاساسلىق يول باشلاش");
     [
-      ["باش بەت", "/", "🏠"],
-      ["كىتابلار", "/books", "📚"],
-      ["كىتاب تۈرلىرى", "/#bookCategories", "🗂️"],
-      ["ياقتۇرغانلار", "favorites.html", "❤️"],
-      ["سېۋەت", "cart.html", "🛒"],
-      ["ھېسابىم / ئەزا بولۇش", "account.html", "👤"],
-      ["بىز ھەققىدە", "/#about", "ℹ️"],
-      ["ئالاقە", "/#contact", "💬"]
+      ["باش بەت", "/", ""],
+      ["كىتابلار", "/books", ""],
+      ["كىتاب تۈرلىرى", "/#bookCategories", ""],
+      ["ياقتۇرغانلار", "favorites.html", ""],
+      ["سېۋەت", "cart.html", ""],
+      ["ھېسابىم / ئەزا بولۇش", "account.html", ""],
+      ["بىز ھەققىدە", "/#about", "ℹ"],
+      ["ئالاقە", "/#contact", ""]
     ].forEach(([label, href, icon]) => menu.appendChild(link(label, href, icon)));
     return menu;
   }
@@ -113,7 +113,7 @@
       toggle.setAttribute("aria-label", "تىزىملىكنى ئېچىش");
       toggle.setAttribute("aria-expanded", "false");
       toggle.setAttribute("aria-controls", menu.id || "mobileSiteMenu");
-      toggle.textContent = "☰";
+      toggle.textContent = "";
       header.appendChild(toggle);
     }
 
@@ -123,7 +123,7 @@
       cart.className = "mobile-header-cart";
       cart.href = storefrontAppHref("cart.html");
       cart.setAttribute("aria-label", "سېۋەت");
-      cart.innerHTML = `🛒<span class="cart-count" data-kutadgu-count-state="pending"></span>`;
+      cart.innerHTML = `<span class="cart-count" data-kutadgu-count-state="pending"></span>`;
       header.appendChild(cart);
     }
 
@@ -161,7 +161,7 @@
       document.body.classList.remove("mobile-menu-open");
       toggle.setAttribute("aria-expanded", "false");
       toggle.setAttribute("aria-label", "تىزىملىكنى ئېچىش");
-      toggle.textContent = "☰";
+      toggle.textContent = "";
     };
     const open = () => {
       hoistMenu();
@@ -243,9 +243,9 @@
     nav.className = "mobile-bottom-nav";
     nav.setAttribute("aria-label", "تېلېفون تېز يول باشلاش");
     nav.innerHTML = `
-      <a href="/cart.html" data-mobile-page="cart.html"><span class="mobile-bottom-icon" aria-hidden="true">🛒</span><span>سېۋەت</span><span class="cart-count" data-kutadgu-count-state="pending"></span></a>
-      <a href="/favorites.html" data-mobile-page="favorites.html"><span class="mobile-bottom-icon" aria-hidden="true">❤️</span><span>ياقتۇرغانلىرىم</span></a>
-      <a href="/account.html" data-mobile-page="account.html"><span class="mobile-bottom-icon" aria-hidden="true">👤</span><span>كىرىش / ئەزا</span></a>`;
+      <a href="/cart.html" data-mobile-page="cart.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>سېۋەت</span><span class="cart-count" data-kutadgu-count-state="pending"></span></a>
+      <a href="/favorites.html" data-mobile-page="favorites.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>ياقتۇرغانلىرىم</span></a>
+      <a href="/account.html" data-mobile-page="account.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>كىرىش / ئەزا</span></a>`;
     const current = pageName();
     [...nav.querySelectorAll("[data-mobile-page]")]
       .find(item => item.dataset.mobilePage === current)
@@ -306,7 +306,7 @@
     toggle.type = "button";
     toggle.className = "mobile-filter-toggle";
     toggle.setAttribute("aria-expanded", "false");
-    toggle.innerHTML = `<span>⚙️ سۈزگۈچ ۋە تەرتىپلەش <span class="mobile-filter-badge" hidden>0</span></span><span class="mobile-filter-chevron" aria-hidden="true">⌄</span>`;
+    toggle.innerHTML = `<span>سۈزگۈچ ۋە تەرتىپلەش <span class="mobile-filter-badge" hidden>0</span></span><span class="mobile-filter-chevron" aria-hidden="true">⌄</span>`;
     panel.insertAdjacentElement("beforebegin", toggle);
     setFilterPanelOpen(panel, toggle, false);
     hideHomepagePremiumFilterToggle(panel.closest(".home-search-card") || document);

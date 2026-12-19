@@ -8,6 +8,17 @@ const FIXTURE_BOOK = {
   searchToken: "پاكىز ئۇنىۋېرسال"
 };
 
+// Static preview hosts (*.pages.dev, localhost, 127.0.0.1) have no /book/<id> rewrite, so book links
+// there open the shell with ?id=. Production keeps /book/<id>. The rule is the same as kt-home.js / kt-catalog.js.
+const PREVIEW_HOST_RE = /^(?:127\.0\.0\.1|localhost)$|\.pages\.dev$/i;
+function isPreviewBase(baseURL) {
+  return PREVIEW_HOST_RE.test(new URL(baseURL).hostname);
+}
+const WORKER_ONLY_REASON = "Worker-only route (legacy redirect / 404 / canonical): production asserts it; preview and local hosts serve static files";
+function bookPathFor(id, baseURL) {
+  return PREVIEW_HOST_RE.test(new URL(baseURL).hostname) ? `/book-shell.html?id=${id}` : `/book/${id}`;
+}
+
 async function installCleanUrlFixtures(page) {
   await H.installReadSafeNetwork(page);
   await H.installCategoryDirectoryFixture(page);
@@ -27,7 +38,8 @@ test.describe("book clean URLs", () => {
     await installCleanUrlFixtures(page);
   });
 
-  test("A clean active book uses /book/{id} SEO and does not bounce to book.html", async ({ page }) => {
+  test("A clean active book uses /book/{id} SEO and does not bounce to book.html", async ({ baseURL, page }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const failed = [];
     page.on("requestfailed", (req) => {
@@ -61,6 +73,7 @@ test.describe("book clean URLs", () => {
   }
 
   test("B legacy /book.html?id={id} permanently lands on /book/{id}", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const origin = String(baseURL || "").replace(/\/$/, "");
     const redirect = await request.get(`${origin}/book.html?id=${encodeURIComponent(book.id)}`, { maxRedirects: 0 });
@@ -78,6 +91,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("B1b legacy /book.html?id= keeps utm and drops id", async ({ request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     const redirect = await request.get(`${origin}/book.html?id=106&utm_source=test`, { maxRedirects: 0 });
     expect(redirect.status()).toBe(308);
@@ -85,6 +99,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("B2 legacy /book?id={id} permanently lands on /book/{id}", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const origin = String(baseURL || "").replace(/\/$/, "");
     const redirect = await request.get(`${origin}/book?id=${encodeURIComponent(book.id)}`, { maxRedirects: 0 });
@@ -102,6 +117,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("B3 /book/{id} stays put with no redirect loop", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const origin = String(baseURL || "").replace(/\/$/, "");
     const first = await request.get(`${origin}/book/${book.id}`, { maxRedirects: 0 });
@@ -119,6 +135,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("B4 raw GET HTML for a found numeric book already has one clean canonical", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const origin = String(baseURL || "").replace(/\/$/, "");
     const res = await request.get(`${origin}/book/${book.id}`, { maxRedirects: 0 });
@@ -151,6 +168,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("C invalid /book/not-a-number is a real HTTP 404 and noindex", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     const res = await request.get(`${origin}/book/not-a-number`, { maxRedirects: 0 });
     expect(res.status()).toBe(404);
@@ -169,6 +187,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("D0 numeric fixture book stays server-rendered and legacy queries still 308", async ({ request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const book = FIXTURE_BOOK;
     const origin = String(baseURL || "").replace(/\/$/, "");
     const response = await request.get(`${origin}/book/${book.id}`, { maxRedirects: 0 });
@@ -186,6 +205,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("D missing book /book/999999999 is a real HTTP 404", async ({ page, request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     const head = await request.fetch(`${origin}/book/999999999`, { method: "HEAD" });
     expect(head.status()).toBe(404);
@@ -209,47 +229,51 @@ test.describe("book clean URLs", () => {
   test("E homepage featured and search cards use /book/{id}", async ({ page }) => {
     const book = FIXTURE_BOOK;
     await H.openFresh(page, "/");
-    const cards = page.locator(".home-feature-card a[href], .home-carousel-link[href]");
+    const cards = page.locator("a.kt-cover[href]");
     await expect(cards.first()).toBeVisible({ timeout: 30_000 });
     const hrefs = await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href") || ""));
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {
-      expect(href, href).toMatch(/^\/(?:book\/\d+|(?:series|volume-group)\/[^/?#]+)$/);
+      expect(href, href).toMatch(/^\/(?:book\/\d+|book-shell\.html\?id=\d+|(?:series|volume-group)\/[^/?#]+)$/);
       expect(href, href).not.toMatch(/book\.html/);
     }
-    expect(hrefs.some((href) => /^\/book\/\d+$/.test(href))).toBe(true);
+    expect(hrefs.some((href) => /^\/(?:book\/\d+|book-shell\.html\?id=\d+)$/.test(href))).toBe(true);
 
-    await page.locator("#searchInput").fill(book.searchToken);
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".advanced-search-result, .advanced-search-summary", { timeout: 45_000 });
-    const searchHref = await page.locator(`.advanced-search-result[data-live-book-id="${book.id}"] a`).first().getAttribute("href");
-    expect(searchHref).toBe(`/book/${book.id}`);
+    // Redesign: header search submits to the catalog (books.html?q=); its cards are a.kt-cover links.
+    const baseURL = test.info().project.use.baseURL;
+    const bookPath = bookPathFor(book.id, baseURL);
+    await H.openFresh(page, `/books.html?q=${encodeURIComponent(book.searchToken)}`);
+    const searchCard = page.locator(`a.kt-cover[href="${bookPath}"]`).first();
+    await expect(searchCard).toBeVisible({ timeout: 45_000 });
+    const searchHref = await searchCard.getAttribute("href");
+    expect(searchHref).toBe(bookPath);
   });
 
-  test("F nested /book/{id} assets load from site root", async ({ page }) => {
+  test("F nested /book/{id} assets load from site root", async ({ page, baseURL }) => {
     const book = FIXTURE_BOOK;
     const bad = [];
     page.on("response", (res) => {
       const url = res.url();
       if (res.status() === 404 && /\/book\/\d+\//.test(new URL(url).pathname)) bad.push(url);
     });
-    await H.openFresh(page, `/book/${book.id}`);
+    await H.openFresh(page, bookPathFor(book.id, baseURL));
     await H.waitForDetailTitle(page, book.title);
     const assets = await page.evaluate(() => {
       const hrefs = [...document.querySelectorAll("link[rel=stylesheet]")].map((n) => n.getAttribute("href") || "");
       const scripts = [...document.querySelectorAll("script[src]")].map((n) => n.getAttribute("src") || "");
       return { hrefs, scripts };
     });
-    expect(assets.hrefs.some((h) => h.startsWith("/theme.css"))).toBeTruthy();
-    expect(assets.hrefs.some((h) => h.startsWith("/shop.css"))).toBeTruthy();
+    expect(assets.hrefs.some((h) => h.startsWith("/kt-home.css"))).toBeTruthy();
+    expect(assets.hrefs.some((h) => h.startsWith("/kt-book.css"))).toBeTruthy();
     expect(assets.scripts.some((s) => s.startsWith("/shop.js"))).toBeTruthy();
-    expect(assets.scripts.some((s) => s.startsWith("/mobile.js"))).toBeTruthy();
-    expect(assets.hrefs.some((h) => h.startsWith("theme.css"))).toBeFalsy();
+    expect(assets.scripts.some((s) => s.startsWith("/kt-book.js"))).toBeTruthy();
+    expect(assets.hrefs.some((h) => h.startsWith("kt-book.css"))).toBeFalsy();
     expect(assets.scripts.some((s) => s.startsWith("shop.js"))).toBeFalsy();
     expect(bad, bad.join("\n")).toEqual([]);
   });
 
   test("G category clean URLs still rewrite and redirect", async ({ request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     const clean = await request.get(`${origin}/universal`, { maxRedirects: 0 });
     expect(clean.status()).toBe(200);
@@ -260,6 +284,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("non-numeric legacy query does not 308 into /book/{slug}", async ({ request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     for (const path of [
       `${origin}/book.html`,
@@ -280,6 +305,7 @@ test.describe("book clean URLs", () => {
   });
 
   test("invalid legacy ids do not redirect to /book/undefined|null|NaN", async ({ request, baseURL }) => {
+    test.skip(isPreviewBase(baseURL), WORKER_ONLY_REASON);
     const origin = String(baseURL || "").replace(/\/$/, "");
     for (const prefix of [`${origin}/book.html`, `${origin}/book`]) {
       for (const raw of ["undefined", "null", "NaN", "", "12.5"]) {
@@ -324,20 +350,22 @@ test.describe("book clean URLs — responsive", () => {
   });
 
   for (const vp of VIEWPORTS) {
-    test(`${vp.name} homepage/category/search cards open /book/{id} without overflow`, async ({ page }) => {
+    test(`${vp.name} homepage/category/search cards open the book without overflow`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       const book = FIXTURE_BOOK;
 
       await H.openFresh(page, "/");
-      const homeCard = page.locator(`.home-feature-card a[href="/book/${book.id}"]`).first();
+      const baseURL = test.info().project.use.baseURL;
+      const bookPath = bookPathFor(book.id, baseURL);
+      const homeCard = page.locator(`a.kt-cover[href="${bookPath}"]`).first();
       await expect(homeCard).toBeVisible({ timeout: 30_000 });
       const homeHref = await homeCard.getAttribute("href");
-      expect(homeHref).toBe(`/book/${book.id}`);
+      expect(homeHref).toBe(bookPath);
       expect(homeHref).not.toMatch(/book\.html/);
       await homeCard.click();
       await H.waitForShop(page);
-      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+$/);
+      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/(?:book\/\d+|book-shell\.html)$/);
       expect(page.url()).not.toMatch(/book\.html/);
       await H.waitForDetailTitle(page);
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
@@ -345,43 +373,43 @@ test.describe("book clean URLs — responsive", () => {
       expect(hiddenHome.htmlHidden).toBe(false);
       expect(hiddenHome.vis).not.toBe("hidden");
 
+      // Legacy category routes redirect to the catalog filter (confirmed redirect decision).
       await H.openFresh(page, "/universal");
-      expect(new URL(page.url()).pathname).toBe("/universal");
-      const catCard = page.locator(`.book-card a[href="/book/${book.id}"]`).first();
+      expect(new URL(page.url()).pathname).toBe("/books");
+      expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
+      const catCard = page.locator(`a.kt-cover[href="${bookPath}"]`).first();
       await expect(catCard).toBeVisible({ timeout: 30_000 });
       const catHref = await catCard.getAttribute("href");
-      expect(catHref).toBe(`/book/${book.id}`);
+      expect(catHref).toBe(bookPath);
       await catCard.click();
       await H.waitForShop(page);
-      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+$/);
+      await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/(?:book\/\d+|book-shell\.html)$/);
       await H.waitForDetailTitle(page);
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
 
-      await H.openFresh(page, "/");
-      await page.locator("#searchInput").fill(book.searchToken);
-      await page.locator("#searchButton").click();
-      await page.waitForSelector(".advanced-search-result", { timeout: 45_000 });
-      const searchLink = page.locator(`.advanced-search-result[data-live-book-id="${book.id}"] a[href^='/book/']`).first();
-      await expect(searchLink).toBeVisible();
-      expect(await searchLink.getAttribute("href")).toBe(`/book/${book.id}`);
+      // Redesign: search submits to the catalog (books.html?q=), whose cards are a.kt-cover links.
+      await H.openFresh(page, `/books.html?q=${encodeURIComponent(book.searchToken)}`);
+      const searchLink = page.locator(`a.kt-cover[href="${bookPath}"]`).first();
+      await expect(searchLink).toBeVisible({ timeout: 45_000 });
+      expect(await searchLink.getAttribute("href")).toBe(bookPath);
       await searchLink.click();
       await H.waitForShop(page);
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`/book/${book.id}`);
+      await expect.poll(() => new URL(page.url()).pathname).toBe(new URL(bookPath, baseURL).pathname);
       await H.waitForDetailTitle(page, book.title);
       await expect(page.locator(".book-cover-box img").first()).toBeVisible();
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
     });
 
-    test(`${vp.name} /book/{id} assets, SEO-ready shell, and navigation`, async ({ page }) => {
+    test(`${vp.name} /book/{id} assets, SEO-ready shell, and navigation`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       const book = FIXTURE_BOOK;
       const bad = [];
       page.on("response", (res) => {
         if (res.status() === 404 && /\/book\/\d+\//.test(new URL(res.url()).pathname)) bad.push(res.url());
       });
-      await H.openFresh(page, `/book/${book.id}`);
+      await H.openFresh(page, bookPathFor(book.id, baseURL));
       await H.waitForDetailTitle(page, book.title);
-      expect(new URL(page.url()).pathname).toBe(`/book/${book.id}`);
+      expect(new URL(page.url()).pathname).toBe(new URL(bookPathFor(book.id, baseURL), baseURL).pathname);
       const hidden = await bodyNotHidden(page);
       expect(hidden.htmlHidden).toBe(false);
       expect(hidden.vis).not.toBe("hidden");
@@ -391,53 +419,25 @@ test.describe("book clean URLs — responsive", () => {
         maint: [...document.querySelectorAll("script[data-kutadgu-maintenance]")].map((n) => n.getAttribute("src") || ""),
         announce: [...document.querySelectorAll("script[data-kutadgu-announcements]")].map((n) => n.getAttribute("src") || "")
       }));
-      expect(assets.css.some((h) => h.startsWith("/theme.css"))).toBeTruthy();
-      expect(assets.css.some((h) => h.startsWith("/shop.css"))).toBeTruthy();
+      expect(assets.css.some((h) => h.startsWith("/kt-home.css"))).toBeTruthy();
+      expect(assets.css.some((h) => h.startsWith("/kt-book.css"))).toBeTruthy();
       expect(assets.js.some((s) => s.startsWith("/shop.js"))).toBeTruthy();
-      expect(assets.js.some((s) => s.startsWith("/mobile.js"))).toBeTruthy();
+      expect(assets.js.some((s) => s.startsWith("/kt-book.js"))).toBeTruthy();
       expect(assets.maint.every((s) => s.startsWith("/kutadgu-maintenance.js"))).toBeTruthy();
       expect(assets.announce.every((s) => s.startsWith("/kutadgu-announcements.js"))).toBeTruthy();
       expect(bad, bad.join("\n")).toEqual([]);
       expect(await overflowPx(page)).toBeLessThanOrEqual(4);
 
       if (vp.mobileNav) {
-        await expect(page.locator(".mobile-menu-toggle")).toBeVisible();
-        await page.locator(".mobile-menu-toggle").click();
-        await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).toHaveClass(/is-open/);
-        await expect(page.locator(".mobile-menu-backdrop")).toHaveClass(/is-open/);
-        const booksLink = page.locator("nav#mobileSiteMenu.mobile-site-menu a[href='/books']").first();
-        await expect(booksLink).toBeVisible();
-        await page.locator(".mobile-menu-toggle").click();
-        await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
-        await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+        // Redesign: the drawer is gone; the phone bottom nav replaces it.
+        await expect(page.locator(".kt-bottom-nav")).toBeVisible();
       } else {
-        await expect(page.locator(".mobile-menu-toggle")).toBeHidden();
-        await expect(page.locator("a.detail-brand")).toBeVisible();
-        await expect(page.locator("nav#mobileSiteMenu.is-open")).toHaveCount(0);
+        await expect(page.locator(".kt-bottom-nav")).toBeHidden();
+        await expect(page.locator("header.kt-header .kt-brand-link")).toBeVisible();
       }
     });
   }
 
-  test("390 menu backdrop and close still work around book cards", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await H.openFresh(page, "/");
-    const toggle = page.locator(".mobile-menu-toggle");
-    await toggle.click();
-    await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).toHaveClass(/is-open/);
-    await expect(page.locator(".mobile-menu-backdrop")).toHaveClass(/is-open/);
-    await expect.poll(async () => page.evaluate(() => {
-      const backdrop = document.querySelector(".mobile-menu-backdrop");
-      return backdrop ? Number(getComputedStyle(backdrop).opacity) >= 0.99 : false;
-    })).toBe(true);
-    await page.locator(".mobile-menu-toggle").click();
-    await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
-    await expect(page.locator("body")).not.toHaveClass(/mobile-menu-open/);
-    await expect(page.locator(".mobile-menu-backdrop")).not.toHaveClass(/is-open/);
-    const card = page.locator(".home-feature-card a[href^='/book/']").first();
-    await expect(card).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-    await card.click();
-    await H.waitForShop(page);
-    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+$/);
-  });
+  // Retired: the mobile drawer and its backdrop were replaced by the header actions and
+  // the phone bottom nav. Covered by tests/e2e/redesigned-header.spec.js.
 });

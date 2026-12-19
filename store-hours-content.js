@@ -137,10 +137,18 @@
   }
 
   var booted = false;
+  /* The homepage has no contact block in the redesign, but its BookStore JSON-LD still follows the live hours. */
+  function hasStoreJsonLd() {
+    var nodes = document.querySelectorAll('script[type="application/ld+json"]');
+    for (var i = 0; i < nodes.length; i++) {
+      if (/"BookStore"/.test(nodes[i].textContent || "")) return true;
+    }
+    return false;
+  }
   function boot() {
     if (booted) return;
     if (typeof document === "undefined") return;
-    if (!document.querySelector("#contact, #contactDetails")) return;
+    if (!document.querySelector("#contact, #contactDetails") && !hasStoreJsonLd()) return;
     booted = true;
     loadHours();
     document.addEventListener("kutadgu:catalog-ready", function () {

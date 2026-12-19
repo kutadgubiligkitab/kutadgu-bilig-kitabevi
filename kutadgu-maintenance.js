@@ -283,6 +283,13 @@
   markPending();
   injectOverlayStyles();
 
+  // Do not keep the whole page blank while a slow Supabase check runs: after 1.5s show the
+  // page shell (skeleton placeholders included). The check keeps running, and applyGuard()
+  // still shows the maintenance overlay if maintenance is on.
+  window.setTimeout(function () {
+    if (document.documentElement.classList.contains(PENDING_CLASS)) hidePending();
+  }, 1500);
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       applyGuard();

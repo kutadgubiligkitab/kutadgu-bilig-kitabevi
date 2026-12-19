@@ -391,7 +391,7 @@ test.describe("security hardening 2a", () => {
       await page.setViewportSize({ width, height });
       await page.goto("/index.html", { waitUntil: "domcontentloaded" });
       await expect(page.locator("body")).toBeVisible();
-      await expect(page.locator("#searchInput")).toBeVisible();
+      await expect(page.locator("#ktSearch")).toBeVisible();
       await assertNoHorizontalOverflow(page);
     });
   }

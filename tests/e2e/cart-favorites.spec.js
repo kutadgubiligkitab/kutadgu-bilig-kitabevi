@@ -13,8 +13,10 @@ async function startEmptyOnBook(page) {
 
 async function addBookOnce(page) {
   const book = await startEmptyOnBook(page);
-  await page.locator(".detail-main-cart").click();
-  await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+  /* Wait for the redesigned add button to be enabled before clicking; a disabled button would ignore the click. */
+  await expect(page.locator("#ktAddCart")).toBeEnabled({ timeout: 20_000 });
+  await page.locator("#ktAddCart").click();
+  await expect.poll(async () => H.badgeCount(page), { timeout: 20_000 }).toBeGreaterThan(0);
   return book;
 }
 
@@ -120,14 +122,14 @@ test.describe("guest cart and favorites", () => {
 
   test("9 add/remove favorite persists", async ({ page }) => {
     const book = await startEmptyOnBook(page);
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String)).toContain(String(book.id));
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     expect((await H.readFavs(page)).map(String)).toContain(String(book.id));
 
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String).includes(String(book.id))).toBe(false);
 
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -216,7 +218,9 @@ test.describe("guest cart and favorites", () => {
     expect(text).toMatch(/1 دانە/);
     expect(text).toMatch(/كىتاب/);
     expect(text).toMatch(/Playwright Test/);
-    expect(text).toMatch(/زاكاز نومۇرى: KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/);
+    /* The order number is wrapped in bidi isolate marks; strip them before matching the label. */
+    const plain = text.replace(/[\u2066-\u2069\u200e\u200f]/g, "");
+    expect(plain).toMatch(/زاكاز نومۇرى: KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}/);
   });
 
   test("stale leftover cart is not shown as guest cart", async ({ page }) => {
@@ -261,7 +265,7 @@ test.describe("guest cart and favorites", () => {
     await H.waitForDetailTitle(page, book.title);
     const before = await page.evaluate(() => window.kutadguShop.cart());
     expect(before).toEqual([]);
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const after = await page.evaluate(() => ({
       owner: localStorage.getItem("kutadgu-shop-owner-v1"),
@@ -296,7 +300,7 @@ test.describe("guest cart and favorites", () => {
     expect(before.owner).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     expect(before.visible).toEqual([]);
     expect(before.favs).toEqual([]);
-    await page.locator(".detail-main-cart").click();
+    await page.locator("#ktAddCart").click();
     await expect.poll(async () => H.badgeCount(page)).toBe(1);
     const after = await page.evaluate(() => ({
       owner: localStorage.getItem("kutadgu-shop-owner-v1"),
@@ -329,18 +333,18 @@ test.describe("guest cart and favorites", () => {
 
   test("favorited book appears on favorites.html and survives refresh", async ({ page }) => {
     const book = await startEmptyOnBook(page);
-    await page.locator(".detail-purchase-panel [data-fav-id]").click();
+    await page.locator("#ktFavorite").click();
     await expect.poll(async () => (await H.readFavs(page)).map(String)).toContain(String(book.id));
-    await expect(page.locator(".detail-purchase-panel [data-fav-id]")).toHaveClass(/is-favorite/);
+    await expect(page.locator("#ktFavorite")).toHaveClass(/is-favorite/);
 
     await page.goto("/favorites.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await expect(page.locator("#favoritesList")).not.toContainText(/ھازىرچە ياقتۇرغان كىتاب يوق/);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible();
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible();
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible();
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible();
     expect((await H.readFavs(page)).map(String)).toContain(String(book.id));
   });
 
@@ -368,7 +372,7 @@ test.describe("guest cart and favorites", () => {
       const favs = shop.favorites ? shop.favorites() : [];
       return favs.map(String).includes(String(id)) && !!shop.find(id);
     }, book.id), { timeout: 20_000 }).toBe(true);
-    await expect(page.locator("#favoritesList .favorites-grid")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#favoritesList [data-book-id]").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#favoritesList")).not.toContainText(/ھازىرچە ياقتۇرغان كىتاب يوق/);
   });
 

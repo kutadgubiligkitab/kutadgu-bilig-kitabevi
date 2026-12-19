@@ -1,37 +1,151 @@
 <!DOCTYPE html>
 <html lang="ug" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script src="/kt-theme-boot.js?v=1"></script>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" href="/kutadgu-favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" type="image/png" href="/kutadgu-apple-touch-icon.png" sizes="180x180">
-  <title>ياقتۇرغان كىتابلار - قۇتادغۇبىلىك كىتابخانىسى</title>
-<meta name="description" content="شەخسىي ياقتۇرغانلار تىزىملىكى — ئىزدەش نەتىجىسىگە چىقمىسۇن.">
+<link rel="preconnect" href="https://fxlojnqwyojqjskfggmh.supabase.co" crossorigin>
+<link rel="preload" href="/UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/kt-home.css">
+<link rel="stylesheet" href="/kt-pages.css">
+<link rel="stylesheet" href="/kt-catalog.css">
+<title>ياقتۇرغان كىتابلار - قۇتادغۇبىلىك كىتابخانىسى</title>
+<meta name="description" content="ياقتۇرغان كىتابلار تىزىمى.">
 <meta name="robots" content="noindex, follow">
-
-  <link rel="stylesheet" href="theme.css?v=13">
-  <link rel="stylesheet" href="shop.css?v=61">
-<link rel="stylesheet" href="covers.css?v=2" data-kutadgu-covers="1">
-  <link rel="stylesheet" href="mobile.css?v=28">
 </head>
-<body>
-  <main class="cart-page favorites-page">
-    <div class="cart-page-top">
-      <a class="back-link" href="index.html">← باش بەتكە قايتىش</a>
-      <a class="continue-shopping" href="my-books.html">📚 مېنىڭ كىتابلىرىم</a>
+<body class="kt-page kt-page-catalog">
+
+<a class="kt-skip" href="#main">مەزمۇنغا ئۆتۈش</a>
+
+<header class="kt-header">
+  <div class="kt-header-inner">
+
+    <div class="kt-brand-group">
+      <a class="kt-brand-link" href="/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">
+        <img class="kt-logo" src="/kutadgu-logo-128.png" alt="" width="44" height="44" decoding="async">
+        <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
+      </a>
+      <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
+      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
     </div>
-    <div class="favorites-heading">
-      <span>❤️ ساقلانغان تاللانمىلار</span>
-      <h1>ياقتۇرغان كىتابلىرىم</h1>
-      <p>مېھمان ھالەتتە بۇ تىزىملىك شۇ تور كۆرگۈچىدە ساقلىنىدۇ. ھېسابقا كىرسىڭىز ياقتۇرغانلار ھېسابىڭىزغا ماسلىشىدۇ.</p>
+
+    <form class="kt-search" role="search" action="/books" method="get">
+      <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
+      <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
+      <button class="kt-search-btn" type="submit" aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+    </form>
+
+    <div class="kt-actions">
+      <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
+        <span class="kt-cart-count" data-cart-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
+        <span class="kt-fav-count" data-fav-count hidden>0</span>
+      </a>
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
+      </a>
+      <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
+        <svg class="kt-ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="kt-ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+      </button>
     </div>
-    <div id="favoritesList" aria-live="polite"></div>
-  </main>
-  <script defer src="theme.js?v=5"></script>
-  <script defer src="supabase-config.js?v=22"></script>
-  <script defer src="catalog.js?v=1"></script>
-  <script defer src="legacy-id-utils.js?v=5"></script><script defer src="catalog-visibility.js?v=3"></script><script defer src="catalog-bibliography.js?v=2"></script><script defer src="kutadgu-book-seo.js?v=7"></script><script defer src="kutadgu-safe-url.js?v=1"></script><script defer src="public-header.js?v=6"></script><script defer src="kutadgu-search-rank.js?v=1"></script><script defer src="kutadgu-cover-availability.js?v=1"></script><script defer src="kutadgu-cover-variants.js?v=5"></script><script defer src="shop.js?v=192"></script>
-  <script defer src="mobile.js?v=11"></script>
+
+  </div>
+</header>
+
+<main class="kt-cat-wrap" id="main">
+
+  <header class="kt-cat-top">
+    <div class="kt-cat-heading">
+      <h1 class="kt-cat-title">ياقتۇرغانلىرىم</h1>
+      <p class="kt-cat-sub" id="favCount"></p>
+    </div>
+    <a class="kt-fav-tabs-link" href="my-books.html">مېنىڭ كىتابلىرىم</a>
+  </header>
+  <p class="kt-fav-note">مېھمان ھالەتتە بۇ تىزىملىك شۇ تور كۆرگۈچىدە ساقلىنىدۇ. ھېسابقا كىرسىڭىز ياقتۇرغانلار ھېسابىڭىزغا ماسلىشىدۇ.</p>
+
+  <div id="favoritesList" aria-live="polite" data-shelf-kind="favorites"></div>
+
+</main>
+
+<footer class="kt-footer">
+  <nav aria-label="ئاساسلىق ئۇلانمىلار">
+    <a href="/books">بارلىق كىتابلار</a>
+    <a href="/about.html">بىز ھەققىدە</a>
+    <a href="/about.html#contact">ئالاقە</a>
+    <a href="/cart.html">سېۋەت</a>
+    <a href="/account.html">ھېساباتىم</a>
+  </nav>
+  <nav class="site-footer-links" aria-label="ئىشەنچ ۋە ئالاقە">
+    <a href="/order-info">زاكاز قانداق بولىدۇ</a>
+    <a href="/returns">قايتۇرۇش / ئالماشتۇرۇش</a>
+    <a href="/privacy">مەخپىيەتلىك</a>
+    <a href="/feedback">پىكىر ۋە تەكلىپ</a>
+  </nav>
+  <p>قۇتادغۇبىلىك كىتابخانىسى · ئىستانبۇل</p>
+</footer>
+
+<nav class="kt-bottom-nav" aria-label="ھەرىكەت بالدۇرى">
+  <a href="/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9.5h11V10"/></svg>
+    <span>باش بەت</span>
+  </a>
+  <a href="/books">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+    <span>بارلىق كىتابلار</span>
+  </a>
+  <a href="#ktSearch" data-focus-search>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <span>ئىزدەش</span>
+  </a>
+  <a href="/cart.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
+    <span>سېۋەت</span>
+    <span class="kt-cart-count" data-cart-count hidden>0</span>
+  </a>
+  <a href="/favorites.html" class="kt-fav-link">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+    <span>ياقتۇرغانلىرىم</span>
+    <span class="kt-fav-count" data-fav-count hidden>0</span>
+  </a>
+  <a href="/account.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+    <span>ھېساباتىم</span>
+  </a>
+</nav>
+
+
+<script defer src="supabase-config.js?v=22"></script>
+<script defer src="catalog.js?v=1"></script>
+<script defer src="legacy-id-utils.js?v=5"></script>
+<script defer src="catalog-visibility.js?v=3"></script>
+<script defer src="catalog-bibliography.js?v=2"></script>
+<script defer src="kutadgu-book-seo.js?v=7"></script>
+<script defer src="kutadgu-safe-url.js?v=1"></script>
+<script defer src="kutadgu-search-rank.js?v=1"></script>
+<script defer src="kutadgu-cover-availability.js?v=1"></script>
+<script defer src="kutadgu-cover-variants.js?v=5"></script>
+<script defer src="/member.js?v=35"></script><script defer src="shop.js?v=199"></script>
+<script defer src="/kt-shelf.js?v=1"></script>
+<script src="/kt-cover-transition.js?v=1"></script>
+<script defer src="/kt-fly-to-cart.js?v=1"></script>
+<script defer src="/kt-skeleton.js?v=1"></script>
+<script defer src="/kt-catalog.js?v=2"></script>
+<script defer src="/kt-favorites.js?v=2"></script>
+<script defer src="/kt-home.js?v=99"></script>
+<script defer src="/kt-header-badges.js?v=2"></script>
+<script defer src="/kt-theme.js?v=1"></script>
 </body>
 </html>

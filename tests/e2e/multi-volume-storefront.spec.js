@@ -101,7 +101,7 @@ async function openVolumeEditor(page, existing, options) {
         if(window.__seriesHold){
           const gate=window.__seriesHold;
           window.__seriesHold=null;
-          await gate;
+          await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
         }
         const seriesResult=(replayed)=>({id:91,revision:1,slug:"series-new",title:args.p_payload.title,author:args.p_payload.author,category:args.p_payload.category,source:args.p_payload.source,complete_set_price:args.p_payload.complete_set_price,is_public:false,is_active:true,replayed,members:(args.p_payload.parts||[]).map((part,i)=>({book_id:900+i,position:i+1,volume_label:`${i+1}-قىسىم`,title:part.title,price:part.price,image_url:part.image_url,stock:part.stock}))});
         if(window.__seriesLoseOnce){
@@ -1964,39 +1964,35 @@ test.describe("multi-volume storefront", () => {
     });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/tarikhiy-romanlar.html", { waitUntil: "domcontentloaded" });
-    const grid = page.locator(".books-grid[data-catalog-source]");
-    await expect(grid).toHaveAttribute("data-catalog-client", "1");
-    await expect(grid.locator(".book-card")).toHaveCount(24);
-    await expect(grid.locator('a.detail-button[href="/series/series-156"]')).toHaveCount(1);
+    const grid = page.locator("#catList");
+    await expect(grid.locator(".kt-cat-meta > .kt-meta-item")).toHaveCount(24);
+    await expect(grid.locator('.kt-meta-link[href="/series/series-156"]')).toHaveCount(1);
     await expect(grid.locator('a[href="/book/156"], a[href="/book/157"]')).toHaveCount(0);
-    const ownerCard = grid.locator(".book-card", { has: page.locator('a.detail-button[href="/series/series-156"]') });
+    const ownerCard = grid.locator(".kt-meta-item", { has: page.locator('.kt-meta-link[href="/series/series-156"]') });
     await expect(ownerCard).toContainText("750");
-    await expect(ownerCard).toContainText("ئويغانغان زېمىن 2 قىسىم");
-    await expect(ownerCard).toContainText("تەپسىلاتى");
+    await expect(ownerCard).toContainText("ئويغانغان زېمىن");
+    await expect(ownerCard).toContainText("2 توم");
     await expect(ownerCard).not.toContainText("370");
     await expect(ownerCard).not.toContainText("399");
-    await expect(ownerCard).not.toContainText("بېكىتىلگەن يۈرۈشلۈك باھاسى");
     await expect(ownerCard).not.toContainText("769");
-    const summedCard = grid.locator(".book-card", { has: page.locator('a.detail-button[href="/series/series-page-2"]') });
+    const summedCard = grid.locator(".kt-meta-item", { has: page.locator('.kt-meta-link[href="/series/series-page-2"]') });
     await expect(summedCard).not.toContainText("تولۇق يۈرۈشلۈك");
     await expect(summedCard).toContainText("769");
-    await expect(summedCard).not.toContainText("بېكىتىلگەن يۈرۈشلۈك باھاسى");
     expect(queries[0]).toMatchObject({ offset: 0, limit: 24, source: "tarikhiy-romanlar.html" });
     expect(queries.some((query) => Array.isArray(query.ids) && query.ids.some((id) => String(id) === "156" || String(id) === "157"))).toBe(false);
-    await page.locator(".catalog-load-more").click();
-    await expect(grid.locator(".book-card")).toHaveCount(25);
+    await page.locator("#catPager").getByRole("link", { name: "2", exact: true }).click();
+    await expect(grid.locator(".kt-cat-meta > .kt-meta-item")).toHaveCount(1);
     expect(queries.some((query) => query.offset === 24 && query.limit === 24)).toBe(true);
     await expect(grid.locator('a[href="/book/156"], a[href="/book/157"]')).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(grid).toHaveAttribute("data-catalog-client", "1");
-    await expect(grid.locator(".book-card")).toHaveCount(12);
-    const mobileOwner = grid.locator(".book-card", { has: page.locator('a.detail-button[href="/series/series-156"]') });
+    await page.goto("/tarikhiy-romanlar.html", { waitUntil: "domcontentloaded" });
+    await expect(grid.locator(".kt-cat-meta > .kt-meta-item")).toHaveCount(24);
+    const mobileOwner = grid.locator(".kt-meta-item", { has: page.locator('.kt-meta-link[href="/series/series-156"]') });
     const box = await mobileOwner.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(-1);
     expect(box.x + box.width).toBeLessThanOrEqual(391);
-    expect(queries.some((query) => query.offset === 0 && query.limit === 12)).toBe(true);
+    expect(queries.some((query) => query.offset === 0 && query.limit === 24)).toBe(true);
   });
 
   test("direct child link keeps that volume selected in group context", async ({ page }) => {

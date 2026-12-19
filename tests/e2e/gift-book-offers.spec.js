@@ -164,11 +164,24 @@ function hold() {
   return { promise, release };
 }
 
+function publicGiftBook(id, title, price) {
+  return {
+    id: id,
+    title: title,
+    author: "سىناق ئاپتور",
+    price: price,
+    stock: 4,
+    stock_status: "in_stock",
+    is_active: true,
+    submission_status: "approved",
+    image_url: "/kutadgu-logo.png"
+  };
+}
+
 async function openHome(page, width) {
   await page.setViewportSize({ width: width || 1280, height: 900 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#newBooksCarousel")).toBeVisible();
-  await expect(page.locator('[data-carousel-mode="gifts"]')).toBeVisible();
+  await expect(page.locator("#shelfGifts")).toBeAttached();
 }
 
 test.describe("members-only physical gift books", () => {
@@ -177,14 +190,12 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Recommended Stub");
+    await expect(page.locator("#shelfRecommended")).toContainText("Recommended Stub");
     expect(gates.giftReads).toBe(0);
-    await page.locator('[data-carousel-mode="gifts"]').click();
     await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
     await expect(page.locator("[data-gift-state='guest'] a")).toHaveAttribute("href", "account.html#signup");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("ھازىر سوۋغا قىلىنىدىغان كىتاب يوق");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("ھازىر سوۋغا قىلىنىدىغان كىتاب يوق");
     expect(gates.giftReads).toBe(0);
     const stored = await page.evaluate(() => JSON.stringify(localStorage));
     expect(stored).not.toContain("gift_book_offers");
@@ -197,40 +208,14 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator(".home-carousel-gift-label").first()).toHaveText("ھەقسىز قەغەز سوۋغا");
+    await expect(page.locator("#shelfGifts")).toBeVisible();
+    await expect(page.locator(".kt-gift-label").first()).toHaveText("ھەقسىز قەغەز سوۋغا");
     await expect(page.locator("[data-gift-request='91001']")).toHaveText("WhatsApp ئارقىلىق سوراش");
-    await expect(page.locator("#homeCarouselTrack")).toContainText("ھەقسىز سوۋغا كىتاب");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("180");
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]")).toHaveCount(0);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Recommended Stub");
-    await expect(page.locator(".home-carousel-price").first()).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
-  });
-
-  test("a successful empty gift read falls through, and a manual empty tab stays", async ({ page }) => {
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [] };
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Recommended Stub");
-    await expect(page.locator("[data-gift-state='empty']")).toHaveCount(0);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-state='empty']")).toContainText("ھازىر سوۋغا قىلىنىدىغان كىتاب يوق");
-    await page.waitForTimeout(400);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-  });
-
-  test("empty gifts and empty recommended land on another public tab", async ({ page }) => {
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [] };
-    await H.installCarouselCatalogStub(page, { recommended: false, newest: true, bestseller: false });
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Newest Stub");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("ھەقسىز سوۋغا كىتاب");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("180");
+    await expect(page.locator("#shelfGiftsStage [data-cart-id]")).toHaveCount(0);
+    await expect(page.locator("#shelfRecommended")).toContainText("Recommended Stub");
+    await expect(page.locator(".kt-meta-price").first()).toBeVisible();
   });
 
   test("a failed gift read stays an error and retry is scoped", async ({ page }) => {
@@ -239,13 +224,13 @@ test.describe("members-only physical gift books", () => {
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
     await expect(page.locator("[data-gift-state='error']")).toContainText("سوۋغا كىتابلارنى يۈكلەش ۋاقىتلىق مۇمكىن بولمىدى");
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Recommended Stub");
+    await expect(page.locator("#shelfGifts")).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("Recommended Stub");
     await expect(page.locator("[data-gift-state='empty']")).toHaveCount(0);
     const reads = gates.giftReads;
     gates.failGifts = false;
     await page.locator("[data-gift-retry]").click();
-    await expect(page.locator("#homeCarouselTrack")).toContainText("كېيىنكى سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("كېيىنكى سوۋغا");
     expect(gates.giftReads).toBeGreaterThan(reads);
   });
 
@@ -262,16 +247,14 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect.poll(() => page.evaluate(() => document.querySelector("#homeCarouselViewport")?.dataset.kutadguCarouselReady || "")).toBe("1");
-    await page.locator('[data-carousel-mode="gifts"]').click();
     await expect(page.locator("[data-gift-state='unresolved']")).toBeVisible();
     expect(gates.giftReads).toBe(0);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
     held.release();
     await expect(page.locator("[data-gift-state='unresolved'], [data-gift-state='guest']")).toBeVisible();
     await expect(page.locator("[data-gift-state='empty']")).toHaveCount(0);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGifts")).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
     expect(gates.giftReads).toBe(0);
   });
 
@@ -286,10 +269,8 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await page.locator('[data-carousel-mode="gifts"]').click();
     await expect(page.locator("[data-gift-state='unresolved']")).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
     expect(gates.giftReads).toBe(0);
   });
 
@@ -304,9 +285,7 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
     await expect(page.locator("[data-gift-state='guest'], [data-gift-state='blocked']")).toHaveCount(1);
     expect(gates.giftReads).toBe(0);
   });
@@ -319,42 +298,22 @@ test.describe("members-only physical gift books", () => {
       session: sessionFor(MEMBER),
       owner: MEMBER,
       holdGifts: held.promise,
-      holdGiftRead: 3,
+      holdGiftRead: 2,
       offers: [offerRow(book, true)]
     };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("كېچىككەن سوۋغا");
-    await page.locator('[data-carousel-mode="gifts"]').click();
+    await expect(page.locator("#shelfGiftsStage")).toContainText("كېچىككەن سوۋغا");
+    const click = page.locator("[data-gift-request='91001']").click();
     await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(2);
     await page.evaluate(() => window.KutadguMember.signOut());
     await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("كېچىككەن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("كېچىككەن سوۋغا");
     held.release();
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("كېچىككەن سوۋغا");
+    await click;
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("كېچىككەن سوۋغا");
     await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-  });
-
-  test("a manual tab choice beats a late gift response", async ({ page }) => {
-    const held = hold();
-    const gates = {
-      giftReads: 0,
-      session: sessionFor(MEMBER),
-      owner: MEMBER,
-      holdGifts: held.promise,
-      offers: [offerRow(giftBook(91001, "كېچىككەن سوۋغا"), true)]
-    };
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await page.locator('[data-carousel-mode="newest"]').click();
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Newest Stub");
-    held.release();
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Newest Stub");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("كېچىككەن سوۋغا");
   });
 
   test("stock, manual status, and disabled offers stay off the gift tab", async ({ page }) => {
@@ -368,10 +327,10 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("بار سوۋغا");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("نۆل ئامبار");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("قولدا تۈگەنگەن");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("ئۆچۈك سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("بار سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("نۆل ئامبار");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("قولدا تۈگەنگەن");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("ئۆچۈك سوۋغا");
   });
 
   test("the gift request rechecks the offer before opening WhatsApp", async ({ page }) => {
@@ -388,7 +347,6 @@ test.describe("members-only physical gift books", () => {
     const opens = await page.evaluate(() => window.__giftOpens);
     expect(opens).toEqual([]);
     offers[0] = offerRow(book, true);
-    await page.locator('[data-carousel-mode="gifts"]').click();
     await expect(page.locator("[data-gift-request='91001']")).toBeVisible();
     await page.locator("[data-gift-request='91001']").click();
     await expect.poll(() => page.evaluate(() => window.__giftOpens.length)).toBe(1);
@@ -407,38 +365,24 @@ test.describe("members-only physical gift books", () => {
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("بىرىنچى سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("بىرىنچى سوۋغا");
     gates.offers = () => second;
     gates.session = sessionFor(OTHER);
     await page.evaluate(async (next) => {
       const client = window.KutadguMember.getClient();
       await client.auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
     }, gates.session);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("بىرىنچى سوۋغا");
-    await expect(page.locator("#homeCarouselTrack")).toContainText("ئىككىنچى سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("بىرىنچى سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("ئىككىنچى سوۋغا");
   });
 
   async function expectGiftCard(page, id) {
-    await expect(page.locator(".home-carousel-gift-label").first()).toHaveText("ھەقسىز قەغەز سوۋغا");
+    await expect(page.locator(".kt-gift-label").first()).toHaveText("ھەقسىز قەغەز سوۋغا");
     await expect(page.locator(`[data-gift-request='${id}']`)).toHaveCount(1);
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]")).toHaveCount(0);
-    await expect(page.locator(".home-carousel-price")).toHaveCount(0);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("باھا تېخى بېكىتىلمىگەن");
+    await expect(page.locator("#shelfGiftsStage [data-cart-id]")).toHaveCount(0);
+    await expect(page.locator("#shelfGiftsStage .kt-meta-price")).toHaveCount(0);
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("باھا تېخى بېكىتىلمىگەن");
   }
-
-  test("gift cards stay gifts after a two-row resize", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.KUTADGU_APP_CONFIG = Object.assign({}, window.KUTADGU_APP_CONFIG, { carousel: { desktopRows: 2 } });
-    });
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [offerRow(giftBook(91001, "ھەقسىز سوۋغا كىتاب"), true)] };
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expectGiftCard(page, "91001");
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expectGiftCard(page, "91001");
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-  });
 
   test("gift cards stay gifts after a one-row resize", async ({ page }) => {
     const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [offerRow(giftBook(91001, "ھەقسىز سوۋغا كىتاب"), true)] };
@@ -453,25 +397,18 @@ test.describe("members-only physical gift books", () => {
   });
 
   test("a two-row resize keeps gift messages", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.KUTADGU_APP_CONFIG = Object.assign({}, window.KUTADGU_APP_CONFIG, { carousel: { desktopRows: 2 } });
-    });
     const gates = { giftReads: 0, offers: [offerRow(giftBook(91001, "يوشۇرۇن سوۋغا"), true)] };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await page.locator('[data-carousel-mode="gifts"]').click();
     await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]")).toHaveCount(0);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("يوشۇرۇن سوۋغا");
+    await expect(page.locator("#shelfGiftsStage [data-cart-id]")).toHaveCount(0);
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("يوشۇرۇن سوۋغا");
   });
 
-  test("a two-row resize keeps empty, error, loading, and unavailable gift states", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.KUTADGU_APP_CONFIG = Object.assign({}, window.KUTADGU_APP_CONFIG, { carousel: { desktopRows: 2 } });
-    });
+  test("a two-row resize keeps error and loading gift states, and empty hides the shelf", async ({ page }) => {
     const book = giftBook(91001, "سوۋغا كىتاب");
     const offers = [offerRow(book, true)];
     const held = hold();
@@ -482,7 +419,7 @@ test.describe("members-only physical gift books", () => {
       offers: () => offers,
       failGifts: true,
       holdGifts: held.promise,
-      holdGiftRead: 3
+      holdGiftRead: 2
     };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
@@ -490,48 +427,21 @@ test.describe("members-only physical gift books", () => {
     await expect(page.locator("[data-gift-state='error']")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(page.locator("[data-gift-state='error']")).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]")).toHaveCount(0);
+    await expect(page.locator("#shelfGiftsStage [data-cart-id]")).toHaveCount(0);
     await page.setViewportSize({ width: 1280, height: 900 });
     gates.failGifts = false;
     offers.splice(0, offers.length);
     await page.locator("[data-gift-retry]").click();
-    await expect(page.locator("[data-gift-state='empty']")).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage .is-skeleton").first()).toBeVisible();
     await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator("[data-gift-state='empty']")).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    offers.push(offerRow(book, true));
-    const reads = gates.giftReads;
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect.poll(() => gates.giftReads).toBeGreaterThan(reads);
-    await expect(page.locator(".is-skeleton").first()).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator(".is-skeleton").first()).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]")).toHaveCount(0);
-    await expect(page.locator(".home-carousel-gift-label")).toHaveCount(0);
+    await expect(page.locator("#shelfGiftsStage .is-skeleton").first()).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage [data-cart-id]")).toHaveCount(0);
+    await expect(page.locator(".kt-gift-label")).toHaveCount(0);
     held.release();
-    await expect(page.locator("[data-gift-request='91001']")).toBeVisible();
-    offers[0] = offerRow(giftBook(91001, "سوۋغا كىتاب", { stock: 0 }), true);
+    await expect(page.locator("#shelfGifts")).toBeHidden();
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.locator("[data-gift-request='91001']").click();
-    await expect(page.locator("[data-gift-state='unavailable']")).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator("[data-gift-state='unavailable']")).toBeVisible();
-    expect(await page.evaluate(() => window.__giftOpens)).toEqual([]);
+    await expect(page.locator("#shelfGifts")).toBeHidden();
   });
-
-  function publicGiftBook(id, title, price) {
-    return {
-      id: id,
-      title: title,
-      author: "سىناق ئاپتور",
-      price: price,
-      stock: 4,
-      stock_status: "in_stock",
-      is_active: true,
-      submission_status: "approved",
-      image_url: "/kutadgu-logo.png"
-    };
-  }
 
   test("a gift heart favorites the public book and leaves paid cards unchanged", async ({ page }) => {
     const gates = {
@@ -561,10 +471,7 @@ test.describe("members-only physical gift books", () => {
     expect(stored.dump).not.toContain("سوۋغا كۆرۈنۈشى");
     await page.locator("[data-fav-id='95077']").click();
     await expect.poll(() => page.evaluate(() => window.kutadguShop.favorites())).toEqual([]);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await expect(page.locator(".home-carousel-price").first()).toContainText("25");
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("باھا تېخى بېكىتىلمىگەن");
+    await expect(page.locator("#shelfGiftsStage")).not.toContainText("باھا تېخى بېكىتىلمىگەن");
     expect(await page.evaluate(() => window.kutadguShop.find("95077").price)).toBe(180);
   });
 
@@ -617,15 +524,12 @@ test.describe("members-only physical gift books", () => {
       const client = window.KutadguMember.getClient();
       await client.auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
     }, gates.session);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("باشقا سوۋغا");
+    await expect(page.locator("#shelfGiftsStage")).toContainText("باشقا سوۋغا");
     held.release();
     await page.waitForTimeout(500);
     const fav = await page.evaluate(() => window.kutadguShop.favorites());
     expect(fav).not.toContain("95077");
     expect(await page.evaluate(() => localStorage.getItem("kutadgu-shop-owner-v1"))).toBe(OTHER);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await expect(page.locator(".home-carousel-price").first()).toContainText("25");
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
   });
 
   test("a held gift recheck does not open WhatsApp after logout", async ({ page }) => {
@@ -637,7 +541,7 @@ test.describe("members-only physical gift books", () => {
       owner: MEMBER,
       holdGifts: held.promise,
       holdBookRead: held.promise,
-      holdGiftRead: 3,
+      holdGiftRead: 2,
       offers: [offerRow(book, true)]
     };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
@@ -645,7 +549,7 @@ test.describe("members-only physical gift books", () => {
     await openHome(page, 1280);
     await expect(page.locator("[data-gift-request='91001']")).toBeVisible();
     const click = page.locator("[data-gift-request='91001']").click();
-    await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(2);
     await page.evaluate(() => window.KutadguMember.signOut());
     held.release();
     await click;
@@ -662,7 +566,7 @@ test.describe("members-only physical gift books", () => {
       owner: MEMBER,
       holdGifts: held.promise,
       holdBookRead: held.promise,
-      holdGiftRead: 3,
+      holdGiftRead: 2,
       offers: () => offers
     };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
@@ -670,7 +574,7 @@ test.describe("members-only physical gift books", () => {
     await openHome(page, 1280);
     await expect(page.locator("[data-gift-request='91001']")).toBeVisible();
     const click = page.locator("[data-gift-request='91001']").click();
-    await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(2);
     offers[0] = offerRow(giftBook(91001, "سوۋغا كىتاب", { stock: 0 }), true);
     held.release();
     await click;
@@ -678,315 +582,37 @@ test.describe("members-only physical gift books", () => {
     expect(await page.evaluate(() => window.__giftOpens)).toEqual([]);
   });
 
-  test("gift tab fits both themes and a narrow viewport", async ({ page }) => {
+  test("gift shelf fits both themes and a narrow viewport", async ({ page }) => {
     const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [offerRow(giftBook(91001, "ھەقسىز سوۋغا كىتاب"), true)] };
     await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false });
     await installMemberBoundary(page, gates);
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       if (width === 390) await page.goto("/", { waitUntil: "domcontentloaded" });
-      await expect(page.locator('[data-carousel-mode="gifts"]')).toBeVisible();
+      await expect(page.locator("#shelfGifts")).toBeVisible();
+      await expect(page.locator(".kt-gift-item").first()).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
-      await page.locator('[data-carousel-mode="gifts"]').focus();
-      await page.keyboard.press("Enter");
-      await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
     }
-    await page.evaluate(() => {
-      document.documentElement.classList.add("dark-mode");
-      document.body.classList.add("dark-mode");
-    });
-    await expect(page.locator(".home-carousel-gift-card").first()).toBeVisible();
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
+    await expect(page.locator(".kt-gift-item").first()).toBeVisible();
     const darkOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(darkOverflow).toBeLessThanOrEqual(1);
     const dir = await page.locator("html").getAttribute("dir");
     expect(dir).toBe("rtl");
   });
 
-  function paidCarouselFlags(extra) {
-    return Object.assign({
-      recommended: true,
-      newest: false,
-      bestseller: false,
-      pageRecommended: true,
-      holdRecommendedAppend: true,
-      recommendedTotal: 24,
-      recommendedStartId: 97000
-    }, extra || {});
-  }
 
-  async function attrValues(page, selector, name) {
-    return page.locator(selector).evaluateAll((nodes, attr) => {
-      return [...new Set(nodes.map((node) => node.getAttribute(attr)).filter(Boolean))];
-    }, name);
-  }
 
-  async function advanceUntilRecommendedAppend(page) {
-    await page.locator("#newBooksCarousel").hover();
-    for (let step = 0; step < 4; step += 1) {
-      await page.locator("#carouselNext").click();
-      await page.waitForTimeout(40);
-    }
-    await page.locator("#carouselNext").click();
-    await page.locator("#newBooksCarousel").dispatchEvent("mouseenter");
-    await expect.poll(() => page.evaluate(() => window.__carouselRecommendedHeld === true)).toBe(true);
-  }
 
-  async function releaseRecommendedAppend(page) {
-    await page.evaluate(() => {
-      if (typeof window.__releaseCarouselRecommended === "function") window.__releaseCarouselRecommended();
-    });
-  }
 
-  async function showRecommendedPage(page) {
-    await page.locator("#newBooksCarousel").hover();
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-cart-id='97000']").first()).toBeVisible();
-    await expect(page.locator("[data-cart-id='97007']").first()).toBeVisible();
-    await expect(page.locator("[data-cart-id='97008']")).toHaveCount(0);
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-  }
 
-  test("a held recommended page does not replace the populated gift tab", async ({ page }) => {
-    const gates = {
-      giftReads: 0,
-      session: sessionFor(MEMBER),
-      owner: MEMBER,
-      offers: [offerRow(giftBook(95077, "سوۋغا 95077"), true)]
-    };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual(["95077"]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("سوۋغا 95077");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 97008");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 97000");
-  });
 
-  test("a held recommended page leaves the guest gift invitation in place", async ({ page }) => {
-    const gates = { giftReads: 0, session: null, owner: "guest", offers: [offerRow(giftBook(95077, "سوۋغا 95077"), true)] };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='guest']")).toContainText("ھەدىيەلىك كىتابلارنى كۆرۈش ئۈچۈن ئەزا بولۇڭ");
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("a held recommended page leaves the empty gift state in place", async ({ page }) => {
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [] };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='empty']")).toContainText("ھازىر سوۋغا قىلىنىدىغان كىتاب يوق");
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-state='empty']")).toBeVisible();
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("a held recommended page leaves a gift read error in place", async ({ page }) => {
-    const gates = {
-      giftReads: 0,
-      session: sessionFor(MEMBER),
-      owner: MEMBER,
-      failGifts: true,
-      offers: [offerRow(giftBook(95077, "سوۋغا 95077"), true)]
-    };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator("[data-gift-state='error']")).toBeVisible();
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='error']")).toContainText("سوۋغا كىتابلارنى يۈكلەش ۋاقىتلىق مۇمكىن بولمىدى");
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-state='error']")).toBeVisible();
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-    await expect(page.locator("[data-gift-request='95077']")).toHaveCount(0);
-  });
-
-  test("logout during a held recommended page cannot restore obsolete cards", async ({ page }) => {
-    const gates = {
-      giftReads: 0,
-      session: sessionFor(MEMBER),
-      owner: MEMBER,
-      offers: [offerRow(giftBook(95077, "سوۋغا 95077"), true)]
-    };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    await page.evaluate(() => window.KutadguMember.signOut());
-    await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-    await expect(page.locator("[data-gift-request='95077']")).toHaveCount(0);
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-gift-state='guest']")).toBeVisible();
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("سوۋغا 95077");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("an account switch during a held recommended page cannot restore obsolete cards", async ({ page }) => {
-    const first = [offerRow(giftBook(95077, "سوۋغا 95077"), true)];
-    const second = [offerRow(giftBook(95078, "سوۋغا 95078"), true)];
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: () => first };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-request='95077']")).toBeVisible();
-    gates.offers = () => second;
-    gates.session = sessionFor(OTHER);
-    await page.evaluate(async (next) => {
-      const client = window.KutadguMember.getClient();
-      await client.auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
-    }, gates.session);
-    await expect(page.locator("[data-gift-request='95078']")).toBeVisible();
-    await expect(page.locator("[data-gift-request='95077']")).toHaveCount(0);
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="gifts"]')).toHaveClass(/is-active/);
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual(["95078"]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("سوۋغا 95078");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("سوۋغا 95077");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("a held recommended page does not overwrite another public tab", async ({ page }) => {
-    const gates = { giftReads: 0, session: null, owner: "guest", offers: [] };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags({ newest: true }));
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="newest"]').click();
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-cart-id='92001']")).toBeVisible();
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual(["92001"]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Newest Stub");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("a held recommended page does not overwrite a cached public tab", async ({ page }) => {
-    const gates = { giftReads: 0, session: null, owner: "guest", offers: [] };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags({ newest: true }));
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await page.locator("#newBooksCarousel").hover();
-    await page.locator('[data-carousel-mode="newest"]').click();
-    await expect(page.locator("[data-cart-id='92001']")).toBeVisible();
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await page.locator('[data-carousel-mode="newest"]').click();
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    await expect(page.locator("[data-cart-id='92001']")).toBeVisible();
-    await expect(page.locator("[data-cart-id='97008']")).toHaveCount(0);
-    await releaseRecommendedAppend(page);
-    await page.waitForTimeout(500);
-    await expect(page.locator('[data-carousel-mode="newest"]')).toHaveClass(/is-active/);
-    expect(await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id")).toEqual(["92001"]);
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 970");
-  });
-
-  test("same-tab recommended pagination still appends paid books", async ({ page }) => {
-    const gates = { giftReads: 0, session: null, owner: "guest", offers: [] };
-    await H.installCarouselCatalogStub(page, paidCarouselFlags());
-    await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await showRecommendedPage(page);
-    await advanceUntilRecommendedAppend(page);
-    await releaseRecommendedAppend(page);
-    await page.locator("#newBooksCarousel").dispatchEvent("mouseenter");
-    await expect.poll(async () => {
-      const ids = await attrValues(page, "#homeCarouselTrack [data-cart-id]", "data-cart-id");
-      return ids.slice().sort();
-    }).toEqual(Array.from({ length: 16 }, (_, i) => String(97000 + i)));
-    expect(await attrValues(page, "#homeCarouselTrack [data-gift-request]", "data-gift-request")).toEqual([]);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await expect(page.locator(".home-carousel-price").first()).toContainText("25");
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Paid 97000");
-    await expect(page.locator("#homeCarouselTrack")).toContainText("Paid 97015");
-    await expect(page.locator("#homeCarouselTrack")).not.toContainText("Paid 97016");
-    await expect(page.locator(".home-carousel-gift-label")).toHaveCount(0);
-  });
-
-  async function carouselShift(page) {
-    return page.evaluate(() => {
-      const track = document.querySelector("#homeCarouselTrack");
-      const row = track && track.querySelector(".home-carousel-row");
-      const node = row || track;
-      return node ? getComputedStyle(node).transform : "";
-    });
-  }
-
-  async function moveCarousel(page, options) {
-    await page.locator("#newBooksCarousel").hover();
-    await expect(page.locator("#homeCarouselTrack .home-carousel-card").first()).toBeVisible();
-    if (options && options.dual) {
-      await expect(page.locator("#homeCarouselTrack.is-dual-row .home-carousel-row")).toHaveCount(2);
-    }
-    const start = await carouselShift(page);
-    await page.locator("#carouselNext").click();
-    await expect.poll(() => carouselShift(page)).not.toBe(start);
-    await page.locator("#carouselPrev").click();
-    await expect.poll(() => carouselShift(page)).toBe(start);
-    await page.locator("#carouselNext").click();
-    await expect.poll(() => carouselShift(page)).not.toBe(start);
-    const moved = await carouselShift(page);
-    expect(moved).not.toBe("none");
-    expect(moved).not.toBe("matrix(1, 0, 0, 1, 0, 0)");
-    return moved;
-  }
 
   async function surfaceGeometry(page, selector) {
     return page.evaluate((sel) => {
-      const clip = document.querySelector("#homeCarouselViewport");
-      const track = document.querySelector("#homeCarouselTrack");
+      const clip = document.querySelector("#shelfGifts");
+      const track = document.querySelector("#shelfGiftsStage");
       const view = clip.getBoundingClientRect();
       const nodes = [...document.querySelectorAll(sel)];
       let node = nodes[0] || null;
@@ -1021,167 +647,55 @@ test.describe("members-only physical gift books", () => {
     }, selector);
   }
 
-  async function expectInsideCarousel(page, testInfo, selector, shot) {
-    const action = page.locator(selector).locator("a, button").first();
-    const target = (await action.count()) ? action : page.locator(selector);
-    await page.locator(selector).first().scrollIntoViewIfNeeded();
-    const geometry = await surfaceGeometry(page, selector);
-    await page.screenshot({ path: testInfo.outputPath(shot + ".png") });
-    expect(geometry.overlapW, JSON.stringify(geometry)).toBeGreaterThan(24);
-    expect(geometry.overlapH, JSON.stringify(geometry)).toBeGreaterThan(24);
-    expect(geometry.hit, JSON.stringify(geometry)).toBe(true);
-    if (await action.count()) {
-      await target.focus();
-      await expect(target).toBeFocused();
-    }
-    return geometry;
-  }
 
-  test("a moved recommended track keeps the guest invitation inside the carousel", async ({ page }, testInfo) => {
-    await page.addInitScript(() => localStorage.setItem("kutadgu-theme", "light"));
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false, pageRecommended: true, recommendedTotal: 12 });
-    await installMemberBoundary(page, { giftReads: 0, offers: [offerRow(giftBook(91001, "يوشۇرۇن سوۋغا"), true)] });
+
+  /* Replacements for the retired tabbed-carousel tests: the gift shelf is one fixed shelf. */
+  test("empty gifts hide the gift shelf and never show the invitation", async ({ page }) => {
+    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [] };
+    await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
+    await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await moveCarousel(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='guest']")).toContainText("ئەزا بولۇش");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='guest']", "guest-1280-light");
-    await page.locator("[data-gift-state='guest'] a").press("Enter");
-    await expect(page).toHaveURL(/account\.html#signup/);
-    await expect(page.locator("#signupForm")).toBeVisible();
-    await expect(page.locator("#loginForm")).toBeHidden();
-    await expect(page.locator("#signupEmail")).toHaveValue("");
+    await expect.poll(() => gates.giftReads).toBeGreaterThanOrEqual(1);
+    await expect(page.locator("#shelfGifts")).toBeHidden();
+    await expect(page.locator("[data-gift-state]")).toHaveCount(0);
   });
 
-  test("a moved narrow dark track keeps the guest invitation inside the carousel", async ({ page }, testInfo) => {
-    await page.addInitScript(() => localStorage.setItem("kutadgu-theme", "dark"));
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false, pageRecommended: true, recommendedTotal: 12 });
-    await installMemberBoundary(page, { giftReads: 0, offers: [] });
-    await openHome(page, 390);
-    await page.setViewportSize({ width: 390, height: 800 });
-    await moveCarousel(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    const geometry = await expectInsideCarousel(page, testInfo, "[data-gift-state='guest']", "guest-390-dark");
-    expect(await page.locator("body").evaluate((el) => el.classList.contains("dark-mode"))).toBe(true);
-    expect(geometry.viewport.width).toBeLessThan(400);
-  });
-
-  test("a moved track keeps empty, error, loading, and unavailable gift surfaces inside the carousel", async ({ page }, testInfo) => {
-    const book = giftBook(95077, "سوۋغا كىتاب");
-    const offers = [offerRow(book, true), offerRow(giftBook(95078, "ئىككىنچى سوۋغا"), true), offerRow(giftBook(95079, "ئۈچىنچى سوۋغا"), true), offerRow(giftBook(95080, "تۆتىنچى سوۋغا"), true), offerRow(giftBook(95081, "بەشىنچى سوۋغا"), true), offerRow(giftBook(95082, "ئالتىنچى سوۋغا"), true)];
+  test("a late gift response only fills the gift shelf", async ({ page }) => {
     const held = hold();
-    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: () => offers };
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false, pageRecommended: true, recommendedTotal: 12 });
+    const gates = {
+      giftReads: 0,
+      session: sessionFor(MEMBER),
+      owner: MEMBER,
+      holdGifts: held.promise,
+      offers: [offerRow(giftBook(91001, "كېچىككەن سوۋغا"), true)]
+    };
+    await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
     await installMemberBoundary(page, gates);
     await openHome(page, 1280);
-    await expect(page.locator("[data-gift-request='95077']")).not.toHaveCount(0);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await moveCarousel(page);
-    gates.holdGifts = held.promise;
-    gates.holdGiftRead = gates.giftReads + 1;
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("#homeCarouselTrack .is-skeleton").first()).toBeVisible();
-    await expectInsideCarousel(page, testInfo, "#homeCarouselTrack .is-skeleton", "gift-loading-1280");
+    await expect(page.locator("#shelfGifts")).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage .kt-gift-item")).toHaveCount(0);
     held.release();
-    await expect(page.locator("[data-gift-request='95077']").first()).toBeVisible();
-    await moveCarousel(page);
-    offers.forEach((row) => { row.enabled = false; });
-    await page.evaluate(() => {
-      const view = document.querySelector("#homeCarouselViewport").getBoundingClientRect();
-      const button = [...document.querySelectorAll("[data-gift-request]")].find((item) => {
-        const rect = item.getBoundingClientRect();
-        return rect.left < view.right && rect.right > view.left && rect.top < view.bottom && rect.bottom > view.top;
-      });
-      if (button) button.click();
-    });
-    await expect(page.locator("[data-gift-state='unavailable']")).toContainText("بۇ سوۋغا ھازىر ئىشلەتكىلى بولمايدۇ");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='unavailable']", "gift-unavailable-1280");
-    offers.splice(0, offers.length);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
-    await moveCarousel(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='empty']")).toContainText("ھازىر سوۋغا قىلىنىدىغان كىتاب يوق");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='empty']", "gift-empty-1280");
-    gates.failGifts = true;
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    await moveCarousel(page);
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='error']")).toContainText("سوۋغا كىتابلارنى يۈكلەش ۋاقىتلىق مۇمكىن بولمىدى");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='error']", "gift-error-1280");
-    gates.failGifts = false;
-    gates.holdGifts = null;
-    offers.push(offerRow(book, true));
-    await page.locator("[data-gift-retry]").press("Enter");
-    await expect(page.locator("[data-gift-request='95077']").first()).toBeVisible();
-    const card = await surfaceGeometry(page, "[data-gift-request='95077']");
-    expect(card.overlapW, JSON.stringify(card)).toBeGreaterThan(24);
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    const paid = await surfaceGeometry(page, "#homeCarouselTrack [data-cart-id]");
-    expect(paid.overlapW, JSON.stringify(paid)).toBeGreaterThan(24);
-    expect(await page.locator("#homeCarouselTrack .home-carousel-price").count()).toBeGreaterThan(0);
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(page.locator("#homeCarouselTrack [data-cart-id]").first()).toBeVisible();
+    await expect(page.locator("#shelfGiftsStage")).toContainText("كېچىككەن سوۋغا");
   });
 
-  test("a moved two-row track keeps the blocked gift message and later cards inside the carousel", async ({ page }, testInfo) => {
-    await page.addInitScript(() => {
-      window.KUTADGU_APP_CONFIG = Object.assign({}, window.KUTADGU_APP_CONFIG, {
-        carousel: { desktopRows: 2, desktopCardsPerRow: 2 }
-      });
-      localStorage.setItem("kutadgu-theme", "dark");
-    });
-    const logoutHold = hold();
-    const gates = { giftReads: 0, offers: [offerRow(giftBook(91001, "يوشۇرۇن سوۋغا"), true)] };
-    await H.installCarouselCatalogStub(page, { recommended: true, newest: false, bestseller: false, pageRecommended: true, recommendedTotal: 12 });
+  test("the gift shelf sits after the new-books shelf, with no tabs, in night mode at 390px", async ({ page }) => {
+    const gates = { giftReads: 0, session: sessionFor(MEMBER), owner: MEMBER, offers: [offerRow(giftBook(91001, "ھەقسىز سوۋغا كىتاب"), true)] };
+    await H.installCarouselCatalogStub(page, { recommended: true, newest: true, bestseller: false });
     await installMemberBoundary(page, gates);
-    await openHome(page, 1280);
-    await expect(page.locator('[data-carousel-mode="recommended"]')).toHaveClass(/is-active/);
-    await moveCarousel(page, { dual: true });
-    gates.holdLogout = logoutHold.promise;
-    gates.profileStatus = "suspended";
-    gates.session = sessionFor(MEMBER);
-    gates.owner = MEMBER;
-    await page.evaluate((next) => {
-      window.KutadguMember.getClient().auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
-    }, gates.session);
-    await expect(page.locator(".member-account-button.is-blocked")).toContainText("توختىتىلغان");
-    await page.locator('[data-carousel-mode="gifts"]').click();
-    await expect(page.locator("[data-gift-state='blocked']")).toContainText("بۇ ھېساب ۋاقتىنچە توختىتىلغان");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='blocked']", "gift-blocked-two-row");
     await page.setViewportSize({ width: 390, height: 800 });
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='blocked']", "gift-blocked-390-dark");
-    await page.setViewportSize({ width: 1280, height: 900 });
-    logoutHold.release();
-    gates.holdLogout = null;
-    await expect(page.locator("[data-gift-state='guest']")).toContainText("ئەزا بولۇش");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='guest']", "gift-guest-after-blocked");
-    gates.missingProfile = true;
-    gates.session = sessionFor(OTHER);
-    await page.evaluate(async (next) => {
-      const client = window.KutadguMember.getClient();
-      await client.auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
-    }, gates.session);
-    await expect(page.locator("[data-gift-state='unresolved']")).toContainText("ھېساب ھالىتى تېخى جەزملەنمىدى");
-    await expectInsideCarousel(page, testInfo, "[data-gift-state='unresolved']", "gift-unresolved-two-row");
-    gates.missingProfile = false;
-    gates.profileStatus = "active";
-    gates.session = sessionFor(MEMBER);
-    await page.evaluate(async (next) => {
-      const client = window.KutadguMember.getClient();
-      await client.auth.setSession({ access_token: next.access_token, refresh_token: next.refresh_token });
-    }, gates.session);
-    await expect(page.locator("[data-gift-request='91001']").first()).toBeVisible();
-    const gift = await surfaceGeometry(page, "[data-gift-request='91001']");
-    expect(gift.overlapW, JSON.stringify(gift)).toBeGreaterThan(24);
-    await page.screenshot({ path: testInfo.outputPath("gift-card-two-row.png") });
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator("[data-gift-request='91001']").first()).toBeVisible();
-    await page.locator('[data-carousel-mode="recommended"]').click();
-    const paid = await surfaceGeometry(page, "#homeCarouselTrack [data-cart-id]");
-    expect(paid.overlapW, JSON.stringify(paid)).toBeGreaterThan(24);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#shelfGifts .kt-gift-item").first()).toBeVisible();
+    const order = await page.evaluate(() => {
+      const gifts = document.getElementById("shelfGifts");
+      const news = document.getElementById("shelfNew");
+      return !!(news && gifts && (news.compareDocumentPosition(gifts) & Node.DOCUMENT_POSITION_FOLLOWING));
+    });
+    expect(order).toBe(true);
+    expect(await page.locator("[data-carousel-mode]").count()).toBe(0);
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
+    await expect(page.locator("#shelfGifts .kt-gift-item").first()).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 });
 

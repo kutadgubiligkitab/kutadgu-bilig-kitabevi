@@ -85,14 +85,14 @@ test.describe("cover load resilience", () => {
   test("A transient first cover failure recovers without reload", async ({ page }) => {
     await mockBooks(page, [bookRow()]);
     const hits = await mockProbe(page, "fail-first");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-live-book-id="91001"] .book-title')).toHaveText(REAL_TITLE, { timeout: 20_000 });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('a.kt-cover[href*="91001"]').first()).toBeAttached({ timeout: 20_000 });
     await expect.poll(async () => {
-      return page.locator('[data-live-book-id="91001"] img').evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
+      return page.locator('a.kt-cover[href*="91001"] img').first().evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
     }, { timeout: 8_000 }).toBe(true);
-    expect(page.url()).toContain("romanlar");
-    await expect(page.locator('[data-live-book-id="91001"] .book-cover-unavailable')).toHaveCount(0);
-    const html = await page.locator(".books-grid[data-catalog-source]").innerHTML();
+    expect(page.url()).toContain("books");
+    await expect(page.locator('a.kt-cover[href*="91001"].kt-cover--blank')).toHaveCount(0);
+    const html = await page.locator(".kt-cat-covers").first().innerHTML();
     expect(html).not.toMatch(/sample-book-cover\.png/i);
     expect(hits.n).toBeGreaterThanOrEqual(2);
     expect(hits.n).toBeLessThanOrEqual(3);
@@ -101,18 +101,18 @@ test.describe("cover load resilience", () => {
   test("B permanent cover failure stays bounded then placeholder", async ({ page }) => {
     await mockBooks(page, [bookRow()]);
     const hits = await mockProbe(page, "always-fail");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-live-book-id="91001"] .book-title')).toHaveText(REAL_TITLE, { timeout: 20_000 });
-    await expect(page.locator('[data-live-book-id="91001"] .book-cover-unavailable')).toBeVisible({ timeout: 8_000 });
-    await expect(page.locator('[data-live-book-id="91001"] .book-price')).toBeVisible();
-    await expect(page.locator('[data-live-book-id="91001"] [data-cart-id]')).toHaveAttribute("data-cart-id", "91001");
-    await expect(page.locator('[data-live-book-id="91001"] [data-fav-id]')).toHaveAttribute("data-fav-id", "91001");
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('a.kt-cover[href*="91001"]')).toHaveText(REAL_TITLE, { timeout: 20_000 });
+    await expect(page.locator('a.kt-cover[href*="91001"].kt-cover--blank')).toBeVisible({ timeout: 8_000 });
+    await expect(page.locator(".kt-meta-price").first()).toBeVisible();
+    await expect(page.locator('[data-shelf-cart="91001"], [data-cart-id="91001"]').first()).toBeAttached();
+    await expect(page.locator('[data-shelf-fav="91001"], [data-fav-id="91001"]').first()).toBeAttached();
     const after = hits.n;
     await page.waitForTimeout(1500);
     expect(hits.n).toBe(after);
     expect(after).toBeGreaterThanOrEqual(1);
     expect(after).toBeLessThanOrEqual(3);
-    const html = await page.locator(".books-grid[data-catalog-source]").innerHTML();
+    const html = await page.locator(".kt-cat-covers").first().innerHTML();
     expect(html).not.toMatch(/sample-book-cover\.png/i);
   });
 
@@ -127,10 +127,10 @@ test.describe("cover load resilience", () => {
       bookRow({ id: 91012, title: "نامۇنا", image_url: "/sample-book-cover.png" }),
       bookRow({ id: 91013, title: "خەتەرلىك", image_url: "javascript:alert(1)" })
     ]);
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-live-book-id="91011"] .book-cover-unavailable')).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('[data-live-book-id="91012"] .book-cover-unavailable')).toBeVisible();
-    await expect(page.locator('[data-live-book-id="91013"] .book-cover-unavailable')).toBeVisible();
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('a.kt-cover[href*="91011"].kt-cover--blank')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('a.kt-cover[href*="91012"].kt-cover--blank')).toBeVisible();
+    await expect(page.locator('a.kt-cover[href*="91013"].kt-cover--blank')).toBeVisible();
     await page.waitForTimeout(800);
     expect(extra.filter((u) => /sample-book-cover\.png/i.test(u))).toEqual([]);
     expect(extra.filter((u) => /javascript:/i.test(u))).toEqual([]);
@@ -140,22 +140,22 @@ test.describe("cover load resilience", () => {
   test("valid cover succeeds on first try without extra retries", async ({ page }) => {
     await mockBooks(page, [bookRow()]);
     const hits = await mockProbe(page, "ok");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await expect.poll(async () => {
-      return page.locator('[data-live-book-id="91001"] img').evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
+      return page.locator('a.kt-cover[href*="91001"] img').evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
     }, { timeout: 20_000 }).toBe(true);
     await page.waitForTimeout(800);
     expect(hits.n).toBe(1);
-    await expect(page.locator('[data-live-book-id="91001"] .book-cover-unavailable')).toHaveCount(0);
+    await expect(page.locator('a.kt-cover[href*="91001"].kt-cover--blank')).toHaveCount(0);
   });
 
   test("detached image stops retrying", async ({ page }) => {
     await mockBooks(page, [bookRow()]);
     const hits = await mockProbe(page, "always-fail");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-live-book-id="91001"] img')).toBeVisible({ timeout: 20_000 });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('a.kt-cover[href*="91001"] img')).toBeVisible({ timeout: 20_000 });
     await page.evaluate(() => {
-      document.querySelector('[data-live-book-id="91001"] img')?.remove();
+      document.querySelector('a.kt-cover[href*="91001"] img')?.remove();
     });
     const n = hits.n;
     await page.waitForTimeout(2000);
@@ -170,8 +170,8 @@ test.describe("cover load resilience", () => {
     }));
     await mockBooks(page, books);
     const hits = await mockProbe(page, "always-fail");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-cover-unavailable").first()).toBeVisible({ timeout: 12_000 });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".kt-cover--blank").first()).toBeVisible({ timeout: 12_000 });
     await page.waitForTimeout(2000);
     const n = hits.n;
     await page.waitForTimeout(1500);
@@ -185,9 +185,9 @@ test.describe("cover load resilience", () => {
     await H.installReadSafeNetwork(page);
     await mockBooks(page, [bookRow()]);
     await mockProbe(page, "fail-first");
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await expect.poll(async () => {
-      return page.locator('[data-live-book-id="91001"] img').evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
+      return page.locator('a.kt-cover[href*="91001"] img').evaluate((img) => img && img.naturalWidth > 0).catch(() => false);
     }, { timeout: 8_000 }).toBe(true);
     await context.close();
   });
@@ -197,8 +197,8 @@ test.describe("cover load resilience", () => {
     await mockProbe(page, "fail-first");
     for (const width of [390, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-      await expect(page.locator(".book-card:not(.is-skeleton)").first()).toBeVisible({ timeout: 20_000 });
+      await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+      await expect(page.locator(".kt-cover-item").first()).toBeVisible({ timeout: 20_000 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       expect(overflow, `overflow at ${width}`).toBeFalsy();
     }
@@ -216,7 +216,7 @@ test.describe("cover load resilience", () => {
       return route.fulfill({ status: 200, contentType: "image/png", body: LOGO });
     });
     await mockBooks(page, [bookRow({ image_url: "/kutadgu-logo.png" })]);
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await page.evaluate(() => {
       const img = document.createElement("img");
@@ -261,7 +261,7 @@ test.describe("cover load resilience", () => {
       return route.fulfill({ status: 200, contentType: "image/png", body: LOGO });
     });
     await mockBooks(page, [bookRow({ image_url: "/kutadgu-logo.png" })]);
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await page.evaluate(() => {
       const img = document.createElement("img");
@@ -315,7 +315,7 @@ test.describe("cover load resilience", () => {
       return route.fulfill({ status: 200, contentType: "image/png", body: LOGO });
     });
     await mockBooks(page, [bookRow({ image_url: "/kutadgu-logo.png" })]);
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await page.evaluate(() => {
       const img = document.createElement("img");
@@ -379,7 +379,7 @@ test.describe("cover load resilience", () => {
       return route.fulfill({ status: 200, contentType: "image/png", body: LOGO });
     });
     await mockBooks(page, [bookRow({ image_url: "/kutadgu-logo.png" })]);
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/books.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     await page.evaluate(() => {
       const img = document.createElement("img");

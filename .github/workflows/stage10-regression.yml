@@ -3,6 +3,15 @@ name: Stage 10 regression
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      specs:
+        description: "Space-separated spec files under tests/e2e/ to run alone (leave empty for the full shard suite)"
+        required: false
+        default: ""
+      target_url:
+        description: "Optional non-production base URL. Empty runs the checked-out branch on 127.0.0.1."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -30,16 +39,18 @@ jobs:
           node-version: "22"
       - name: Check current asset pins
         run: node scripts/ci-asset-pin-preflight.js
+      - name: Check Cloudflare Worker routes against vercel.json
+        run: node scripts/worker-route-table-tests.js
 
   e2e-shard:
     name: e2e-shard
     needs: preflight
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       KUTADGU_PREVIEW_URL: ${{ vars.KUTADGU_PREVIEW_URL }}
       KUTADGU_BASE_URL: ${{ vars.KUTADGU_BASE_URL }}
@@ -50,7 +61,11 @@ jobs:
       KUTADGU_MEMBER_PASSWORD: ${{ secrets.KUTADGU_MEMBER_PASSWORD }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
+      # Full history: tests/e2e/website-feedback-warm-cache.spec.js reads older
+      # shop.js/member.js/feedback.js versions with git show at load time.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -77,10 +92,10 @@ jobs:
           exit 1
       - name: Run Playwright shard
         id: playwright
-        run: npx playwright test --shard=${{ matrix.shard }}/2
+        run: npx playwright test --shard=${{ matrix.shard }}/6
       - name: Record shard result
         if: always()
-        run: node scripts/ci-e2e-gate.js record --shard ${{ matrix.shard }} --total 2 --outcome "${{ steps.playwright.outcome }}"
+        run: node scripts/ci-e2e-gate.js record --shard ${{ matrix.shard }} --total 6 --outcome "${{ steps.playwright.outcome }}"
       - name: Upload shard result
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,16 +104,73 @@ jobs:
           path: e2e-shard-result.json
           retention-days: 7
           if-no-files-found: error
-      - name: Upload shard failure artifacts
-        if: failure()
+      - name: Upload shard reports and results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-shard-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
+            e2e-results.json
           retention-days: 7
           if-no-files-found: ignore
+
+  e2e-selected:
+    name: e2e-selected
+    if: github.event_name == 'workflow_dispatch' && inputs.specs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SELECTED_SPECS: ${{ inputs.specs }}
+      KUTADGU_BASE_URL: ${{ inputs.target_url || 'http://127.0.0.1:4173' }}
+      KUTADGU_E2E_PREVIEW: ${{ vars.KUTADGU_E2E_PREVIEW }}
+      KUTADGU_ADMIN_EMAIL: ${{ secrets.KUTADGU_ADMIN_EMAIL }}
+      KUTADGU_ADMIN_PASSWORD: ${{ secrets.KUTADGU_ADMIN_PASSWORD }}
+      KUTADGU_MEMBER_EMAIL: ${{ secrets.KUTADGU_MEMBER_EMAIL }}
+      KUTADGU_MEMBER_PASSWORD: ${{ secrets.KUTADGU_MEMBER_PASSWORD }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Validate selected spec files
+        run: |
+          set -euo pipefail
+          for f in $SELECTED_SPECS; do
+            case "$f" in
+              tests/e2e/*.spec.js) ;;
+              *) echo "Refusing spec outside tests/e2e: $f" >&2; exit 1 ;;
+            esac
+            case "$f" in *..*) echo "Refusing path traversal: $f" >&2; exit 1 ;; esac
+            test -f "$f" || { echo "No such spec: $f" >&2; exit 1; }
+          done
+      - name: Resolve target URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.sha }}
+        run: node scripts/ci-resolve-e2e-target.js
+      - name: Serve the checked-out branch on 127.0.0.1
+        if: contains(env.KUTADGU_BASE_URL, '127.0.0.1')
+        run: |
+          node scripts/static-preview-server.js &
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:4173/" >/dev/null; then
+              echo "[e2e-target] local checkout server ready host=127.0.0.1"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "[e2e-target] local checkout server failed to start" >&2
+          exit 1
+      - name: Run selected specs
+        run: npx playwright test $SELECTED_SPECS --reporter=list --trace off
 
   e2e:
     name: e2e

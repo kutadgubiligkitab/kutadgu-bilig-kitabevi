@@ -143,36 +143,9 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${DEMO_ID}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart, .detail-price")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart, .detail-price")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(DEMO_TITLE);
     await expect(page.locator("body")).not.toContainText("200 ₺");
-  });
-
-  test("/romanlar-2.html raw first paint is not a fake product", async ({ request, baseURL }) => {
-    const origin = String(baseURL || "").replace(/\/$/, "");
-    const res = await request.get(`${origin}/romanlar-2.html`);
-    expect(res.status()).toBe(200);
-    const html = await res.text();
-    expect(html).not.toMatch(/200\s*₺/);
-    expect(html).not.toMatch(/رومان كىتابى 2/);
-    expect(html).not.toMatch(/ئاپتور ئىسمى/);
-    expect(html).not.toMatch(/add-to-cart/);
-    expect(html).not.toMatch(/favorite-button/);
-    expect(html).not.toMatch(/share-button/);
-    expect(html).not.toMatch(/sample-book-cover\.png/);
-    expect(html).toMatch(/data-static-detail-shell="1"/);
-  });
-
-  test("/romanlar-2.html is unavailable, not a fake priced product", async ({ page }) => {
-    await requireProductionAuthority(page);
-    await mockBooks(page, { books: [bookRow()] });
-    await page.goto("/romanlar-2.html", { waitUntil: "domcontentloaded" });
-    await H.waitForShop(page);
-    await expect.poll(async () => (await detailState(page)).unavailable).toBe(true);
-    const state = await detailState(page);
-    expect(state.demoTitle).toBe(false);
-    expect(state.fakePrice).toBe(false);
-    expect(state.add).toBe(false);
   });
 
   test("production static demo cannot add to cart or favorite", async ({ page }) => {
@@ -228,28 +201,13 @@ test.describe("static demo production safety", () => {
     expect(cart).toContain(REAL_ID);
   });
 
-  test("static romanlar-2.html populates canonical remote book when mapped", async ({ page }) => {
-    await requireProductionAuthority(page);
-    await mockBooks(page, { books: [bookRow({ legacy_id: DEMO_ID })] });
-    await page.goto("/romanlar-2.html", { waitUntil: "domcontentloaded" });
-    await H.waitForShop(page);
-    await expect(page.locator(".book-detail-info h1")).toContainText(REAL_TITLE);
-    await expect(page.locator(".add-to-cart, .detail-main-cart")).toBeVisible();
-    const state = await page.evaluate((slug) => {
-      const book = window.kutadguShop.find(slug);
-      return { id: book && String(book.id), remote: !!(book && book.isRemote) };
-    }, DEMO_ID);
-    expect(state.id).toBe(REAL_ID);
-    expect(state.remote).toBe(true);
-  });
-
   test("non-numeric /book/old-slug is a noindex 404 instead of a generic shell", async ({ page }) => {
     await requireProductionAuthority(page);
     await mockBooks(page, { books: [bookRow({ legacy_id: OLD_SLUG })] });
     const res = await page.goto(`/book/${OLD_SLUG}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".book-detail-info h1, .add-to-cart, .detail-main-cart")).toHaveCount(0);
+    await expect(page.locator(".book-detail-info h1, .add-to-cart, #ktAddCart")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(REAL_TITLE);
   });
 
@@ -259,7 +217,7 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${OLD_SLUG}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart")).toHaveCount(0);
   });
 
   test("supabase unavailable in production does not sell static demo inventory", async ({ page }) => {
@@ -268,28 +226,16 @@ test.describe("static demo production safety", () => {
     const res = await page.goto(`/book/${DEMO_ID}`, { waitUntil: "domcontentloaded" });
     expect(res && res.status()).toBe(404);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator(".add-to-cart, .detail-main-cart, .detail-price")).toHaveCount(0);
+    await expect(page.locator(".add-to-cart, #ktAddCart, .detail-price")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(DEMO_TITLE);
   });
 
-  test("local fixture static remains available when remote authority is not required", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.KUTADGU_REQUIRE_REMOTE_PRODUCT_AUTHORITY = false;
-    });
-    await mockBooks(page, { fail: true });
+  /* Replacement for the retired legacy demo shell: the old static page now redirects to the catalog and is not indexed. */
+  test("/romanlar-2.html redirects to the catalog, is noindex, and shows no priced demo product", async ({ page }) => {
     await page.goto("/romanlar-2.html", { waitUntil: "domcontentloaded" });
-    await H.waitForShop(page);
-    const state = await page.evaluate(() => {
-      const book = window.kutadguShop.find("romanlar-2");
-      return {
-        require: window.kutadguShop.requiresRemoteProductAuthority(),
-        visible: !!(book && window.kutadguShop.isStorefrontVisible(book)),
-        id: book && book.id
-      };
-    });
-    expect(state.require).toBe(false);
-    expect(state.id).toBe(DEMO_ID);
-    expect(state.visible).toBe(true);
-    await expect(page.locator(".book-detail-info h1")).toContainText(DEMO_TITLE);
+    await expect(page).toHaveURL(/\/books(\.html)?\?category=romanlar\.html/, { timeout: 20_000 });
+    const stub = await page.request.get("/romanlar-2.html", { maxRedirects: 0 }).then((r) => r.text()).catch(() => "");
+    expect(stub).toMatch(/<meta name="robots" content="noindex">/);
+    await expect(page.locator(".book-detail-info")).toHaveCount(0);
   });
 });

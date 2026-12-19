@@ -56,14 +56,14 @@ test("mobile detail cover safety follows image height and contain", () => {
   assert.match(mobile, /padding:\s*6px/);
 });
 
-test("book-shell loads cover safety after mobile.css; shop loads premium-ux.css v=10", () => {
-  const mobileAt = shell.indexOf("mobile.css");
-  const safetyAt = shell.indexOf("detail-cover-mobile-safety.css?v=1");
-  assert.ok(mobileAt >= 0 && safetyAt > mobileAt);
-  assert.match(shell, /data-kutadgu-detail-cover-mobile-safety="1"/);
-  assert.match(shell, /data-kutadgu-similar-card-safety="1"/);
-  assert.match(shell, /data-kutadgu-recently-viewed-card-safety="1"/);
-  assert.match(shop, /premium-ux\.css\?v=10/);
+test("book page layout: redesigned stylesheet, uniform 1 / 1.45 cover frame, no legacy mobile.css", () => {
+  // Replaces the old mobile.css load-order check: the book page now uses kt-book.css and kt-home.css.
+  assert.match(shell, /kt-book\.css/);
+  assert.match(shell, /kt-home\.css/);
+  assert.doesNotMatch(shell, /mobile\.css/);
+  const css = fs.readFileSync(path.join(root, "kt-book.css"), "utf8");
+  assert.match(css, /aspect-ratio: 1 \/ 1\.45/);
+  assert.match(shell, /class="book-cover-box"/);
 });
 
 test("PR 97 98 99 safety files stay scoped and omit discovery/detail-cover rules", () => {

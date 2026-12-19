@@ -801,7 +801,11 @@ async function readFavs(page) {
 }
 
 async function badgeCount(page) {
-  const n = await page.locator(".cart-count").first().textContent().catch(() => "0");
+  // Redesign: the header badge is [data-cart-count]; legacy pages still use .cart-count.
+  // The redesigned header badge comes first; a legacy .cart-count elsewhere in the DOM may read 0.
+  const redesigned = page.locator("[data-cart-count]");
+  const badge = (await redesigned.count()) ? redesigned.first() : page.locator(".cart-count").first();
+  const n = await badge.textContent().catch(() => "0");
   return Number(String(n || "0").trim()) || 0;
 }
 
@@ -859,8 +863,16 @@ async function readLiveCatalogPage(page) {
       return { error: "kutadguShop.queryCatalog is not available" };
     }
     try {
-      const result = await window.kutadguShop.queryCatalog({ offset: 0, pageSize: 1, sort: "title" });
-      const book = result && Array.isArray(result.items) ? result.items[0] : null;
+      const result = await window.kutadguShop.queryCatalog({ offset: 0, pageSize: 24, sort: "title" });
+      const items = result && Array.isArray(result.items) ? result.items : [];
+      /* The redesigned book page disables add-to-cart for sold-out books, so prefer an in-stock row. */
+      const soldOut = (row) => {
+        const status = String(row.stock_status || row.stockStatus || "").trim().toLowerCase();
+        if (["out", "out_of_stock", "soldout", "sold-out"].includes(status)) return true;
+        const text = row.stock === null || row.stock === undefined ? "" : String(row.stock).trim();
+        return /^(0|[1-9]\d*)$/.test(text) && Number(text) <= 0;
+      };
+      const book = items.find((row) => row && !soldOut(row)) || items[0] || null;
       if (!book) return { empty: true, total: result && result.total };
       return {
         id: book.id,

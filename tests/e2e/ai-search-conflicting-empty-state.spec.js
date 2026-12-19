@@ -48,26 +48,24 @@ test.describe("BUG-01 AI Search vs Normal Search empty state", () => {
     await H.openFresh(page, "/");
     await H.waitForShop(page);
     await expect(page.locator("#aiSearchButton")).toBeVisible();
-    await page.locator("#searchInput").fill(QUERY);
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults")).toContainText(/0 دانە كىتاب تېپىلدى|نەتىجە تېپىلمىدى/);
+    // Redesign: the header search form submits to /books (no on-page normal results),
+    // so the AI results sit beside it without any normal-results box to conflict with.
+    await expect(page.locator("form.kt-search")).toHaveAttribute("action", /books(\.html)?$/);
+    await page.locator("#ktSearch").fill(QUERY);
     await page.locator("#aiSearchButton").click();
     await expect(page.locator("#aiSearchResults")).toContainText(AI_TITLE, { timeout: 15_000 });
     await expect(page.locator("#aiSearchResults a[href='/book/91001']").first()).toBeVisible();
-    await expect(page.locator("#searchResults")).toBeHidden();
-    await expect(page.locator("#searchResults")).not.toBeVisible();
+    await expect(page.locator("#searchResults")).toHaveCount(0);
   });
 
   test("AI empty message does not keep Normal Search empty copy visible", async ({ page }) => {
     await mockAiSearch(page, []);
     await H.openFresh(page, "/");
     await H.waitForShop(page);
-    await page.locator("#searchInput").fill(QUERY);
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults")).toContainText(/نەتىجە تېپىلمىدى|ئىزدەش نەتىجىسى تېپىلمىدى/);
+    await page.locator("#ktSearch").fill(QUERY);
     await page.locator("#aiSearchButton").click();
     await expect(page.locator("#aiSearchResults")).toContainText("AI ئىزدەش نەتىجىسى تېپىلمىدى");
-    await expect(page.locator("#searchResults")).toBeHidden();
+    await expect(page.locator("#aiSearchResults .ai-search-message")).toBeVisible();
   });
 
   test("editing the query restores Normal Search", async ({ page }) => {
@@ -81,12 +79,10 @@ test.describe("BUG-01 AI Search vs Normal Search empty state", () => {
     }]);
     await H.openFresh(page, "/");
     await H.waitForShop(page);
-    await page.locator("#searchInput").fill(QUERY);
+    await page.locator("#ktSearch").fill(QUERY);
     await page.locator("#aiSearchButton").click();
     await expect(page.locator("#aiSearchResults")).toContainText(AI_TITLE);
-    await expect(page.locator("#searchResults")).toBeHidden();
-    await page.locator("#searchInput").fill("zzz-no-such-book-999");
+    await page.locator("#ktSearch").fill("zzz-no-such-book-999");
     await expect(page.locator("#aiSearchResults")).toBeHidden();
-    await expect(page.locator("#searchResults")).not.toBeHidden();
   });
 });

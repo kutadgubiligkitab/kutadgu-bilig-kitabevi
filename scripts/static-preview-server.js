@@ -86,15 +86,29 @@ function sitemapPageFromPath(pathname) {
   return match ? Number(match[1]) : 1;
 }
 
+// Exact-path permanent redirects from vercel.json, applied the same way (308, query kept).
+// /books.html stays served as a file: many local checks open it directly.
+const EXACT_REDIRECTS = new Map(
+  (JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8")).redirects || [])
+    .filter((rule) => rule && typeof rule.source === "string" && !/[:*]/.test(rule.source) && rule.source !== "/books.html")
+    .map((rule) => [rule.source, rule.destination])
+);
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
   if (url.pathname === "/index.html") {
     send(res, 308, { Location: `/${url.search}` }, "");
     return;
   }
+  if (EXACT_REDIRECTS.has(url.pathname)) {
+    send(res, 308, { Location: EXACT_REDIRECTS.get(url.pathname) + url.search, "Cache-Control": "public, max-age=0, must-revalidate" }, "");
+    return;
+  }
   const hubSlug = hubSlugFromPathname(url.pathname);
   if (hubSlug && url.pathname.endsWith(".html")) {
-    send(res, 308, { Location: `/${hubSlug}${url.search}` }, "");
+    // Same target as vercel.json: the legacy hub file goes to the catalog filter.
+    const location = hubSlug === "books" ? `/books${url.search}` : `/books?category=${encodeURIComponent(hubSlug)}.html`;
+    send(res, 308, { Location: location }, "");
     return;
   }
   if (/^\/api\/legacy-book-redirect\/?$/i.test(url.pathname)) {
@@ -138,6 +152,14 @@ const server = http.createServer((req, res) => {
       send(res, 308, { Location: location, "Cache-Control": "public, max-age=0, must-revalidate" }, "");
       return;
     }
+  }
+  if (url.pathname === "/sitemap-pages.xml") {
+    // Same handler as the Vercel rewrite /sitemap-pages.xml -> /api/sitemap-pages.
+    const handler = require(path.join(root, "api/sitemap-pages.js"));
+    Promise.resolve(handler({ url: req.url, method: req.method }, res)).catch(() => {
+      send(res, 503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }, "page sitemap unavailable");
+    });
+    return;
   }
   if (isSitemapPath(url.pathname)) {
     const build = url.pathname === "/sitemap.xml"

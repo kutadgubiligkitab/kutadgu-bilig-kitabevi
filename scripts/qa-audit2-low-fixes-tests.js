@@ -67,11 +67,13 @@ async function run() {
     const literary = read("adabiyat-roman.html");
     const novelsTitle = "رومانلار - قۇتادغۇبىلىك كىتابخانىسى";
     const literaryTitle = "ئەدەبىيات رومانلىرى - قۇتادغۇبىلىك كىتابخانىسى";
-    assert.strictEqual(titleOf(novels), novelsTitle);
+    // romanlar.html is now a noindex redirect to the catalog category (legacy category pages redirect by design).
+    assert.match(novels, /<meta name="robots" content="noindex">/);
+    assert.match(novels, /<meta http-equiv="refresh" content="0; url=\/books\?category=romanlar\.html">/);
     assert.strictEqual(titleOf(literary), literaryTitle);
     assert.notStrictEqual(titleOf(novels), titleOf(literary));
     assert.match(literary, /<link rel="canonical" href="https:\/\/www\.kutadgubilik\.com\/adabiyat-roman">/);
-    assert.match(novels, /<link rel="canonical" href="https:\/\/www\.kutadgubilik\.com\/romanlar">/);
+    assert.match(novels, /<link rel="canonical" href="https:\/\/www\.kutadgubilik\.com\/books\?category=romanlar\.html">/);
     assert.match(literary, /name="description" content="قۇتادغۇبىلىك كىتابخانىسىدىكى ئەدەبىيات رومانلىرى بۆلىمىنى كۆرۈڭ ۋە WhatsApp ئارقىلىق زاكاز قىلىڭ\."/);
     assert.match(literary, /name="robots" content="index, follow"/);
     assert.match(literary, /<h1>\s*رومانلار\s*<\/h1>/);

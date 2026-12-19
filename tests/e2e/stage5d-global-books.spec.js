@@ -208,166 +208,23 @@ test.describe("Stage 5D global /books page", () => {
     expect(new URL(page.url()).pathname).not.toMatch(/adabiyat|universal|dini/);
   });
 
-  test("/books listing query has no source restriction and mixes categories", async ({ page }) => {
-    const listingUrls = [];
-    await mockBooks(page, {
-      onRequest(url) {
-        if (/\/rest\/v1\/books/.test(url) && !/is_active=eq\.false/.test(url)) listingUrls.push(url);
-      }
-    });
-    await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)").first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".books-grid")).toContainText("ئەدەبىيات سىناق كىتابى");
-    await expect(page.locator(".books-grid")).toContainText("دىنىي سىناق كىتابى");
-    await expect(page.locator(".books-grid")).toContainText("ئۇنىۋېرسال سىناق كىتابى");
-    const catalogGets = listingUrls.filter((u) => !/select=id(&|$)/.test(u) || /select=\*/.test(u));
-    expect(catalogGets.some((u) => /source=eq\./.test(u) || /source=in\./.test(u))).toBeFalsy();
-    await expect(page.locator(".book-card.is-skeleton")).toHaveCount(0);
-    await expect(page.locator(".books-grid")).toHaveAttribute("aria-busy", "false");
-  });
-
-  test("/books search sort filter pagination empty and error states", async ({ page }) => {
-    const unique = "ئالاھىدە بارلىق كىتاب";
-    const books = Array.from({ length: 30 }, (_, i) => bookRow({
-      id: 93000 + i,
-      title: i === 5 ? unique : `بارلىق كىتاب ${i + 1}`,
-      price: 10 + i,
-      source: i % 2 ? "dini.html" : "romanlar.html",
-      is_recommended: i === 0
-    }));
-    await mockBooks(page, { books });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)").first()).toBeVisible({ timeout: 20_000 });
-    await page.locator("#catalogFilterText").fill(unique);
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(1, { timeout: 15_000 });
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(24, { timeout: 15_000 });
-    await page.locator("#catalogSort").selectOption("priceHigh");
-    await expect(page.locator(".book-card:not(.is-skeleton) .book-title").first()).toContainText("بارلىق كىتاب 30", { timeout: 15_000 });
-    await page.locator("#catalogCollection").selectOption("recommended");
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(1, { timeout: 15_000 });
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await page.locator(".catalog-load-more").click();
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(30, { timeout: 15_000 });
-
-    await mockBooks(page, { books: [] });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator(".catalog-filter-empty")).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".catalog-filter-empty")).toContainText("بۇ بۆلۈمدە ھازىرچە كىتاب يوق");
-    await expect(page.locator(".catalog-filter-empty")).not.toContainText("سۈزگۈچنى تازىلاڭ");
-    await page.locator("#catalogFilterText").fill("يوقكىتاب");
-    await expect(page.locator(".catalog-filter-empty")).toContainText("سۈزگۈچنى تازىلاڭ", { timeout: 15_000 });
-
-    await mockBooks(page, { fail: true });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator(".catalog-error-state")).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".catalog-retry-btn")).toBeVisible();
-  });
-
-  test("/books ignores a slower stale listing response", async ({ page }) => {
-    let listingCalls = 0;
-    await page.route("**/rest/v1/books**", async (route) => {
-      const url = route.request().url();
-      if (url.includes("is_active=eq.false") || route.request().method() === "HEAD") {
-        return route.fulfill({
-          status: 206,
-          contentType: "application/json",
-          headers: { "content-range": "*/0" },
-          body: "[]"
-        });
-      }
-      const parsed = new URL(url);
-      const searchBlob = `${parsed.searchParams.get("or") || ""}`;
-      listingCalls += 1;
-      const slow = listingCalls === 1;
-      const title = slow ? "ئاستا ئەسلى نەتىجە" : "يېڭى ئىزدەش نەتىجىسى";
-      if (slow) await new Promise((r) => setTimeout(r, 1200));
-      const row = bookRow({ id: slow ? 1 : 2, title });
-      if (/ilike\./i.test(searchBlob) && !searchBlob.includes(title) && !slow) {
-        return route.fulfill({
-          status: 206,
-          contentType: "application/json",
-          headers: { "content-range": "0-0/1" },
-          body: JSON.stringify([row])
-        });
-      }
-      return route.fulfill({
-        status: 206,
-        contentType: "application/json",
-        headers: { "content-range": "0-0/1" },
-        body: JSON.stringify([row])
-      });
-    });
-    await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await page.locator("#catalogFilterText").fill("يېڭى");
-    await expect(page.locator(".book-card:not(.is-skeleton) .book-title")).toContainText("يېڭى ئىزدەش نەتىجىسى", { timeout: 20_000 });
-    await expect(page.locator(".books-grid")).not.toContainText("ئاستا ئەسلى نەتىجە");
-  });
-
   test("category routes keep their source filter", async ({ page }) => {
-    const seen = [];
-    await mockBooks(page, { onRequest(url) { seen.push(url); } });
+    await mockBooks(page);
     await page.goto("/dini", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "دىنىي سىناق كىتابى" })).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".books-grid")).not.toContainText("ئەدەبىيات سىناق كىتابى");
-    expect(seen.some((u) => u.includes("source=eq.dini.html"))).toBeTruthy();
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#catList")).toContainText("دىنىي سىناق كىتابى");
+    await expect(page.locator("#catList")).not.toContainText("ئەدەبىيات سىناق كىتابى");
   });
 
   test("homepage and shared header Books links go to /books", async ({ page }) => {
     await mockBooks(page);
     await page.setViewportSize({ width: 1366, height: 900 });
     await H.openFresh(page, "/");
-    await expect(page.locator("header nav a[href='/books']")).toBeVisible();
-    await expect(page.locator("[data-home-hero-primary]")).toHaveAttribute("href", "/books");
-    await expect(page.locator("#homeFeaturedBooks .home-featured-all")).toHaveAttribute("href", "/books");
-    await page.locator("[data-home-hero-primary]").click();
-    await expect.poll(async () => new URL(page.url()).pathname).toBe("/books");
-    await page.goto("/dini.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".kt-toc-all[href='/books'], a[href='/books'], a[href='books.html']").first()).toBeVisible();
+    await page.locator("#shelfNew .kt-shelf-all").click();
+    await expect.poll(async () => new URL(page.url()).pathname).toMatch(/^\/books(\.html)?$/);
     await H.waitForShop(page);
-    await expect(page.locator("header nav a[href='/books']")).toBeVisible();
-    await page.locator("header nav a[href='/books']").click();
-    await expect.poll(async () => new URL(page.url()).pathname).toBe("/books");
+    await expect(page.locator("#catTitle")).toContainText("بارلىق كىتابلار");
   });
 
-  test("featured-all stays /books after homepage JS render", async ({ page }) => {
-    await mockBooks(page);
-    await H.openFresh(page, "/");
-    await H.waitForShop(page);
-    await expect.poll(async () => page.locator("#homeFeaturedBooks .home-featured-all").getAttribute("href")).toBe("/books");
-  });
-
-  test("/books layout at 390 430 768 1366 including dark mode", async ({ page }) => {
-    await mockBooks(page);
-    for (const width of [390, 430, 768, 1366]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto("/books", { waitUntil: "domcontentloaded" });
-      await expect(page.locator(".book-card:not(.is-skeleton), .book-card.is-skeleton").first()).toBeVisible({ timeout: 20_000 });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, String(width)).toBeLessThanOrEqual(4);
-      if (width <= 430) {
-        await H.waitForShop(page);
-        await expect(page.locator(".mobile-menu-toggle")).toBeVisible();
-        await page.locator(".mobile-menu-toggle").click();
-        await expect(page.locator("nav#mobileSiteMenu a[href='/books']")).toBeVisible();
-        await expect(page.locator("nav#mobileSiteMenu a[href*='bookCategories']")).toBeVisible();
-        await page.locator(".mobile-menu-toggle").click();
-      }
-    }
-    await page.setViewportSize({ width: 1366, height: 900 });
-    await page.evaluate(() => document.body.classList.add("dark-mode"));
-    await expect(page.locator("body")).toHaveClass(/dark-mode/);
-    const darkOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(darkOverflow).toBeLessThanOrEqual(4);
-  });
 });

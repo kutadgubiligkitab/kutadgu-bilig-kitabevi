@@ -68,7 +68,9 @@ test("instant first paint uses snapshots before catalog settle; skeleton remains
   assert.match(page, /preview\|\|!visible/);
   assert.match(page, /disabled aria-disabled=\\"true\\"/);
   const boot = sliceBetween(shop, "async function boot(){", "window.kutadguShop=");
-  assert.ok(boot.indexOf("initStaticShell()") < boot.indexOf("loadRemoteCatalog()"));
+  // The shelf bridge (home and catalog pages) returns before the full-page path; order is checked on the full-page path only.
+  const fullBoot = boot.slice(boot.indexOf("ensureBookViewCounts();"));
+  assert.ok(fullBoot.indexOf("initStaticShell()") < fullBoot.indexOf("loadRemoteCatalog()"));
   assert.ok(boot.lastIndexOf("hydrateBooksByIds") < boot.indexOf("markCatalogBootSettled()"));
 });
 
@@ -204,7 +206,9 @@ test("signed-in current owner with a persisted session is allowed to paint befor
   assert.strictEqual(api.currentShopUserId(), uid);
   assert.strictEqual(api.shopOwnerAllowsLocalDisplay(), true);
   const boot = sliceBetween(shop, "async function boot(){", "window.kutadguShop=");
-  assert.ok(boot.indexOf("initStaticShell()") < boot.indexOf("loadRemoteCatalog()"));
+  // The shelf bridge (home and catalog pages) returns before the full-page path; order is checked on the full-page path only.
+  const fullBoot = boot.slice(boot.indexOf("ensureBookViewCounts();"));
+  assert.ok(fullBoot.indexOf("initStaticShell()") < fullBoot.indexOf("loadRemoteCatalog()"));
   assert.match(boot, /loadMemberSystem\(\);\r?\n  const catalogProbe=loadRemoteCatalog\(\)/);
   assert.doesNotMatch(boot, /await loadMemberSystem/);
 });

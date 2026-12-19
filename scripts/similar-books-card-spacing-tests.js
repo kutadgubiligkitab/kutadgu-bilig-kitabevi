@@ -47,11 +47,12 @@ test("Similar Books equal-height uses reserved title/meta boxes without wrap str
   assert.doesNotMatch(css, /align-self:start/);
 });
 
-test("book-shell loads similar-card safety after mobile.css", () => {
-  const mobileAt = shell.indexOf("mobile.css");
-  const safetyAt = shell.indexOf("detail-similar-card-safety.css?v=2");
-  assert.ok(mobileAt >= 0 && safetyAt > mobileAt);
-  assert.match(shell, /data-kutadgu-similar-card-safety="1"/);
+test("book page related shelf: redesigned shelf and the uniform cover frame", () => {
+  // Replaces the old mobile.css load-order check: the related shelf is the kt-home shelf markup.
+  assert.match(shell, /id="ktRelated"/);
+  assert.match(shell, /id="ktRelatedCovers"/);
+  assert.doesNotMatch(shell, /mobile\.css/);
+  assert.match(fs.readFileSync(path.join(root, "kt-book.css"), "utf8"), /aspect-ratio: 1 \/ 1\.45/);
 });
 
 test("recommendation markup still uses miniCard and same-category helpers", () => {

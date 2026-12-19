@@ -44,7 +44,9 @@ test("homepage Google snippet description and logo alts are cleaned", () => {
   assert.match(html, new RegExp(`<meta property="og:description" content="${snippet.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">`));
   assert.match(html, new RegExp(`<meta name="twitter:description" content="${snippet.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">`));
   assert.match(html, /<meta property="og:image:alt" content="قۇتادغۇبىلىك كىتابخانىسى">/);
-  assert.match(html, /<img src="\/kutadgu-logo-128\.png" alt="قۇتادغۇبىلىك كىتابخانىسى" class="kutadgu-site-logo"/);
+  // Redesigned header: the logo image is decorative (alt=""); the brand link carries the accessible name.
+  assert.match(html, /<img class="kt-logo" src="\/kutadgu-logo-128\.png" alt="" width="44" height="44"/);
+  assert.match(html, /<a class="kt-brand-link" href="\/" aria-label="قۇتادغۇبىلىك كىتابخانىسى — باش بەت">/);
   assert.match(html, /assets\/store\/shop-interior-main\.webp/);
   assert.doesNotMatch(html, /class="hero-scene-logo"/);
   assert.doesNotMatch(html, /قۇتادغۇبىلىك لوگوسى/);
@@ -95,9 +97,10 @@ test("visible Contact hours match JSON-LD Monday-Saturday and Sunday windows", (
   assert.ok(jsonLd, "JSON-LD missing");
   const store = JSON.parse(jsonLd[1])["@graph"].find((n) => n["@type"] === "BookStore");
   assert.deepStrictEqual(store.openingHours, ["Mo-Sa 08:30-20:00", "Su 10:30-18:00"]);
-  const hoursBlock = html.slice(html.indexOf("contact-hours"), html.indexOf("contact-whatsapp"));
-  assert.match(hoursBlock, /دۈشەنبە–شەنبە\n<span dir="ltr">08:30–20:00<\/span>\nيەكشەنبە\n<span dir="ltr">10:30–18:00<\/span>/);
-  assert.doesNotMatch(hoursBlock, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
+  // The visible hours moved to the About page (the redesigned homepage has no contact block).
+  const about = fs.readFileSync(path.join(root, "about.html"), "utf8");
+  assert.match(about, /خىزمەت ۋاقتى<\/strong>\s*<small[^>]*>دۈشەنبە–شەنبە 08:30–20:00<br>يەكشەنبە 10:30–18:00<\/small>/);
+  assert.doesNotMatch(about, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
   assert.match(cfg, /hours: "دۈشەنبە–شەنبە\\n08:30–20:00\\nيەكشەنبە\\n10:30–18:00"/);
   assert.doesNotMatch(cfg, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
   assert.match(html, /supabase-config\.js\?v=22/);
@@ -105,14 +108,15 @@ test("visible Contact hours match JSON-LD Monday-Saturday and Sunday windows", (
 
 test("homepage logo points to /", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /<a href="\/" class="logo">/);
+  assert.match(html, /<a class="kt-brand-link" href="\/"/);
   assert.doesNotMatch(html, /href="index\.html"/);
 });
 
 test("book detail brand/home links point to / not index.html", () => {
   const html = fs.readFileSync(path.join(root, "book-shell.html"), "utf8");
-  assert.match(html, /class="detail-brand" href="\/"/);
-  assert.match(html, /class="back-link" href="\/#books"/);
+  assert.match(html, /class="kt-brand-link" href="\/"/);
+  // The redesigned book page has no back-link; its breadcrumb points to the catalog instead.
+  assert.match(html, /<a id="ktCrumbCategory" href="\/books">/);
   assert.doesNotMatch(html, /href="index\.html/);
 });
 
@@ -126,7 +130,8 @@ test("vercel permanently redirects /index.html to / once", () => {
   assert.ok(!redirects.some((r) => r.source === "/" && r.destination === "/index.html"));
   assert.ok(!redirects.some((r) => r.source === "/" && r.destination === "/"));
   assert.ok(!vercel.cleanUrls);
-  assert.ok(redirects.some((r) => r.source === "/universal.html" && r.destination === "/universal" && r.permanent === true));
+  // Legacy category pages redirect to the catalog category (destination changed on purpose).
+  assert.ok(redirects.some((r) => r.source === "/universal.html" && r.destination === "/books?category=universal.html" && r.permanent === true));
 });
 
 test("shop.js resets homepage title and only sets book titles on detail pages", () => {

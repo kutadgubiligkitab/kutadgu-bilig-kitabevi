@@ -3,18 +3,14 @@ const H = require("./helpers");
 
 const NAME = "قۇتادغۇبىلىك كىتابخانىسى";
 
+/* Redesign theme contract: html[data-theme="night"] and the [data-theme-toggle] button (kt-theme.js). */
 async function themeIsDark(page) {
-  return page.locator("body").evaluate((el) => el.classList.contains("dark-mode"));
+  return page.evaluate(() => document.documentElement.getAttribute("data-theme") === "night");
 }
 
 async function setTheme(page, dark) {
   if ((await themeIsDark(page)) === dark) return;
-  let button = page.locator(".theme-button:visible, .theme-toggle:visible").first();
-  if (!(await button.count())) {
-    await page.locator(".mobile-menu-toggle:visible").first().click();
-    button = page.locator(".theme-button:visible, .theme-toggle:visible").first();
-  }
-  await button.click();
+  await page.locator("[data-theme-toggle]:visible").first().click();
   await expect.poll(() => themeIsDark(page)).toBe(dark);
 }
 
@@ -125,6 +121,9 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await H.openFresh(page, "/");
+    /* The detail add button toggles: a book already in the cart from the previous width would be removed. */
+    await page.evaluate(() => localStorage.removeItem("kutadgu-cart-v1"));
+    await page.reload({ waitUntil: "domcontentloaded" });
     expect(await themeIsDark(page)).toBe(false);
     await noHorizontalOverflow(page);
     await setTheme(page, true);
@@ -133,13 +132,14 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     await setTheme(page, false);
     await closeMobileMenu(page);
 
-    const book = page.locator("#homeFeaturedBooks a[href^='/book/']:visible").first();
+    const book = page.locator(".kt-shelf-group a[href^='/book/']:visible, .kt-shelf-group a[href*='book-shell.html?id=']:visible").first();
     await expect(book).toBeVisible();
     await book.click();
-    await expect(page).toHaveURL(/\/book\/\d+/);
-    const add = page.locator(".detail-main-cart").first();
+    await expect(page).toHaveURL(/\/book\/\d+|book-shell\.html\?id=\d+/);
+    const add = page.locator("#ktAddCart").first();
     await expect(add).toBeEnabled();
     await add.click();
+    await expect.poll(async () => H.badgeCount(page), { message: await page.locator("#ktCartMsg").textContent().catch(() => "no message") }).toBe(1);
     await clickVisibleHref(page, "/cart.html");
     await expect(page).toHaveURL(/\/cart\.html$/);
     await expect(page.locator("#cartItems")).toBeVisible();

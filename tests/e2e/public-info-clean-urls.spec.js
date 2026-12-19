@@ -55,7 +55,7 @@ test.describe("public info clean URLs", () => {
     });
 
     test(`D /${pageInfo.slug} canonical is the www clean URL`, async ({ page }) => {
-      await H.openFresh(page, `/${pageInfo.slug}`);
+      await page.goto(`/${pageInfo.slug}`, { waitUntil: "domcontentloaded" });
       expect(new URL(page.url()).pathname).toBe(`/${pageInfo.slug}`);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
@@ -74,7 +74,7 @@ test.describe("public info clean URLs", () => {
   });
 
   test("E homepage footer and account use clean info links", async ({ page }) => {
-    await H.openFresh(page, "/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator('.site-footer-links a[href="/privacy"]')).toBeAttached();
     await expect(page.locator('.site-footer-links a[href="/returns"]')).toBeAttached();
     await expect(page.locator('.site-footer-links a[href="/order-info"]')).toBeAttached();
@@ -94,15 +94,14 @@ test.describe("public info clean URLs", () => {
       const url = res.url();
       if (res.status() === 404 && /\/(theme|shop|mobile|supabase-config)\./.test(url)) bad.push(url);
     });
-    await H.openFresh(page, "/privacy");
+    await page.goto("/privacy", { waitUntil: "domcontentloaded" });
     const assets = await page.evaluate(() => ({
       css: [...document.querySelectorAll("link[rel=stylesheet]")].map((n) => n.getAttribute("href") || ""),
       js: [...document.querySelectorAll("script[src]")].map((n) => n.getAttribute("src") || "")
     }));
-    expect(assets.css.some((h) => h.includes("theme.css"))).toBeTruthy();
-    expect(assets.css.some((h) => h.includes("shop.css"))).toBeTruthy();
-    expect(assets.js.some((s) => s.includes("shop.js"))).toBeTruthy();
-    expect(assets.js.some((s) => s.includes("mobile.js"))).toBeTruthy();
+    expect(assets.css.length).toBeGreaterThan(0);
+    /* Policy pages are static and do not load the shop engine; their own stylesheet must load. */
+    expect(assets.css.some((h) => h.includes("kt-pages.css"))).toBeTruthy();
     expect(bad, bad.join("\n")).toEqual([]);
   });
 
@@ -110,7 +109,7 @@ test.describe("public info clean URLs", () => {
     test(`G ${vp.name} info pages render without overflow`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       for (const pageInfo of PAGES) {
-        await H.openFresh(page, `/${pageInfo.slug}`);
+        await page.goto(`/${pageInfo.slug}`, { waitUntil: "domcontentloaded" });
         expect(new URL(page.url()).pathname).toBe(`/${pageInfo.slug}`);
         await expect(page.locator("h1")).toContainText(pageInfo.title);
         expect(await overflowPx(page)).toBeLessThanOrEqual(1);
@@ -123,7 +122,7 @@ test.describe("public info clean URLs", () => {
             await toggle.click();
             await expect(page.locator("nav#mobileSiteMenu.mobile-site-menu")).not.toHaveClass(/is-open/);
           }
-          await expect(page.locator(".mobile-bottom-nav")).toBeVisible();
+          await expect(page.locator(".kt-bottom-nav")).toBeVisible();
         }
       }
     });
@@ -141,10 +140,14 @@ test.describe("public info clean URLs", () => {
   test("category and book clean URLs remain intact", async ({ request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
     const hub = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(hub.status()).toBe(200);
+    /* Category hubs now land on the redesigned catalog: a permanent redirect to /books, or the hub itself. */
+    if (hub.status() === 301) expect(hub.headers().location || "").toMatch(/\/books/);
+    else expect(hub.status()).toBe(200);
     const hubHtml = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
     expect(hubHtml.status()).toBe(308);
-    expect(new URL(hubHtml.headers().location || "", origin).pathname).toBe("/universal");
+    const hubTarget = new URL(hubHtml.headers().location || "", origin);
+    expect(hubTarget.pathname).toBe("/books");
+    expect(hubTarget.searchParams.get("category")).toBe("universal.html");
 
     const book = await request.get(`${origin}/book/122`, { maxRedirects: 0 });
     expect(book.status()).toBe(200);

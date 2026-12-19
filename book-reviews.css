@@ -102,25 +102,6 @@
   opacity:.65;
   cursor:progress;
 }
-.book-reviews-heart{
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:4px;
-  min-height:44px;
-  min-width:44px;
-  margin-top:6px;
-  padding:0 10px;
-  border:1px solid var(--site-border,#e8dccb);
-  border-radius:999px;
-  background:transparent;
-  color:var(--site-brown,#70503d);
-  font:inherit;
-  font-weight:700;
-  text-decoration:none;
-  cursor:pointer;
-}
-.book-reviews-heart[aria-pressed="true"]{font-weight:800}
 .book-reviews-replies{
   display:grid;
   gap:6px;
@@ -183,3 +164,39 @@ header.is-mobile-enhanced > .book-review-notices .book-review-notices-button{wid
   .book-reviews-form textarea,
   .book-reviews-reply-form textarea{font-size:16px}
 }
+
+/* Night mode: map the widget's colour variables onto the warm night palette
+   (kt-home.css tokens), so text and surfaces stay readable and never light. */
+html[data-theme="night"]{
+  --site-text:#EFE7D8;
+  --site-brown:#D8B46A;
+  --site-border:rgb(176 141 60 / .32);
+  --site-card:#24201B;
+}
+html[data-theme="night"] .book-reviews-visibility{color:#CFC5B4}
+html[data-theme="night"] [data-book-reviews] button[type="submit"],
+html[data-theme="night"] [data-book-reviews] .book-review-submit{background:#2E5482;color:#EFE7D8}
+
+/* Heart toggle on a review: an icon and a label, no count. Lapis when pressed; token colours flip in night mode. */
+.book-reviews-heart {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgb(var(--lapis-rgb, 31 58 95) / 0.3);
+  border-radius: 999px;
+  background: var(--cream, #FBF9F5);
+  color: var(--lapis, #1F3A5F);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.book-reviews-heart svg { flex: 0 0 auto; }
+.book-reviews-heart[aria-pressed="true"] {
+  background: var(--lapis, #1F3A5F);
+  color: var(--cream, #FBF9F5);
+}
+.book-reviews-heart:disabled { opacity: 0.6; cursor: progress; }
+.book-reviews-heart:focus-visible { outline: 2px solid var(--lapis, #1F3A5F); outline-offset: 2px; }

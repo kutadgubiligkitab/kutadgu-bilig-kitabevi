@@ -12,32 +12,32 @@
     },
     {
       "source": "/romanlar.html",
-      "destination": "/romanlar",
+      "destination": "/books?category=romanlar.html",
       "permanent": true
     },
     {
       "source": "/tarikhiy-romanlar.html",
-      "destination": "/tarikhiy-romanlar",
+      "destination": "/books?category=tarikhiy-romanlar.html",
       "permanent": true
     },
     {
       "source": "/sheirlar.html",
-      "destination": "/sheirlar",
+      "destination": "/books?category=sheirlar.html",
       "permanent": true
     },
     {
       "source": "/hekayiler.html",
-      "destination": "/hekayiler",
+      "destination": "/books?category=hekayiler.html",
       "permanent": true
     },
     {
       "source": "/dastanlar.html",
-      "destination": "/dastanlar",
+      "destination": "/books?category=dastanlar.html",
       "permanent": true
     },
     {
       "source": "/dunya-edebiyati.html",
-      "destination": "/dunya-edebiyati",
+      "destination": "/books?category=dunya-edebiyati.html",
       "permanent": true
     },
     {
@@ -47,57 +47,57 @@
     },
     {
       "source": "/uyghur-adabiyati.html",
-      "destination": "/uyghur-adabiyati",
+      "destination": "/books?category=uyghur-adabiyati.html",
       "permanent": true
     },
     {
       "source": "/universal.html",
-      "destination": "/universal",
+      "destination": "/books?category=universal.html",
       "permanent": true
     },
     {
       "source": "/tibb.html",
-      "destination": "/tibb",
+      "destination": "/books?category=tibb.html",
       "permanent": true
     },
     {
       "source": "/derslik.html",
-      "destination": "/derslik",
+      "destination": "/books?category=derslik.html",
       "permanent": true
     },
     {
       "source": "/terbiye.html",
-      "destination": "/terbiye",
+      "destination": "/books?category=terbiye.html",
       "permanent": true
     },
     {
       "source": "/dini.html",
-      "destination": "/dini",
+      "destination": "/books?category=dini.html",
       "permanent": true
     },
     {
       "source": "/children.html",
-      "destination": "/children",
+      "destination": "/books?category=children.html",
       "permanent": true
     },
     {
       "source": "/dictionary.html",
-      "destination": "/dictionary",
+      "destination": "/books?category=dictionary.html",
       "permanent": true
     },
     {
       "source": "/grammar.html",
-      "destination": "/grammar",
+      "destination": "/books?category=grammar.html",
       "permanent": true
     },
     {
       "source": "/iqtisad.html",
-      "destination": "/iqtisad",
+      "destination": "/books?category=iqtisad.html",
       "permanent": true
     },
     {
       "source": "/taamlar.html",
-      "destination": "/taamlar",
+      "destination": "/books?category=taamlar.html",
       "permanent": true
     },
     {
@@ -130,6 +130,10 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap-index"
+    },
+    {
+      "source": "/sitemap-pages.xml",
+      "destination": "/api/sitemap-pages"
     },
     {
       "source": "/sitemap-books.xml",
@@ -221,15 +225,15 @@
     },
     {
       "source": "/author/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=author&id=:id"
     },
     {
       "source": "/translator/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=translator&id=:id"
     },
     {
       "source": "/publisher/:id",
-      "destination": "/credit-books.html"
+      "destination": "/api/credit-redirect?role=publisher&id=:id"
     },
     {
       "source": "/order-info",
@@ -474,7 +478,7 @@
   ],
   "functions": {
     "api/category-listing.js": {
-      "includeFiles": "{adabiyat,adabiyat-roman,children,dastanlar,derslik,dictionary,dini,dunya-edebiyati,grammar,hekayiler,iqtisad,romanlar,sheirlar,taamlar,tarikhiy-romanlar,terbiye,tibb,universal,uyghur-adabiyati}.html"
+      "includeFiles": "books.html"
     }
   }
 }

@@ -53,7 +53,10 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  // CI keeps a machine-readable result per test (durations, retries, errors) so a hang is visible in the artifacts.
+  // CI: "github" writes each failure as an annotation as soon as it happens (readable from the checks API
+  // even if the job is cancelled); "json" keeps per-test durations and errors in the artifacts.
+  reporter: process.env.CI ? [["list"], ["github"], ["json", { outputFile: "e2e-results.json" }], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
     locale: "ug",

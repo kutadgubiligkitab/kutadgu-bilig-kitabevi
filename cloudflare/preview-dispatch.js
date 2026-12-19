@@ -27,24 +27,24 @@ const PRODUCTION_HOSTS = Object.freeze([
 const HTML_REDIRECTS = Object.freeze({
   "/index.html": "/",
   "/adabiyat.html": "/adabiyat",
-  "/romanlar.html": "/romanlar",
-  "/tarikhiy-romanlar.html": "/tarikhiy-romanlar",
-  "/sheirlar.html": "/sheirlar",
-  "/hekayiler.html": "/hekayiler",
-  "/dastanlar.html": "/dastanlar",
-  "/dunya-edebiyati.html": "/dunya-edebiyati",
+  "/romanlar.html": "/books?category=romanlar.html",
+  "/tarikhiy-romanlar.html": "/books?category=tarikhiy-romanlar.html",
+  "/sheirlar.html": "/books?category=sheirlar.html",
+  "/hekayiler.html": "/books?category=hekayiler.html",
+  "/dastanlar.html": "/books?category=dastanlar.html",
+  "/dunya-edebiyati.html": "/books?category=dunya-edebiyati.html",
   "/adabiyat-roman.html": "/adabiyat-roman",
-  "/uyghur-adabiyati.html": "/uyghur-adabiyati",
-  "/universal.html": "/universal",
-  "/tibb.html": "/tibb",
-  "/derslik.html": "/derslik",
-  "/terbiye.html": "/terbiye",
-  "/dini.html": "/dini",
-  "/children.html": "/children",
-  "/dictionary.html": "/dictionary",
-  "/grammar.html": "/grammar",
-  "/iqtisad.html": "/iqtisad",
-  "/taamlar.html": "/taamlar",
+  "/uyghur-adabiyati.html": "/books?category=uyghur-adabiyati.html",
+  "/universal.html": "/books?category=universal.html",
+  "/tibb.html": "/books?category=tibb.html",
+  "/derslik.html": "/books?category=derslik.html",
+  "/terbiye.html": "/books?category=terbiye.html",
+  "/dini.html": "/books?category=dini.html",
+  "/children.html": "/books?category=children.html",
+  "/dictionary.html": "/books?category=dictionary.html",
+  "/grammar.html": "/books?category=grammar.html",
+  "/iqtisad.html": "/books?category=iqtisad.html",
+  "/taamlar.html": "/books?category=taamlar.html",
   "/books.html": "/books",
   "/order-info.html": "/order-info",
   "/privacy.html": "/privacy",
@@ -63,6 +63,19 @@ const CLEAN_REWRITES = Object.freeze({
 });
 
 const CATEGORY_SLUGS = new Set(sitemap.CATEGORY_HUB_SLUGS);
+
+// Extensionless category routes (/romanlar, ...) are permanent redirects to the catalog filter
+// /books?category=<file>. Same list and targets as the Vercel rewrites in vercel.json and
+// api/category-listing.js; /adabiyat is a hub with no catalog source and goes to /books.
+const LEGACY_CATEGORY_ROUTES = new Set([
+  "adabiyat", "romanlar", "tarikhiy-romanlar", "sheirlar", "hekayiler", "dastanlar",
+  "dunya-edebiyati", "adabiyat-roman", "uyghur-adabiyati", "universal", "tibb", "derslik",
+  "terbiye", "dini", "children", "dictionary", "grammar", "iqtisad", "taamlar"
+]);
+
+function legacyCategoryTarget(slug) {
+  return slug === "adabiyat" ? "/books" : "/books?category=" + encodeURIComponent(slug + ".html");
+}
 
 function normalizeHost(hostname) {
   return String(hostname || "")
@@ -112,6 +125,7 @@ function classifyPath(pathname, search) {
   if (path === "/api/r2-hero-delete") return { kind: "r2-hero-delete" };
   if (path === "/api/r2-series-cover-delete") return { kind: "r2-series-cover-delete" };
   if (path === "/__r2" || path.startsWith("/__r2/")) return { kind: "r2-read" };
+  if (path === "/sitemap-pages.xml" || path === "/api/sitemap-pages") return { kind: "sitemap-pages" };
   if (path === "/sitemap.xml" || path === "/api/sitemap-index") return { kind: "sitemap-index" };
   if (path === "/sitemap-books.xml" || path === "/api/sitemap-books") {
     const page = path === "/api/sitemap-books" ? pageFromSearch(query) : "1";
@@ -120,7 +134,9 @@ function classifyPath(pathname, search) {
   const paged = path.match(/^\/sitemap-books-(\d+)\.xml$/);
   if (paged) return { kind: "sitemap-books", page: paged[1] };
   if (Object.prototype.hasOwnProperty.call(HTML_REDIRECTS, path)) {
-    return { kind: "redirect", location: HTML_REDIRECTS[path] + query };
+    const target = HTML_REDIRECTS[path];
+    const extra = query && query.length > 1 ? (target.indexOf("?") === -1 ? query : "&" + query.slice(1)) : "";
+    return { kind: "redirect", location: target + extra };
   }
   if (isLegacyBookQuery(path, query)) return { kind: "legacy-redirect" };
   const volumeGroup = path.match(/^\/(?:series|volume-group)\/([^/]+)\/?$/i);
@@ -133,6 +149,7 @@ function classifyPath(pathname, search) {
   ) {
     return { kind: "book" };
   }
+  if (LEGACY_CATEGORY_ROUTES.has(path.slice(1))) return { kind: "category-moved", slug: path.slice(1) };
   if (path === "/api/category-listing") return { kind: "category" };
   const slug = path.charAt(0) === "/" ? path.slice(1) : path;
   if (slug && CATEGORY_SLUGS.has(slug)) return { kind: "category", slug };
@@ -399,22 +416,6 @@ async function categoryRedirect(request, env, deps, slug) {
   }, undefined, hostOf(request));
 }
 
-async function handleManagedSitemap(request, env, deps) {
-  const method = String(request.method || "GET").toUpperCase();
-  const asset = await readAsset(request, env, deps, "/sitemap-pages.xml");
-  if (!asset || asset.status !== 200) return finishAsset(request, env, deps, "/sitemap-pages.xml");
-  let xml = await asset.text();
-  try {
-    const directory = await deps.listing.fetchPublicCategoryDirectory(deps.fetchImpl);
-    if (directory && directory.status === 200 && directory.body && Array.isArray(directory.body.categories) && deps.sitemap.appendManagedCategories) {
-      xml = deps.sitemap.appendManagedCategories(xml, directory.body.categories || []);
-    }
-  } catch (err) {}
-  return textResponse(200, method === "HEAD" ? null : xml, env, {
-    "Content-Type": "application/xml; charset=utf-8",
-    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600"
-  }, undefined, hostOf(request));
-}
 
 function directCategory(directory, slug) {
   const body = directory && directory.body;
@@ -443,31 +444,13 @@ async function handleDynamicCategory(request, env, deps, slug) {
   if (redirect) return redirect;
   const category = directCategory(directory, slug);
   if (!category) return brandedNotFound(request, env, deps);
-  const templateResponse = await readAsset(request, env, deps, "/universal.html");
-  const template = templateResponse && templateResponse.status === 200 ? await templateResponse.text() : "";
-  if (!template) {
-    return textResponse(503, method === "HEAD" ? null : listing.failureDocument(""), env, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": listing.FAILURE_CACHE_CONTROL
-    }, undefined, hostOf(request));
-  }
-  try {
-    const books = await listing.loadCategoryBooks(slug, {
-      fetchImpl: deps.fetchImpl,
-      env,
-      sources: [category.source || `${slug}.html`]
-    });
-    const html = decoratePreviewHtml(listing.applyDynamicCategoryDocument(template, category, books), request, env);
-    return textResponse(200, method === "HEAD" ? null : html, env, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": listing.SUCCESS_CACHE_CONTROL
-    }, undefined, hostOf(request));
-  } catch (err) {
-    return textResponse(503, method === "HEAD" ? null : listing.failureDocument(template), env, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": listing.FAILURE_CACHE_CONTROL
-    }, undefined, hostOf(request));
-  }
+  // Category pages are 301s to the catalog filter, including admin-created categories.
+  // The shared catalog shell only knows the built-in slugs, so rendering them here failed with 503.
+  return textResponse(301, null, env, {
+    Location: "/books?category=" + encodeURIComponent(category.source || `${slug}.html`),
+    "Cache-Control": "public, max-age=3600",
+    "X-Robots-Tag": "noindex, follow"
+  }, undefined, hostOf(request));
 }
 
 async function handleCategory(request, env, deps, route) {
@@ -485,7 +468,7 @@ async function handleCategory(request, env, deps, route) {
       "X-Robots-Tag": "noindex, follow"
     }, undefined, hostOf(request));
   }
-  const templateResponse = await readAsset(request, env, deps, "/" + slug + ".html");
+  const templateResponse = await readAsset(request, env, deps, "/" + listing.CATALOG_TEMPLATE);
   const template = templateResponse && templateResponse.status === 200 ? await templateResponse.text() : "";
   if (!template) {
     return textResponse(503, method === "HEAD" ? null : listing.failureDocument(""), env, {
@@ -526,13 +509,17 @@ async function handleSitemap(request, env, deps, route) {
   try {
     const xml = route.kind === "sitemap-index"
       ? await deps.sitemap.buildIndexSitemapXml(deps.fetchImpl, { env })
-      : await deps.sitemap.buildBooksSitemapXml(route.page, deps.fetchImpl, { env });
+      : route.kind === "sitemap-pages"
+        ? await deps.sitemap.buildPagesSitemapXml(deps.fetchImpl)
+        : await deps.sitemap.buildBooksSitemapXml(route.page, deps.fetchImpl, { env });
     return textResponse(200, method === "HEAD" ? null : xml, env, {
       "Content-Type": "application/xml; charset=utf-8",
       "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400"
     }, undefined, hostOf(request));
   } catch (err) {
-    const message = route.kind === "sitemap-index" ? "sitemap index unavailable" : "book sitemap unavailable";
+    const message = route.kind === "sitemap-index"
+      ? "sitemap index unavailable"
+      : route.kind === "sitemap-pages" ? "page sitemap unavailable" : "book sitemap unavailable";
     return textResponse(503, method === "HEAD" ? null : message, env, {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store"
@@ -727,6 +714,13 @@ async function dispatch(request, env, deps) {
       "Cache-Control": "public, max-age=0, must-revalidate"
     }, undefined, hostOf(request));
   }
+  if (route.kind === "category-moved") {
+    return textResponse(301, null, env, {
+      Location: legacyCategoryTarget(route.slug),
+      "Cache-Control": "public, max-age=3600",
+      "X-Robots-Tag": "noindex, follow"
+    }, undefined, hostOf(request));
+  }
   if (route.kind === "legacy-redirect") return handleLegacy(request, env, source);
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);
   if (route.kind === "ai-search") return handleAi(request, env, source);
@@ -756,7 +750,7 @@ async function dispatch(request, env, deps) {
     const result = await coverRead.handleR2CoverRead(request, env);
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
-  if (route.kind === "sitemap-index" || route.kind === "sitemap-books") {
+  if (route.kind === "sitemap-index" || route.kind === "sitemap-books" || route.kind === "sitemap-pages") {
     return handleSitemap(request, env, source, route);
   }
   if (route.kind === "shared-cart-create" || route.kind === "shared-cart-read") {
@@ -799,9 +793,6 @@ async function dispatch(request, env, deps) {
   const dynamicSlug = /^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(route.file || ""))
     ? String(route.file).slice(1)
     : "";
-  if (route.kind === "asset" && route.file === "/sitemap-pages.xml") {
-    return handleManagedSitemap(request, env, source);
-  }
   if (route.kind === "asset" && dynamicSlug && !CATEGORY_SLUGS.has(dynamicSlug)) {
     const asset = await readAsset(request, env, source, route.file);
     if (!asset || asset.status !== 200) return handleDynamicCategory(request, env, source, dynamicSlug);

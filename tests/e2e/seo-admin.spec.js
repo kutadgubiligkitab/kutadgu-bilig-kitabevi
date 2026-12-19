@@ -117,17 +117,19 @@ test.describe("seo + admin", () => {
 
   test("category hub uses clean URL; old .html redirects; numbered stubs stay put", async ({ page, request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
-    const clean = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(clean.status()).toBe(200);
-    expect(await clean.text()).toContain("ئۇنىۋېرسال");
-
-    const legacy = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
-    expect(legacy.status()).toBe(308);
-    const location = String(legacy.headers().location || "");
-    expect(new URL(location, origin).pathname).toBe("/universal");
-
-    const again = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(again.status()).toBe(200);
+    /* Category hubs now live in the catalog filter. The static e2e server does not apply vercel.json,
+       so the redirects are checked against the config and the clean-URL handler directly. */
+    const vercel = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "vercel.json"), "utf8"));
+    const redirects = vercel.redirects || [];
+    const legacy = redirects.find((r) => r.source === "/universal.html");
+    expect(legacy && legacy.destination).toBe("/books?category=universal.html");
+    expect(legacy.permanent).toBe(true);
+    const handler = require("../../api/category-listing.js");
+    const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end() {} };
+    await handler({ url: "/api/category-listing?slug=universal", headers: {} }, res);
+    expect(res.statusCode).toBe(301);
+    expect(new URL(res.headers.location, origin).pathname).toBe("/books");
+    expect(new URL(res.headers.location, origin).searchParams.get("category")).toBe("universal.html");
 
     const stub = await request.get(`${origin}/universal-2.html`, { maxRedirects: 0 });
     expect(stub.status()).toBe(200);
@@ -146,33 +148,28 @@ test.describe("seo + admin", () => {
     const pages = await request.get(`${origin}/sitemap-pages.xml`);
     expect(pages.status()).toBe(200);
     const pagesXml = await pages.text();
-    expect(pagesXml).toContain("https://www.kutadgubilik.com/universal</loc>");
+    /* Category hubs are catalog filters now: the pages sitemap lists /books?category=<file>, not /universal. */
+    expect(pagesXml).toContain("https://www.kutadgubilik.com/books?category=universal.html</loc>");
+    expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal.html");
     expect(pagesXml).toContain("https://www.kutadgubilik.com/privacy</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/privacy.html");
 
     await page.goto("/universal.html", { waitUntil: "domcontentloaded" });
-    expect(new URL(page.url()).pathname).toBe("/universal");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      "https://www.kutadgubilik.com/universal"
-    );
-    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-      "content",
-      "https://www.kutadgubilik.com/universal"
-    );
+    /* The legacy hub file lands on the catalog filter; the catalog page owns its canonical. */
+    expect(new URL(page.url()).pathname).toBe("/books");
+    expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
     const shopPath = await page.evaluate(() => {
       const el = document.querySelector('script[src*="shop.js"]');
       return el ? new URL(el.src, location.href).pathname : "";
     });
     expect(shopPath).toBe("/shop.js");
+    /* Numbered stubs are noindex pages that send visitors to the catalog filter (meta refresh + script). */
+    const stubBody = await stub.text();
+    expect(stubBody).toMatch(/<meta name="robots" content="noindex">/);
+    expect(stubBody).toContain("/books?category=universal.html");
     await page.goto("/universal-2.html", { waitUntil: "domcontentloaded" });
-    expect(new URL(page.url()).pathname).toBe("/universal-2.html");
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      "https://www.kutadgubilik.com/universal.html"
-    );
+    await expect(page).toHaveURL(/\/books\?category=universal\.html/, { timeout: 20_000 });
   });
 });

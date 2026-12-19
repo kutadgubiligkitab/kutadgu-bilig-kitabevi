@@ -263,9 +263,9 @@ test.describe("guest cart membership invitation", () => {
     await page.goto("/account.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginForm")).toBeVisible();
     await expect(page.locator("#signupForm")).toBeHidden();
-    await page.locator("[data-auth-tab='signup']").click();
+    await page.locator("[role=tab][data-auth-tab='signup']").click();
     await expect(page.locator("#signupForm")).toBeVisible();
-    await page.locator("[data-auth-tab='login']").click();
+    await page.locator("[role=tab][data-auth-tab='login']").click();
     await expect(page.locator("#loginForm")).toBeVisible();
 
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
@@ -340,7 +340,7 @@ test.describe("guest cart membership invitation", () => {
     await page.locator("#whatsappOrder").click();
     await expect.poll(() => opened.length).toBe(2);
     expect(opened[0]).toBe("about:blank");
-    const text = decodeURIComponent(opened[1].split("text=")[1]);
+    const text = decodeURIComponent(opened[1].split("text=")[1]).replace(/[\u2066-\u2069]/g, "");
     expect(text).toContain("1. مېھمان كىتاب — 1 دانە · 153 ₺");
     expect(text).toContain("*جەمئىي كىتاب سانى: 1 — جەمئىي: 153,00 ₺*");
     expect(text).not.toContain("×");
@@ -405,7 +405,7 @@ test.describe("guest cart membership invitation", () => {
     await H.waitForShop(page);
     await publish(page, GUEST);
     const light = await invite(page).locator("a").evaluate((el) => getComputedStyle(el).color);
-    await page.evaluate(() => document.body.classList.add("dark-mode"));
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
     const dark = await invite(page).locator("a").evaluate((el) => getComputedStyle(el).color);
     expect(light).not.toBe(dark);
     const darkBackground = await invite(page).evaluate((el) => getComputedStyle(el).backgroundColor);

@@ -11,29 +11,28 @@ test.describe("storefront smoke", () => {
     const errors = H.collectPageErrors(page);
     await page.goto("/index.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("body")).toBeVisible();
-    await expect(page.locator("#searchInput")).toBeVisible();
-    await expect(page.locator("#homeFeaturedBooks, .home-search-card").first()).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
+    await expect(page.locator("#shelfNew")).toBeAttached();
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
   test("2 search returns results", async ({ page }) => {
     const book = await H.discoverLiveBook(page);
     await H.openFresh(page, "/index.html");
-    await page.locator("#searchInput").fill(book.searchToken);
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".advanced-search-result, .advanced-search-summary", { timeout: 45_000 });
-    await expect(page.locator(".advanced-search-result").first()).toBeVisible();
-    await expect(page.locator("#searchResults")).toContainText("كىتاب تېپىلدى");
-    await expect(page.locator(`.advanced-search-result[data-live-book-id="${book.id}"]`)).toBeVisible();
+    await page.locator("#ktSearch").fill(book.searchToken);
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
+    await expect(page.locator("#catList .kt-cover-item").first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator("#catList")).toContainText(book.title);
   });
 
   test("3 zero-result search shows empty state", async ({ page }) => {
     await H.openFresh(page, "/index.html");
-    await page.locator("#searchInput").fill("999888777666555444xxx");
-    await page.locator("#searchButton").click();
-    await page.waitForSelector(".search-empty, .advanced-search-summary", { timeout: 45_000 });
-    await expect(page.locator(".search-empty")).toBeVisible();
-    await expect(page.locator("#searchResults")).toContainText(/نەتىجە تېپىلمىدى|ئىزدەش نەتىجىسى تېپىلمىدى/);
+    await page.locator("#ktSearch").fill("999888777666555444xxx");
+    await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
+    await expect(page.locator("#catStatus")).toContainText("ھېچ كىتاب تېپىلمىدى", { timeout: 45_000 });
+    await expect(page.locator("#catList .kt-cover-item")).toHaveCount(0);
   });
 
   test("4 book detail opens by live catalog id", async ({ page }) => {
@@ -41,7 +40,7 @@ test.describe("storefront smoke", () => {
     await H.openFresh(page, book.detailPath);
     const title = await H.waitForDetailTitle(page, book.title);
     expect(title.trim()).toBe(book.title);
-    await expect(page.locator(".detail-main-cart, .detail-unavailable-panel").first()).toBeVisible();
+    await expect(page.locator("#ktAddCart, .detail-unavailable-panel").first()).toBeVisible();
     expect(page.url()).toContain(`/book/${encodeURIComponent(book.id)}`);
     expect(page.url()).not.toContain("book.html");
   });

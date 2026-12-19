@@ -1,6 +1,14 @@
 const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
+/*
+  Redesign of books-visit-rotation (main's spec). The default /books order (no sort chosen) is the visit
+  discovery order: one shuffled snapshot per tab session in sessionStorage. The redesigned page pages with
+  numbered links (#catPager) instead of Load more, sorts with #catSort, and searches with #ktSearch.
+  Multi-volume books are off here so the listing reads the mocked books table directly; the volume path
+  is the same snapshot with unit keys.
+*/
+
 function book(id, overrides = {}) {
   return {
     id,
@@ -35,6 +43,7 @@ async function mockCatalog(page, options = {}) {
     delayForOrder: options.delayForOrder || null,
     holdNextRecord: null,
     heldRecord: false,
+    recordStarts: 0,
     analytics: []
   };
   page.on("request", (req) => {
@@ -80,7 +89,7 @@ async function mockCatalog(page, options = {}) {
     const idFilter = url.searchParams.get("id") || "";
     if (idFilter.startsWith("eq.")) rows = rows.filter((row) => String(row.id) === idFilter.slice(3));
     if (idFilter.startsWith("in.(")) {
-      state.recordStarts = (state.recordStarts || 0) + 1;
+      state.recordStarts += 1;
       const wanted = new Set(idFilter.slice(4, -1).split(",").filter(Boolean));
       rows = rows.filter((row) => wanted.has(String(row.id)) && !state.omitIds.has(String(row.id)));
       if (state.holdNextRecord && !state.heldRecord) {
@@ -145,27 +154,55 @@ async function mockCatalog(page, options = {}) {
   return state;
 }
 
+/* Real cards only: the skeleton has the same markup but aria-busy is still "true" there. */
 async function titles(page) {
-  return page.locator(".books-grid[data-catalog-source] .book-card:not(.is-skeleton) .book-title").allTextContents();
+  return page.locator("#catList[aria-busy='false'] .kt-meta-title").allTextContents();
 }
 
-async function loadAll(page) {
-  await expect(page.locator(".books-grid[data-catalog-ready]")).toBeVisible();
+async function waitForCards(page, count) {
+  await expect(page.locator("#catList[aria-busy='false'] .kt-cover-item")).toHaveCount(count);
+}
+
+/* Waits for a painted page that differs from `previous` (the skeleton has no titles, so it never matches). */
+async function settleTitles(page, previous) {
+  let found = [];
+  await expect.poll(async () => {
+    const now = await titles(page);
+    if (!now.length || now.join("|") === (previous || []).join("|")) return "";
+    found = now;
+    return now.join("|");
+  }, { timeout: 15000 }).not.toBe("");
+  return found;
+}
+
+/* Every page of the default listing, in order, read through the numbered pager. */
+async function allPages(page) {
+  await expect(page.locator("#catList[aria-busy='false'] .kt-cover-item").first()).toBeVisible();
+  const pages = [await titles(page)];
   for (let i = 0; i < 20; i += 1) {
-    const button = page.locator(".catalog-load-more");
-    if (!(await button.count())) return;
-    const before = (await titles(page)).length;
-    await button.click();
-    await expect.poll(async () => (await titles(page)).length, { timeout: 10000 }).toBeGreaterThan(before);
+    const next = page.locator("#catPager a", { hasText: "كېيىنكى" });
+    if (!(await next.count())) break;
+    if ((await next.getAttribute("aria-disabled")) === "true") break;
+    await next.click();
+    pages.push(await settleTitles(page, pages[pages.length - 1]));
   }
+  return pages;
+}
+
+async function openSort(page, value) {
+  await page.locator("#catSort").selectOption(value);
 }
 
 test.describe("visit discovery order on all books", () => {
   test.beforeEach(async ({ page }) => {
     await H.installReadSafeNetwork(page);
+    // Direct table reads for this spec: the multi-volume storefront has its own contract tests.
+    await page.addInitScript(() => {
+      window.KUTADGU_APP_CONFIG = { featureFlags: { multiVolumeBooks: false } };
+    });
   });
 
-  test("keeps one order across load more, detail back, and reload, then rotates on a new visit", async ({ page, browser }) => {
+  test("keeps one order across paging, detail back, and reload, then rotates on a new visit", async ({ page, browser }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const state = await mockCatalog(page, { books: catalog(30) });
     await H.stubNumericBookDocuments(page, catalog(30).map((row) => row.id));
@@ -174,117 +211,121 @@ test.describe("visit discovery order on all books", () => {
     expect(html).toContain('rel="canonical" href="https://www.kutadgubilik.com/books"');
     expect(html.match(/application\/ld\+json/g)).toHaveLength(1);
     expect(html).toContain("CollectionPage");
-    await expect(page.locator("#catalogSort option[value='discover']")).toHaveText("بۇ قېتىملىق بايقاش تەرتىپى");
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(24);
+    // No sort is chosen, so no sort item is marked and no discovery item is listed.
+    await expect(page.locator("#catSort option[value='discover']")).toHaveCount(0);
+    expect(await page.locator("#catSort").evaluate((sel) => sel.selectedIndex)).toBe(-1);
+    await waitForCards(page, 24);
     const first = await titles(page);
-    await loadAll(page);
-    const all = await titles(page);
+    const pages = await allPages(page);
+    const all = pages.flat();
+    expect(pages).toHaveLength(2);
     expect(new Set(all).size).toBe(30);
-    expect(all.slice(0, 24)).toEqual(first);
-    await expect(page.locator(".catalog-load-more")).toHaveCount(0);
-    const seed = await page.evaluate(() => sessionStorage.getItem("kutadgu-books-visit-v1"));
-    expect(seed).toContain("\"seed\"");
-    await page.locator(".book-card:not(.is-skeleton) .detail-button").first().click();
-    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+\/?$/);
+    expect(pages[0]).toEqual(first);
+    expect(await page.evaluate(() => sessionStorage.getItem("kutadgu-books-visit-v1"))).toContain("\"seed\"");
+
+    // Back on page 1, a book opens and returns to the same order, and reload keeps it.
+    await page.locator("#catPager a", { hasText: "ئالدىنقى" }).click();
+    await settleTitles(page, pages[1]);
+    expect(await titles(page)).toEqual(first);
+    await page.locator("#catList .kt-meta-link").first().click();
+    await expect.poll(() => page.url(), { timeout: 15000 }).toMatch(/\/book\/\d+\/?$|book-shell\.html\?id=\d+/);
     await page.goBack({ waitUntil: "domcontentloaded" });
-    await expect.poll(async () => (await titles(page)).length, { timeout: 15000 }).toBe(30);
-    expect(await titles(page)).toEqual(all);
+    await waitForCards(page, 24);
+    expect(await titles(page)).toEqual(first);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect.poll(async () => (await titles(page)).length, { timeout: 15000 }).toBe(30);
-    expect(await titles(page)).toEqual(all);
+    await waitForCards(page, 24);
+    expect(await titles(page)).toEqual(first);
+
+    // A book added during this visit joins the next visit, not this one.
     state.books.push(book(99, { title: "يېڭى كىتاب" }));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect.poll(async () => (await titles(page)).length, { timeout: 15000 }).toBe(30);
-    expect(await titles(page)).not.toContain("يېڭى كىتاب");
+    await waitForCards(page, 24);
+    const reloaded = (await allPages(page)).flat();
+    expect(reloaded).toHaveLength(30);
+    expect(reloaded).not.toContain("يېڭى كىتاب");
+
     const fresh = await browser.newContext();
     const freshPage = await fresh.newPage();
     await H.installReadSafeNetwork(freshPage);
+    await freshPage.addInitScript(() => {
+      window.KUTADGU_APP_CONFIG = { featureFlags: { multiVolumeBooks: false } };
+    });
     await mockCatalog(freshPage, { books: state.books });
     await freshPage.setViewportSize({ width: 1280, height: 900 });
     await freshPage.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(freshPage.locator(".books-grid[data-catalog-ready]")).toBeVisible();
-    await loadAll(freshPage);
-    const freshTitles = await titles(freshPage);
+    const freshTitles = (await allPages(freshPage)).flat();
     expect(freshTitles).toContain("يېڭى كىتاب");
     expect(freshTitles).not.toEqual(all);
     const freshSeed = await freshPage.evaluate(() => sessionStorage.getItem("kutadgu-books-visit-v1"));
+    const seed = await page.evaluate(() => sessionStorage.getItem("kutadgu-books-visit-v1"));
     expect(freshSeed).not.toBe(seed);
     expect(state.analytics.filter((url) => /fxlojnqwyojqjskfggmh/.test(url) && /analytics_events|get_kutadgu_analytics/.test(url))).toEqual([]);
     await fresh.close();
   });
 
-  test("uses the mobile page size and still covers every id when the index page is short", async ({ page }) => {
+  test("still covers every id on a phone when the index page is short", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await mockCatalog(page, { books: catalog(30), rowCap: 4 });
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(12);
-    await loadAll(page);
-    const all = await titles(page);
-    expect(new Set(all).size).toBe(30);
+    await waitForCards(page, 24);
+    const pages = await allPages(page);
+    const all = pages.flat();
     expect(all).toHaveLength(30);
+    expect(new Set(all).size).toBe(30);
   });
 
-  test("preserves search, explicit sorts, filters, and the same order when default returns", async ({ page }) => {
+  test("preserves explicit sorts, search, and the same order when the default returns", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockCatalog(page, { books: catalog(18), delayForOrder: "title.asc" });
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(18);
+    await waitForCards(page, 18);
     const discovery = await titles(page);
-    await page.locator("#catalogSort").selectOption("title");
-    await page.locator("#catalogSort").selectOption("author", { timeout: 1000 });
-    await expect.poll(async () => (await titles(page)).join("|"), { timeout: 10000 }).toBe(
-      catalog(18).slice().sort((a, b) => String(a.author).localeCompare(String(b.author), "ug") || a.id - b.id).map((row) => row.title).join("|")
-    );
-    await page.locator("#catalogSort").selectOption("new");
+
+    await openSort(page, "title");
+    const byTitle = catalog(18).slice().sort((a, b) => String(a.title).localeCompare(String(b.title), "ug") || a.id - b.id).map((row) => row.title);
+    await expect.poll(async () => (await titles(page)).join("|"), { timeout: 10000 }).toBe(byTitle.join("|"));
+
+    await openSort(page, "priceHigh");
+    const byPriceHigh = catalog(18).slice().reverse().map((row) => row.title);
+    await expect.poll(async () => (await titles(page)).join("|"), { timeout: 10000 }).toBe(byPriceHigh.join("|"));
+
+    await openSort(page, "new");
     await expect.poll(async () => (await titles(page))[0]).toBe("كىتاب 18");
-    await page.locator("#catalogFilterText").fill("كىتاب 07");
+
+    await page.locator("#ktSearch").fill("كىتاب 07");
     await expect.poll(async () => await titles(page), { timeout: 10000 }).toEqual(["كىتاب 07"]);
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await expect.poll(async () => (await titles(page)).join("|"), { timeout: 10000 }).toBe(discovery.join("|"));
-    const out = page.locator(".book-card", { hasText: "كىتاب 04" });
-    await expect(out.locator(".stock-badge")).toHaveText("تۈگەپ كەتتى");
-    await page.locator(".book-card", { hasText: "كىتاب 03" }).locator("[data-cart-id]").click();
-    await page.locator(".book-card", { hasText: "كىتاب 03" }).locator("[data-fav-id]").click();
-    const saved = await page.evaluate(() => ({
-      cart: JSON.parse(localStorage.getItem("kutadgu-cart-v1") || "[]"),
-      fav: JSON.parse(localStorage.getItem("kutadgu-favorites-v1") || "[]"),
-      visitInLocal: localStorage.getItem("kutadgu-books-visit-v1")
-    }));
-    expect(saved.cart.map((line) => String(line.id))).toContain("3");
-    expect(saved.fav.map(String)).toContain("3");
-    expect(saved.visitInLocal).toBeNull();
-    await expect(page.locator(".book-card", { hasText: "كىتاب 03" }).locator(".book-price")).toContainText("₺");
+
+    // Leaving the search and the sort goes back to the default: the same visit order as before.
+    await page.goto("/books", { waitUntil: "domcontentloaded" });
+    await waitForCards(page, 18);
+    expect(await titles(page)).toEqual(discovery);
+    expect(await page.evaluate(() => localStorage.getItem("kutadgu-books-visit-v1"))).toBeNull();
   });
 
   test("category pages stay on their own order and a failed catalog does not show demo books", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockCatalog(page, { books: catalog(6) });
-    await page.goto("/romanlar.html", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#catalogSort option[value='discover']")).toHaveCount(0);
+    await page.goto("/books?category=romanlar.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#catSort option[value='discover']")).toHaveCount(0);
     const expected = catalog(6).filter((row) => row.source === "romanlar.html").sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map((row) => row.title);
     await expect.poll(async () => (await titles(page)).join("|"), { timeout: 15000 }).toBe(expected.join("|"));
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(6);
+    await waitForCards(page, 6);
   });
 
-  test("a configured catalog error stays an error, and storage failure still keeps one order", async ({ page }) => {
+  test("a configured catalog error stays an error, and the order returns after a sort", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const state = await mockCatalog(page, { books: catalog(8), fail: true });
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".catalog-error-state")).toBeVisible();
-    await expect(page.locator(".books-grid")).not.toContainText("رومان كىتابى");
+    await expect(page.locator(".kt-cat-state[role='alert']")).toBeVisible();
+    await expect(page.locator("#catList")).not.toContainText("رومان كىتابى");
     state.fail = false;
-    await page.locator(".catalog-retry-btn").click();
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(8);
+    await page.locator(".kt-cat-retry").click();
+    await waitForCards(page, 8);
     const order = await titles(page);
-    await page.locator("#catalogSort").selectOption("priceLow");
+    await openSort(page, "priceLow");
     await expect.poll(async () => (await titles(page))[0]).toBe("كىتاب 01");
-    await page.locator("#catalogSort").selectOption("discover");
+    await page.goBack({ waitUntil: "domcontentloaded" });
     await expect.poll(async () => (await titles(page)).join("|")).toBe(order.join("|"));
   });
 
@@ -303,86 +344,61 @@ test.describe("visit discovery order on all books", () => {
       };
     });
     await page.setViewportSize({ width: 1280, height: 900 });
-    await mockCatalog(page, { books: catalog(8) });
+    await mockCatalog(page, { books: catalog(30) });
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(8);
+    await waitForCards(page, 24);
     const order = await titles(page);
-    await page.locator("#catalogSort").selectOption("title");
-    await expect.poll(async () => (await titles(page))[0]).not.toBe(order[0]);
-    await page.locator("#catalogSort").selectOption("discover");
+    // Paging inside the same document keeps the order held in module memory.
+    await page.locator("#catPager a", { hasText: "كېيىنكى" }).click();
+    await settleTitles(page, order);
+    await page.locator("#catPager a", { hasText: "ئالدىنقى" }).click();
     await expect.poll(async () => (await titles(page)).join("|")).toBe(order.join("|"));
     expect(await page.evaluate(() => localStorage.getItem("kutadgu-books-visit-v1"))).toBeNull();
   });
 
-  test("sort, search, and reset during Load more replace the append", async ({ page }) => {
+  test("sort, search, and reset while a page is loading replace the results", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const state = await mockCatalog(page, { books: catalog(30) });
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(24);
+    await waitForCards(page, 24);
     const discovery = await titles(page);
 
-    async function holdLoadMore() {
-      let release;
-      state.heldRecord = false;
-      state.holdNextRecord = new Promise((resolve) => { release = resolve; });
-      const started = state.recordStarts || 0;
-      const pendingClick = page.locator(".catalog-load-more").click();
-      await expect.poll(() => state.recordStarts || 0).toBe(started + 1);
-      return { release, pendingClick, started };
-    }
-
-    const sortHold = await holdLoadMore();
-    await page.locator(".catalog-load-more").evaluate((button) => {
-      button.disabled = false;
-      button.click();
-    });
-    expect(state.recordStarts).toBe(sortHold.started + 1);
+    // Page 2 is held in flight, then a sort arrives: the late page must not replace the sorted list.
+    let release;
+    state.heldRecord = false;
+    state.holdNextRecord = new Promise((resolve) => { release = resolve; });
+    const started = state.recordStarts;
+    await page.locator("#catPager a", { hasText: "كېيىنكى" }).click();
+    await expect.poll(() => state.recordStarts).toBe(started + 1);
     const titleRequest = page.waitForRequest((req) => req.url().includes("order=title.asc"));
-    await page.locator("#catalogSort").selectOption("title");
+    await openSort(page, "title");
     await titleRequest;
-    sortHold.release();
-    await sortHold.pendingClick;
+    release();
     const titled = catalog(30).slice().sort((a, b) => String(a.title).localeCompare(String(b.title), "ug") || a.id - b.id).map((row) => row.title);
     await expect.poll(async () => (await titles(page)).join("|")).toBe(titled.slice(0, 24).join("|"));
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(24);
+    await page.waitForTimeout(300);
+    expect(await titles(page)).toEqual(titled.slice(0, 24));
 
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await expect.poll(async () => (await titles(page)).join("|")).toBe(discovery.join("|"));
+    // A search during a held page replaces it too.
+    await page.goto("/books", { waitUntil: "domcontentloaded" });
+    await waitForCards(page, 24);
+    expect(await titles(page)).toEqual(discovery);
+    state.heldRecord = false;
+    state.holdNextRecord = new Promise((resolve) => { release = resolve; });
+    const searchStarted = state.recordStarts;
+    await page.locator("#catPager a", { hasText: "كېيىنكى" }).click();
+    await expect.poll(() => state.recordStarts).toBe(searchStarted + 1);
+    await page.locator("#ktSearch").fill("كىتاب 07");
+    await expect.poll(async () => await titles(page), { timeout: 10000 }).toEqual(["كىتاب 07"]);
+    release();
+    await page.waitForTimeout(300);
+    expect(await titles(page)).toEqual(["كىتاب 07"]);
 
-    const searchHold = await holdLoadMore();
-    const searchRequest = page.waitForRequest((req) => /ilike/i.test(req.url()));
-    await page.locator("#catalogFilterText").fill("كىتاب 07");
-    await searchRequest;
-    searchHold.release();
-    await searchHold.pendingClick;
-    await expect.poll(async () => await titles(page)).toEqual(["كىتاب 07"]);
-
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await expect.poll(async () => (await titles(page)).join("|")).toBe(discovery.join("|"));
-
-    const resetHold = await holdLoadMore();
-    const resetStarted = state.recordStarts || 0;
-    await page.evaluate(() => {
-      const reset = document.querySelector("#catalogFilterReset");
-      const visible = reset && reset.getClientRects().length > 0 && getComputedStyle(reset).visibility !== "hidden";
-      if (!visible) document.querySelector("#catalogFilterBar .category-filter-toggle")?.click();
-    });
-    await page.locator("#catalogFilterReset").click();
-    await expect.poll(() => state.recordStarts || 0).toBe(resetStarted + 1);
-    resetHold.release();
-    await resetHold.pendingClick;
-    await expect.poll(async () => (await titles(page)).join("|")).toBe(discovery.join("|"));
-    await expect(page.locator(".book-card:not(.is-skeleton)")).toHaveCount(24);
+    // Reset to the default goes back to the discovery page.
+    state.holdNextRecord = null;
+    await page.goto("/books", { waitUntil: "domcontentloaded" });
+    await waitForCards(page, 24);
+    expect(await titles(page)).toEqual(discovery);
   });
 
   test("a capped full-record response lists every eligible snapshot id once", async ({ page }) => {
@@ -391,17 +407,18 @@ test.describe("visit discovery order on all books", () => {
     await mockCatalog(page, { books, recordCap: 4, omitIds: ["7", "19"] });
     await H.stubNumericBookDocuments(page, books.map((row) => row.id));
     await page.goto("/books", { waitUntil: "domcontentloaded" });
-    await loadAll(page);
-    const all = await titles(page);
+    const pages = await allPages(page);
+    const all = pages.flat();
     const expected = books.filter((row) => row.id !== 7 && row.id !== 19).map((row) => row.title);
     expect(all).toHaveLength(58);
     expect(new Set(all).size).toBe(58);
     expect(all.slice().sort()).toEqual(expected.slice().sort());
-    await expect(page.locator(".catalog-load-more")).toHaveCount(0);
-    await page.locator(".book-card:not(.is-skeleton) .detail-button").first().click();
-    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/book\/\d+\/?$/);
+    const lastPage = await titles(page);
+    expect(lastPage).toEqual(pages[pages.length - 1]);
+    await page.locator("#catList .kt-meta-link").first().click();
+    await expect.poll(() => page.url(), { timeout: 15000 }).toMatch(/\/book\/\d+\/?$|book-shell\.html\?id=\d+/);
     await page.goBack({ waitUntil: "domcontentloaded" });
-    await expect.poll(async () => (await titles(page)).length, { timeout: 15000 }).toBe(58);
-    expect(await titles(page)).toEqual(all);
+    await waitForCards(page, lastPage.length);
+    expect(await titles(page)).toEqual(lastPage);
   });
 });

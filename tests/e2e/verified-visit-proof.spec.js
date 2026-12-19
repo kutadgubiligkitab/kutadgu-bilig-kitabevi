@@ -17,10 +17,10 @@ function exercisePage(disabled) {
     ? "<script>window.KUTADGU_APP_CONFIG={featureFlags:{analyticsHooks:false}};</script>"
     : "";
   const root = disabled ? "<html lang=\"ug\" dir=\"rtl\">" : "<html lang=\"ug\" dir=\"rtl\" data-kutadgu-visit-exercise>";
-  return "<!DOCTYPE html>" + root + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><link rel=\"stylesheet\" href=\"/theme.css\"><link rel=\"stylesheet\" href=\"/mobile.css\">" + config + "</head><body>"
+  return "<!DOCTYPE html>" + root + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><link rel=\"stylesheet\" href=\"/theme.css\"><link rel=\"stylesheet\" href=\"/kt-home.css\">" + config + "</head><body>"
     + "<header><a id=\"home-link\" href=\"/\">قۇتادغۇبىلىك كىتابخانىسى</a></header>"
     + "<main id=\"browsing\" style=\"min-height:240px\">ok</main>"
-    + "<nav class=\"mobile-bottom-nav\" aria-label=\"تېلېفون تېز يول باشلاش\">"
+    + "<nav class=\"kt-bottom-nav\" aria-label=\"ھەرىكەت بالدۇرى\">"
     + "<a href=\"/cart.html\"><span>سېۋەت</span></a>"
     + "<a href=\"/favorites.html\"><span>ياقتۇرغانلىرىم</span></a>"
     + "<a href=\"/account.html\"><span>كىرىش / ئەزا</span></a>"
@@ -87,7 +87,7 @@ function jsonResult(body, status) {
 async function layoutFacts(page) {
   return page.evaluate(() => {
     const panel = document.getElementById("kutadgu-visit-check");
-    const nav = document.querySelector(".mobile-bottom-nav");
+    const nav = document.querySelector(".kt-bottom-nav");
     const home = document.querySelector("#home-link");
     const slot = panel && panel.querySelector("[data-turnstile]");
     const panelStyle = panel ? getComputedStyle(panel) : null;
@@ -114,7 +114,7 @@ async function layoutFacts(page) {
       overlap,
       navShown,
       homeIsLink: !!(homeHit && homeHit.closest && homeHit.closest("#home-link")),
-      navIsLink: !navShown || !!(navHit && navHit.closest && navHit.closest(".mobile-bottom-nav")),
+      navIsLink: !navShown || !!(navHit && navHit.closest && navHit.closest(".kt-bottom-nav")),
       scrollGap: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       activeId: document.activeElement && document.activeElement.id,
       retryFocused: document.activeElement === (panel && panel.querySelector("[data-visit-retry]")),
@@ -436,7 +436,7 @@ test("mocked duplicate callbacks submit one proof and do not count a rejection",
   });
   await page.route("**/api/visit-proof", async (route) => {
     proofs.push(route.request().postDataJSON().token);
-    await gate;
+    await Promise.race([gate, new Promise((r) => setTimeout(r, 20000))]);
     return route.fulfill(jsonResult({ ok: true, counted: false, reason: "proof_accepted" }));
   });
   await page.route("**/api/visit-config", (route) => route.fulfill(jsonResult({ configured: true, siteKey: "mocked-site-key", action: "visit" })));

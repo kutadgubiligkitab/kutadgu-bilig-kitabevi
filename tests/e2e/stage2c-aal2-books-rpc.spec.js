@@ -10,7 +10,7 @@ test.describe("stage 2C AAL2 books/RPC storefront/admin/auth smoke", () => {
   test("storefront homepage still loads", async ({ page }) => {
     await page.goto("/index.html", { waitUntil: "domcontentloaded" });
     await expect(page.locator("body")).toBeVisible();
-    await expect(page.locator("#searchInput")).toBeVisible();
+    await expect(page.locator("#ktSearch")).toBeVisible();
   });
 
   test("Admin MFA gate markup still exists between login and dashboard", async ({ page }) => {

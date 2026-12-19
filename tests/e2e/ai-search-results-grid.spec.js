@@ -45,7 +45,7 @@ async function mockAiSearch(page, results, hits) {
 }
 
 async function runAiSearch(page, query) {
-  await page.locator("#searchInput").fill(query || QUERY);
+  await page.locator("#ktSearch").fill(query || QUERY);
   await page.locator("#aiSearchButton").click();
   await expect(page.locator("#aiSearchResults .ai-search-item").first()).toBeVisible({ timeout: 15_000 });
 }
@@ -125,15 +125,12 @@ test.describe("AI Search results grid and show more", () => {
     await mockAiSearch(page, Array.from({ length: 8 }, (_, i) => bookRow(i + 1)));
     await H.openFresh(page, "/");
     await H.waitForShop(page);
-    await page.locator("#searchInput").fill(QUERY);
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults")).toContainText(/0 دانە كىتاب تېپىلدى|نەتىجە تېپىلمىدى/);
+    // Redesign: no on-page normal results box; the AI grid must stay stable and clear on edit.
+    await page.locator("#ktSearch").fill(QUERY);
     await page.locator("#aiSearchButton").click();
     await expect(page.locator("#aiSearchResults .ai-search-item").first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator("#searchResults")).toBeHidden();
-    await page.locator("#searchInput").fill("zzz-no-such-book-999");
+    await page.locator("#ktSearch").fill("zzz-no-such-book-999");
     await expect(page.locator("#aiSearchResults")).toBeHidden();
-    await expect(page.locator("#searchResults")).not.toBeHidden();
   });
 
   test("F failed covers still use the neutral placeholder, never the sample image", async ({ page }) => {
@@ -187,7 +184,8 @@ test.describe("AI Search results grid and show more", () => {
     expect(String(metrics.columns).split(" ").filter(Boolean).length).toBe(1);
     expect(metrics.overflowX).toBeLessThanOrEqual(1);
     expect(metrics.itemWidth).toBeLessThanOrEqual(metrics.viewport);
-    expect(metrics.objectFit).toBe("contain");
+    // Redesign rule: every cover uses the uniform frame with object-fit: cover (was contain in the legacy card).
+    expect(metrics.objectFit).toBe("cover");
     expect(metrics.titleOverflow).toBeLessThanOrEqual(1);
   });
 });

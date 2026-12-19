@@ -71,11 +71,13 @@ test.describe("Stage Admin 1M shop hours", () => {
     await H.installReadSafeNetwork(page);
     H.allowLiveCatalogReads(page);
     await H.openFresh(page, "/");
+    await page.goto("/about.html", { waitUntil: "domcontentloaded" });
     const hours = page.locator(CONTACT_HOURS).first();
     await expect(hours).toContainText("دۈشەنبە–شەنبە", { timeout: 20000 });
     await expect(hours).toContainText("08:30–20:00");
     await expect(hours).toContainText("يەكشەنبە");
     await expect(hours).toContainText("10:30–18:00");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     expect(await jsonLdHours(page)).toEqual(["Mo-Sa 08:30-20:00", "Su 10:30-18:00"]);
   });
 
@@ -83,10 +85,11 @@ test.describe("Stage Admin 1M shop hours", () => {
     await H.installReadSafeNetwork(page);
     H.allowLiveCatalogReads(page);
     await mockHoursGet(page, LIVE);
-    await H.openFresh(page, "/");
+    await page.goto("/about.html", { waitUntil: "domcontentloaded" });
     const hours = page.locator(CONTACT_HOURS).first();
     await expect(hours).toContainText("09:15–19:45", { timeout: 20000 });
     await expect(hours).toContainText("12:00–16:30");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect.poll(async () => jsonLdHours(page), { timeout: 20000 }).toEqual(["Mo-Sa 09:15-19:45", "Su 12:00-16:30"]);
   });
 

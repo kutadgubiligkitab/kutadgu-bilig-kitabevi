@@ -11,7 +11,7 @@ async function startEmptyOnBook(page) {
 
 async function addBookOnce(page) {
   const book = await startEmptyOnBook(page);
-  await page.locator(".detail-main-cart").click();
+  await page.locator("#ktAddCart").click();
   await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
   return book;
 }
@@ -61,7 +61,7 @@ test.describe("order prepared semantics", () => {
     await expect(page.locator("#orderPreviewWrap")).toBeVisible();
     await expect(page.locator("#orderPreview")).toContainText(book.title);
     const previewText = await page.locator("#orderPreview").innerText();
-    const orderNoMatch = previewText.match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/);
+    const orderNoMatch = previewText.replace(/[\u2066-\u2069]/g, "").match(/زاكاز نومۇرى:\s*(KB-\d{6}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})/);
     expect(orderNoMatch).toBeTruthy();
     const preparedOrderNo = orderNoMatch[1];
     await page.locator("#prepareOrder").click();
@@ -89,7 +89,7 @@ test.describe("order prepared semantics", () => {
     await expect.poll(() => opened.length).toBeGreaterThan(1);
     expect(opened[0]).toBe("about:blank");
     expect(opened[1]).toMatch(/^https:\/\/wa\.me\/905368999888\?text=/);
-    const waText = decodeURIComponent(opened[1].split("text=")[1] || "");
+    const waText = decodeURIComponent(opened[1].split("text=")[1] || "").replace(/[\u2066-\u2069]/g, "");
     expect(waText).toContain(`زاكاز نومۇرى: ${preparedOrderNo}`);
   });
 

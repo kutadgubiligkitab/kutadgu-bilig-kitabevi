@@ -64,37 +64,37 @@
       {
         id:"literature",
         label:"ئەدەبىيات",
-        icon:"📖",
+        icon:"",
         categories:["رومانلار","تارىخىي رومانلار","شېئىرلار","ھېكايىلەر","داستانلار","دۇنيا ئەدەبىياتى","ئەدەبىيات رومانلىرى","ئۇيغۇر ئەدەبىياتى"]
       },
       {
         id:"history",
         label:"تارىخ",
-        icon:"🏛️",
+        icon:"",
         categories:["تارىخىي رومانلار","ئۇيغۇر ئەدەبىياتى"]
       },
       {
         id:"religion",
         label:"دىنىي",
-        icon:"🕌",
+        icon:"",
         categories:["دىنىي كىتابلار"]
       },
       {
         id:"children",
         label:"بالىلار",
-        icon:"🧒",
+        icon:"",
         categories:["بالىلار كىتابلىرى"]
       },
       {
         id:"parenting",
         label:"پەرزەنت تەربىيەسى",
-        icon:"🏡",
+        icon:"",
         categories:["پەرزەنت تەربىيەسى"]
       },
       {
         id:"textbooks",
         label:"دەرسلىك",
-        icon:"📘",
+        icon:"",
         categories:["دەرسلىك"]
       }
     ]

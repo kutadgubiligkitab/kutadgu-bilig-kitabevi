@@ -1,0 +1,2 @@
+// Theme applied before first paint (same code as the former inline head script).
+(function(){try{var m=localStorage.getItem('kutadgu-theme');if(m!=='day'&&m!=='night'){m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'night':'day';}document.documentElement.setAttribute('data-theme',m);var c=m==='night'?'#1B1714':'#F6F2E9';var t=document.querySelector('meta[name="theme-color"]');if(!t){t=document.createElement('meta');t.name='theme-color';document.head.appendChild(t);}t.content=c;}catch(e){}})();
