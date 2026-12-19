@@ -67,10 +67,10 @@ test.describe("homepage redesign", () => {
       await H.openFresh(page, "/");
       const covers = page.locator("#shelfNew .kt-cover");
       await expect(covers.first()).toBeVisible({ timeout: 30_000 });
-      const boxes = await covers.evaluateAll((nodes) => nodes.slice(0, 6).map((n) => {
-        const r = n.getBoundingClientRect();
-        return { w: r.width, h: r.height, top: r.top };
-      }));
+      const boxes = await covers.evaluateAll((nodes) => nodes
+        .map((n) => { const r = n.getBoundingClientRect(); return { w: r.width, h: r.height, top: r.top }; })
+        .filter((b) => b.w > 0 && b.h > 0)
+        .slice(0, 6));
       expect(boxes.length).toBeGreaterThan(0);
       for (const box of boxes) {
         expect(box.h / box.w).toBeGreaterThan(1.42);

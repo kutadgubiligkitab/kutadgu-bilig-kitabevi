@@ -372,7 +372,8 @@ test.describe("homepage stock states on shelves", () => {
     await expect(page.locator('[data-shelf-cart="91002"]').first()).toBeEnabled();
     await expect(page.locator('[data-shelf-cart="91003"]')).toHaveCount(0);
     await expect(page.locator(".is-stock-low").first()).toBeAttached();
-    await expect(page.locator(".is-stock-out")).toHaveCount(0);
-    await expect(page.locator("#shelfRecommended")).not.toContainText("تۈگىگەن رومان");
+    await expect(page.locator(".is-stock-out").first()).toBeAttached();
+    await expect(page.locator(".kt-shelf-stock--low").first()).toContainText("ئاز قالدى");
+    await expect(page.locator(".kt-shelf-stock--out").first()).toContainText("تۈگەپ كەتتى");
   });
 });

@@ -118,11 +118,28 @@
     if (!api || typeof api.find !== "function" || typeof api.stockInfo !== "function") return;
     ids.forEach(function (id) {
       var book = api.find(id);
+      var info = book ? api.stockInfo(book) : null;
+      if (info && (info.key === "low" || info.key === "out")) markCover(api, id, book, info);
       var canBuy = !!(book && api.stockInfo(book).canBuy);
       if (canBuy || api.cartHas(id)) return;
       document.querySelectorAll("[data-shelf-cart=\"" + id + "\"]").forEach(function (btn) {
         btn.remove();
       });
+    });
+  }
+
+  /* Low and sold-out books carry a small state label on their cover (the old homepage showed it too). */
+  function markCover(api, id, book, info) {
+    document.querySelectorAll(COVER_SELECTOR).forEach(function (link) {
+      if (idFromHref(link.getAttribute("href")) !== String(id)) return;
+      if (typeof api.applyCoverStockState === "function") api.applyCoverStockState(link, book);
+      var frame = link.parentNode;
+      if (!frame || !frame.classList || !frame.classList.contains("kt-shelf-frame")) return;
+      if (frame.querySelector(".kt-shelf-stock")) return;
+      var tag = document.createElement("span");
+      tag.className = "kt-shelf-stock kt-shelf-stock--" + info.key;
+      tag.textContent = info.label;
+      frame.appendChild(tag);
     });
   }
 
