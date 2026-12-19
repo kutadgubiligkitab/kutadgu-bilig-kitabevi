@@ -33,13 +33,12 @@ html[data-theme="night"] .kt-tote-body {
   height: 100%;
 }
 
-/* Stacking inside the bag, bottom to top: the book's slot below the back layer, or between the layers
-   once it has entered (0, 1, 2, 3; set by kt-tote.js). */
+/* Stacking inside the bag, bottom to top: back layer (1), the book's slot (2), front layer (3). */
 .kt-tote-back { z-index: 1; }
 .kt-tote-front { z-index: 3; }
 
-/* The book's slot: under the back layer while it approaches, above it and clipped to the opening
-   once it has entered (kt-tote.js sets the stacking and the clip). */
+/* The book's slot: between the back layer and the front layer. kt-tote.js clips it to the opening's
+   sides and above the bag's base while it goes down. */
 .kt-tote-slot {
   position: absolute;
   inset: 0;

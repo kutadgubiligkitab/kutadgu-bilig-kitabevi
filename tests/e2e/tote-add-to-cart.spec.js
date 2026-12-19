@@ -103,32 +103,92 @@ test.describe("add-to-cart tote", () => {
   });
 });
 
+/* Measured on the bag images (489 x 720), the same values kt-tote.js uses. */
+const HANDLE_LEFT = 161.9 / 489;
+const HANDLE_RIGHT = 347.4 / 489;
+const RIM = [[0, 271], [210, 272], [300, 270], [345, 264], [440, 252], [489, 250]];
+
 test.describe("add-to-cart tote landing", () => {
-  test("the book ends fully inside the bag: layer order, no part above the front rim, no backdrop", async ({ page }) => {
+  test("the book comes down upright between the handles, behind the front rim, and ends fully hidden", async ({ page }) => {
     await mockCatalog(page);
     await openCatalog(page);
     await cartButton(page, 201).click({ force: true });
     await expect(page.locator(".kt-tote")).toBeAttached({ timeout: 10_000 });
 
-    /* Wait for the drop to finish (the book is in the bag), then read the layers before the bag leaves. */
-    const landed = await page.evaluate(() => new Promise((resolve, reject) => {
+    /* During the descent: freeze it at 30% and read the book against the bag. */
+    const descent = await page.evaluate(({ RIM }) => new Promise((resolve, reject) => {
+      const rimAt = (fx) => {
+        const x = Math.max(0, Math.min(489, fx * 489));
+        for (let i = 1; i < RIM.length; i++) {
+          const [ax, ay] = RIM[i - 1]; const [bx, by] = RIM[i];
+          if (x <= bx) return (ay + (by - ay) * (x - ax) / (bx - ax)) / 720;
+        }
+        return RIM[RIM.length - 1][1] / 720;
+      };
       const t0 = Date.now();
       (function poll() {
         const drop = document.getAnimations().find((a) => a.effect && a.effect.target && a.effect.target.classList
-          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 150 && a.playState === "finished");
+          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 320);
         if (drop) {
-          const body = document.querySelector(".kt-tote-body");
-          const front = document.querySelector(".kt-tote-front-img").getBoundingClientRect();
+          drop.pause();
+          drop.currentTime = 96;
+          const bag = document.querySelector(".kt-tote-front-img").getBoundingClientRect();
           const cover = document.querySelector(".kt-tote-cover").getBoundingClientRect();
+          const body = document.querySelector(".kt-tote-body");
           const slot = document.querySelector(".kt-tote-slot");
-          return resolve({
+          const rimY = bag.top + bag.height * Math.min(rimAt((cover.left - bag.left) / bag.width), rimAt((cover.right - bag.left) / bag.width));
+          const out = {
+            bagLeft: bag.left, bagWidth: bag.width, bagTop: bag.top,
+            coverLeft: cover.left, coverRight: cover.right, coverTop: cover.top, coverBottom: cover.bottom,
+            rimY,
             order: Array.from(body.children).map((n) => n.className),
             z: Array.from(body.children).map((n) => getComputedStyle(n).zIndex),
-            frontTop: front.top,
-            seam: front.top + front.height * 0.4035,
-            coverTop: cover.top,
-            coverBottom: cover.bottom,
             clip: getComputedStyle(slot).clipPath,
+            transform: getComputedStyle(document.querySelector(".kt-tote-cover")).transform
+          };
+          drop.play();
+          return resolve(out);
+        }
+        if (Date.now() - t0 > 8000) return reject(new Error("the descent never started"));
+        setTimeout(poll, 2);
+      })();
+    }), { RIM });
+
+    /* Layer order inside one container: back layer, the book's slot, front layer, with rising z-index. */
+    expect(descent.order.map((c) => c.split(" ")[0])).toEqual(["kt-tote-back", "kt-tote-slot", "kt-tote-front"]);
+    expect(descent.z).toEqual(["1", "2", "3"]);
+    /* The book is visible above the front rim while it comes down: no top clip. */
+    expect(descent.coverTop).toBeLessThan(descent.rimY - 5);
+    expect(descent.clip).toContain("-3000px");
+    /* Its left and right edges stay between the front handle's attachment points. */
+    expect(descent.coverLeft).toBeGreaterThanOrEqual(descent.bagLeft + descent.bagWidth * HANDLE_LEFT);
+    expect(descent.coverRight).toBeLessThanOrEqual(descent.bagLeft + descent.bagWidth * HANDLE_RIGHT);
+    /* Upright: at most 4 degrees. */
+    const m = descent.transform.match(/matrix\(([^,]+), ([^,]+)/);
+    const deg = Math.abs(Math.atan2(Number(m[2]), Number(m[1])) * 180 / Math.PI);
+    expect(deg).toBeLessThanOrEqual(4);
+
+    /* The end of the descent: the book is fully hidden behind the front rim. */
+    const landed = await page.evaluate(({ RIM }) => new Promise((resolve, reject) => {
+      const rimAt = (fx) => {
+        const x = Math.max(0, Math.min(489, fx * 489));
+        for (let i = 1; i < RIM.length; i++) {
+          const [ax, ay] = RIM[i - 1]; const [bx, by] = RIM[i];
+          if (x <= bx) return (ay + (by - ay) * (x - ax) / (bx - ax)) / 720;
+        }
+        return RIM[RIM.length - 1][1] / 720;
+      };
+      const t0 = Date.now();
+      (function poll() {
+        const drop = document.getAnimations().find((a) => a.effect && a.effect.target && a.effect.target.classList
+          && a.effect.target.classList.contains("kt-tote-cover") && a.effect.getTiming().duration === 320 && a.playState === "finished");
+        if (drop) {
+          const bag = document.querySelector(".kt-tote-front-img").getBoundingClientRect();
+          const cover = document.querySelector(".kt-tote-cover").getBoundingClientRect();
+          const rimLow = Math.max(rimAt((cover.left - bag.left) / bag.width), rimAt((cover.right - bag.left) / bag.width));
+          return resolve({
+            coverTop: cover.top,
+            rimY: bag.top + bag.height * rimLow,
             scrims: document.querySelectorAll(".kt-tote-scrim").length,
             rootPointer: getComputedStyle(document.querySelector(".kt-tote")).pointerEvents
           });
@@ -136,22 +196,13 @@ test.describe("add-to-cart tote landing", () => {
         if (Date.now() - t0 > 8000) return reject(new Error("the drop never finished"));
         setTimeout(poll, 5);
       })();
-    }));
-
-    /* Layer order inside one container: back layer, the book's slot, front layer, with rising z-index. */
-    expect(landed.order.map((c) => c.split(" ")[0])).toEqual(["kt-tote-back", "kt-tote-slot", "kt-tote-front"]);
-    expect(landed.z).toEqual(["1", "2", "3"]);
-    /* The book ends fully hidden: its top edge is below the front rim, so nothing shows above it. */
-    expect(landed.coverTop).toBeGreaterThanOrEqual(landed.seam);
-    expect(landed.coverTop).toBeGreaterThan(landed.frontTop);
-    /* The book is clipped to the opening. */
-    expect(landed.clip).toContain("inset(");
+    }), { RIM });
+    expect(landed.coverTop).toBeGreaterThanOrEqual(landed.rimY);
     /* No backdrop, and nothing is blocked. */
     expect(landed.scrims).toBe(0);
     expect(landed.rootPointer).toBe("none");
 
     await expect(page.locator(".kt-tote")).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.locator(".kt-tote-scrim")).toHaveCount(0);
   });
 });
 
