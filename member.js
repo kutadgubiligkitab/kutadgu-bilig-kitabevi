@@ -127,7 +127,7 @@ function loadSdk(){
 }
 function accountButton(){
   if(document.body?.dataset.accountPage==="true")return null;
-  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account");
+  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account, header.kt-header a[href='/account.html']");
   if(headerLink){
     headerLink.classList.add("member-account-button","kutadgu-header-account");
     headerLink.setAttribute("href","/account.html");
