@@ -60,7 +60,13 @@ test.describe("book detail Google entry navigation", () => {
     await H.waitForDetailTitle(page, book.title);
     expect(new URL(page.url()).pathname).toBe(`/book/${book.id}`);
     await page.locator("#ktAddCart").click();
-    await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+    try {
+      await expect.poll(async () => H.badgeCount(page)).toBeGreaterThan(0);
+    } catch (err) {
+      /* Report what the page told the visitor, not only the badge count. */
+      const said = await page.locator("#ktCartMsg").textContent().catch(() => "");
+      throw new Error(`[e2e] add-to-cart did not update the badge. Page cart message: ${JSON.stringify(String(said || "").trim())}. ${err.message}`);
+    }
     const stored = await H.readCart(page);
     expect(stored.some((row) => String(row.id) === String(book.id))).toBe(true);
 
@@ -190,7 +196,8 @@ test.describe("book detail Google entry related books", () => {
     let categoryQueries = 0;
     await page.route("**/rest/v1/books**", async (route) => {
       const url = route.request().url();
-      if (url.includes("category=eq.")) categoryQueries += 1;
+      /* The redesigned related shelf queries by source (its category page), so count either filter. */
+      if (url.includes("category=eq.") || url.includes("source=eq.")) categoryQueries += 1;
       return route.fallback();
     });
     await page.goto(`/book/${pair.id}`, { waitUntil: "domcontentloaded" });
