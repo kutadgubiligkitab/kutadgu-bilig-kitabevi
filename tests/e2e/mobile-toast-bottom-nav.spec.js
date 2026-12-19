@@ -30,13 +30,26 @@ test.describe("add-to-cart feedback stays above the bottom nav", () => {
     await expect(message).toContainText("سېۋەتكە قوشۇلدى");
     await expect(message).toBeVisible();
     await expect(page.locator(".kt-bottom-nav")).toBeVisible();
+    /* The message sits in the page flow, so bring it into view first, then check
+       that it is the element a finger would hit at its own position, not the nav. */
+    await message.scrollIntoViewIfNeeded();
     const overlap = await page.evaluate(() => {
-      const msg = document.getElementById("ktCartMsg").getBoundingClientRect();
+      const msgNode = document.getElementById("ktCartMsg");
+      const msg = msgNode.getBoundingClientRect();
       const nav = document.querySelector(".kt-bottom-nav").getBoundingClientRect();
-      return { msgBottom: msg.bottom, navTop: nav.top, msgHeight: msg.height };
+      const hit = document.elementFromPoint(msg.left + msg.width / 2, msg.top + msg.height / 2);
+      return {
+        msgHeight: msg.height,
+        msgTop: msg.top,
+        msgBottom: msg.bottom,
+        navTop: nav.top,
+        hitInMessage: !!hit && (hit === msgNode || msgNode.contains(hit)),
+        hitInNav: !!hit && !!hit.closest(".kt-bottom-nav")
+      };
     });
     expect(overlap.msgHeight).toBeGreaterThan(0);
-    expect(overlap.msgBottom).toBeLessThanOrEqual(overlap.navTop + 1);
+    expect(overlap.hitInNav).toBe(false);
+    expect(overlap.hitInMessage).toBe(true);
   });
 
   test("the same message is visible on a desktop viewport", async ({ page }) => {

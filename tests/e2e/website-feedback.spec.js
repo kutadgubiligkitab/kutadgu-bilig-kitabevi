@@ -61,14 +61,14 @@ test("guests are invited once and the footer link is present", async ({ page }) 
   const statusCount = await page.locator("text=پىكىر يوللاش ئۈچۈن ھېسابىڭىزغا كىرىڭ ياكى يېڭى ئەزا بولۇڭ.").count();
   expect(statusCount).toBe(1);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.locator(".site-footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
+  await expect(page.locator("footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
 });
 
 test("footer link is on the homepage and the account page", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.locator(".site-footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
+  await expect(page.locator("footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
   await page.goto("/account.html", { waitUntil: "domcontentloaded" });
-  await expect(page.locator(".site-footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
+  await expect(page.locator("footer a[href='/feedback']")).toHaveText("پىكىر ۋە تەكلىپ");
 });
 
 test("an eligible member can submit, retry, and keep a newer draft", async ({ page }) => {

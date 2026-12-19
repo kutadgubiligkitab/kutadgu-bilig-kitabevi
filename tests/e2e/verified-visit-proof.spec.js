@@ -17,10 +17,10 @@ function exercisePage(disabled) {
     ? "<script>window.KUTADGU_APP_CONFIG={featureFlags:{analyticsHooks:false}};</script>"
     : "";
   const root = disabled ? "<html lang=\"ug\" dir=\"rtl\">" : "<html lang=\"ug\" dir=\"rtl\" data-kutadgu-visit-exercise>";
-  return "<!DOCTYPE html>" + root + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><link rel=\"stylesheet\" href=\"/theme.css\"><link rel=\"stylesheet\" href=\"/mobile.css\">" + config + "</head><body>"
+  return "<!DOCTYPE html>" + root + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><link rel=\"stylesheet\" href=\"/theme.css\"><link rel=\"stylesheet\" href=\"/kt-home.css\">" + config + "</head><body>"
     + "<header><a id=\"home-link\" href=\"/\">قۇتادغۇبىلىك كىتابخانىسى</a></header>"
     + "<main id=\"browsing\" style=\"min-height:240px\">ok</main>"
-    + "<nav class=\"mobile-bottom-nav\" aria-label=\"تېلېفون تېز يول باشلاش\">"
+    + "<nav class=\"kt-bottom-nav\" aria-label=\"ھەرىكەت بالدۇرى\">"
     + "<a href=\"/cart.html\"><span>سېۋەت</span></a>"
     + "<a href=\"/favorites.html\"><span>ياقتۇرغانلىرىم</span></a>"
     + "<a href=\"/account.html\"><span>كىرىش / ئەزا</span></a>"

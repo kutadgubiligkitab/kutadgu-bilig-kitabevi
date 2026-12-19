@@ -89,7 +89,7 @@ test.describe("order prepared semantics", () => {
     await expect.poll(() => opened.length).toBeGreaterThan(1);
     expect(opened[0]).toBe("about:blank");
     expect(opened[1]).toMatch(/^https:\/\/wa\.me\/905368999888\?text=/);
-    const waText = decodeURIComponent(opened[1].split("text=")[1] || "");
+    const waText = decodeURIComponent(opened[1].split("text=")[1] || "").replace(/[\u2066-\u2069]/g, "");
     expect(waText).toContain(`زاكاز نومۇرى: ${preparedOrderNo}`);
   });
 

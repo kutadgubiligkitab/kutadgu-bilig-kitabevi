@@ -37,9 +37,14 @@ async function mockAdminUsers(page, userId) {
 
 function seedSession(page, userId) {
   return page.addInitScript((id) => {
+    // A real stored session carries expires_at and refresh_token. Without a
+    // future expiry supabase-js drops the key as expired before the guard reads it.
     const payload = JSON.stringify({
       access_token: "test-access-token",
       token_type: "bearer",
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      refresh_token: "test-refresh-token",
       user: { id }
     });
     try {
@@ -68,7 +73,6 @@ test.describe("maintenance mode", () => {
     await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
     await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
     await expect(page.locator("#catList")).toContainText(book.title, { timeout: 45_000 });
-    await expect(page.locator(`.advanced-search-result[data-live-book-id="${book.id}"]`)).toBeVisible();
 
     await page.goto(book.detailPath, { waitUntil: "domcontentloaded" });
     const title = await H.waitForDetailTitle(page, book.title);

@@ -626,7 +626,12 @@
 
     var img = $(".book-cover-box img");
     if (img && isSafeCover(row.image_url)) {
-      img.src = String(row.image_url);
+      /* shop.js owns cover delivery (variant srcset, retry, fallback to the original). */
+      if (window.kutadguShop && typeof window.kutadguShop.assignCoverImage === "function") {
+        window.kutadguShop.assignCoverImage(img, String(row.image_url), { loading: "eager", fetchpriority: "high", bookId: row.id });
+      } else {
+        img.src = String(row.image_url);
+      }
       img.alt = title + " كىتاب مۇقاۋىسى";
       img.hidden = false;
       /* Clicking the cover enlarges it in the lightbox (openGallery shows the cover first). */

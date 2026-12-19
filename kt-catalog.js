@@ -882,6 +882,19 @@
   /* Placeholders never spin forever: after 10 seconds the request is cut and the error message shows. */
   var LOAD_TIMEOUT_MS = 10000;
 
+  /* Search analytics, as main records them: a confirmed result count, and a zero-result event when it is 0. */
+  function recordSearch(query, total) {
+    try {
+      var analytics = window.KutadguAnalytics;
+      if (!analytics || typeof analytics.track !== "function") return;
+      var core = window.KutadguAnalyticsCore;
+      var events = core && typeof core.searchEvents === "function"
+        ? core.searchEvents(query, total)
+        : [{ name: "search", data: { query: String(query).trim().slice(0, 80), results: total == null || !isFinite(Number(total)) ? null : Math.max(0, Number(total)) } }];
+      events.forEach(function (ev) { analytics.track(ev.name, ev.data); });
+    } catch (e) { /* analytics never blocks the catalog */ }
+  }
+
   function load(s, scroll) {
     var seq = ++loadSeq;
     if (controller) controller.abort();
@@ -906,6 +919,7 @@
         if (res.items.length) renderCards(res.items);
         else renderEmpty(s);
         renderPager(s, res);
+        if (s.q) recordSearch(s.q, res.total);
         if (els.status) {
           els.status.textContent = res.total !== null && res.total !== undefined
             ? (res.total ? "جەمئىي " + res.total + " كىتاب تېپىلدى" : "ھېچ كىتاب تېپىلمىدى")

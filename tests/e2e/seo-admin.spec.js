@@ -117,17 +117,21 @@ test.describe("seo + admin", () => {
 
   test("category hub uses clean URL; old .html redirects; numbered stubs stay put", async ({ page, request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
+    /* Category hubs now live in the catalog filter: the clean URL and the legacy .html both redirect there. */
     const clean = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(clean.status()).toBe(200);
-    expect(await clean.text()).toContain("ئۇنىۋېرسال");
+    expect(clean.status()).toBe(301);
+    const cleanTarget = new URL(String(clean.headers().location || ""), origin);
+    expect(cleanTarget.pathname).toBe("/books");
+    expect(cleanTarget.searchParams.get("category")).toBe("universal.html");
 
     const legacy = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
     expect(legacy.status()).toBe(308);
-    const location = String(legacy.headers().location || "");
-    expect(new URL(location, origin).pathname).toBe("/universal");
+    const location = new URL(String(legacy.headers().location || ""), origin);
+    expect(location.pathname).toBe("/books");
+    expect(location.searchParams.get("category")).toBe("universal.html");
 
     const again = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    expect(again.status()).toBe(200);
+    expect(again.status()).toBe(301);
 
     const stub = await request.get(`${origin}/universal-2.html`, { maxRedirects: 0 });
     expect(stub.status()).toBe(200);

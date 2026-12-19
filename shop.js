@@ -7347,6 +7347,10 @@ async function boot(){
     /* Shelf bridge (homepage, catalog): cart and favorite APIs only, no legacy chrome or homepage renderers. */
     await settleBoot(loadRemoteCatalog());
     try{updateBadge()}catch(error){console.warn(error)}
+    /* An add or favorite made while the session is still booting is queued; replay it once the member state settles. */
+    document.addEventListener("kutadgu-member-change",()=>replayPendingShopIntents());
+    document.addEventListener("kutadgu-member-state-synced",()=>replayPendingShopIntents());
+    document.addEventListener("kutadgu:catalog-ready",replayPendingShopIntents);
     /* The homepage gift shelf needs the member system for sign-in state; other bridge pages do not. */
     if(document.getElementById("shelfGifts")){
       /* Only the identity note is needed here; the cart and checkout listeners stay off the bridge. */

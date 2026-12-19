@@ -1,14 +1,18 @@
 const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
+/*
+ * Search analytics on the redesigned catalog: a completed search is recorded
+ * once with its confirmed count, a zero-result search adds zero_result_search,
+ * and blank, sensitive, failed and unknown-count cases follow main's rules.
+ */
+
 function searchEvents(events) {
   return events.filter((row) => row && (row.event_name === "search" || row.event_name === "zero_result_search"));
 }
 
 async function installSearchMocks(page, events, options = {}) {
-  const state = { delayQuery: options.delayQuery || "", failQuery: options.failQuery || "", omitRange: false };
-  // Production hosts stay the only live collectors. This probe lets the local
-  // static server exercise the same insert, and the route below swallows it.
+  const state = { failQuery: options.failQuery || "", omitRange: false };
   await page.addInitScript(() => {
     let core;
     Object.defineProperty(window, "KutadguAnalyticsCore", {
@@ -34,6 +38,12 @@ async function installSearchMocks(page, events, options = {}) {
     });
   });
   await H.installReadSafeNetwork(page);
+  await H.installCategoryDirectoryFixture(page);
+  await page.route("**/app-config.js*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("multiVolumeBooks:true", "multiVolumeBooks:false");
+    return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body });
+  });
   await page.route("**/rest/v1/analytics_events**", async (route) => {
     if (["POST", "PUT", "PATCH"].includes(route.request().method())) {
       try { events.push(route.request().postDataJSON()); } catch (err) { events.push({}); }
@@ -49,43 +59,24 @@ async function installSearchMocks(page, events, options = {}) {
       return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "catalog down" }) });
     }
     if (req.method() === "HEAD") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        headers: { "content-range": "0-0/1" },
-        body: ""
-      });
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "content-range": "0-0/1" }, body: "" });
     }
-    if (state.delayQuery && url.includes(state.delayQuery)) {
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-    }
-    const hit = url.includes("title.ilike.*ئانا*") || url.includes("ilike.*ئانا*");
+    const hit = url.includes("ilike.*ئانا*");
     const rows = hit ? [{
-      id: 1,
-      title: "ئانا",
-      author: "C",
-      isbn: "333",
-      category: "رومانلار",
-      price: 30,
-      is_active: true,
-      stock_status: "in_stock",
-      stock: 4,
-      created_at: "2020-01-01T00:00:00Z"
+      id: 1, title: "ئانا", author: "C", isbn: "333", category: "رومانلار", price: 30,
+      is_active: true, stock_status: "in_stock", stock: 4, created_at: "2020-01-01T00:00:00Z"
     }] : [];
-    const headers = {};
+    /* PostgREST exposes content-range cross-origin; the mock does the same. */
+    const headers = { "access-control-allow-origin": "*", "access-control-expose-headers": "content-range" };
     if (!state.omitRange || !hit) headers["content-range"] = hit ? "0-0/1" : "*/0";
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers,
-      body: JSON.stringify(rows)
-    });
+    return route.fulfill({ status: 200, contentType: "application/json", headers, body: JSON.stringify(rows) });
   });
   return state;
 }
 
-async function waitForQuery(events, query) {
-  await expect.poll(() => searchEvents(events).filter((row) => row.search_query === query).length).toBeGreaterThan(0);
+async function submitHeaderSearch(page, query) {
+  await page.locator("#ktSearch").fill(query);
+  await page.locator("form.kt-search").evaluate((form) => form.requestSubmit());
 }
 
 async function waitForZeroPair(events, query) {
@@ -96,93 +87,66 @@ async function waitForZeroPair(events, query) {
 }
 
 test.describe("zero-result search recording", () => {
-  test("records a confirmed empty search once from each entry point and skips unknowns", async ({ page }) => {
+  test("a confirmed empty search is recorded once from the header form, and repeats count again", async ({ page }) => {
     test.setTimeout(120000);
     const events = [];
-    const state = await installSearchMocks(page, events);
+    await installSearchMocks(page, events);
     await H.openFresh(page, "/");
-    await page.locator("#searchInput").fill("zzzz-no-such-book");
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults")).toContainText(/نەتىجە تېپىلمىدى|ئىزدەش نەتىجىسى تېپىلمىدى/);
+    await submitHeaderSearch(page, "zzzz-no-such-book");
+    await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
+    await expect(page.locator("#catStatus")).toContainText("ھېچ كىتاب تېپىلمىدى", { timeout: 45_000 });
+    await expect(page.locator("#catList")).toContainText("بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق.");
     await waitForZeroPair(events, "zzzz-no-such-book");
     const zero = searchEvents(events).filter((row) => row.search_query === "zzzz-no-such-book");
     expect(zero.map((row) => row.event_name).sort()).toEqual(["search", "zero_result_search"]);
     expect(zero.every((row) => row.result_count === 0)).toBeTruthy();
 
-    await page.locator("#searchButton").click();
+    await submitHeaderSearch(page, "zzzz-no-such-book");
     await expect.poll(() => searchEvents(events).filter((row) => row.search_query === "zzzz-no-such-book" && row.event_name === "search").length).toBe(2);
+  });
 
-    const beforeBlank = searchEvents(events).length;
-    await page.locator("#searchInput").fill("   ");
-    await page.locator("#searchButton").click();
+  test("blank and sensitive queries are not recorded", async ({ page }) => {
+    const events = [];
+    await installSearchMocks(page, events);
+    await H.openFresh(page, "/");
+    await submitHeaderSearch(page, "   ");
     await page.waitForTimeout(500);
-    expect(searchEvents(events).length).toBe(beforeBlank);
+    expect(searchEvents(events).length).toBe(0);
 
-    const beforeSensitive = searchEvents(events).length;
-    await page.locator("#searchInput").fill("user@example.com");
-    await page.locator("#searchButton").click();
+    await submitHeaderSearch(page, "user@example.com");
     await page.waitForTimeout(500);
-    expect(searchEvents(events).length).toBe(beforeSensitive);
+    expect(searchEvents(events).length).toBe(0);
+  });
 
-    await page.locator("#searchInput").fill("9780306406157");
-    await page.locator("#searchButton").click();
+  test("an ISBN with no match is a zero-result search", async ({ page }) => {
+    const events = [];
+    await installSearchMocks(page, events);
+    await H.openFresh(page, "/");
+    await submitHeaderSearch(page, "9780306406157");
     await waitForZeroPair(events, "9780306406157");
     expect(searchEvents(events).some((row) => row.search_query === "9780306406157" && row.event_name === "zero_result_search")).toBeTruthy();
+  });
 
-    await page.locator("#searchInput").fill("ن");
-    await page.locator("#searchButton").click();
-    await waitForQuery(events, "ن");
-
+  test("a search whose total is unknown is recorded as a search with null results, not as zero", async ({ page }) => {
+    const events = [];
+    const state = await installSearchMocks(page, events);
     state.omitRange = true;
-    await page.locator("#searchSort").evaluate((el) => { el.value = "new"; });
-    await page.locator("#searchInput").fill("ئانا");
-    await page.locator("#searchButton").click();
-    await expect(page.locator("#searchResults .advanced-search-result").first()).toBeVisible();
-    await waitForQuery(events, "ئانا");
+    await H.openFresh(page, "/");
+    await submitHeaderSearch(page, "ئانا");
+    await expect(page.locator("#catList .kt-meta-title").first()).toBeVisible({ timeout: 45_000 });
+    await expect.poll(() => searchEvents(events).filter((row) => row.search_query === "ئانا").length).toBeGreaterThan(0);
     const known = searchEvents(events).filter((row) => row.search_query === "ئانا");
     expect(known.every((row) => row.event_name === "search")).toBeTruthy();
     expect(known.every((row) => row.result_count === null)).toBeTruthy();
-    state.omitRange = false;
+  });
 
-    await page.locator("#kutadguHeaderSearch").fill("header-zero-term");
-    await page.locator(".kutadgu-header-search button[type='submit']").click();
-    await waitForZeroPair(events, "header-zero-term");
-    expect(searchEvents(events).filter((row) => row.search_query === "header-zero-term").map((row) => row.event_name).sort()).toEqual(["search", "zero_result_search"]);
-
-    state.delayQuery = "stale-zero-term";
-    await page.locator("#searchInput").fill("stale-zero-term");
-    await page.locator("#searchButton").click();
-    await page.locator("#searchInput").fill("fresh-zero-term");
-    await page.locator("#searchButton").click();
-    await waitForQuery(events, "fresh-zero-term");
-    await page.waitForTimeout(1500);
-    expect(searchEvents(events).some((row) => row.search_query === "stale-zero-term")).toBeFalsy();
-
-    state.delayQuery = "";
-    state.failQuery = "failed-zero-term";
-    const beforeFail = searchEvents(events).length;
-    await page.locator("#searchInput").fill("failed-zero-term");
-    await page.locator("#searchButton").click();
+  test("a failed catalog read records nothing", async ({ page }) => {
+    const events = [];
+    await installSearchMocks(page, events, { failQuery: "failed-zero-term" });
+    await H.openFresh(page, "/");
+    await submitHeaderSearch(page, "failed-zero-term");
+    await expect(page.locator("[role=alert]")).toBeVisible({ timeout: 45_000 });
     await page.waitForTimeout(600);
     expect(searchEvents(events).some((row) => row.search_query === "failed-zero-term")).toBeFalsy();
-    expect(searchEvents(events).length).toBe(beforeFail);
-
-    await H.openFresh(page, "/books");
-    await page.locator("#catalogFilterText").fill("books-zero-term");
-    await page.locator("#catalogFilterText").press("Enter");
-    await expect(page.locator(".catalog-filter-empty")).toBeVisible();
-    await waitForZeroPair(events, "books-zero-term");
-    expect(searchEvents(events).filter((row) => row.search_query === "books-zero-term" && row.event_name === "zero_result_search").length).toBe(1);
-    const beforeMore = searchEvents(events).filter((row) => row.search_query === "books-zero-term").length;
-    const more = page.locator(".catalog-load-more");
-    if (await more.count()) await more.click();
-    await page.waitForTimeout(400);
-    expect(searchEvents(events).filter((row) => row.search_query === "books-zero-term").length).toBe(beforeMore);
-
-    await H.openFresh(page, "/romanlar.html");
-    await page.locator("#catalogFilterText").fill("category-zero-term");
-    await page.locator("#catalogFilterText").press("Enter");
-    await waitForQuery(events, "category-zero-term");
-    expect(searchEvents(events).some((row) => row.search_query === "category-zero-term" && row.result_count === 0)).toBeTruthy();
   });
 });

@@ -3,18 +3,14 @@ const H = require("./helpers");
 
 const NAME = "قۇتادغۇبىلىك كىتابخانىسى";
 
+/* Redesign theme contract: html[data-theme="night"] and the [data-theme-toggle] button (kt-theme.js). */
 async function themeIsDark(page) {
-  return page.locator("body").evaluate((el) => el.classList.contains("dark-mode"));
+  return page.evaluate(() => document.documentElement.getAttribute("data-theme") === "night");
 }
 
 async function setTheme(page, dark) {
   if ((await themeIsDark(page)) === dark) return;
-  let button = page.locator(".theme-button:visible, .theme-toggle:visible").first();
-  if (!(await button.count())) {
-    await page.locator(".mobile-menu-toggle:visible").first().click();
-    button = page.locator(".theme-button:visible, .theme-toggle:visible").first();
-  }
-  await button.click();
+  await page.locator("[data-theme-toggle]:visible").first().click();
   await expect.poll(() => themeIsDark(page)).toBe(dark);
 }
 
@@ -133,7 +129,7 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     await setTheme(page, false);
     await closeMobileMenu(page);
 
-    const book = page.locator("#homeFeaturedBooks a[href^='/book/']:visible").first();
+    const book = page.locator(".kt-shelf-group a[href^='/book/']:visible").first();
     await expect(book).toBeVisible();
     await book.click();
     await expect(page).toHaveURL(/\/book\/\d+/);
