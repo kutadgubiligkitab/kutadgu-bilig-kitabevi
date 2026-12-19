@@ -3,6 +3,11 @@ name: Stage 10 regression
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      specs:
+        description: "Space-separated spec files under tests/e2e/ to run alone (leave empty for the full shard suite)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -104,6 +109,63 @@ jobs:
             e2e-results.json
           retention-days: 7
           if-no-files-found: ignore
+
+  e2e-selected:
+    name: e2e-selected
+    if: github.event_name == 'workflow_dispatch' && inputs.specs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SELECTED_SPECS: ${{ inputs.specs }}
+      KUTADGU_PREVIEW_URL: ${{ vars.KUTADGU_PREVIEW_URL }}
+      KUTADGU_BASE_URL: ${{ vars.KUTADGU_BASE_URL }}
+      KUTADGU_E2E_PREVIEW: ${{ vars.KUTADGU_E2E_PREVIEW }}
+      KUTADGU_ADMIN_EMAIL: ${{ secrets.KUTADGU_ADMIN_EMAIL }}
+      KUTADGU_ADMIN_PASSWORD: ${{ secrets.KUTADGU_ADMIN_PASSWORD }}
+      KUTADGU_MEMBER_EMAIL: ${{ secrets.KUTADGU_MEMBER_EMAIL }}
+      KUTADGU_MEMBER_PASSWORD: ${{ secrets.KUTADGU_MEMBER_PASSWORD }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Validate selected spec files
+        run: |
+          set -euo pipefail
+          for f in $SELECTED_SPECS; do
+            case "$f" in
+              tests/e2e/*.spec.js) ;;
+              *) echo "Refusing spec outside tests/e2e: $f" >&2; exit 1 ;;
+            esac
+            case "$f" in *..*) echo "Refusing path traversal: $f" >&2; exit 1 ;; esac
+            test -f "$f" || { echo "No such spec: $f" >&2; exit 1; }
+          done
+      - name: Resolve target URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.sha }}
+        run: node scripts/ci-resolve-e2e-target.js
+      - name: Serve PR checkout when Preview is not usable
+        if: env.KUTADGU_USE_LOCAL_STATIC == '1'
+        run: |
+          node scripts/static-preview-server.js &
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:4173/" >/dev/null; then
+              echo "[e2e-target] local checkout server ready host=127.0.0.1"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "[e2e-target] local checkout server failed to start" >&2
+          exit 1
+      - name: Run selected specs
+        run: npx playwright test $SELECTED_SPECS --reporter=list --trace off
 
   e2e:
     name: e2e
