@@ -8,6 +8,10 @@ on:
         description: "Space-separated spec files under tests/e2e/ to run alone (leave empty for the full shard suite)"
         required: false
         default: ""
+      target_url:
+        description: "Optional non-production base URL. Empty runs the checked-out branch on 127.0.0.1."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -117,8 +121,7 @@ jobs:
     timeout-minutes: 30
     env:
       SELECTED_SPECS: ${{ inputs.specs }}
-      KUTADGU_PREVIEW_URL: ${{ vars.KUTADGU_PREVIEW_URL }}
-      KUTADGU_BASE_URL: ${{ vars.KUTADGU_BASE_URL }}
+      KUTADGU_BASE_URL: ${{ inputs.target_url || 'http://127.0.0.1:4173' }}
       KUTADGU_E2E_PREVIEW: ${{ vars.KUTADGU_E2E_PREVIEW }}
       KUTADGU_ADMIN_EMAIL: ${{ secrets.KUTADGU_ADMIN_EMAIL }}
       KUTADGU_ADMIN_PASSWORD: ${{ secrets.KUTADGU_ADMIN_PASSWORD }}
@@ -151,8 +154,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.sha }}
         run: node scripts/ci-resolve-e2e-target.js
-      - name: Serve PR checkout when Preview is not usable
-        if: env.KUTADGU_USE_LOCAL_STATIC == '1'
+      - name: Serve the checked-out branch on 127.0.0.1
+        if: contains(env.KUTADGU_BASE_URL, '127.0.0.1')
         run: |
           node scripts/static-preview-server.js &
           for i in $(seq 1 30); do
