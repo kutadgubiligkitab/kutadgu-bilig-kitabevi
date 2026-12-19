@@ -17,7 +17,8 @@ function textUrl(url) {
 
 function pageBookUrl(url) {
   const text = textUrl(url);
-  return /\/rest\/v1\/books\?/.test(text) && new RegExp(`(?:^|[?&])id=in\\.\\(${BOOK_ID}\\)(?:&|$)`).test(text);
+  /* Redesigned book page reads id=eq.<id>; legacy shop.js reads id=in.(<id>). Match both. */
+  return /\/rest\/v1\/books\?/.test(text) && new RegExp(`(?:^|[?&])id=(?:in\\.\\(|eq\\.)${BOOK_ID}\\)?(?:&|$)`).test(text);
 }
 
 function savedBooksUrl(url) {
