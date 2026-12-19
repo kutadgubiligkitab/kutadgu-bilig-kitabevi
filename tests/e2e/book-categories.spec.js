@@ -371,9 +371,10 @@ test("admin category controls keep order, hidden assignments, and retired slugs"
   await page.locator("#newVolumeGroupBtn").click();
   await page.locator("#volumeGroupCategory").fill("يېڭى تۈر");
   await expect(page.locator("#volumeGroupSource")).toHaveValue("yeni-tur.html");
-  await page.goto("/index.html", { waitUntil: "domcontentloaded" });
-  await page.locator("#bookCategories [data-category-all]").click();
-  await expect(page.locator("#bookCategories a[href='/bashqa-tur']")).toContainText("باشقا تۈر");
+  /* Redesign: the storefront's category pills live on the catalog (#catPills), not the homepage nav.
+     Replacement for the old homepage nav check: the new admin category is listed there. */
+  await page.goto("/books.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#catPills a[href*='category=bashqa-tur']")).toContainText("باشقا تۈر");
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: path.join(shotDir, "categories-admin-1280.png"), fullPage: false });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
