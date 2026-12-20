@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>باشقۇرۇش — ئۈلگە</title>
+<style>
+@font-face{font-family:U;src:url(../../UKIJCJK-primary.woff2) format("woff2")}
+*{box-sizing:border-box}body{margin:0;font-family:U,sans-serif;background:#f7f2e8;color:#3d2f26;font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+.top{position:sticky;top:0;z-index:5;background:#fffdf8;border-bottom:1px solid #e8dcc8;display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:60px}
+.top h1{font-size:19px;margin:0;flex:1}
+.ib{width:48px;height:48px;border:1px solid #e3d6c1;border-radius:12px;background:#fff;display:grid;place-items:center}
+.ib svg{width:22px;height:22px;stroke:#5a4130;fill:none;stroke-width:2}
+.wrap{display:flex}.side{display:none}
+main{flex:1;padding:14px;padding-bottom:96px;max-width:980px;margin:0 auto;width:100%}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.tab{white-space:nowrap;padding:10px 14px;border-radius:999px;border:1px solid #e3d6c1;background:#fff;min-height:44px}
+.tab.on{background:#5a3e2b;color:#fff;border-color:#5a3e2b}
+.badge{display:inline-block;min-width:22px;padding:0 6px;border-radius:999px;background:#b5562f;color:#fff;font-size:13px;text-align:center;margin-inline-start:4px}
+.search{display:flex;gap:8px;margin-bottom:12px}.search input{flex:1;min-height:50px;border:1px solid #e3d6c1;border-radius:12px;padding:0 14px;background:#fff}
+.btn{min-height:50px;padding:0 18px;border-radius:12px;border:1px solid #e3d6c1;background:#fff;font-weight:600}
+.btn.p{background:#5a3e2b;color:#fff;border-color:#5a3e2b}.btn.d{background:#a43d2c;color:#fff;border-color:#a43d2c}
+.btn.w{width:100%}
+.list{background:#fff;border:1px solid #e8dcc8;border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #f0e6d6;min-height:84px}
+.row:last-child{border-bottom:0}
+.cov{width:46px;height:64px;border-radius:4px;flex:none;display:grid;place-items:center;color:#fff;font-size:11px;padding:3px;text-align:center;line-height:1.3;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.rt{flex:1;min-width:0}.rt b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt small{color:#7a6656;font-size:14px}
+.num{text-align:left;white-space:nowrap}.num b{display:block;font-size:16px}.num small{font-size:13px;color:#7a6656}
+.out{color:#a43d2c!important}.hid{opacity:.55}
+.more{width:44px;height:44px;border:0;background:none;border-radius:10px;display:grid;place-items:center}
+.more svg{width:22px;height:22px;fill:#7a6656}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:#f1e8da}
+.pill.g{background:#e3efe0;color:#2f5d2a}.pill.o{background:#fbe8d9;color:#8a4a1c}.pill.b{background:#e4ebf3;color:#2e4a6b}.pill.r{background:#f6dfda;color:#8b2f22}
+.card{background:#fff;border:1px solid #e8dcc8;border-radius:14px;padding:16px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 12px}
+label.f{display:block;margin-bottom:12px;font-size:14px;color:#6b5646}
+label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:6px;min-height:50px;border:1px solid #e3d6c1;border-radius:12px;padding:10px 14px;background:#fffdf9;font-size:16px;color:#3d2f26}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.coverbox{display:flex;gap:14px;align-items:center}.coverbox .cov{width:84px;height:118px;font-size:13px}
+details.more2{border-top:1px solid #f0e6d6;margin-top:6px;padding-top:6px}details.more2 summary{min-height:50px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.sw{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-bottom:1px solid #f0e6d6}.sw:last-child{border:0}
+.tg{width:52px;height:30px;border-radius:999px;background:#d8cbb6;position:relative}.tg::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff}
+.tg.on{background:#4f7a45}.tg.on::after{right:auto;left:3px}
+.save{position:sticky;bottom:72px;display:flex;gap:10px;background:linear-gradient(transparent,#f7f2e8 30%);padding-top:18px}
+.save .btn{flex:1}
+.bar{position:fixed;bottom:0;left:0;right:0;background:#fffdf8;border-top:1px solid #e8dcc8;display:grid;grid-template-columns:repeat(6,1fr);height:68px;z-index:6}
+.bar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:#7a6656;text-decoration:none}
+.bar a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+.bar a.on{color:#5a3e2b;font-weight:700}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:15px}.kv span{color:#7a6656}
+.line{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0e6d6}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.stat div{background:#fff;border:1px solid #e8dcc8;border-radius:14px;padding:14px}.stat b{font-size:24px;display:block}.stat small{color:#7a6656}
+.sheet{position:fixed;inset:0;background:rgba(40,28,20,.45);z-index:9;display:flex;align-items:flex-end}
+.sheet>div{background:#fffdf8;width:100%;border-radius:18px 18px 0 0;padding:18px 16px 26px}
+.sheet h3{margin:0 0 6px;font-size:18px}.sheet p{margin:0 0 16px;color:#6b5646;line-height:1.7}
+.mi{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 6px;border-bottom:1px solid #f0e6d6;font-size:17px}
+.mi svg{width:24px;height:24px;stroke:#5a3e2b;fill:none;stroke-width:2}.mi .badge{margin-inline-start:auto}
+.hint{font-size:13px;color:#8a7564;margin:-4px 0 12px}
+@media(min-width:900px){
+ .bar{display:none}.side{display:block;width:260px;flex:none;background:#fffdf8;border-inline-start:1px solid #e8dcc8;min-height:calc(100vh - 60px);padding:14px}
+ .side .mi{border:0;border-radius:12px;margin-bottom:4px;padding:0 12px}.side .mi.on{background:#f1e8da;font-weight:700}
+ main{padding:24px 28px 40px}.save{bottom:0}.menuBtn{display:none}
+ .sheet{align-items:center;justify-content:center}.sheet>div{max-width:440px;border-radius:18px}
+ .two{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}
+}
+</style></head><body>
+<div id="app"></div>
+<script>
+const I={books:'<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',orders:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',members:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/>',site:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 21h8"/>',stats:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',back:'<path d="M9 6l6 6-6 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',filter:'<path d="M4 6h16M7 12h10M10 18h4"/>'};
+const svg=(k)=>`<svg viewBox="0 0 24 24">${I[k]}</svg>`;
+const SECT=[["books","كىتابلار"],["orders","زاكازلار",3],["members","ئەزالار"],["site","تور بەت مەزمۇنى"],["stats","ستاتىستىكا"],["settings","تەڭشەكلەر"]];
+const COL=["#7a4b2a","#2e4a6b","#5d6b2e","#6b2e4a","#2e6b62","#8a5a1c"];
+const B=[["قۇتادغۇبىلىك","يۈسۈپ خاس ھاجىپ",320,12],["ئانا يۇرت","زوردۇن سابىر",260,4],["ئىز","زوردۇن سابىر",180,0],["ئويغانغان زېمىن (1-قىسىم)","ئابدۇرېھىم ئۆتكۈر",240,7],["باللار قامۇسى","كۆپ ئاپتور",410,2],["ئۆزىمىزنى ئېتىراپ قىلايلى","ئەختەم ئۆمەر",265,9],["قەشقەر كېچىلىرى","مەمتىمىن ھوشۇر",150,1],["تارىم دولقۇنلىرى","تېيىپجان ئېلىيوف",200,15]];
+const cov=(i,t)=>`<div class="cov" style="background:${COL[i%6]}">${t.split(" ")[0]}</div>`;
+const dots='<button class="more" aria-label="تېخىمۇ كۆپ"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>';
+const s=new URLSearchParams(location.search).get("s")||"books";
+const active={menu:"books",books:"books",editor:"books",confirm:"books",sets:"books",orders:"orders",order:"orders",members:"members",site:"site",stats:"stats",settings:"settings"}[s];
+const titles={menu:"باشقۇرۇش",books:"كىتابلار",editor:"كىتابنى تەھرىرلەش",confirm:"كىتابلار",sets:"كىتابلار",orders:"زاكازلار",order:"زاكاز 1042",members:"ئەزالار",site:"تور بەت مەزمۇنى",stats:"ستاتىستىكا",settings:"تەڭشەكلەر"};
+const back=["editor","order"].includes(s);
+const menuItems=(cls)=>SECT.map(([k,t,b])=>`<div class="mi ${k===active&&cls?"on":""}">${svg(k)}<span>${t}</span>${b?`<span class="badge">${b}</span>`:""}</div>`).join("");
+const booksTabs=(on)=>`<div class="tabs"><span class="tab ${on==0?"on":""}">ھەممىسى</span><span class="tab ${on==1?"on":""}">تۈرلەر</span><span class="tab ${on==2?"on":""}">يۈرۈشلۈك</span><span class="tab ${on==3?"on":""}">تەستىق<span class="badge">2</span></span></div>`;
+const bookRows=()=>`<div class="list">${B.map((b,i)=>`<div class="row ${i==6?"hid":""}">${cov(i,b[0])}<div class="rt"><b>${b[0]}</b><small>${b[1]}${i==6?" · يوشۇرۇلغان":""}</small></div><div class="num"><b>${b[2]} ₺</b><small class="${b[3]?"":"out"}">${b[3]?b[3]+" دانە":"تۈگەپ كەتتى"}</small></div>${dots}</div>`).join("")}</div>`;
+const V={
+menu:`<div class="card" style="padding:6px 10px">${menuItems(false)}</div><div class="card"><h2>بۈگۈن</h2><div class="kv"><span>يېڭى زاكاز (تەييارلاندى)</span><b>3</b><span>تەستىق كۈتۈۋاتقان كىتاب</span><b>2</b><span>جاۋاب كۈتۈۋاتقان ئىنكاس</span><b>1</b></div></div>`,
+books:`${booksTabs(0)}<div class="search"><input placeholder="كىتاب نامى، ئاپتور ياكى ISBN"><button class="ib" aria-label="سۈزگۈچ">${svg("filter")}</button></div><button class="btn p w" style="margin-bottom:12px">يېڭى كىتاب قوشۇش</button>${bookRows()}`,
+confirm:`${booksTabs(0)}<div class="search"><input placeholder="كىتاب نامى، ئاپتور ياكى ISBN"><button class="ib">${svg("filter")}</button></div>${bookRows()}<div class="sheet"><div><h3>«ئىز» نى ئۆچۈرەمسىز؟</h3><p>بۇ كىتاب تور بەتتىن ۋە ساندىن پۈتۈنلەي ئۆچىدۇ. قايتۇرغىلى بولمايدۇ. پەقەت كۆرۈنمەس قىلماقچى بولسىڭىز «يوشۇرۇش» نى تاللاڭ.</p><button class="btn w" style="margin-bottom:10px">يوشۇرۇش</button><button class="btn d w" style="margin-bottom:10px">ئۆچۈرۈش</button><button class="btn w">ۋاز كېچىش</button></div></div>`,
+sets:`${booksTabs(2)}<div class="list">${[["ئويغانغان زېمىن","3 قىسىم · 955 ₺","g","تور بەتتە"],["باللار قامۇسى","2 قىسىم · 820 ₺","o","تەييارلىنىۋاتىدۇ"]].map((x,i)=>`<div class="row">${cov(i+3,x[0])}<div class="rt"><b>${x[0]}</b><small>${x[1]}</small></div><span class="pill ${x[2]}">${x[3]}</span></div>`).join("")}</div><p class="hint" style="margin-top:12px">يۈرۈشلۈكنىڭ باھاسى ھەمىشە قىسىملارنىڭ باھاسىنىڭ يىغىندىسى.</p>`,
+editor:`<div class="two"><div><div class="card"><div class="coverbox">${cov(0,"قۇتادغۇبىلىك")}<div><button class="btn">مۇقاۋىنى ئالماشتۇرۇش</button><p class="hint" style="margin:8px 0 0">رەسىمنى تېلېفوندىن تاللاڭ.</p></div></div></div>
+<div class="card"><label class="f">كىتاب نامى<input value="قۇتادغۇبىلىك"></label><label class="f">ئاپتور<input value="يۈسۈپ خاس ھاجىپ"></label><label class="f">تۈر<select><option>ئۇيغۇر ئەدەبىياتى</option></select></label><div class="g2"><label class="f">باھاسى (₺)<input value="320" inputmode="decimal"></label><label class="f">ئامباردا<input value="12" inputmode="numeric"></label></div></div></div>
+<div><div class="card" style="padding:4px 16px"><div class="sw"><span>تور بەتتە كۆرۈنسۇن</span><span class="tg on"></span></div><div class="sw"><span>تەۋسىيە قىلىنغان</span><span class="tg"></span></div><div class="sw"><span>يېڭى كەلگەن</span><span class="tg on"></span></div></div>
+<div class="card"><details class="more2"><summary>تېخىمۇ كۆپ ئۇچۇر</summary><label class="f">كىتاب ھەققىدە<textarea rows="3">ئۇيغۇر ئەدەبىياتىنىڭ نادىر ئەسىرى.</textarea></label><label class="f">ISBN<input value="978-7-105-09560-5"></label><div class="g2"><label class="f">نەشرىيات<input value="مىللەتلەر نەشرىياتى"></label><label class="f">نەشر يىلى<input value="2018"></label></div><div class="g2"><label class="f">بەت سانى<input value="612"></label><label class="f">ئۆلچىمى<select><option>A5</option></select></label></div><label class="f">تەرجىمان<input></label><button class="btn w">قوشۇمچە رەسىملەر</button><button class="btn w" style="margin-top:10px">باھا تارىخى</button></details></div></div></div>
+<div class="save"><button class="btn">ۋاز كېچىش</button><button class="btn p">ساقلاش</button></div>`,
+orders:`<div class="tabs"><span class="tab on">تەييارلاندى<span class="badge">3</span></span><span class="tab">تەييارلىنىۋاتىدۇ</span><span class="tab">كارگوغا بېرىلدى</span><span class="tab">تاماملاندى</span><span class="tab">ھەممىسى</span></div><div class="search"><input placeholder="زاكاز نومۇرى، ئىسىم ياكى تېلېفون"></div><div class="list">${[["1042","ئايگۈل ئەھمەت","ئىستانبۇل","3 كىتاب","745","o","تەييارلاندى","10:42"],["1041","مۇھەممەت ئېلى","ئانكارا","1 كىتاب","320","o","تەييارلاندى","09:15"],["1040","زۆھرە قادىر","قەيسەرى","2 كىتاب","440","o","تەييارلاندى","تۈنۈگۈن"],["1039","ئابلىمىت تۇرسۇن","ئىستانبۇل","5 كىتاب","1.210","b","كارگوغا بېرىلدى","تۈنۈگۈن"],["1038","پاتىگۈل نىياز","بۇرسا","1 كىتاب","180","g","تاماملاندى","2 كۈن"]].map(o=>`<div class="row"><div class="rt"><b>${o[1]}</b><small>${o[2]} · ${o[3]} · ${o[7]}</small></div><div class="num"><b>${o[4]} ₺</b><span class="pill ${o[5]}">${o[6]}</span></div></div>`).join("")}</div>`,
+order:`<div class="two"><div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="margin:0">ئايگۈل ئەھمەت</h2><span class="pill o">تەييارلاندى</span></div><div class="kv"><span>تېلېفون</span><b dir="ltr" style="text-align:right">+90 555 123 45 67</b><span>شەھەر</span><b>ئىستانبۇل</b><span>ئادرېس</span><b>فاتىھ، سىناق كوچىسى 12</b><span>يەتكۈزۈش</span><b>كارگو</b><span>ۋاقتى</span><b>بۈگۈن 10:42</b></div><div style="display:flex;gap:10px;margin-top:14px"><button class="btn" style="flex:1">تېلېفون قىلىش</button><button class="btn" style="flex:1">WhatsApp</button></div></div></div>
+<div><div class="card"><h2>كىتابلار</h2>${[["قۇتادغۇبىلىك",1,320],["ئانا يۇرت",1,260],["قەشقەر كېچىلىرى",1,165]].map(x=>`<div class="line"><span>${x[0]} × ${x[1]}</span><b>${x[2]} ₺</b></div>`).join("")}<div class="line" style="border:0"><b>جەمئىي</b><b>745 ₺</b></div></div>
+<div class="card"><h2>ھالىتى</h2><div class="tabs" style="flex-wrap:wrap"><span class="tab on">تەييارلاندى</span><span class="tab">جەزملەشتۈرۈلدى</span><span class="tab">تەييارلىنىۋاتىدۇ</span><span class="tab">كارگوغا بېرىلدى</span><span class="tab">تاماملاندى</span><span class="tab">بىكار قىلىندى</span></div><button class="btn p w">ھالىتىنى ساقلاش</button></div></div></div>`,
+members:`<div class="tabs"><span class="tab on">ھەممىسى</span><span class="tab">سېۋىتىدە كىتاب بار</span><span class="tab">توختىتىلغان</span></div><div class="search"><input placeholder="ئىسىم، تېلېفون ياكى ئېلخەت"></div><div class="list">${[["ئايگۈل ئەھمەت","ئىستانبۇل · 4 زاكاز","سېۋەتتە 2 كىتاب",""],["مۇھەممەت ئېلى","ئانكارا · 1 زاكاز","",""],["زۆھرە قادىر","قەيسەرى · زاكاز يوق","سېۋەتتە 1 كىتاب",""],["ئابلىمىت تۇرسۇن","ئىستانبۇل · 7 زاكاز","",""],["سىناق ئەزا","بۇرسا · زاكاز يوق","","توختىتىلغان"]].map(m=>`<div class="row"><div class="cov" style="width:44px;height:44px;border-radius:50%;background:#c9b49a;font-size:16px">${m[0][0]}</div><div class="rt"><b>${m[0]}</b><small>${m[1]}</small></div>${m[2]?`<span class="pill b">${m[2]}</span>`:""}${m[3]?`<span class="pill r">${m[3]}</span>`:""}${dots}</div>`).join("")}</div>`,
+site:`<div class="card"><h2>ئېلان بالدىقى</h2><div class="sw"><span>ئېلاننى كۆرسىتىش</span><span class="tg on"></span></div><label class="f" style="margin-top:10px">ئېلان تېكىستى<input value="يېڭى كىتابلار كەلدى — بۈگۈن زاكاز قىلىڭ"></label><button class="btn p w">ساقلاش</button></div>
+<div class="card"><h2>باش بەت رەسىملىرى</h2><div style="display:flex;gap:8px;margin-bottom:12px">${[0,1,2].map(i=>`<div style="flex:1;aspect-ratio:4/3;border-radius:10px;background:${COL[i]}"></div>`).join("")}</div><button class="btn w" style="margin-bottom:10px">رەسىم ئالماشتۇرۇش</button><button class="btn p w">ساقلاش</button></div>
+<div class="card"><h2>بىز ھەققىدە</h2><label class="f">تېكىست<textarea rows="3">قۇتادغۇبىلىك كىتابخانىسى ئۇيغۇرچە كىتابلارنى بىر يەرگە جەم قىلىدۇ.</textarea></label><button class="btn p w">ساقلاش</button></div>
+<div class="card"><h2>دۇكان ئىش ۋاقتى</h2><div class="g2"><label class="f">دۈشەنبە–شەنبە<input value="08:30 – 20:00"></label><label class="f">يەكشەنبە<input value="10:30 – 18:00"></label></div><button class="btn p w">ساقلاش</button></div>`,
+stats:`<div class="tabs"><span class="tab">بۈگۈن</span><span class="tab on">7 كۈن</span><span class="tab">30 كۈن</span></div><div class="stat"><div><b>1.284</b><small>زىيارەت</small></div><div><b>356</b><small>كىتاب كۆرۈش</small></div><div><b>48</b><small>سېۋەتكە قوشۇش</small></div><div><b>17</b><small>WhatsApp زاكاز</small></div></div><div class="card"><h2>كۈنلۈك زىيارەت</h2><div style="display:flex;align-items:flex-end;gap:8px;height:120px">${[60,80,45,95,70,110,88].map(h=>`<div style="flex:1;height:${h}px;background:#b98d5f;border-radius:6px 6px 0 0"></div>`).join("")}</div></div><div class="card"><h2>ئەڭ كۆپ كۆرۈلگەن كىتابلار</h2>${B.slice(0,5).map((b,i)=>`<div class="line"><span>${i+1}. ${b[0]}</span><b>${90-i*13}</b></div>`).join("")}</div>`,
+settings:`<div class="card" style="padding:4px 16px"><div class="sw"><span>ئاسراش ھالىتى (تور بەت ۋاقىتلىق تاقىلىدۇ)</span><span class="tg"></span></div></div><div class="card"><h2>ئىككى باسقۇچلۇق كىرىش</h2><p class="hint">قوزغىتىلغان. كىرگەندە تېلېفونىڭىزدىكى كودنى سورايدۇ.</p></div><div class="card"><h2>كىتاب قوشىدىغان خادىملار</h2><div class="line"><span>گۈلنار (gulnar@…)</span><span class="pill g">ئىشلەۋاتىدۇ</span></div><button class="btn w" style="margin-top:12px">خادىم قوشۇش</button></div>`};
+document.getElementById("app").innerHTML=`<header class="top">${back?`<button class="ib" aria-label="قايتىش">${svg("back")}</button>`:`<button class="ib menuBtn" aria-label="تىزىملىك">${svg("menu")}</button>`}<h1>${titles[s]}</h1>${s==="books"?`<button class="ib" aria-label="يېڭى كىتاب">${svg("plus")}</button>`:""}</header><div class="wrap"><nav class="side">${menuItems(true)}</nav><main>${V[s]}</main></div><nav class="bar">${SECT.map(([k,t])=>`<a class="${k===active?"on":""}">${svg(k)}<span>${t.split(" ")[0]==="تور"?"تور بەت":t}</span></a>`).join("")}</nav>`;
+</script></body></html>
