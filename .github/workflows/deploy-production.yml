@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (4f44be5)'
+        description: 'Type the first 7 characters of the commit to deploy (5707ce0)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 4f44be5ca14ce7fafbb7b9f5bb2d9a1ab8ca0a70
+  EXPECTED_SHA: 5707ce07ec98992cc6d23f87cfff40b2a57e2e87
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 4f44be5ca14ce7fafbb7b9f5bb2d9a1ab8ca0a70
+          ref: 5707ce07ec98992cc6d23f87cfff40b2a57e2e87
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Admin rebuild 3/7 books tabs: PR #432 (4f44be5)"
+            --message "Admin rebuild 4/7 orders and members: PR #434 (5707ce0)"
 
       - name: Record the new production version
         env:
