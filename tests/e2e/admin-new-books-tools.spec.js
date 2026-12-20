@@ -129,13 +129,14 @@ test.describe("new admin: books tools", () => {
     await expect(page.locator(".kn-pick")).toHaveCount(0);
   });
 
-  test("bulk price and original-price reset open the old price sheets", async ({ page }) => {
+  test("bulk price from select mode opens the new price screen", async ({ page }) => {
     await openNew(page);
     await page.locator("#knSelectBtn").click();
     await page.locator('[data-kn-edit="1"]').click();
     await page.locator("#knSelDo").click();
     await page.locator("#knDialogActions button", { hasText: "باھانى ئۆزگەرتىش" }).click();
-    await expect(page.locator("#bulkPriceModal")).toBeVisible();
+    await expect(page.locator("#knPrice")).toBeVisible();
+    await expect(page.locator("#bulkPriceModal")).toBeHidden();
   });
 
   test("the import button opens the spreadsheet import and the sample file link works", async ({ page }) => {

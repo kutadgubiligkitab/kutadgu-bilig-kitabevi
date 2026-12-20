@@ -367,3 +367,27 @@ body.kn .kn-sg-option:last-child{border-bottom:0}
 body.kn .kn-sg-text{flex:1;min-width:0;overflow-wrap:anywhere}
 body.kn .kn-sg-count{flex:none;min-width:28px;padding:2px 8px;border-radius:999px;background:var(--kn-soft);color:var(--kn-muted);font-size:13px;text-align:center}
 body.kn .kutadgu-combo-option.is-active,body.kn .kutadgu-combo-option:hover{background:var(--kn-soft)}
+
+/* ---- bulk price screen ---- */
+body.kn .kn-price{z-index:35}
+body.kn .kn-seg{display:flex;gap:8px;margin:0 0 12px}
+body.kn .kn-seg-b{flex:1;min-height:48px;border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card);color:var(--kn-text);font-size:15px;padding:0 10px}
+body.kn .kn-seg-b.is-on{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text);font-weight:700}
+body.kn .kn-pr-count{margin-top:4px;padding:10px 12px;border-radius:12px;background:var(--kn-bg);font-size:15px}
+body.kn .kn-pr-sum{margin:0 0 10px;font-size:16px}
+body.kn .kn-pr-safe{padding:0 2px}
+body.kn .kn-pr-block{margin:0 0 12px;padding:12px;border:1px solid var(--kn-danger);border-radius:12px;color:var(--kn-text);font-size:14px;line-height:1.7}
+body.kn .kn-pr-block ul{margin:8px 0 0;padding-inline-start:18px}
+body.kn .kn-pr-table{border:1px solid var(--kn-line);border-radius:12px;overflow:hidden;margin-bottom:10px}
+body.kn .kn-pr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--kn-line);font-size:14px}
+body.kn .kn-pr-row:last-child{border-bottom:0}
+body.kn .kn-pr-row.is-bad{background:rgba(180,60,40,.12)}
+body.kn .kn-pr-t{min-width:0;overflow-wrap:anywhere}
+body.kn .kn-pr-old{color:var(--kn-muted);text-decoration:line-through;white-space:nowrap}
+body.kn .kn-pr-new{font-weight:700;white-space:nowrap}
+body.kn .kn-pr-picklist{max-height:320px;overflow:auto;border:1px solid var(--kn-line);border-radius:12px;margin-bottom:8px}
+body.kn .kn-pr-pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--kn-line);font-size:14px}
+body.kn .kn-pr-pick:last-child{border-bottom:0}
+body.kn .kn-pr-pick input{width:22px;height:22px}
+body.kn .kn-pr-pick-t{overflow-wrap:anywhere}
+body.kn .kn-pr-pick-p{color:var(--kn-muted);white-space:nowrap}

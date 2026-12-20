@@ -524,7 +524,7 @@ async function bulkMenu(){
     ],
     cancelValue:"cancel"
   });
-  if(pick==="price")return legacyClick("bulkPriceOpenBtn");
+  if(pick==="price"){if(window.KnPrice)return window.KnPrice.open({ids:Array.from(picked)});return legacyClick("bulkPriceOpenBtn")}
   if(pick==="reset")return legacyClick("bulkResetOpenBtn");
   if(!pick||pick==="cancel")return;
   const sel=$("#bulkAction");
