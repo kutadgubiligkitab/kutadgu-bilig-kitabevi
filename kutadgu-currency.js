@@ -254,6 +254,7 @@
     state.local = a.local || "";
     state.rates = a.rates || {};
     state.asof = a.asof || "";
+    rememberReserve();
     schedule();
     try { root.dispatchEvent(new CustomEvent("kutadgu-currency", { detail: { code: activeCode() } })); } catch (e) { /* old browser */ }
   }
@@ -280,11 +281,32 @@
   function setChoice(c) {
     if (c !== "local" && c !== "TRY" && c !== "USD" && c !== "EUR") return;
     try { root.localStorage.setItem(CHOICE_KEY, c); } catch (e) { /* storage blocked */ }
+    setReserve(!!activeCode());
     run();
     try { root.dispatchEvent(new CustomEvent("kutadgu-currency", { detail: { code: activeCode() } })); } catch (e) { /* old browser */ }
   }
 
+  /* Room for the two-line estimate is kept on shelf prices before it arrives, so the page does not move when it does.
+     Known from the last visit (a hint kept on this phone) or from the page itself (the Worker marks a visit from outside
+     Turkey with data-kc-reserve, a plain yes/no, never a currency). */
+  var HINT_KEY = "kutadgu-currency-hint";
+  function setReserve(on) {
+    try { document.documentElement.classList.toggle("kc-reserve", !!on); } catch (e) { /* no document */ }
+  }
+  function earlyReserve() {
+    var on = false;
+    try { on = document.documentElement.hasAttribute("data-kc-reserve") || root.localStorage.getItem(HINT_KEY) === "1"; } catch (e) { /* storage blocked */ }
+    if (on && getChoice() === "TRY") on = false;
+    setReserve(on);
+  }
+  function rememberReserve() {
+    var on = !!activeCode();
+    setReserve(on);
+    try { root.localStorage.setItem(HINT_KEY, on ? "1" : "0"); } catch (e) { /* storage blocked */ }
+  }
+
   function autoStart() {
+    earlyReserve();
     var start = function () { injectCss(); startObserver(); refresh(); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
   }

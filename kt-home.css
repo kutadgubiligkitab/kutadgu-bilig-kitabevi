@@ -726,6 +726,9 @@ html[data-theme="night"] {
   unicode-bidi: isolate;
 }
 
+/* A visitor who sees a converted price: its two lines (word and amount, lira below) are reserved up front. */
+html.kc-reserve .kt-meta-price { min-height: 2.4em; }
+
 /* ---------- Footer ---------- */
 
 .kt-footer {
@@ -986,6 +989,7 @@ html[data-theme="night"] {
   .kt-meta-title { min-height: 0; }
   .kt-meta-author { margin-top: 2px; }
   .kt-meta-price { margin-top: auto; padding-top: 6px; }
+  html.kc-reserve .kt-meta-price { min-height: calc(2.4em + 6px); }
 }
 
 @media (min-width: 769px) and (max-width: 1099px) {

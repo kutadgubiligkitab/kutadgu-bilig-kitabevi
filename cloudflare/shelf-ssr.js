@@ -272,6 +272,13 @@ function applyHome(html, data) {
   return out === html ? html : out.replace("</head>", preloads + "</head>");
 }
 
+/* A plain yes/no for visitors outside Turkey (the page keeps a place for the estimate). Never a currency. */
+function markReserve(html, request) {
+  const country = String((request && request.cf && request.cf.country) || "").toUpperCase();
+  if (!country || country === "TR" || country === "XX" || country === "T1") return html;
+  return html.replace("<html ", "<html data-kc-reserve=\"1\" ");
+}
+
 /* ---------- entry ---------- */
 
 /* html: the page text. kind: "books" | "home". Returns the page with the first books written in, or the page unchanged. */
@@ -283,11 +290,11 @@ async function render(kind, html, request, deps) {
       const key = "books-" + Math.floor(now / SEED_MS);
       const data = await edgeCached(key, () => withTimeout(loadBooksData(deps, now)), deps);
       if (!data || !data.cards || !data.cards.length) return html;
-      return applyBooks(html, data, isPhone(request) ? PHONE_COLUMNS : DESKTOP_COLUMNS);
+      return markReserve(applyBooks(html, data, isPhone(request) ? PHONE_COLUMNS : DESKTOP_COLUMNS), request);
     }
     if (kind === "home") {
       const data = await edgeCached("home", () => withTimeout(loadHomeData(deps)), deps);
-      return data ? applyHome(html, data) : html;
+      return data ? markReserve(applyHome(html, data), request) : html;
     }
   } catch (e) { /* the page keeps loading the way it always did */ }
   return html;
