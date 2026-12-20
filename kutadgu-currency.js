@@ -27,7 +27,7 @@
     AED: ["AED", 2, false, "en-US"], QAR: ["QAR", 2, false, "en-US"], KWD: ["KWD", 3, false, "en-US"]
   };
   var LIRA = "\u20ba";
-  var NOTE = "\u062a\u06d5\u062e\u0645\u0649\u0646\u0649\u064a"; // تەخمىنىي
+  var NOTE = "تەخمىنىي";
   var CHOICE_KEY = "kutadgu-currency";
   var CACHE_KEY = "kutadgu-currency-answer";
   var CACHE_MS = 30 * 60 * 1000;
@@ -131,6 +131,7 @@
   function run() {
     scheduled = 0;
     if (!document.body) return;
+    try { renderChrome(); } catch (e) { /* the note is optional */ }
     busy = true;
     try {
       var code = activeCode();
@@ -155,6 +156,75 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
+  /* ---------- note and switch ---------- */
+
+  var NOTE_TEXT = "ھەممە دۆلەتكە ئورتاق باھا. پوچتا ھەققى ئايرىم.";
+  var SWITCH_LABEL = "پۇل تۈرى";
+  function chipList() {
+    var chips = [];
+    var local = state.local;
+    if (local && local !== "TRY" && local !== "USD" && local !== "EUR" && state.rates[local] > 0) chips.push(["local", CURRENCIES[local][0] === local ? local : CURRENCIES[local][0] + " " + local]);
+    chips.push(["TRY", LIRA]);
+    if (state.rates.USD > 0) chips.push(["USD", "$"]);
+    if (state.rates.EUR > 0) chips.push(["EUR", "\u20ac"]);
+    return chips;
+  }
+  function buildSwitch() {
+    var wrap = document.createElement("div");
+    wrap.className = "kc-switch";
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", SWITCH_LABEL);
+    var cur = getChoice();
+    var shown = activeCode();
+    chipList().forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "kc-chip";
+      b.setAttribute("data-kc-choice", c[0]);
+      b.textContent = c[1];
+      var on = c[0] === cur || (c[0] === "local" && cur === "local");
+      if (cur === "local" && !shown && c[0] === "TRY") on = true;
+      if (cur === "local" && shown && c[0] === "local") on = true;
+      if (cur === "local" && shown && (shown === "USD" || shown === "EUR") && c[0] === shown) on = true;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", function () { setChoice(c[0]); });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+  function renderChrome() {
+    var hosts = Array.prototype.slice.call(document.querySelectorAll("[data-kc-note]"));
+    var generic = null;
+    if (!hosts.length) {
+      var main = document.querySelector("main");
+      if (main) {
+        generic = main.querySelector(".kc-bar");
+        if (!generic) { generic = document.createElement("div"); generic.className = "kc-bar"; main.appendChild(generic); }
+        hosts = [generic];
+      }
+    }
+    hosts.forEach(function (h) {
+      h.textContent = "";
+      var show = state.enabled && chipList().length > 1;
+      h.hidden = !show;
+      if (!show) return;
+      if (activeCode() && h.hasAttribute("data-kc-note")) {
+        var p = document.createElement("p");
+        p.className = "kc-note-text";
+        p.textContent = NOTE_TEXT;
+        h.appendChild(p);
+      }
+      h.appendChild(buildSwitch());
+    });
+  }
+  // for the order message: "(≈ €12.34)" in the visitor's currency, or "" when lira only
+  function estimateText(lira) {
+    var code = activeCode();
+    if (!code) return "";
+    var c = convert(Number(lira), code, state.rates[code]);
+    return c == null ? "" : "\u200e" + format(c, code) + "\u200e";
+  }
+
   function injectCss() {
     if (document.getElementById("kcCss")) return;
     var st = document.createElement("style");
@@ -163,7 +233,12 @@
       ".kc-wrap{display:inline-flex;flex-direction:column;align-items:inherit;line-height:1.25;vertical-align:baseline}" +
       ".kc-main{font-weight:inherit}" +
       ".kc-sub{font-size:.68em;font-weight:400;opacity:.8;white-space:nowrap}" +
-      ".kc-inline{font-size:.85em;opacity:.9}";
+      ".kc-inline{font-size:.85em;opacity:.9}" +
+      ".kc-bar,[data-kc-note]{margin:14px 0}.kc-bar[hidden],[data-kc-note][hidden]{display:none}" +
+      ".kc-note-text{margin:0 0 8px;font-size:14px;line-height:1.7;color:inherit;opacity:.85}" +
+      ".kc-switch{display:flex;flex-wrap:wrap;gap:8px}" +
+      ".kc-chip{min-width:48px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer;opacity:.75}" +
+      ".kc-chip[aria-pressed=true]{opacity:1;font-weight:700;background:rgba(127,127,127,.18)}";
     document.head.appendChild(st);
   }
 
@@ -213,6 +288,6 @@
   return {
     CURRENCIES: CURRENCIES, convert: convert, format: format, parseLira: parseLira,
     choice: getChoice, setChoice: setChoice, state: function () { return state; }, activeCode: activeCode,
-    refresh: refresh, apply: apply, run: run, autoStart: autoStart, NOTE: NOTE
+    refresh: refresh, apply: apply, run: run, autoStart: autoStart, NOTE: NOTE, NOTE_TEXT: NOTE_TEXT, estimateText: estimateText
   };
 });

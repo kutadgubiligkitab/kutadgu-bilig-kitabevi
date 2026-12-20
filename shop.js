@@ -5420,6 +5420,14 @@ function orderMessageAmount(n,alwaysDecimals){
   const text=(cents/100).toLocaleString("tr-TR",{minimumFractionDigits:places,maximumFractionDigits:places});
   return orderLtr(`${text} ₺`);
 }
+// the visitor's own currency, for information only (the lira total above is what is ordered and paid)
+function orderEstimateLines(total){
+  try{
+    const k=window.KutadguCurrency;
+    const text=k&&typeof k.estimateText==="function"?k.estimateText(total):"";
+    return text?[`تەخمىنىي (ئۇچۇر ئۈچۈن): ${text}`]:[];
+  }catch(e){return []}
+}
 function orderItemAmount(n){return orderMessageAmount(n,false)}
 function orderGrandAmount(n){return orderMessageAmount(n,true)}
 
@@ -5485,6 +5493,7 @@ function buildOrderText(requireCustomer=true){
   lines.push(
     "",
     `*جەمئىي كىتاب سانى: ${totalQty} — جەمئىي: ${orderGrandAmount(total)}*`,
+    ...orderEstimateLines(total),
     "",
     "خېرىدار ئۇچۇرى:",
     `ئىسمى: ${c.name||"-"}`,
