@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (17c4513)'
+        description: 'Type the first 7 characters of the commit to deploy (359b786)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 17c4513f0bd652ecf16831db4caf86898e8b7916
+  EXPECTED_SHA: 359b786fc20a94ea8d028d78b91604bad2282616
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 17c4513f0bd652ecf16831db4caf86898e8b7916
+          ref: 359b786fc20a94ea8d028d78b91604bad2282616
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Admin live ISBN scanner: PR #466 (17c4513)"
+            --message "Currency rates endpoint: PR #468 (359b786)"
 
       - name: Record the new production version
         env:
