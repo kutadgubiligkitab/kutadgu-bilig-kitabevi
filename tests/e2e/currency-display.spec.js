@@ -55,7 +55,7 @@ test("the estimate is cut down, never rounded up, and each currency has its own 
   const page2 = await page.context().newPage();
   await setup(page2, JPY);
   await page2.goto("/books?q=x", { waitUntil: "domcontentloaded" });
-  await expect(page2.locator(".kt-meta-price").nth(2).locator(".kc-main")).toContainText("تەخمىنەن JP¥4.320", { timeout: 15000 });
+  await expect(page2.locator(".kt-meta-price").nth(2).locator(".kc-main")).toContainText("تەخمىنەن JP¥4,320", { timeout: 15000 });
 });
 
 test("Turkey, crawlers and old rates keep lira only", async ({ page }) => {

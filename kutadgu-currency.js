@@ -23,7 +23,7 @@
     SEK: ["kr", 2, false, "sv-SE"], NOK: ["kr", 2, false, "nb-NO"], DKK: ["kr", 2, false, "da-DK"],
     CHF: ["CHF", 2, true, "de-CH"], KZT: ["\u20b8", 2, false, "ru-KZ"], KGS: ["KGS", 2, false, "ru-KG"],
     UZS: ["UZS", 2, false, "uz-UZ"], USD: ["$", 2, true, "en-US"], CAD: ["C$", 2, true, "en-CA"],
-    AUD: ["A$", 2, true, "en-AU"], JPY: ["JP\u00a5", 0, true, "de-DE"], SAR: ["SAR", 2, false, "en-US"],
+    AUD: ["A$", 2, true, "en-AU"], JPY: ["JP\u00a5", 0, true, "ja-JP"], SAR: ["SAR", 2, false, "en-US"],
     AED: ["AED", 2, false, "en-US"], QAR: ["QAR", 2, false, "en-US"], KWD: ["KWD", 3, false, "en-US"]
   };
   var LIRA = "\u20ba";
