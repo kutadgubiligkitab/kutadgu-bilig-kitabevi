@@ -43,7 +43,7 @@ function assertFlags() {
     members: [{ price: 370 }, { price: 399 }]
   });
   assert.strictEqual(priced, 750);
-  const admin = read("admin.html");
+  const admin = read("admin-new.html");
   assert.match(admin, /id="volumeSeriesForm"/);
   assert.match(admin, /id="volumeGroupForm"/);
   assert.match(admin, /id="bookForm"/);

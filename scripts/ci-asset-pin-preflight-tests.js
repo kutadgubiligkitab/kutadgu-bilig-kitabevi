@@ -29,7 +29,7 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kutadgu-pin-"));
   write(root, "index.html", "<script src=\"shop.js?v=9\"></script>");
   write(root, "books.html", "<script src=\"shop.js?v=9\"></script>");
-  write(root, "admin.html", "<link href=\"admin.css?v=4\"><script src=\"admin.js?v=8\"></script><script src=\"admin-volume-groups.js?v=2\"></script>");
+  write(root, "admin-new.html", "<link href=\"admin.css?v=4\"><script src=\"admin.js?v=8\"></script><script src=\"admin-volume-groups.js?v=2\"></script>");
   write(root, "shop.js", "/* shop */");
   write(root, "admin.css", "/* admin */");
   write(root, "admin.js", "/* admin */");

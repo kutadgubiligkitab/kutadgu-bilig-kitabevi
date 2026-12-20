@@ -52,7 +52,9 @@ const HTML_REDIRECTS = Object.freeze({
   "/privacy.html": "/privacy",
   "/returns.html": "/returns",
   "/delete-account.html": "/delete-account",
-  "/feedback.html": "/feedback"
+  "/feedback.html": "/feedback",
+  // The previous admin address now leads to the admin page.
+  "/admin-classic": "/admin"
 });
 
 const CLEAN_REWRITES = Object.freeze({
@@ -63,10 +65,9 @@ const CLEAN_REWRITES = Object.freeze({
   "/delete-account": "/delete-account.html",
   "/feedback": "/feedback.html",
   "/scan": "/scan.html",
-  // The admin address opens the new admin page; the previous admin stays reachable at a hidden address.
+  // The admin address opens the admin page (admin-new.html).
   "/admin": "/admin-new.html",
-  "/admin.html": "/admin-new.html",
-  "/admin-classic": "/admin.html"
+  "/admin.html": "/admin-new.html"
 });
 
 const CATEGORY_SLUGS = new Set(sitemap.CATEGORY_HUB_SLUGS);

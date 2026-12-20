@@ -97,7 +97,7 @@ test("the book page has the note and switch placeholder, and no admin page loads
   await page.goto("/book-shell.html?id=91011", { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-kc-note]").first()).toContainText(NOTE, { timeout: 15000 });
   const fs = require("fs");
-  expect(fs.readFileSync(path.join(__dirname, "../../admin.html"), "utf8")).not.toContain("kutadgu-currency");
+  expect(fs.readFileSync(path.join(__dirname, "../../admin-new.html"), "utf8")).not.toContain("kutadgu-currency");
 });
 
 for (const theme of ["light", "night"]) {

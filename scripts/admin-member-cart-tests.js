@@ -7,7 +7,7 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 const admin = fs.readFileSync(path.join(root, "admin.js"), "utf8");
-const html = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const html = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const cart = fs.readFileSync(path.join(root, "admin-member-cart.js"), "utf8");
 const sql = fs.readFileSync(path.join(root, "STAGE112_ADMIN_MEMBER_CART.sql"), "utf8");
 const rollback = fs.readFileSync(path.join(root, "STAGE112_ADMIN_MEMBER_CART_ROLLBACK.sql"), "utf8");

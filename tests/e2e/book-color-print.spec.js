@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 test.describe("legacy book color-print boolean", () => {
   test("Admin checkbox is gone; public detail still uses legacy true as رەڭلىك", async ({ page }) => {
@@ -11,7 +11,7 @@ test.describe("legacy book color-print boolean", () => {
         return { error: null, data: [{ id }] };
       };
     });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#newBookBtn").click();
     await expect(page.locator("#bookModal")).toBeVisible();

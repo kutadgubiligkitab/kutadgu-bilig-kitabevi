@@ -22,7 +22,7 @@ function test(name, fn) {
 }
 
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const mfaJs = read("admin-mfa.js");
 const resetJs = read("reset-password.js");
 const memberJs = read("member.js");

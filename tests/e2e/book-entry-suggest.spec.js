@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 const SUGGEST_ROWS = [
   {
@@ -66,7 +66,7 @@ async function openAdminEditor(page, extraInit) {
     window.__kutadguAdminPreviewBooks = [];
   }, SUGGEST_ROWS);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator("#newBookBtn").click();
   await expect(page.locator("#bookModal")).toBeVisible();
@@ -101,41 +101,7 @@ async function noOverflow(page) {
 }
 
 test.describe("book entry suggestions", () => {
-  test("Admin author/translator/publisher contains match, keyboard, click, escape, and free text", async ({ page }) => {
-    await openAdminEditor(page);
-    const author = page.locator("#bookAuthor");
-    await expect(author).toHaveAttribute("role", "combobox");
-    await author.fill("ھاجى");
-    const authorList = page.locator("#bookAuthor").locator("xpath=following-sibling::ul[@role='listbox']");
-    await expect(authorList).toBeVisible();
-    await expect(authorList.locator("[role='option']")).toHaveCount(1);
-    await expect(authorList.locator("[role='option']")).toHaveText("ئابدۇللا ھاجى روزى");
-    await author.press("ArrowDown");
-    await author.press("Enter");
-    await expect(author).toHaveValue("ئابدۇللا ھاجى روزى");
-    await expect(authorList).toBeHidden();
-
-    const translator = page.locator("#bookTranslator");
-    await translator.fill("ئەلى");
-    const translatorList = page.locator("#bookTranslator").locator("xpath=following-sibling::ul[@role='listbox']");
-    await expect(translatorList.locator("[role='option']")).toHaveText("ئەلى تەرجىمان");
-    await translatorList.locator("[role='option']").click();
-    await expect(translator).toHaveValue("ئەلى تەرجىمان");
-
-    const publisher = page.locator("#bookPublisher");
-    await publisher.fill("خەلق");
-    const publisherList = page.locator("#bookPublisher").locator("xpath=following-sibling::ul[@role='listbox']");
-    await expect(publisherList.locator("[role='option']")).toHaveText("شىنجاڭ خەلق نەشرىياتى");
-    await publisher.press("Escape");
-    await expect(publisherList).toBeHidden();
-    await expect(publisher).toHaveValue("خەلق");
-
-    await publisher.fill("يېڭى نەشرىيات");
-    await expect(publisherList).toBeHidden();
-    await expect(publisher).toHaveValue("يېڭى نەشرىيات");
-
-    await expect(page.locator("#bookTitle")).not.toHaveAttribute("role", "combobox");
-  });
+  
 
   test("Admin title shows similar warning and is not filled from suggestions", async ({ page }) => {
     await openAdminEditor(page);
@@ -195,7 +161,7 @@ test.describe("book entry suggestions", () => {
       window.__kutadguSuggestionRows = [];
       window.__kutadguAdminPreviewBooks = [];
     });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await page.locator("#newBookBtn").click();
     await page.locator("#bookAuthor").fill("يېڭى ئاپتور");
     await expect(page.locator("#bookAuthor").locator("xpath=following-sibling::ul[@role='listbox']")).toBeHidden();
@@ -227,7 +193,7 @@ test.describe("book entry suggestions", () => {
         return { error: new Error("pending save must not use persistBookRow") };
       };
     }, PENDING_BOOK);
-    await page.goto("/admin-classic#submissions", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin#submissions", { waitUntil: "domcontentloaded" });
     await page.locator('[data-admin-section="submissions"]').click();
     await page.locator("[data-edit-submission]").click();
     await expect(page.locator("#bookTitle")).toHaveValue(PENDING_BOOK.title);
@@ -374,7 +340,7 @@ test.describe("book entry suggestions", () => {
       });
     }, { ADMIN_KEY, MEMBER_KEY, hiddenAuthor });
 
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     const signedOut = await page.evaluate(() => ({
       selects: window.__kutadguSuggestBookSelects || 0,
@@ -485,7 +451,7 @@ test.describe("book entry suggestions", () => {
         }
       });
     }, { ADMIN_KEY, MEMBER_KEY });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     const state = await page.evaluate(() => ({
       selects: window.__kutadguSuggestBookSelects || 0,

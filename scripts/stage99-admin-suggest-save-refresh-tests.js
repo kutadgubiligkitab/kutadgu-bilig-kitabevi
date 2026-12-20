@@ -24,7 +24,7 @@ function read(rel) {
 const adminJs = read("admin.js");
 const staffJs = read("book-staff.js");
 const staffHtml = read("book-staff.html");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const sqlFiles = fs.readdirSync(root).filter((name) => name.endsWith(".sql"));
 const saveFn = adminJs.slice(adminJs.indexOf("async function saveBook(e){"), adminJs.indexOf("async function toggleActive("));
 const pendingReturn = saveFn.slice(saveFn.indexOf("if(pendingSave){"), saveFn.indexOf("let payload=writeBookRow"));

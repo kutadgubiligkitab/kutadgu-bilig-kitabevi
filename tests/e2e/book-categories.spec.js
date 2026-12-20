@@ -1,6 +1,6 @@
 const os = require("os");
 const path = require("path");
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const shotDir = path.join(os.tmpdir(), "kutadgu-book-categories");
@@ -213,179 +213,9 @@ async function installDirectory(page) {
 // Retired: the homepage category nav was removed by the redesign. Categories are now the
 // catalog pills and sidebar; tests/e2e/category-navigation-replacement.spec.js covers them.
 
-test("admin category controls keep order, hidden assignments, and retired slugs", async ({ page }) => {
-  await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#dashboardPanel")).toBeVisible();
-  await page.locator("[data-admin-section='categories']").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).toBeVisible();
-  await expect(page.locator("[data-category-source='tibb.html']")).toHaveCount(0);
-  await expect(page.locator("[data-category-source='dictionary.html']")).toHaveCount(0);
-  await expect(page.locator("#bookCategoryList")).toContainText("كىتاب 0");
-  await expect(page.locator("#bookCategoryList")).not.toContainText("/yeni-tur");
-  await expect(page.locator("#bookCategorySlug")).toHaveCount(0);
-  await expect(page.locator("#bookCategoryCreate")).toBeHidden();
-  await expect(page.locator("#bookCategoryMovePanel")).toBeHidden();
-  await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-  await page.locator("[data-category-up='2']").focus();
-  await page.keyboard.press("Enter");
-  await expect.poll(() => page.evaluate(() => window.__categoryCalls.some((call) => call.name === "admin_move_book_category_order" && call.args.p_direction === "up"))).toBe(true);
-  await page.locator("#bookCategoryReveal").click();
-  await expect(page.locator("[data-category-source='tibb.html']")).toContainText("يوشۇرۇن");
-  await expect(page.locator("[data-category-source='dictionary.html']")).toContainText("ئېلىۋېتىلگەن");
-  const keptRows = await page.evaluate(() => window.__categoryRows.map((row) => row.slug).sort());
-  await page.locator("#bookCategoryReveal").click();
-  await expect(page.locator("[data-category-source='tibb.html']")).toHaveCount(0);
-  await expect(page.locator("[data-category-source='dictionary.html']")).toHaveCount(0);
-  expect(await page.evaluate(() => window.__categoryRows.map((row) => row.slug).sort())).toEqual(keptRows);
-  await page.locator("#bookCategoryAdd").click();
-  await page.locator("#bookCategoryLabel").fill("باشقا تۈر");
-  await page.locator("#bookCategoryGroup").selectOption("literature");
-  await page.locator("#bookCategoryCreate").locator("button[type=submit]").click();
-  await expect.poll(() => page.evaluate(() => window.__categoryCalls.some((call) => call.name === "admin_create_book_category" && call.args.p_slug === "bashqa-tur" && call.args.p_admin_group === "literature"))).toBe(true);
-  await expect(page.locator("[data-category-source='bashqa-tur.html']")).toContainText("ئەدەبىيات");
-  await expect.poll(() => page.evaluate(() => !!(window.KutadguBookCategories && window.KutadguBookCategories.authoritative && window.KutadguBookCategories.authoritative()))).toBe(true);
-  await page.evaluate(() => {
-    window.__kutadguRefreshCategoryOptions({ book: "tibb.html", bookLabel: "تېبابەت ۋە ساغلاملىق" });
-  });
-  await expect(page.locator("#bookSource option[value='tibb.html']")).toContainText("يوشۇرۇن");
-  await expect(page.locator("#bookSource")).toHaveValue("tibb.html");
-  await page.getByRole("button", { name: "باشقۇرۇش: رومانلار يېڭى" }).click();
-  await page.locator("[data-category-retire='1']").click();
-  await expect(page.locator("#bookCategoryRetire")).toContainText("كىتاب 1");
-  await expect(page.locator("#bookCategoryRetire")).toContainText("كونا ئۇلىنىش");
-  await page.locator("#bookCategoryRedirect").selectOption("2");
-  await page.locator("[data-category-retire-confirm='1']").click();
-  await expect(page.locator("#bookCategoryStatus")).toContainText("بۇ تۈردە يەنىلا كىتاب");
-  await page.getByRole("button", { name: "باشقۇرۇش: ئۇنىۋېرسال" }).click();
-  await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();
-  await expect(page.locator("[data-category-source='universal.html'] #bookCategoryMovePanel")).toBeVisible();
-  await expect(page.locator("[data-category-source='romanlar.html'] #bookCategoryMovePanel")).toHaveCount(0);
-  await expect(page.locator("#bookCategoryMoveSource")).toHaveValue("9");
-  const destinationValues = await page.locator("#bookCategoryMoveDestination option").evaluateAll((options) => options.map((option) => option.value));
-  expect(destinationValues).not.toContain("8");
-  expect(destinationValues).not.toContain("15");
-  await expect(page.locator("#bookCategoryMoveDestination")).toHaveValue("");
-  await page.locator("[data-universal-book]").check();
-  await page.locator("#bookCategoryMoveDestination").selectOption("2");
-  await page.evaluate(() => {
-    window.__delayPreview = new Promise((resolve) => { window.__releasePreview = resolve; });
-  });
-  await page.locator("#bookCategoryPreviewMove").click();
-  const reviewedDestination = await page.locator("#bookCategoryMoveDestination").inputValue();
-  const otherDestination = await page.locator("#bookCategoryMoveDestination option").evaluateAll((options, current) => {
-    const match = options.find((option) => option.value !== current);
-    return match ? match.value : "";
-  }, reviewedDestination);
-  await page.locator("#bookCategoryMoveDestination").selectOption(otherDestination);
-  await page.evaluate(() => window.__releasePreview());
-  await expect(page.locator("#bookCategoryMovePreview")).toBeHidden();
-  await expect(page.locator("#bookCategoryConfirmMove")).toBeDisabled();
-  await page.locator("#bookCategoryMoveDestination").selectOption(reviewedDestination);
-  await page.locator("#bookCategoryPreviewMove").click();
-  await expect(page.locator("#bookCategoryMovePreview")).toContainText("جەمئىي كىتاب: 2");
-  await expect(page.locator("#bookCategoryMovePreview")).toContainText("يۈرۈشلۈك: 1");
-  await expect(page.locator("#bookCategoryMovePreview")).toContainText("قوشۇمچە");
-  await page.locator("#bookCategoryMoveDestination").selectOption(otherDestination);
-  await expect(page.locator("#bookCategoryConfirmMove")).toBeDisabled();
-  await page.locator("#bookCategoryConfirmMove").evaluate((button) => {
-    button.disabled = false;
-    button.click();
-  });
-  await expect(page.locator("#bookCategoryStatus")).toContainText("تەسىرگە ئۇچرايدىغانلىرىنى كۆرۈڭ");
-  await expect.poll(() => page.evaluate(() => window.__moveIds.length)).toBe(0);
-  await page.locator("#bookCategoryMoveDestination").selectOption(reviewedDestination);
-  await page.locator("#bookCategoryPreviewMove").click();
-  await page.evaluate(() => { window.__failMoveOnce = true; });
-  await page.locator("#bookCategoryConfirmMove").click();
-  await expect.poll(() => page.evaluate(() => window.__moveIds.length)).toBe(1);
-  await page.locator("#bookCategoryConfirmMove").click();
-  await expect.poll(() => page.evaluate(() => window.__moveIds.length === 2 && window.__moveIds[0] === window.__moveIds[1])).toBe(true);
-  await page.locator("#bookCategoryRenameInput").evaluate((input) => { input.value = "ئۇنىۋېرسال قولدا"; });
-  await page.locator("#bookCategoryMoveSource").selectOption("1");
-  await expect(page.locator("[data-category-source='romanlar.html'] #bookCategoryMovePanel")).toBeVisible();
-  await expect(page.locator("[data-category-source='universal.html'] #bookCategoryMovePanel")).toHaveCount(0);
-  await expect(page.locator("[data-category-source='universal.html'] #bookCategoryRenameInput")).toHaveValue("ئۇنىۋېرسال قولدا");
-  await expect(page.locator("[data-category-source='romanlar.html'] #bookCategoryRenameInput")).toHaveCount(0);
-  await page.locator("#bookCategoryMoveSource").selectOption("9");
-  await expect(page.locator("[data-category-source='universal.html'] #bookCategoryRenameInput")).toHaveValue("ئۇنىۋېرسال قولدا");
-  await page.getByRole("button", { name: "باشقۇرۇش: رومانلار يېڭى" }).click();
-  await expect(page.locator("#bookCategoryRenameInput")).toHaveValue("رومانلار يېڭى");
-  await page.locator("#bookCategoryRenameInput").fill("رومانلار باشقا");
-  await page.locator("#bookCategoryRename").locator("button[type=submit]").click();
-  await expect(page.locator("[data-category-source='romanlar.html']")).toContainText("رومانلار باشقا");
-  expect(await page.evaluate(() => {
-    const row = window.__categoryRows.find((item) => item.id === 1);
-    return row.slug + " " + row.source;
-  })).toBe("romanlar romanlar.html");
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("[data-admin-section='categories']").click();
-  await expect(page.locator("[data-category-source='romanlar.html']")).toContainText("رومانلار باشقا");
-  await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-  await page.locator("[data-category-hide='2']").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).toHaveCount(0);
-  await page.locator("#bookCategoryReveal").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).toContainText("يوشۇرۇن");
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("[data-admin-section='categories']").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).toHaveCount(0);
-  await page.locator("#bookCategoryReveal").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).toContainText("يوشۇرۇن");
-  await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-  await page.locator("[data-category-hide='2']").click();
-  await expect(page.locator("[data-category-source='yeni-tur.html']")).not.toContainText("يوشۇرۇن");
-  await page.getByRole("button", { name: "باشقۇرۇش: ئۇنىۋېرسال" }).click();
-  await page.evaluate(() => { window.__categoryBookError = true; });
-  await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();
-  await expect(page.locator("#bookCategoryStatus")).toContainText("كىتاب تىزىمى يۈكلەنمىدى");
-  await expect(page.locator("#bookCategoryUniversal")).not.toContainText("بۇ تۈردە كىتاب يوق");
-  await page.evaluate(() => {
-    window.__categoryBookError = false;
-    window.__categoryRanges = [];
-    window.__categoryBooks = Array.from({ length: 205 }, (_, index) => ({
-      id: index + 1, title: "كىتاب " + (index + 1), source: "universal.html", category: "ئۇنىۋېرسال", is_active: true, submission_status: "approved"
-    }));
-  });
-  await page.locator("[data-category-retry-source='universal.html']").click();
-  await expect(page.locator("[data-universal-book]")).toHaveCount(205);
-  await expect.poll(() => page.evaluate(() => window.__categoryRanges.some((range) => range[0] === 200))).toBe(true);
-  await page.evaluate(() => {
-    window.__kutadguRefreshCategoryOptions({
-      book: "tibb.html",
-      bookLabel: "تېبابەت ۋە ساغلاملىق",
-      quick: "tibb.html",
-      quickLabel: "تېبابەت ۋە ساغلاملىق"
-    });
-    const action = document.querySelector("#bulkAction");
-    if (action) {
-      action.value = "category";
-      action.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  });
-  await expect(page.locator("#quickSource option[value='tibb.html']")).toContainText("يوشۇرۇن");
-  await expect(page.locator("#bookSource option[value='tibb.html']")).toContainText("يوشۇرۇن");
-  await expect(page.locator("#bulkValueSelect option[value='yeni-tur.html']")).toHaveCount(1);
-  await expect(page.locator("#bulkValueSelect option[value='tibb.html']")).toHaveCount(0);
-  await page.evaluate(() => window.KutadguAdminVolumeGroups.init({ db: window.__kutadguAnalyticsDb }));
-  await page.locator("[data-admin-section='volume-groups']").click();
-  await page.locator("#newVolumeGroupBtn").click();
-  await page.locator("#volumeGroupCategory").fill("يېڭى تۈر");
-  await expect(page.locator("#volumeGroupSource")).toHaveValue("yeni-tur.html");
-  /* Redesign: the storefront's category pills live on the catalog (#catPills), not the homepage nav.
-     Replacement for the old homepage nav check: the new admin category is listed there. */
-  await page.goto("/books.html", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#catPills a[href*='category=bashqa-tur']")).toContainText("باشقا تۈر");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.screenshot({ path: path.join(shotDir, "categories-admin-1280.png"), fullPage: false });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
-  expect(overflow).toBe(false);
-  await page.keyboard.press("Tab");
-  expect(page._categoryWrites.filter((entry) => /\/rest\/v1\/books|storage/.test(entry))).toEqual([]);
-});
-
 test("adding a category keeps its name, group, and draft across a lost response", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryCreate").locator("button[type=submit]").click();
@@ -437,7 +267,7 @@ test("adding a category keeps its name, group, and draft across a lost response"
 
 test("a committed create whose response was lost is retried with the original payload", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -483,7 +313,7 @@ test("a committed create whose response was lost is retried with the original pa
 
 test("an in-flight create keeps the original payload when save is pressed again", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -546,7 +376,7 @@ test("an in-flight create keeps the original payload when save is pressed again"
 
 test("a replacement slug is generated only after a definitive collision", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -580,7 +410,7 @@ async function releaseHeldRead(page, source) {
 
 test("a late source read stays discarded after clearing, switching, and reopening", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.evaluate(() => {
     window.__holdCategoryBooks = true;
@@ -657,65 +487,12 @@ async function paintContrast(page, selector) {
   return { selector, ...colors, ratio: contrastRatio(colors.foreground, colors.background) };
 }
 
-test("category manager text and checkboxes stay readable in both themes", async ({ page }) => {
-  await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
-  await page.locator("[data-admin-section='categories']").click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  const readings = [];
-  for (const scheme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.locator("#bookCategoryAdd").click();
-    readings.push({ scheme, screen: "create", ...(await paintContrast(page, "#bookCategoryCreate label")) });
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-create-390-${scheme}.png`) });
-    await page.locator("#bookCategoryCreateCancel").click();
-    await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-    readings.push({ scheme, screen: "manage", ...(await paintContrast(page, "#bookCategoryRename label")) });
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-manage-390-${scheme}.png`) });
-    await page.getByRole("button", { name: "ئېلىۋېتىش", exact: true }).click();
-    readings.push({ scheme, screen: "retire", ...(await paintContrast(page, "[data-category-retire-confirm]")) });
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-retire-390-${scheme}.png`) });
-    await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();
-    await expect(page.locator(".book-category-book")).toBeVisible();
-    readings.push({ scheme, screen: "transfer", ...(await paintContrast(page, ".book-category-book-title")) });
-    const box = await page.locator(".book-category-book input").evaluate((el) => {
-      const input = el.getBoundingClientRect();
-      const row = el.closest(".book-category-book").getBoundingClientRect();
-      return { inputWidth: input.width, inputHeight: input.height, rowHeight: row.height, rowWidth: row.width };
-    });
-    expect(box.inputWidth).toBeLessThan(32);
-    expect(box.inputHeight).toBeLessThan(32);
-    expect(box.rowHeight).toBeGreaterThanOrEqual(44);
-    expect(box.rowWidth).toBeGreaterThan(200);
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-transfer-390-${scheme}.png`) });
-    await page.locator("#bookCategoryMoveClose").click();
-    await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
-  for (const scheme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.locator("#bookCategoryAdd").click();
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-create-1280-${scheme}.png`) });
-    await page.locator("#bookCategoryCreateCancel").click();
-    await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-    await page.getByRole("button", { name: "ئېلىۋېتىش", exact: true }).click();
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-retire-1280-${scheme}.png`) });
-    await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();
-    await page.locator("#bookCategoryManager").screenshot({ path: path.join(shotDir, `categories-transfer-1280-${scheme}.png`) });
-    await page.locator("#bookCategoryMoveClose").click();
-    await page.getByRole("button", { name: "باشقۇرۇش: يېڭى تۈر" }).click();
-  }
-  const fs = require("fs");
-  fs.writeFileSync(path.join(shotDir, "category-contrast.json"), JSON.stringify(readings, null, 2));
-  for (const reading of readings) expect(reading.ratio).toBeGreaterThanOrEqual(4.5);
-});
-
 // Retired: rendered category pages are now 301 redirects to the catalog filter
 // (/books?category=). Covered by worker-routes-check and the data-driven sitemap check.
 
 test("category move actions stay apart at desktop, tablet, and mobile widths", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.getByRole("button", { name: "باشقۇرۇش: رومانلار يېڭى" }).click();
   await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();

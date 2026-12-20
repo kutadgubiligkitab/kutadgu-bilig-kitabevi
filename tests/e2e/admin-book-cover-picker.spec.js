@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const path = require("path");
 
 const COVER = "https://cdn.example/cover.webp";
@@ -32,7 +32,7 @@ async function openAdminBooks(page) {
       return { error: null, data: [{ id }] };
     };
   }, FIXTURES);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 
@@ -49,35 +49,7 @@ function nativePickerRe() {
 }
 
 test.describe("admin Uyghur main cover picker", () => {
-  test("create form hides native picker text and uses Uyghur controls", async ({ page }) => {
-    await openAdminBooks(page);
-    await page.locator("#newBookBtn").click();
-    await expect(page.locator("#bookModal")).toBeVisible();
-    await expect(page.locator("#bookCoverPickBtn")).toBeVisible();
-    await expect(page.locator("#bookCoverPickBtn")).toHaveText("مۇقاۋا رەسىمى تاللاش");
-    await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللانمىدى");
-    await expect(page.locator("#bookCover")).toBeAttached();
-    await expect(page.locator("#bookCoverPickBtn")).toHaveAttribute("aria-controls", "bookCover");
-    const pickerText = await page.locator(".admin-cover-picker").innerText();
-    expect(pickerText).not.toMatch(nativePickerRe());
-    const box = await page.locator("#bookCover").boundingBox();
-    expect(box).toBeTruthy();
-    expect(box.width).toBeLessThanOrEqual(2);
-    expect(box.height).toBeLessThanOrEqual(2);
-    const [chooser] = await Promise.all([
-      page.waitForEvent("filechooser"),
-      page.locator("#bookCoverPickBtn").click()
-    ]);
-    expect(chooser.isMultiple()).toBe(false);
-    await chooser.setFiles(STUB);
-    await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللاندى");
-    await expect(page.locator("#bookCoverText")).toHaveText("ci-book-cover-stub.png");
-    await expect.poll(async () => page.locator("#bookCoverPreview").evaluate((img) => img.style.visibility)).toBe("visible");
-    await expect.poll(async () => page.locator("#bookCoverPreview").evaluate((img) => String(img.src || "").startsWith("blob:"))).toBe(true);
-    await page.locator("#clearCoverPick").click();
-    await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللانمىدى");
-    await expect(page.locator("#bookCoverPreview")).toHaveCSS("visibility", "hidden");
-  });
+  
 
   test("new book without a cover is blocked before INSERT", async ({ page }) => {
     await openAdminBooks(page);

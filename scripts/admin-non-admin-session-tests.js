@@ -21,7 +21,7 @@ function test(name, fn) {
 }
 
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const staffJs = read("book-staff.js");
 const staffHtml = read("book-staff.html");
 const accountJs = read("account.js");

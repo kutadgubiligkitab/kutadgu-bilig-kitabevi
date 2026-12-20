@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 test.use({ timezoneId: "UTC" });
 
@@ -101,7 +101,7 @@ async function install(page) {
 }
 
 async function openDirectory(page) {
-  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#customers", { waitUntil: "domcontentloaded" });
   await page.locator("#reloadMembers").click();
   await expect(page.locator(".admin-member-row")).toHaveCount(3);
 }

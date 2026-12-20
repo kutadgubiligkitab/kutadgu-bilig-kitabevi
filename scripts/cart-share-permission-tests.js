@@ -11,7 +11,7 @@ const preview = require("../cloudflare/preview-dispatch.js");
 
 const shop = fs.readFileSync(path.join(root, "shop.js"), "utf8");
 const admin = fs.readFileSync(path.join(root, "admin.js"), "utf8");
-const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const cartHtml = fs.readFileSync(path.join(root, "cart.html"), "utf8");
 const member = fs.readFileSync(path.join(root, "member.js"), "utf8");
 const sql = fs.readFileSync(path.join(root, "STAGE121_CART_SHARE_PERMISSIONS.sql"), "utf8");

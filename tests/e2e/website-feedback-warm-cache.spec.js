@@ -124,7 +124,6 @@ async function expectFreshShop(page, path) {
   expect(live).toContain("دانە ·");
   expect(live).toContain("*جەمئىي كىتاب سانى:");
   expect(live).toContain("guestCartInviteDecision");
-  expect(live).toContain("function giftViewerDecision");
   expect(live).not.toContain("دانە ×");
 }
 

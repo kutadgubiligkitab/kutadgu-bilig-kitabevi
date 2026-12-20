@@ -209,7 +209,7 @@ test("quick edit still does not include original_price",()=>{
 });
 
 test("admin HTML/JS keep original_price read-only and reuse PR63 reset UI",()=>{
-  const html=read("admin.html");
+  const html=read("admin-new.html");
   const js=read("admin.js");
   assert.match(html,/id="bulkResetOpenBtn"/);
   assert.match(html,/ئەسلى باھاغا قايتۇرۇش/);

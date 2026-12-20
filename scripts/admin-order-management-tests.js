@@ -25,7 +25,7 @@ function sliceBetween(src, startNeedle, endNeedle) {
   return src.slice(start, end);
 }
 
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminJs = read("admin.js");
 const adminCss = read("admin.css");
 const setup = read("SUPABASE_SETUP.sql");

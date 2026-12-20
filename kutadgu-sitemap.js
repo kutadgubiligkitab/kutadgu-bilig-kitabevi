@@ -22,7 +22,6 @@ const SITEMAP_URL_LIMIT = 50000;
 const SITEMAP_BYTE_LIMIT = 50 * 1024 * 1024;
 const PRIVATE_PATH_MARKERS = [
   "/admin.html",
-  "/admin-classic",
   "/admin-new.html",
   "/account.html",
   "/reset-password.html",

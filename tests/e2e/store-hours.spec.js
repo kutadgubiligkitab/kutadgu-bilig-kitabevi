@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const LIVE = {
@@ -61,7 +61,7 @@ async function openStorefrontAdmin(page) {
   await page.addInitScript(() => {
     window.__kutadguSkipAdminAuth = true;
   });
-  await page.goto("/admin-classic#storefront", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#storefront", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#shopHoursCard")).toBeVisible({ timeout: 15000 });
 }

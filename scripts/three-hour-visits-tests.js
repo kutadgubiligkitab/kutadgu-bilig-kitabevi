@@ -171,7 +171,7 @@ test("migration files preserve analytics rows and do not apply Stage 100", () =>
   assert.doesNotMatch(rollback, /delete from public\.analytics_events/i);
   assert.match(rollback, /make_interval/);
   assert.doesNotMatch(rollback, /counted_visits/);
-  const html = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+  const html = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
   const admin = fs.readFileSync(path.join(root, "admin.js"), "utf8");
   assert.match(html, /زىيارەت قېتىمى/);
   assert.match(html, /id="analyticsVisitorsToday">—/);

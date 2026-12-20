@@ -14,7 +14,7 @@ test.describe("stage 2C AAL2 books/RPC storefront/admin/auth smoke", () => {
   });
 
   test("Admin MFA gate markup still exists between login and dashboard", async ({ page }) => {
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
     await expect(page.locator("#dashboardPanel")).toBeHidden();

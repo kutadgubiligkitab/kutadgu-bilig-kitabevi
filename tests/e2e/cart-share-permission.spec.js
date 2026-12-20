@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 const pins = require("../../scripts/ci-asset-pins");
 
@@ -255,7 +255,7 @@ async function installAdmin(page) {
 }
 
 async function openMembers(page) {
-  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#memberManagement")).toBeVisible();
   await page.locator("#reloadMembers").click();
   await expect(page.locator("#cartShareStatus")).toContainText("ئومۇمىي ئىجازەت تاقاق");

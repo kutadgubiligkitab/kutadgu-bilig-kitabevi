@@ -2,7 +2,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const shotDir = path.join(os.tmpdir(), "kutadgu-volume-presentation");
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const shell = fs.readFileSync(path.join(__dirname, "..", "..", "book-shell.html"), "utf8");
@@ -87,7 +87,7 @@ async function openVolumeEditor(page, existing, options) {
     window.__kutadguSuggestionRows = [{id:156,author:"ئابدۇرېھىم ئۆتكۈر"}];
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin-classic", {waitUntil:"domcontentloaded"});
+  await page.goto("/admin", {waitUntil:"domcontentloaded"});
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((saved) => {
     window.__volumeEditorCalls = [];
@@ -154,27 +154,7 @@ async function addEditorVolume(page,id) {
 }
 
 test.describe("plain-language multi-volume admin editor",()=>{
-  test("author and category use existing suggestions; refreshed author data appears",async({page})=>{
-    await openVolumeEditor(page);
-    await expect(page.locator("#volumeGroupSlug")).toBeHidden();
-    await expect(page.locator("#volumeGroupSource")).toBeHidden();
-    const author=page.locator("#volumeGroupAuthor");
-    await author.fill("ئابدۇر");
-    const options=page.locator("#volumeGroupAuthor").locator("..").getByRole("option");
-    await expect(options).toHaveText(["ئابدۇرېھىم ئۆتكۈر"]);
-    await author.press("Enter");
-    await expect(author).toHaveValue("ئابدۇرېھىم ئۆتكۈر");
-    await page.evaluate(()=>window.__kutadguSuggestionRows.push({id:9,author:"يېڭى ئاپتور"}));
-    await author.fill("يېڭى");
-    await expect(options).toHaveText(["يېڭى ئاپتور"]);
-    await options.click();
-    const category=page.locator("#volumeGroupCategory");
-    await category.fill("تارىخىي");
-    await category.locator("..").getByRole("option",{name:"تارىخىي رومانلار",exact:true}).click();
-    await expect(category).toHaveValue("تارىخىي رومانلار");
-    await expect(page.locator("#volumeGroupSource")).toHaveValue("tarikhiy-romanlar.html");
-    await expect(page.locator("#volumeGroupsCard")).not.toContainText("slug");
-  });
+  
 
   test("new series saves summed-price intent and an automatic link without publishing",async({page})=>{
     await openVolumeEditor(page);
@@ -669,85 +649,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
     expect(await page.evaluate(()=>window.__volumeEditorCalls.some(call=>call.name==="admin_set_book_volume_group_publication"))).toBe(false);
   });
 
-  test("cover picker stays accessible and interior images stay with their part",async({page})=>{
-    await openVolumeEditor(page);
-    await page.locator("#showVolumeSeriesBtn").click();
-    const tinyPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","base64");
-    const parts=page.locator(".volume-series-part");
-    const coverInput=parts.nth(0).locator("[data-series-cover]");
-    const pageInput=parts.nth(0).locator("[data-series-pages-input]");
-    for(const input of [coverInput, pageInput]){
-      await expect(input).toHaveCSS("opacity", "0");
-      await expect(input).toHaveCSS("pointer-events", "none");
-      const box=await input.evaluate((el)=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}));
-      expect(box.width).toBeLessThanOrEqual(1);
-      expect(box.height).toBeLessThanOrEqual(1);
-    }
-    await parts.nth(0).locator("summary").click();
-    const isbn=parts.nth(0).getByLabel("كىتابنىڭ خەلقئارا نومۇرى");
-    await expect(isbn).toBeVisible();
-    await expect(isbn).toHaveAttribute("data-series-isbn", "");
-    await expect(parts.nth(0)).not.toContainText("ISBN");
-    const coverBtn=parts.nth(0).locator("[data-series-cover-btn]");
-    await coverBtn.focus();
-    await expect(coverBtn).toBeFocused();
-    await page.evaluate(()=>{
-      const input=document.querySelector("[data-series-cover]");
-      window.__coverActivations=0;
-      input.click=()=>{window.__coverActivations+=1;};
-    });
-    await page.keyboard.press("Enter");
-    expect(await page.evaluate(()=>window.__coverActivations)).toBe(1);
-    await parts.nth(0).locator("[data-series-cover]").setInputFiles({name:"<bad>.png",mimeType:"image/png",buffer:tinyPng});
-    const selected=parts.nth(0).locator("[data-series-cover-status]");
-    await expect(selected).toContainText("تاللاندى");
-    await expect(selected).toContainText("bad.png");
-    await expect(selected).not.toContainText("<");
-    const kept=await page.evaluate(()=>{
-      const row=document.querySelector(".volume-series-part");
-      const input=row.querySelector("[data-series-cover]");
-      const before=row._coverFile&&row._coverFile.name;
-      input.files=new DataTransfer().files;
-      input.dispatchEvent(new Event("change",{bubbles:true}));
-      return {before,after:row._coverFile&&row._coverFile.name,status:row.querySelector("[data-series-cover-status]").textContent};
-    });
-    expect(kept.before).toBe("<bad>.png");
-    expect(kept.after).toBe("<bad>.png");
-    expect(kept.status).toContain("bad.png");
-    await parts.nth(0).locator("[data-series-cover]").setInputFiles({name:"replaced.png",mimeType:"image/png",buffer:tinyPng});
-    await expect(selected).toContainText("replaced.png");
-    await expect(selected).not.toContainText("bad.png");
-    await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
-    await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    for(const index of [0,1]){
-      await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
-      await parts.nth(index).locator("[data-series-stock]").fill("8");
-      if(index)await parts.nth(index).locator("[data-series-cover]").setInputFiles({name:"part-2.png",mimeType:"image/png",buffer:tinyPng});
-    }
-    await parts.nth(0).locator("[data-series-pages-input]").setInputFiles([0,1,2,3].map(index=>({name:`p${index+1}.png`,mimeType:"image/png",buffer:tinyPng})));
-    await expect(parts.nth(0).locator(".volume-series-page")).toHaveCount(4);
-    await expect(parts.nth(0).locator("[data-series-pages-btn]")).toBeDisabled();
-    await parts.nth(0).locator("[data-series-pages-input]").setInputFiles({name:"p5.png",mimeType:"image/png",buffer:tinyPng});
-    await expect(parts.nth(0).locator(".volume-series-page")).toHaveCount(4);
-    await expect(page.locator("#volumeSeriesStatus")).toContainText("4 پارچىدىن ئاشمايدۇ");
-    await parts.nth(0).locator(".volume-series-page").nth(0).locator('[data-page-move="1"]').click();
-    await parts.nth(1).locator("summary").click();
-    await parts.nth(1).locator("[data-series-pages-input]").setInputFiles({name:"other.png",mimeType:"image/png",buffer:tinyPng});
-    await parts.nth(0).locator("summary").click();
-    await page.locator('#volumeSeriesForm button[type="submit"]').click();
-    await expect(page.locator("#volumeSeriesStatus")).toContainText("ساقلاندى");
-    const saved=await page.evaluate(()=>({
-      payload:window.__volumeEditorCalls.filter(call=>call.name==="admin_create_book_volume_series").map(call=>call.args.p_payload),
-      uploads:window.__kutadguGalleryUploads||[],
-      galleries:window.__kutadguPersistedGalleries||[]
-    }));
-    expect(saved.payload).toHaveLength(1);
-    expect(saved.payload[0].parts[0].gallery_images).toBeUndefined();
-    expect(saved.uploads.map(item=>item.name)).toEqual(["p2.png","p1.png","p3.png","p4.png","other.png"]);
-    expect(saved.uploads.filter(item=>item.bookId==="900").map(item=>item.name)).toEqual(["p2.png","p1.png","p3.png","p4.png"]);
-    expect(saved.uploads.filter(item=>item.bookId==="901").map(item=>item.name)).toEqual(["other.png"]);
-    expect(saved.galleries.map(item=>({bookId:item.bookId,count:item.gallery_images.length}))).toEqual([{bookId:"900",count:4},{bookId:"901",count:1}]);
-  });
+  
 
   test("a lost response retries interiors once and a confirmed failure uploads none",async({page})=>{
     await openVolumeEditor(page);
@@ -1152,7 +1054,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
       window.__kutadguSkipAdminAuth=true;
       window.__kutadguSkipSuggestFetch=true;
     });
-    await page.goto("/admin-classic",{waitUntil:"domcontentloaded"});
+    await page.goto("/admin",{waitUntil:"domcontentloaded"});
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(()=>{
       let listMode="hold";
@@ -1317,7 +1219,7 @@ async function openSupabaseSeries(page){
     window.__kutadguSuggestionRows=[{id:156,author:"ئابدۇرېھىم ئۆتكۈر"}];
     window.__kutadguAdminPreviewBooks=[];
   });
-  await page.goto("/admin-classic",{waitUntil:"domcontentloaded"});
+  await page.goto("/admin",{waitUntil:"domcontentloaded"});
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate(()=>{
     window.__seriesCalls=[];

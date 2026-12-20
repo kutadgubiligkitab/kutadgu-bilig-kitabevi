@@ -316,7 +316,7 @@ test("production hosts are recorded and local, preview, admin, and staff paths a
 
 test("admin rendering keeps the RPC, the period count, and the failure copy", () => {
   const admin = read("admin.js");
-  const html = read("admin.html");
+  const html = read("admin-new.html");
   assert.ok(admin.includes('rpc("get_kutadgu_analytics"'));
   assert.ok(!admin.includes('from("analytics_events")'));
   assert.ok(admin.includes("counted.period"));
@@ -400,7 +400,7 @@ test("migration is repeat-safe, admin-only, and does not delete or backfill even
 });
 
 test("cache pins moved for the changed analytics files", () => {
-  const html = read("admin.html");
+  const html = read("admin-new.html");
   const home = read("index.html");
   const shell = read("book-shell.html");
   assert.match(html, /admin\.css\?v=48/);

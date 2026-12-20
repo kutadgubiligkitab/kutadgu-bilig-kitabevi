@@ -19,7 +19,7 @@ function read(rel) {
   return fs.readFileSync(path.join(root, rel), "utf8");
 }
 
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminCss = read("admin.css");
 const adminJs = read("admin.js");
 const form = adminHtml.slice(adminHtml.indexOf('id="bookForm"'), adminHtml.indexOf('id="quickEditModal"'));

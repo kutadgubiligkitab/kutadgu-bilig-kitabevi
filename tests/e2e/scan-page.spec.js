@@ -186,8 +186,8 @@ test("the header has a barcode link to /scan on the home page, and /scan allows 
   expect(scan.headers()["permissions-policy"]).toContain("camera=(self)");
   const books = await request.get("/books");
   expect(books.headers()["permissions-policy"]).toContain("camera=()");
-  const classic = await request.get("/admin-classic");
-  expect(classic.headers()["permissions-policy"]).toContain("camera=()");
+  const cart = await request.get("/cart.html");
+  expect(cart.headers()["permissions-policy"]).toContain("camera=()");
   const admin = await request.get("/admin");
   expect(admin.headers()["permissions-policy"]).toContain("camera=(self)");
   expect(scan.headers()["x-frame-options"]).toBe("DENY");

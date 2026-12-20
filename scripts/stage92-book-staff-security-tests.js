@@ -26,7 +26,7 @@ const stage2cBooks = read("STAGE2C_AAL2_BOOKS_WRITE_RLS.sql");
 const stage2cStorage = read("STAGE2C_AAL2_STORE_STORAGE_RLS.sql");
 const stage70 = read("STAGE70_STORAGE_POLICY_HARDENING.sql");
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 
 const ADMIN_BOOK_POLICIES = [
   "admin can insert books",

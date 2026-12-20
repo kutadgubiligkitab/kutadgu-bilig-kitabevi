@@ -225,7 +225,7 @@ test.describe("security hardening 2a", () => {
   });
 
   test("admin login and Google OAuth helpers still present", async ({ page }) => {
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#loginForm")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
@@ -295,7 +295,7 @@ test.describe("security hardening 2a", () => {
       await page.waitForFunction(() => typeof window.kutadguGoogleAccountRedirectTo === "function");
       await expect(page.locator("#loginForm, #authPanel").first()).toBeVisible({ timeout: 30_000 });
     });
-    await visit("/admin-classic", async () => {
+    await visit("/admin", async () => {
       await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
       await expect(page.locator("#dashboardPanel")).toBeHidden();
     });

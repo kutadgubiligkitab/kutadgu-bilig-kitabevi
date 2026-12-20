@@ -17,7 +17,7 @@ try {
 }
 
 const moduleSource = fs.readFileSync(path.join(root, "admin-content-reports.js"), "utf8");
-const html = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const html = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const cardMatch = /<section class="admin-card" id="contentReportsCard"[\s\S]*?<\/section>/.exec(html);
 assert.ok(cardMatch, "the card exists in admin.html");
 const card = cardMatch[0].replace(" hidden>", ">");

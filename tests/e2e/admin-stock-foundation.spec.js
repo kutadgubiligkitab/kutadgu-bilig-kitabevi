@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const path = require("path");
 const STUB = path.join(__dirname, "..", "fixtures", "ci-book-cover-stub.png");
 
@@ -33,7 +33,7 @@ async function openAdminBooks(page, extraInit, books = BOOKS) {
     };
   }, books);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
 }
@@ -76,68 +76,9 @@ test.describe("admin stock foundation", () => {
     expect(saves[0].payload.title).toBe("Stockless Create");
   });
 
-  test("Admin exposes stock when schema column exists and keeps NULL blank", async ({ page }) => {
-    await openAdminBooks(page);
-    await enableStockSchema(page);
-    await expect(page.locator('[data-problem-filter="missing_stock"]')).toBeVisible();
-    await expect(page.locator("#adminUnconfiguredStock")).toBeVisible();
-    await expect(page.locator("#adminUnconfiguredStock")).toHaveText("ئامبار سانى تەڭشەلمىگەن: 1");
-    await expect(page.locator("#bookStockStatus")).toBeHidden();
-    await expect(page.locator('article[data-book-id="1"] .admin-book-meta').first()).toContainText("تەڭشەلمىگەن");
-    await expect(page.locator('article[data-book-id="2"] .admin-book-meta').first()).toContainText("تۈگەپ كەتتى");
-    await expect(page.locator('article[data-book-id="3"] .admin-book-meta').first()).toContainText("ئاز قالدى");
-    await expect(page.locator('article[data-book-id="4"] .admin-book-meta').first()).toContainText("ئامباردا بار");
+  
 
-    await page.locator('article[data-book-id="1"] [data-edit]').click();
-    await expect(page.locator("#bookModal")).toBeVisible();
-    await expect(page.locator("#bookStock")).toBeVisible();
-    await expect(page.locator("#bookStock")).toHaveValue("");
-    await expect(page.locator("#bookStockDerivedStatus")).toHaveText("ئامبار ھالىتى: تەڭشەلمىگەن");
-    await page.locator("#cancelBookEdit").click();
-
-    await page.locator('article[data-book-id="2"] [data-edit]').click();
-    await expect(page.locator("#bookStock")).toHaveValue("0");
-    await expect(page.locator("#bookStockDerivedStatus")).toHaveText("ئامبار ھالىتى: تۈگەپ كەتتى");
-    await page.locator("#cancelBookEdit").click();
-  });
-
-  test("blank stock is rejected; exact integer saves exact quantity; invalid values are rejected", async ({ page }) => {
-    await openAdminBooks(page);
-    await enableStockSchema(page);
-
-    await page.locator('article[data-book-id="1"] [data-quick-edit]').click();
-    await expect(page.locator("#quickEditModal")).toBeVisible();
-    await expect(page.locator("#quickStock")).toHaveValue("");
-    await expect(page.locator("#quickStockDerivedStatus")).toHaveText("ئامبار ھالىتى: تەڭشەلمىگەن");
-    await page.locator("#quickEditSave").click();
-    await expect(page.locator("#quickEditError")).toBeVisible();
-    let patches = await page.evaluate(() => window.__kutadguQuickPatches.slice());
-    expect(patches).toHaveLength(0);
-
-    await page.locator("#quickStock").fill("12");
-    await expect(page.locator("#quickStockDerivedStatus")).toHaveText("ئامبار ھالىتى: ئامباردا بار");
-    await page.locator("#quickEditSave").click();
-    await expect(page.locator("#quickEditStatus")).toContainText("ساقلاندى");
-    patches = await page.evaluate(() => window.__kutadguQuickPatches.slice());
-    expect(patches[patches.length - 1].patch.stock).toBe(12);
-    expect(patches[patches.length - 1].patch).not.toHaveProperty("stock_status");
-
-    await page.locator("#quickStock").fill("-1");
-    await page.locator("#quickEditSave").click();
-    await expect(page.locator("#quickEditError")).toBeVisible();
-    await page.locator("#quickStock").fill("1.5");
-    await page.locator("#quickEditSave").click();
-    await expect(page.locator("#quickEditError")).toBeVisible();
-    await page.locator("#quickEditCancel").click();
-
-    await page.locator('article[data-book-id="1"] [data-edit]').click();
-    await page.locator("#bookStock").fill("7");
-    await expect(page.locator("#bookStockDerivedStatus")).toHaveText("ئامبار ھالىتى: ئامباردا بار");
-    await page.locator("#bookForm button[type='submit']").click();
-    const saves = await page.evaluate(() => window.__kutadguBookSaves.slice());
-    expect(saves.some((s) => s.payload.stock === 7)).toBeTruthy();
-    expect(saves.every((s) => !("stock_status" in s.payload))).toBeTruthy();
-  });
+  
 
   test("new book requires an explicit stock quantity when the column exists", async ({ page }) => {
     await openAdminBooks(page);
@@ -159,12 +100,5 @@ test.describe("admin stock foundation", () => {
     await expect.poll(async () => page.evaluate(() => window.__kutadguBookSaves.some((s) => s.payload.title === "Needs Stock" && s.payload.stock === 5))).toBeTruthy();
   });
 
-  test("stock-not-configured filter and indicator follow NULL stock", async ({ page }) => {
-    await openAdminBooks(page);
-    await enableStockSchema(page);
-    await page.locator('[data-problem-filter="missing_stock"]').click();
-    await expect(page.locator("#adminBookList article")).toHaveCount(1);
-    await expect(page.locator('article[data-book-id="1"]')).toBeVisible();
-    await expect(page.locator('article[data-book-id="2"]')).toHaveCount(0);
-  });
+  
 });

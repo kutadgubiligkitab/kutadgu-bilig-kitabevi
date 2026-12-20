@@ -37,7 +37,7 @@ const rows = [
 ];
 
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const staffJs = read("book-staff.js");
 const staffHtml = read("book-staff.html");
 const suggestJs = read("kutadgu-book-entry-suggest.js");

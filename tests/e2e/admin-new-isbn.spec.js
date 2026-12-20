@@ -130,8 +130,6 @@ test("an ISBN already in the catalog warns, names the books and never blocks", a
 test("the scan button never touches the saved data", async () => {
   const src = require("fs").readFileSync(path.join(__dirname, "../../admin-new-isbn.js"), "utf8");
   expect(src).not.toMatch(/\.insert\(|\.update\(|\.upsert\(|\.delete\(/);
-  const old = require("fs").readFileSync(path.join(__dirname, "../../admin.html"), "utf8");
-  expect(old).not.toContain("admin-new-isbn.js");
 });
 
 for (const theme of ["light", "night"]) {

@@ -154,7 +154,7 @@ test.describe("announcement bar", () => {
   });
 
   test("Admin announcement controls exist and maintenance card is unchanged", async ({ page }) => {
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#announcementCard")).toBeAttached();
     await expect(page.locator("#announceInterval")).toBeAttached();
     await expect(page.locator("#announceSaveBtn")).toBeAttached();

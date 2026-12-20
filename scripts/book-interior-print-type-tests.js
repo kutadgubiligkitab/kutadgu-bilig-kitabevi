@@ -22,7 +22,7 @@ function read(rel) {
 
 const sql = read("STAGE_INTERIOR_PRINT_TYPE.sql");
 const setup = read("SUPABASE_SETUP.sql");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminJs = read("admin.js");
 const shop = read("shop.js");
 const cfg = read("supabase-config.js");

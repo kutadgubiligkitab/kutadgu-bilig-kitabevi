@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const STUB = path.join(__dirname, "..", "fixtures", "ci-book-cover-stub.png");
@@ -67,7 +67,7 @@ async function openSavedSeries(page) {
       return { error: null, data: [{ id }] };
     };
   }, books);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((listed) => {
     window.__volumeEditorCalls = [];

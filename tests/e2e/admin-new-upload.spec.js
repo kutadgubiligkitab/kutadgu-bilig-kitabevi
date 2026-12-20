@@ -95,10 +95,8 @@ test("while waiting, the bar and the retry-now button show and the button skips 
   expect(n).toBe(2);
 });
 
-test("the shared cover code and the previous admin are untouched", async ({ page }) => {
+test("the shared cover code is untouched", async ({ page }) => {
   const fs = require("fs"), path = require("path");
-  const old = fs.readFileSync(path.join(__dirname, "../../admin.html"), "utf8");
-  expect(old).not.toContain("admin-new-upload.js");
   const shared = fs.readFileSync(path.join(__dirname, "../../kutadgu-cover-image.js"), "utf8");
   expect(shared).not.toContain("XMLHttpRequest");
 });

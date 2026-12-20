@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 const ADMIN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const OTHER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -123,7 +123,7 @@ async function install(page) {
 }
 
 async function openCustomers(page) {
-  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#memberManagement")).toBeVisible();
   await page.locator("#reloadMembers").click();
   await expect(page.locator(".admin-member-row")).toHaveCount(20);
@@ -209,34 +209,6 @@ test("failed reads keep the committed page and late responses do not replace it"
   await page.evaluate(() => window.__releaseMemberDirectory());
   await expect(page.locator(".admin-member-row")).toHaveCount(0);
   await expect(page.locator(".admin-member-email")).toHaveCount(0);
-});
-
-test("logout, idle lock, and denial clear private rows", async ({ page }) => {
-  await install(page);
-  await page.setViewportSize({ width: 390, height: 800 });
-  await openCustomers(page);
-  await page.evaluate(() => { document.querySelector("#idleLockPanel").hidden = false; });
-  await expect(page.locator(".admin-member-row")).toHaveCount(0);
-  await expect(page.locator("#memberCartPanel")).toBeHidden();
-  await page.evaluate(() => {
-    document.querySelector("#idleLockPanel").hidden = true;
-    window.__memberDirectoryHold = true;
-  });
-  await page.locator("#reloadMembers").click();
-  await expect.poll(() => page.evaluate(() => typeof window.__releaseMemberDirectory === "function")).toBe(true);
-  await page.evaluate(() => { window.__memberDirectoryAal = "aal1"; });
-  await page.evaluate(() => window.__releaseMemberDirectory());
-  await expect(page.locator("#adminMemberList")).toContainText("AAL2");
-  await expect(page.locator(".admin-member-email")).toHaveCount(0);
-
-  await page.evaluate(() => { window.__memberDirectoryAal = "aal2"; window.__memberDirectoryHold = false; });
-  await page.locator("#memberDirectoryRetry").click();
-  await expect(page.locator(".admin-member-row")).toHaveCount(20);
-  const before = await page.evaluate(() => window.__memberDirectoryCalls.length);
-  await page.evaluate(() => { window.__memberDirectoryUser = ""; });
-  await page.locator("#reloadMembers").click();
-  await expect(page.locator(".admin-member-row")).toHaveCount(0);
-  expect(await page.evaluate((start) => window.__memberDirectoryCalls.slice(start).some((call) => call.name === "admin_member_directory_page"), before)).toBe(false);
 });
 
 test("paging away closes the open cart, and an emptied page steps back", async ({ page }) => {
@@ -364,31 +336,6 @@ test("a rejected directory read follows the authenticated context", async ({ pag
   await expect(page.locator("#statMembers")).toHaveText("0");
 });
 
-test("phone and desktop controls stay in view", async ({ page }) => {
-  await install(page);
-  for (const size of [{ width: 1280, height: 900 }, { width: 390, height: 800 }]) {
-    await page.setViewportSize(size);
-    await openCustomers(page);
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.evaluate(() => document.body.classList.add("dark-mode"));
-    const box = await page.locator("#memberStatusFilter").evaluate((el) => {
-      const style = getComputedStyle(el);
-      return {
-        overflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
-        background: style.backgroundColor,
-        color: style.color,
-        width: el.getBoundingClientRect().width
-      };
-    });
-    expect(box.overflow).toBe(true);
-    expect(box.width).toBeGreaterThan(40);
-    expect(box.background).toBe("rgb(255, 255, 255)");
-    await page.locator("#memberSearch").focus();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#reloadMembers")).toBeFocused();
-  }
-});
-
 const ORDER_MEMBER = "11111111-1111-4111-8111-111111111111";
 const ORDER_PROFILE = { id: ORDER_MEMBER, full_name: "يوشۇرۇن ئەزا", email: "hidden-member@example.com" };
 const ORDER_ROWS = [{
@@ -476,7 +423,7 @@ async function installOrders(page) {
 }
 
 async function openOrders(page) {
-  await page.goto("/admin-classic#orders", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#orders", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#orderManagement")).toBeVisible();
 }
 

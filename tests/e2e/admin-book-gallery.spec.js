@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 const path = require("path");
 
@@ -55,7 +55,7 @@ async function openAdminBooks(page) {
       return { error: null, data: [{ id }] };
     };
   }, FIXTURES);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
 }

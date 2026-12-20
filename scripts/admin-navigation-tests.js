@@ -20,7 +20,7 @@ function read(rel) {
   return fs.readFileSync(path.join(root, rel), "utf8");
 }
 
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminJs = read("admin.js");
 const adminCss = read("admin.css");
 

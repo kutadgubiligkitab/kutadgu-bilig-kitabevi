@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const path = require("path");
 const STUB = path.join(__dirname, "..", "fixtures", "ci-book-cover-stub.png");
 
@@ -30,7 +30,7 @@ async function openAdmin(page, extraInit) {
     };
   }, EXISTING);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 

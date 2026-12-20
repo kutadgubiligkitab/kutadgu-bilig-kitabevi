@@ -152,7 +152,7 @@ test("mobile home navigation uses / not index.html", () => {
 });
 
 test("admin storefront shortcut still uses relative index.html", () => {
-  const html = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+  const html = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
   assert.match(html, /href="index\.html"/);
 });
 

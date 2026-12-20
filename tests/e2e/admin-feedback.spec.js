@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./legacy-engine-test");
 
 function stamp(index) {
   return new Date(Date.UTC(2026, 0, 1, 0, index, 0)).toISOString();
@@ -103,7 +103,7 @@ async function installInbox(page) {
 
 async function openInbox(page, count, extra) {
   const fixture = Object.assign({ rows: rows(count) }, extra || {});
-  await page.goto("/admin-classic#feedback", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#feedback", { waitUntil: "domcontentloaded" });
   await page.evaluate((value) => {
     sessionStorage.setItem("kutadgu-feedback-e2e", JSON.stringify(value));
   }, fixture);

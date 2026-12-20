@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 // Local query-builder integration. This is not a live authenticated admin session.
 // admin.js calls the same select/eq/or/order/range chain; the page supplies the rows.
@@ -361,7 +361,7 @@ async function resetPending(page, rows) {
 
 async function openPending(page, rows, mode) {
   await install(page, rows, mode);
-  await page.goto("/admin-classic#submissions", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#submissions", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#submissionsCard")).toBeVisible();
 }

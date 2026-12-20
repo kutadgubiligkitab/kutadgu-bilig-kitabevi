@@ -24,7 +24,7 @@ const sql = read("SITE_ANNOUNCEMENT_BAR.sql");
 const js = read("kutadgu-announcements.js");
 const cfg = read("supabase-config.js");
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const helpers = read("tests/e2e/helpers.js");
 const vercel = read("vercel.json");
 const maintSql = read("SITE_MAINTENANCE_MODE.sql");
@@ -159,7 +159,7 @@ test("sticky shared CSS does not wrap header or restyle admin brand as a storefr
   assert.match(mobile, /--kutadgu-sticky-header-height/);
   assert.match(js, /ensureLogoHomeLink/);
   assert.match(js, /admin-brand/);
-  const adminHtml = read("admin.html");
+  const adminHtml = read("admin-new.html");
   assert.match(adminHtml, /<div class="admin-brand">/);
   assert.doesNotMatch(adminHtml, /class="admin-brand"><a href="\/"/);
 });

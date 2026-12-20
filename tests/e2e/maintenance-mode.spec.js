@@ -157,7 +157,7 @@ test.describe("maintenance mode", () => {
     await page.evaluate(() => {
       try { localStorage.clear(); } catch (e) {}
     });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator(OVERLAY)).toHaveCount(0);
     await expect(page.locator("#loginPanel:not([hidden]), #dashboardPanel:not([hidden])")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#maintenanceToggleBtn")).toBeAttached();

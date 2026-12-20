@@ -171,7 +171,7 @@
 
   function isStaffPath(pathname) {
     const path = String(pathname || "");
-    return path === "/admin" || path === "/admin.html" || path === "/admin-classic" || path === "/admin-new.html" || path === "/book-staff" || path === "/book-staff.html";
+    return path === "/admin" || path === "/admin.html" || path === "/admin-new.html" || path === "/book-staff" || path === "/book-staff.html";
   }
 
   function coverObjectKey(key) {

@@ -32,7 +32,7 @@ function read(rel) {
 const sql = read("SITE_SHOP_HOURS.sql");
 const maint = read("SITE_MAINTENANCE_MODE.sql");
 const aboutSql = read("SITE_HOMEPAGE_ABOUT.sql");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminJs = read("admin.js");
 const indexHtml = read("index.html");
 const cfg = read("supabase-config.js");

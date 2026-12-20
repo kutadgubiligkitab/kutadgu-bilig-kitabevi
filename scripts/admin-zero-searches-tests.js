@@ -237,7 +237,7 @@ test("header search still completes through the homepage field or the q paramete
 
 test("admin zero-search section is paginated and does not paint the summary top ten", () => {
   const admin = read("admin.js");
-  const html = read("admin.html");
+  const html = read("admin-new.html");
   const core = read("kutadgu-analytics-core.js");
   assert.match(admin, /rpc\("get_kutadgu_analytics_activity"/);
   assert.match(admin, /activityPageRequest/);

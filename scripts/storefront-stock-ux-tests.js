@@ -7,7 +7,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const shop = fs.readFileSync(path.join(root, "shop.js"), "utf8");
 const css = fs.readFileSync(path.join(root, "shop.css"), "utf8");
-const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const stockHelper = fs.readFileSync(path.join(root, "kutadgu-stock.js"), "utf8");
 
 let failed = 0;

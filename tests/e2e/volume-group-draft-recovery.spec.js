@@ -1,7 +1,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const shotDir = path.join(os.tmpdir(), "kutadgu-volume-editor-drafts");
@@ -56,7 +56,7 @@ async function openEditor(page) {
     window.__kutadguSuggestionRows = [];
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((rows) => {
     window.__lookupBooks = rows;
