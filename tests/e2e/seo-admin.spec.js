@@ -32,14 +32,14 @@ test.describe("seo + admin", () => {
 
   test("17 admin login page loads", async ({ page }) => {
     const errors = H.collectPageErrors(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#adminEmail")).toBeVisible();
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
   test("18 admin page requires authentication", async ({ page }) => {
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#loginForm")).toBeVisible();
@@ -50,7 +50,7 @@ test.describe("seo + admin", () => {
     test.skip(!creds, "KUTADGU_ADMIN_EMAIL / KUTADGU_ADMIN_PASSWORD not set");
     await H.installReadSafeNetwork(page);
     H.allowLiveCatalogReads(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await page.locator("#adminEmail").fill(creds.email);
     await page.locator("#adminPassword").fill(creds.password);

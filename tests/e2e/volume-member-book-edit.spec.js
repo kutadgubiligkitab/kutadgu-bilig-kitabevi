@@ -67,7 +67,7 @@ async function openSavedSeries(page) {
       return { error: null, data: [{ id }] };
     };
   }, books);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((listed) => {
     window.__volumeEditorCalls = [];

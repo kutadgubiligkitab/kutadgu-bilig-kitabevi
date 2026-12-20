@@ -103,7 +103,7 @@ async function installInbox(page) {
 
 async function openInbox(page, count, extra) {
   const fixture = Object.assign({ rows: rows(count) }, extra || {});
-  await page.goto("/admin.html#feedback", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic#feedback", { waitUntil: "domcontentloaded" });
   await page.evaluate((value) => {
     sessionStorage.setItem("kutadgu-feedback-e2e", JSON.stringify(value));
   }, fixture);

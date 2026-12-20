@@ -257,7 +257,7 @@ test.describe("admin gift selection", () => {
       };
     }, adminToken("aal1"));
     page.on("dialog", (dialog) => dialog.accept());
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.evaluate(() => window.__kutadguAdminTest.openEdit(7));
     await expect(page.locator("#bookModal")).toBeVisible();
     await expectHiddenSaveDiag(page);
@@ -313,7 +313,7 @@ test.describe("admin gift selection", () => {
       };
     }, adminToken("aal2"));
     page.on("dialog", (dialog) => dialog.accept());
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#newBookBtn").click();
     await expectHiddenSaveDiag(page);
     await page.locator("#bookTitle").fill("يېڭى كىتاب");
@@ -364,7 +364,7 @@ test.describe("admin gift selection", () => {
         auth: { getSession: async () => ({ data: { session: { user: { id: "admin" }, access_token: token } } }) }
       };
     }, adminToken("aal2"));
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.evaluate(() => window.__kutadguAdminTest.openEdit(7));
     await expect(page.locator("#bookGiftStatus")).toContainText("يۈكلىنىۋاتىدۇ");
     await expectHiddenSaveDiag(page);

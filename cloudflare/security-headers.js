@@ -21,6 +21,9 @@ const LONG_ASSET = "public, max-age=3600, s-maxage=86400, stale-while-revalidate
 
 const CACHE_RULES = Object.freeze([
   { exact: "/admin.html", value: NO_STORE },
+  { exact: "/admin", value: NO_STORE },
+  { exact: "/admin-classic", value: NO_STORE },
+  { exact: "/admin-new.html", value: NO_STORE },
   { exact: "/book-staff.html", value: NO_STORE },
   { exact: "/book-staff.js", value: NO_STORE },
   { exact: "/admin-idle.js", value: NO_STORE },

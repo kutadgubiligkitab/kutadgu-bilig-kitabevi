@@ -113,7 +113,7 @@ async function openInsights(page) {
     window.__kutadguAdminPreviewBooks = [];
     window.__kutadguExposeAnalyticsRender = true;
   });
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   const select = page.locator("#adminSectionSelect");
   if (await select.isVisible()) await select.selectOption("insights");
@@ -266,7 +266,7 @@ for (const viewport of viewports) {
         }
       };
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     const select = page.locator("#adminSectionSelect");
     if (await select.isVisible()) await select.selectOption("insights");
     else await page.locator('[data-admin-section="insights"]').click();
@@ -367,7 +367,7 @@ for (const viewport of viewports) {
         }
       };
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     const select = page.locator("#adminSectionSelect");
     if (await select.isVisible()) await select.selectOption("insights");
     else await page.locator('[data-admin-section="insights"]').click();
@@ -544,7 +544,7 @@ test("country totals search and pages stay local at phone and desktop", async ({
   });
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     const select = page.locator("#adminSectionSelect");
     if (await select.isVisible()) await select.selectOption("insights");
     else await page.locator('[data-admin-section="insights"]').click();
@@ -688,7 +688,7 @@ test("thrown analytics reads keep the last period and retry", async ({ page }) =
       }
     };
   });
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   const select = page.locator("#adminSectionSelect");
   if (await select.isVisible()) await select.selectOption("insights");
   else await page.locator('[data-admin-section="insights"]').click();
@@ -848,7 +848,7 @@ async function installCountryAdmin(page) {
 
 async function openCountryAdmin(page) {
   await installCountryAdmin(page);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   const select = page.locator("#adminSectionSelect");
   if (await select.isVisible()) await select.selectOption("insights");
@@ -1120,7 +1120,7 @@ for (const viewport of viewports) {
     test.setTimeout(120000);
     await page.setViewportSize(viewport);
     await installHistoryAdmin(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await showHistory(page);
     const panel = page.locator("#analyticsVisitCountryPanel");
     const latest = page.locator("#analyticsVisitCountryLatest");
@@ -1249,7 +1249,7 @@ for (const viewport of viewports) {
     test.setTimeout(120000);
     await page.setViewportSize(viewport);
     await installHistoryAdmin(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.evaluate(() => { window.__kutadguHistoryMode = "fail"; });
     const select = page.locator("#adminSectionSelect");
     if (await select.isVisible()) await select.selectOption("insights");
@@ -1306,7 +1306,7 @@ for (const viewport of viewports) {
           window.__kutadguUnhandled.push(String(event.reason && event.reason.message || event.reason));
         });
       });
-      await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+      await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
       await showHistory(page);
       const latest = page.locator("#analyticsVisitCountryLatest");
       await expect(page.locator("#analyticsVisitHistoryPage")).toHaveText("1 / 2 · جەمئىي 21");

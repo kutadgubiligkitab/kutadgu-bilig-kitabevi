@@ -138,7 +138,7 @@ async function authState(page) {
 test.describe("Admin and Member auth sessions are isolated", () => {
   test("A. Admin session does not create a storefront Member session", async ({ page }) => {
     await installIsolatedAuth(page, { adminUser: { id: "admin-1", email: "admin-owner@example.com" } });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     const state = await authState(page);
     expect(state.member).toBeFalsy();
@@ -167,7 +167,7 @@ test.describe("Admin and Member auth sessions are isolated", () => {
       adminUser: { id: "admin-1", email: "admin-owner@example.com" },
       memberUser: { id: "member-1", email: "customer@example.com" }
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#adminLogout").click();
     const state = await authState(page);
@@ -197,7 +197,7 @@ test.describe("Admin and Member auth sessions are isolated", () => {
         user: { id: "admin-1", email: "same@example.com" }
       }));
     }, { MEMBER_KEY });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#adminLogout").click();
     state = await authState(page);
@@ -210,7 +210,7 @@ test.describe("Admin and Member auth sessions are isolated", () => {
       adminUser: { id: "member-1", email: "customer@example.com" },
       memberUser: { id: "member-1", email: "customer@example.com" }
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
     const state = await authState(page);
     expect(state.member && state.member.user.id).toBe("member-1");

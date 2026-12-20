@@ -38,7 +38,7 @@ async function openAdmin(page, persist) {
     };
   }, FIXTURES);
   if (persist) await persist(page);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 

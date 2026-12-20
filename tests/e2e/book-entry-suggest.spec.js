@@ -66,7 +66,7 @@ async function openAdminEditor(page, extraInit) {
     window.__kutadguAdminPreviewBooks = [];
   }, SUGGEST_ROWS);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator("#newBookBtn").click();
   await expect(page.locator("#bookModal")).toBeVisible();
@@ -195,7 +195,7 @@ test.describe("book entry suggestions", () => {
       window.__kutadguSuggestionRows = [];
       window.__kutadguAdminPreviewBooks = [];
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#newBookBtn").click();
     await page.locator("#bookAuthor").fill("يېڭى ئاپتور");
     await expect(page.locator("#bookAuthor").locator("xpath=following-sibling::ul[@role='listbox']")).toBeHidden();
@@ -227,7 +227,7 @@ test.describe("book entry suggestions", () => {
         return { error: new Error("pending save must not use persistBookRow") };
       };
     }, PENDING_BOOK);
-    await page.goto("/admin.html#submissions", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic#submissions", { waitUntil: "domcontentloaded" });
     await page.locator('[data-admin-section="submissions"]').click();
     await page.locator("[data-edit-submission]").click();
     await expect(page.locator("#bookTitle")).toHaveValue(PENDING_BOOK.title);
@@ -374,7 +374,7 @@ test.describe("book entry suggestions", () => {
       });
     }, { ADMIN_KEY, MEMBER_KEY, hiddenAuthor });
 
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     const signedOut = await page.evaluate(() => ({
       selects: window.__kutadguSuggestBookSelects || 0,
@@ -485,7 +485,7 @@ test.describe("book entry suggestions", () => {
         }
       });
     }, { ADMIN_KEY, MEMBER_KEY });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     const state = await page.evaluate(() => ({
       selects: window.__kutadguSuggestBookSelects || 0,

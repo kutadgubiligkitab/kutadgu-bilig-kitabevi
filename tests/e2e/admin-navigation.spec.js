@@ -16,7 +16,7 @@ async function openAuthorizedAdmin(page, hash = "") {
   await page.addInitScript(() => {
     window.__kutadguSkipAdminAuth = true;
   });
-  await page.goto("/admin.html" + hash, { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic" + hash, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 
@@ -34,7 +34,7 @@ async function expectOnlySection(page, id) {
 
 test.describe("admin navigation", () => {
   test("login gate unchanged and dashboard stays hidden before auth", async ({ page }) => {
-    await page.goto("/admin.html#system", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic#system", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#loginForm")).toBeVisible();

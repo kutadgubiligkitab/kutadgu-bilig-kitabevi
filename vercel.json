@@ -240,6 +240,14 @@
       "destination": "/order-info.html"
     },
     {
+      "source": "/admin",
+      "destination": "/admin-new.html"
+    },
+    {
+      "source": "/admin-classic",
+      "destination": "/admin.html"
+    },
+    {
       "source": "/privacy",
       "destination": "/privacy.html"
     },
@@ -311,6 +319,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/admin-new.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, must-revalidate"
+        }
+      ]
+    },
     {
       "source": "/admin.html",
       "headers": [

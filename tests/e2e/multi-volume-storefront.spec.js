@@ -87,7 +87,7 @@ async function openVolumeEditor(page, existing, options) {
     window.__kutadguSuggestionRows = [{id:156,author:"ئابدۇرېھىم ئۆتكۈر"}];
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin.html", {waitUntil:"domcontentloaded"});
+  await page.goto("/admin-classic", {waitUntil:"domcontentloaded"});
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((saved) => {
     window.__volumeEditorCalls = [];
@@ -1152,7 +1152,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
       window.__kutadguSkipAdminAuth=true;
       window.__kutadguSkipSuggestFetch=true;
     });
-    await page.goto("/admin.html",{waitUntil:"domcontentloaded"});
+    await page.goto("/admin-classic",{waitUntil:"domcontentloaded"});
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(()=>{
       let listMode="hold";
@@ -1317,7 +1317,7 @@ async function openSupabaseSeries(page){
     window.__kutadguSuggestionRows=[{id:156,author:"ئابدۇرېھىم ئۆتكۈر"}];
     window.__kutadguAdminPreviewBooks=[];
   });
-  await page.goto("/admin.html",{waitUntil:"domcontentloaded"});
+  await page.goto("/admin-classic",{waitUntil:"domcontentloaded"});
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate(()=>{
     window.__seriesCalls=[];

@@ -14,7 +14,7 @@ test.describe("stage 2C AAL2 store/storage smoke", () => {
   });
 
   test("Admin login still hides dashboard and MFA gate until auth", async ({ page }) => {
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
     await expect(page.locator("#dashboardPanel")).toBeHidden();

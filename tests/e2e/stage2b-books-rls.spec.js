@@ -14,7 +14,7 @@ test.describe("stage 2B books RLS storefront/admin/auth smoke", () => {
   });
 
   test("Admin login gate still hides dashboard", async ({ page }) => {
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#loginForm")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
