@@ -62,8 +62,12 @@ function isCreateOpen(){
   return !!(modal&&!modal.hidden&&form&&form.getAttribute("data-save-mode")==="create");
 }
 function pickedFiles(){
-  const cover=$("#bookCover"),gallery=$("#bookGallery");
-  return {cover:cover&&cover.files&&cover.files[0]||null,gallery:gallery&&gallery.files?Array.from(gallery.files):[]};
+  const cover=$("#bookCover");
+  // the gallery pictures live in the old code's list (the file box is emptied after each pick)
+  const bridge=window.__kutadguAdminTest;
+  let gallery=[];
+  try{gallery=bridge&&typeof bridge.galleryDraftFiles==="function"?bridge.galleryDraftFiles():[]}catch(e){gallery=[]}
+  return {cover:cover&&cover.files&&cover.files[0]||null,gallery};
 }
 function hasContent(fields,files){
   const v=id=>String(fields[id]||"").trim();
