@@ -291,3 +291,51 @@ body.kn .kn-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px
 body.kn .kn-facts dt{color:var(--kn-muted);font-size:13px}
 body.kn .kn-facts dd{margin:0;font-size:15px;font-weight:700;word-break:break-word}
 body.kn .kn-warnbox{padding:10px 12px;border-radius:12px;background:var(--kn-bad-soft);color:var(--kn-danger);font-weight:700}
+
+/* ---------- Site content, statistics, settings ---------- */
+body.kn .kn-fold{padding:0;overflow:hidden}
+body.kn .kn-fold>summary{display:flex;align-items:center;min-height:56px;padding:0 16px;font-weight:700;font-size:16px;cursor:pointer;list-style:none}
+body.kn .kn-fold>summary::-webkit-details-marker{display:none}
+body.kn .kn-fold>summary::after{content:"";margin-inline-start:auto;width:10px;height:10px;border-inline-end:2px solid var(--kn-muted);border-bottom:2px solid var(--kn-muted);transform:rotate(45deg);transition:transform .15s}
+body.kn .kn-fold[open]>summary::after{transform:rotate(-135deg)}
+body.kn .kn-fold>.admin-card{border:0;border-top:1px solid var(--kn-line-soft);border-radius:0;box-shadow:none;margin:0}
+body.kn .kn-fold>.admin-card>h2:first-child{display:none}
+body.kn #knSiteHost .admin-card,body.kn #knSettingsHost .admin-card,body.kn #knShareCard{background:var(--kn-card);color:var(--kn-text);padding:14px;max-width:none}
+body.kn #knShareCard{border:1px solid var(--kn-line);border-radius:14px;margin:0 0 12px}
+body.kn #knShareCard h2{font-size:17px;margin:0 0 8px}
+body.kn .kn-notice-only #readingFlow,body.kn .kn-notice-only h2,body.kn .kn-notice-only .rf-queue,body.kn .kn-notice-only #readingQueue>h3,body.kn .kn-notice-only #readingQueue>p{display:none}
+body.kn #knSiteHost .admin-form,body.kn #knSettingsHost .admin-form{display:grid;grid-template-columns:1fr;gap:10px}
+body.kn #knSiteHost input:not([type=checkbox]):not([type=radio]):not([type=file]),body.kn #knSiteHost select,body.kn #knSiteHost textarea,body.kn #knSettingsHost input:not([type=checkbox]),body.kn #knSettingsHost select,body.kn #knSettingsHost textarea{width:100%;min-height:48px;border:1px solid var(--kn-line);border-radius:12px;padding:8px 12px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
+body.kn #knSiteHost textarea,body.kn #knSettingsHost textarea{min-height:96px}
+body.kn #knSiteHost .admin-primary,body.kn #knSiteHost .admin-secondary,body.kn #knSiteHost .admin-danger,body.kn #knSettingsHost .admin-primary,body.kn #knSettingsHost .admin-secondary,body.kn #knSettingsHost .admin-danger,body.kn #knShareCard button,body.kn #knShareCard .admin-primary{min-height:48px;border-radius:12px;font-size:15px;padding:0 14px}
+body.kn #knSiteHost .admin-primary,body.kn #knSettingsHost .admin-primary{background:var(--kn-brand);color:var(--kn-brand-text);border:1px solid var(--kn-brand)}
+body.kn #knSiteHost .admin-secondary,body.kn #knSettingsHost .admin-secondary,body.kn #knShareCard button{background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line)}
+body.kn #knSiteHost .admin-toolbar-group,body.kn #knSettingsHost .admin-toolbar-group{display:flex;flex-direction:column;gap:8px}
+body.kn #knSiteHost .admin-help,body.kn #knSettingsHost .admin-help,body.kn #knShareCard .admin-help,body.kn #knShareCard p{color:var(--kn-muted);font-size:14px;line-height:1.8}
+body.kn #knShareHost{display:grid;gap:10px}
+body.kn #knShareHost #cartShareControls{display:grid;gap:10px;margin:0}
+body.kn #knSiteHost label span,body.kn #knSettingsHost label span{display:block;margin-bottom:4px;color:var(--kn-muted);font-size:14px}
+body.kn #knSiteHost img{max-width:100%;height:auto}
+body.kn #mfaQr{max-width:180px}
+/* statistics */
+body.kn .kn-periods{margin-bottom:12px}
+body.kn #knStatsHost #analyticsManagement{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:none;border:0;box-shadow:none;padding:0;margin:0}
+body.kn #knStatsHost #analyticsManagement>*{grid-column:1/-1}
+body.kn #knStatsHost #analyticsManagement>.admin-stats{display:contents}
+body.kn #knStatsHost #analyticsManagement>.admin-stats>.admin-stat{grid-column:auto}
+body.kn #knStatsHost .admin-stat{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--kn-line);border-radius:14px;background:var(--kn-card);color:var(--kn-text);text-align:start}
+body.kn #knStatsHost .admin-stat strong{font-size:26px;line-height:1.2}
+body.kn #knStatsHost .admin-stat span{color:var(--kn-muted);font-size:14px}
+body.kn #knStatsHost #analyticsVisitorsToday,body.kn #knStatsHost #analyticsVisitorsYesterday{display:none}
+body.kn #knStatsHost .admin-stat:has(#analyticsVisitorsToday),body.kn #knStatsHost .admin-stat:has(#analyticsVisitorsYesterday),body.kn #knStatsHost .admin-stat:has(#analyticsZeroSearchesCount){display:none}
+body.kn #knStatsHost #analyticsManagement>.admin-toolbar,body.kn #knStatsHost .admin-help,body.kn #knStatsHost #analyticsVisitCountries,body.kn #knStatsHost #analyticsFunnel,body.kn #knStatsHost #analyticsActivityTitle,body.kn #knStatsHost .admin-activity-scopes,body.kn #knStatsHost .admin-activity-categories,body.kn #knStatsHost .admin-activity-filters,body.kn #knStatsHost #analyticsLegacyVisits,body.kn #knStatsHost .admin-analytics-sub,body.kn #knStatsHost #analyticsActivityPhraseNote{display:none!important}
+body.kn #knStatsHost #analyticsActivityStatus{display:block!important;margin:0 0 8px;color:var(--kn-muted);font-size:14px}
+body.kn #knStatsHost #analyticsVisitorChart{display:flex;align-items:flex-end;gap:4px;height:170px;overflow-x:auto;padding:10px;border:1px solid var(--kn-line);border-radius:14px;background:var(--kn-card)}
+body.kn #knStatsHost .admin-analytics-chart-col{flex:0 0 30px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--kn-muted)}
+body.kn #knStatsHost .admin-analytics-chart-bar{flex:1;display:flex;align-items:flex-end;width:100%}
+body.kn #knStatsHost .admin-analytics-chart-bar span{display:block;width:100%;background:var(--kn-brand);border-radius:4px 4px 0 0;min-height:2px}
+body.kn #knStatsHost .admin-analytics-row{display:flex;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid var(--kn-line-soft)}
+body.kn #knStatsHost #analyticsActivityResults{background:var(--kn-card);border:1px solid var(--kn-line);border-radius:14px;padding:4px 12px}
+body.kn #knStatsHost #analyticsActivity{margin-top:4px}
+body.kn #knStatsHost #analyticsVisitorChart{order:5}
+body.kn #knStatsHost #analyticsActivity{order:6}

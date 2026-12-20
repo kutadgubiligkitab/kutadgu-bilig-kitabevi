@@ -7351,12 +7351,6 @@ async function boot(){
     document.addEventListener("kutadgu-member-change",()=>replayPendingShopIntents());
     document.addEventListener("kutadgu-member-state-synced",()=>replayPendingShopIntents());
     document.addEventListener("kutadgu:catalog-ready",replayPendingShopIntents);
-    /* The homepage gift shelf needs the member system for sign-in state; other bridge pages do not. */
-    if(document.getElementById("shelfGifts")){
-      /* Only the identity note is needed here; the cart and checkout listeners stay off the bridge. */
-      document.addEventListener("kutadgu-member-change",noteMemberIdentity);
-      loadMemberSystem();
-    }
     document.dispatchEvent(new CustomEvent("kutadgu:shop-bridge-ready"));
     return;
   }
@@ -7400,19 +7394,5 @@ async function boot(){
   ensurePublicBookCardRowAlignmentCss();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
-/* Gift shelf bridge (kt-gift-shelf.js): the same gift reads, member gates, owner epochs and WhatsApp request as before. */
-window.kutadguGifts={
-  viewerDecision:()=>giftViewerDecision(giftViewerState()),
-  ownerId:()=>{const s=giftViewerState();return giftViewerDecision(s)==="member"&&s.user&&s.user.id?String(s.user.id):""},
-  ownerKey:()=>{const s=giftViewerState();const d=giftViewerDecision(s);return d+":"+(d==="member"&&s.user&&s.user.id?String(s.user.id):"")},
-  setOwner:(id,key)=>{giftOwnerId=String(id||"");giftOwnerKey=String(key||"")},
-  epoch:()=>giftEpoch,
-  invalidate:()=>invalidateGiftReads(),
-  load:(epoch)=>loadGiftOffers(epoch),
-  verify:(bookId,epoch)=>verifyGiftOffer(bookId,epoch),
-  requestUrl:(book)=>whatsappOrderUrl(giftRequestMessage(book)),
-  scheduleFavorites:(ids,epoch,owner)=>scheduleGiftFavoriteHydration(ids,epoch,owner),
-  stateMarkup:(kind)=>giftStateMarkupHtml(kind)
-};
 window.kutadguShop={configState:()=>appConfigState,featureEnabled,retryAppConfig,usesSearchRelevance,searchRankKey,updateBadge,add,remove,toggleFav,cart,cartHas,cartLines,setCartState,setCartLines,addCompleteSet,removeCompleteSet,changeCompleteSetQty,hydrateSetCartGroups,primeVolumeCart,retryVolumeCartReads,favorites:()=>[...favs()],favHas,find,canonicalId,hydrateBooksByIds,shareBook,buildOrderText,showOrderPreview,copyOrder,shareOrder,orderWithWhatsApp,whatsappOrderUrl,getCatalog:()=>[...C],queryCatalog,getQueryState:()=>JSON.parse(JSON.stringify(catalogQueryState)),trackEvent,migratePersistedBookIds,renderBookGallery,normalizeGalleryImages,isStorefrontVisible,requiresRemoteProductAuthority,isUnauthorizedStaticDemoId,refreshStorefrontVisibility,applyBestsellerHonesty,countPositiveSales,storefrontAuthor,storefrontIsbn,isPlaceholderAuthor,aliasMap,HOMEPAGE_DOCUMENT_TITLE,isStorefrontHomepage,isBookDetailDocument,applyHomepageDocumentTitle,miniCard,homeFeatureCard,bookCardMarkup,favoriteCard,openCoverLightbox,coverSrc,coverImgHtml,isSampleDemoCover,isRetryableCoverUrl,handleCoverError,handleCoverLoad,assignCoverImage,getCoverRetryDebug,escapeHtml,escapeAttr,safeHref,isSafeCoverUrl,setDynamicMeta,colorPrintDetailValue,normalizeCatalogBook,cartHydrationPending,CART_DISPLAY_KEY,SET_CART_KEY,shopOwnerAllowsLocalDisplay,peekPersistedShopUserId,currentShopUserId,identityBootstrapPending,alignCartDisplayAfterMemberSync,migrateCartDisplaySnapshots,detailRecommendations,paintDetailDescription,storefrontCategoryHref,storefrontAppHref,DETAIL_RELATED_PAGE_SIZE,detailRelatedQueryInput,detailRelatedShouldQuery,COVER_RETRY_MAX,COVER_RETRY_DELAYS,COVER_RETRY_CONCURRENCY,stockInfo,isStockEnforcementEnabled,clampCartQuantitiesToStock,stockBadge,stockStateClass,wrapCoverHtml,applyCoverStockState,syncStaticCards,recoverOrphanedOwnerForGuestWrite,canRecoverOrphanedOwnerForGuestWrite,recoverStaleOwnerForGuestWrite,makeOrderId,toast,shareCartLink,cartShareVisible,noteCartShareIdentity,noteCartShareAuth,noteCartShareSignOut,ADABIYAT_HUB_SUBS,ADABIYAT_HUB_SOURCES,normalizeAdabiyatSub,adabiyatListingQuery,giftViewerDecision,giftBookRequestable,giftRequestMessage,renderHomeFeaturedBooks,seriesCardLabel,seriesPriceText,seriesPartCount,homeCarouselCard};
 })();

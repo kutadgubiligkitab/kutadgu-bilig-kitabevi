@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=1"></script>
   <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=3">
+  <link rel="stylesheet" href="admin-new.css?v=5">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -148,9 +148,33 @@
           <div class="kn-pane" data-kn-pane="reviews" hidden></div>
           <div class="kn-pane" data-kn-pane="feedback" hidden></div>
         </section>
-        <section class="kn-screen" data-kn-screen="site" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
-        <section class="kn-screen" data-kn-screen="stats" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
-        <section class="kn-screen" data-kn-screen="settings" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="site" hidden>
+          <div class="kn-pane" data-kn-pane="storefront">
+            <p class="kn-hint kn-pad">ھەر بۆلەكنى ئېچىپ ئۆزگەرتىڭ، ئاندىن شۇ بۆلەكنىڭ ئۆزىدىكى ساقلاش كۇنۇپكىسىنى بېسىڭ.</p>
+            <div id="knSiteHost"></div>
+          </div>
+        </section>
+        <section class="kn-screen" data-kn-screen="stats" hidden>
+          <div class="kn-pane" data-kn-pane="insights">
+            <div class="kn-tabs kn-periods" role="group" aria-label="ۋاقىت">
+              <button type="button" class="kn-tab" data-kn-period="1" aria-pressed="false">بۈگۈن</button>
+              <button type="button" class="kn-tab" data-kn-period="7" aria-pressed="false">7 كۈن</button>
+              <button type="button" class="kn-tab is-on" data-kn-period="30" aria-pressed="true">30 كۈن</button>
+              <button type="button" class="kn-tab" id="knStatsRefresh">يېڭىلاش</button>
+            </div>
+            <div id="knStatsHost"></div>
+          </div>
+        </section>
+        <section class="kn-screen" data-kn-screen="settings" hidden>
+          <div class="kn-pane" data-kn-pane="system">
+            <div id="knSettingsHost"></div>
+            <section class="admin-card" id="knShareCard">
+              <h2>سېۋەت ئۇلانمىسى ئىجازىتى</h2>
+              <p class="admin-help">ئۇلانما ئارقىلىق باشقىلار ئەزانىڭ سېۋىتىنى كۆرەلەيدۇ. بىر ئەزا ئۈچۈن ئايرىم ئېچىش ئەزانىڭ ئۆز بېتىدە.</p>
+              <div id="knShareHost"></div>
+            </section>
+          </div>
+        </section>
       </main>
     </div>
     <nav class="kn-bar" aria-label="باشقۇرۇش بۆلەكلىرى">
@@ -728,6 +752,7 @@
           </div>
           <div class="admin-toolbar-group">
             <select id="analyticsRange" class="admin-search" aria-label="ستاتىستىكا ۋاقىت دائىرىسى">
+              <option value="1">بۈگۈن</option>
               <option value="7">ئاخىرقى 7 كۈن</option>
               <option value="30" selected>ئاخىرقى 30 كۈن</option>
               <option value="90">ئاخىرقى 90 كۈن</option>
@@ -1377,7 +1402,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=1"></script>
-<script defer src="admin-new.js?v=3"></script>
+<script defer src="admin-new.js?v=4"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=1"></script>
