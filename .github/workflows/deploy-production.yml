@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (fa7766b)'
+        description: 'Type the first 7 characters of the commit to deploy (e63bdf3)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: fa7766b6c2e92a4d2f6d69da4c14f97f34336fbb
+  EXPECTED_SHA: e63bdf3c1b842368c607f9e257254f5f1419bc1d
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: fa7766b6c2e92a4d2f6d69da4c14f97f34336fbb
+          ref: e63bdf3c1b842368c607f9e257254f5f1419bc1d
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Admin: remove import-current-books action: PR #423 (fa7766b)"
+            --message "Admin: remove the set price field: PR #425 (e63bdf3)"
 
       - name: Record the new production version
         env:
