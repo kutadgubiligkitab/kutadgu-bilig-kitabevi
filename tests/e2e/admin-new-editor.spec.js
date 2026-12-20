@@ -128,7 +128,8 @@ test.describe("new book editor", () => {
     }
     await expect(page.locator("#bookCoverPickBtn")).toHaveText("مۇقاۋىنى ئالماشتۇرۇش");
     await expect(page.locator("#bookDescription")).toBeHidden();
-    await expect(page.locator("#bookIsbn")).toBeHidden();
+    await expect(page.locator("#bookIsbn")).toBeVisible();
+    await expect(page.locator("#bookPublisher")).toBeVisible();
     await page.locator("#knMoreInfo summary").click();
     await expect(page.locator("#bookDescription")).toBeVisible();
     await expect(page.locator("#bookIsbn")).toBeVisible();
