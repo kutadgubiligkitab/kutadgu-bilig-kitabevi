@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (b3a2390)'
+        description: 'Type the first 7 characters of the commit to deploy (62da6b2)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: b3a2390b05f1d567a9f936168b59f7b3c99d313f
+  EXPECTED_SHA: 62da6b260ff43c430bd8b262c0574a831dac6e32
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: b3a2390b05f1d567a9f936168b59f7b3c99d313f
+          ref: 62da6b260ff43c430bd8b262c0574a831dac6e32
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Search variants: PR #460 (b3a2390)"
+            --message "Ask the bookshop: PR #462 (62da6b2)"
 
       - name: Record the new production version
         env:
@@ -150,7 +150,7 @@ jobs:
               fi
             done
             # Files this deployment does not change must still match the reviewed commit (regression check).
-            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js; do
+            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js; do
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"
               if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
