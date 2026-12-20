@@ -267,8 +267,135 @@ function bindDraft(){
   void cancel;
 }
 
+/* ---------- 3. save and add next ---------- */
+
+const KEEP_IDS=["bookPublisher","bookSource","bookSize","bookCoverType","bookInteriorPrintType","bookLanguage"];
+let nextArmed=false;
+let nextCount=0;
+let chaining=false;
+let nextKept=null;
+let lastTitle="";
+
+function fieldLabel(el){
+  const lab=el.closest("label");
+  const sp=lab&&lab.querySelector("span");
+  return sp?sp.textContent.trim():"";
+}
+function shownValue(el){
+  if(!el)return "";
+  if(el.tagName==="SELECT"){
+    if(!el.value)return "";
+    const o=el.options[el.selectedIndex];
+    return o?o.textContent.trim():"";
+  }
+  return String(el.value||"").trim();
+}
+function readKept(){
+  const out={};
+  KEEP_IDS.forEach(id=>{const el=document.getElementById(id);if(el&&el.value)out[id]=el.value});
+  return out;
+}
+function removeBand(){const b=document.getElementById("knCarry");if(b)b.remove()}
+function renderBand(){
+  removeBand();
+  const form=$("#bookForm");
+  if(!form||!nextKept)return;
+  const chips=KEEP_IDS.map(id=>{
+    const el=document.getElementById(id);
+    const v=shownValue(el);
+    if(!v||!nextKept[id])return "";
+    const c=document.createElement("button");
+    c.type="button";c.className="kn-carry-chip";c.setAttribute("data-carry",id);
+    const k=document.createElement("small");k.textContent=fieldLabel(el);
+    const t=document.createElement("span");t.textContent=v;
+    c.appendChild(k);c.appendChild(t);
+    return c;
+  }).filter(Boolean);
+  const band=document.createElement("div");
+  band.id="knCarry";band.className="kn-carry";
+  const head=document.createElement("p");head.className="kn-carry-head";
+  head.textContent=(lastTitle?"«"+lastTitle+"» ساقلاندى. ":"ساقلاندى. ")+"ئالدىنقى كىتابتىن ئېلىنغان ئۇچۇرلار:";
+  band.appendChild(head);
+  if(chips.length){
+    const row=document.createElement("div");row.className="kn-carry-chips";
+    chips.forEach(c=>row.appendChild(c));
+    band.appendChild(row);
+  }
+  const acts=document.createElement("div");acts.className="kn-carry-actions";
+  const change=document.createElement("button");change.type="button";change.id="knCarryChange";change.className="kn-btn";change.textContent="ئۆزگەرتىش";
+  const clear=document.createElement("button");clear.type="button";clear.id="knCarryClear";clear.className="kn-btn";clear.textContent="ھەممىنى تازىلاش";
+  acts.appendChild(change);acts.appendChild(clear);
+  band.appendChild(acts);
+  form.insertBefore(band,form.firstChild);
+  change.addEventListener("click",()=>{
+    const first=chips.length?document.getElementById(chips[0].getAttribute("data-carry")):document.getElementById("bookPublisher");
+    if(first){try{first.scrollIntoView({block:"center"})}catch(e){}first.focus()}
+  });
+  clear.addEventListener("click",()=>{
+    suspended=true;
+    try{KEEP_IDS.forEach(id=>{const el=document.getElementById(id);if(el&&nextKept[id])setControl(el,"")})}
+    finally{suspended=false}
+    nextKept=null;
+    removeBand();
+  });
+  band.addEventListener("click",e=>{
+    const c=e.target.closest("[data-carry]");
+    if(!c)return;
+    const el=document.getElementById(c.getAttribute("data-carry"));
+    if(el){try{el.scrollIntoView({block:"center"})}catch(err){}el.focus()}
+  });
+}
+function startNext(){
+  const open=document.getElementById("newBookBtn");
+  if(!open||!nextKept)return;
+  chaining=true;
+  open.click();
+  suspended=true;
+  try{
+    Object.entries(nextKept).forEach(([id,v])=>{const el=document.getElementById(id);if(el)setControl(el,v)});
+  }finally{suspended=false}
+  const h=document.getElementById("bookModalTitle");
+  if(h)h.textContent="يېڭى كىتاب · "+(nextCount+1)+"-كىتاب";
+  renderBand();
+  const t=document.getElementById("bookTitle");
+  if(t)try{t.focus({preventScroll:true})}catch(e){}
+  // start the next book at the top of the form
+  const m=$("#bookModal");
+  [m,m&&m.querySelector(".kn-editor-card"),m&&m.querySelector(".kn-form"),document.scrollingElement].forEach(x=>{if(x)x.scrollTop=0});
+  window.scrollTo(0,0);
+  setTimeout(()=>{chaining=false},150);
+}
+function bindSaveNext(){
+  const form=$("#bookForm"),btn=document.getElementById("knSaveNext");
+  if(!form||!btn)return;
+  btn.addEventListener("click",()=>{
+    nextArmed=true;
+    nextKept=readKept();
+    const t=document.getElementById("bookTitle");
+    lastTitle=t?String(t.value||"").trim():"";
+    if(typeof form.requestSubmit==="function")form.requestSubmit();
+    else{const s=document.getElementById("bookSaveBtn");if(s)s.click()}
+  });
+  const plain=document.getElementById("bookSaveBtn");
+  if(plain)plain.addEventListener("click",()=>{nextArmed=false},true);
+  const cancel=document.getElementById("cancelBookEdit");
+  if(cancel)cancel.addEventListener("click",()=>{nextArmed=false;nextCount=0;nextKept=null;removeBand()},true);
+  document.addEventListener("kutadgu:admin-book-saved",e=>{
+    const d=e.detail||{};
+    if(d.mode!=="create"){nextArmed=false;return}
+    if(!nextArmed)return;
+    nextArmed=false;
+    nextCount+=1;
+    startNext();
+  });
+  const modal=$("#bookModal");
+  if(modal)new MutationObserver(()=>{
+    if(modal.hidden&&!chaining){nextCount=0;nextKept=null;removeBand()}
+  }).observe(modal,{attributes:true,attributeFilter:["hidden"]});
+}
+
 window.KnDraft={flush,clear:clearDraft,offer:offerDraft,normalize:{cleanDecimal,cleanInteger}};
 
-function init(){bindNumberFields();bindDraft()}
+function init(){bindNumberFields();bindDraft();bindSaveNext()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
