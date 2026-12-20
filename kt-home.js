@@ -314,22 +314,39 @@
 
   /* ---------- Shelves ---------- */
 
-  function coverItem(book) {
+  /* Shelf covers use the small 480 px picture (the full-size cover stays on the book page). When a small one
+     does not exist the full picture is used, so a cover is never blank. */
+  function thumbFor(url) {
+    try {
+      var v = window.KutadguCoverVariants;
+      return v && typeof v.variantUrl === "function" ? v.variantUrl(url, 480) || "" : "";
+    } catch (e) { return ""; }
+  }
+
+  function coverItem(book, eager) {
     var title = String(book.title || "");
     var link;
     if (isSafeCover(book.image_url)) {
+      var full = String(book.image_url);
+      var thumb = thumbFor(full);
       var img = el("img", {
-        src: String(book.image_url),
+        src: thumb || full,
         alt: "",
         width: 140,
         height: 210,
-        loading: "lazy",
+        loading: eager ? "eager" : "lazy",
         decoding: "async",
         class: "kt-img-fade"
       });
+      if (eager) img.setAttribute("fetchpriority", "high");
       link = el("a", { class: "kt-cover", href: bookHref(book.id), "aria-label": title }, [img]);
       /* One bounded retry for a transient cover failure, then the title placeholder. */
       img.addEventListener("error", function () {
+        if (thumb && !img.dataset.coverFull) {
+          img.dataset.coverFull = "1";
+          img.src = full;
+          return;
+        }
         if (!img.dataset.coverRetried) {
           img.dataset.coverRetried = "1";
           setTimeout(function () {
@@ -399,8 +416,8 @@
         var realMeta = document.createElement("ul");
         realMeta.className = "kt-meta kt-fade-in";
         realMeta.setAttribute("data-meta", "");
-        rows.forEach(function (book) {
-          realCovers.appendChild(coverItem(book));
+        rows.forEach(function (book, i) {
+          realCovers.appendChild(coverItem(book, shelf.id === SHELVES[0].id && i < 4));
           realMeta.appendChild(metaItem(book));
         });
         stage.replaceChild(realCovers, covers);

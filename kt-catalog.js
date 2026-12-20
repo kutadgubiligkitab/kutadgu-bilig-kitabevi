@@ -706,22 +706,39 @@
 
   /* ---------- Rendering ---------- */
 
-  function coverItem(card) {
+  /* Shelf covers use the small 480 px picture (the full-size cover stays on the book page). When a small one
+     does not exist the full picture is used, so a cover is never blank. */
+  function thumbFor(url) {
+    try {
+      var v = window.KutadguCoverVariants;
+      return v && typeof v.variantUrl === "function" ? v.variantUrl(url, 480) || "" : "";
+    } catch (e) { return ""; }
+  }
+
+  function coverItem(card, eager) {
     var title = card.title || "كىتاب";
     var link;
     if (isSafeCover(card.image)) {
+      var full = String(card.image);
+      var thumb = thumbFor(full);
       var img = el("img", {
-        src: String(card.image),
+        src: thumb || full,
         alt: "",
         width: 140,
         height: 203,
-        loading: "lazy",
+        loading: eager ? "eager" : "lazy",
         decoding: "async",
         class: "kt-img-fade"
       });
+      if (eager) img.setAttribute("fetchpriority", "high");
       link = el("a", { class: "kt-cover", href: card.href, "aria-label": title }, [img]);
       /* One bounded retry for a transient cover failure, then the title placeholder. */
       img.addEventListener("error", function () {
+        if (thumb && !img.dataset.coverFull) {
+          img.dataset.coverFull = "1";
+          img.src = full;
+          return;
+        }
         if (!img.dataset.coverRetried) {
           img.dataset.coverRetried = "1";
           setTimeout(function () {
@@ -759,9 +776,9 @@
     return li;
   }
 
-  function shelfRow(cards) {
+  function shelfRow(cards, first) {
     return el("div", { class: "kt-cat-row" }, [
-      el("ul", { class: "kt-cat-covers" }, cards.map(coverItem)),
+      el("ul", { class: "kt-cat-covers" }, cards.map(function (c) { return coverItem(c, !!first); })),
       el("div", { class: "kt-plank", "aria-hidden": "true" }),
       el("ul", { class: "kt-cat-meta" }, cards.map(metaItem))
     ]);
@@ -790,7 +807,7 @@
     lastCols = cols;
     els.list.textContent = "";
     for (var i = 0; i < cards.length; i += cols) {
-      var row = shelfRow(cards.slice(i, i + cols));
+      var row = shelfRow(cards.slice(i, i + cols), i === 0);
       row.classList.add("kt-fade-in");
       els.list.appendChild(row);
     }

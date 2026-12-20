@@ -442,12 +442,23 @@
 
   /* ---------- Related books: the homepage shelf markup ---------- */
 
+  /* Shelf covers use the small 480 px picture (the full-size cover stays on the book page). When a small one
+     does not exist the full picture is used, so a cover is never blank. */
+  function thumbFor(url) {
+    try {
+      var v = window.KutadguCoverVariants;
+      return v && typeof v.variantUrl === "function" ? v.variantUrl(url, 480) || "" : "";
+    } catch (e) { return ""; }
+  }
+
   function coverItem(book) {
     var title = String(book.title || "");
     var link;
     if (isSafeCover(book.image_url)) {
       var img = document.createElement("img");
-      img.src = String(book.image_url);
+      var full = String(book.image_url);
+      var thumb = thumbFor(full);
+      img.src = thumb || full;
       img.alt = "";
       img.width = 140;
       img.height = 210;
@@ -460,6 +471,11 @@
       link.setAttribute("aria-label", title);
       link.appendChild(img);
       img.addEventListener("error", function () {
+        if (thumb && !img.dataset.coverFull) {
+          img.dataset.coverFull = "1";
+          img.src = full;
+          return;
+        }
         link.textContent = "";
         link.classList.add("kt-cover--blank");
         link.appendChild(document.createTextNode(title));
