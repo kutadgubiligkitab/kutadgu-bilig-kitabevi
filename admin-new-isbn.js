@@ -174,24 +174,53 @@ async function onPhoto(file,btn){
     setNote("بارکودنى ئوقۇش بولمىدى. نومۇرنى قولدا يېزىڭ ياكى قايتا سىناڭ.","warn");
   }finally{btn.disabled=false}
 }
+const CAM_SVG='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg>';
+let photoMode=false;
 function addScan(){
   const input=$("#bookIsbn");
   if(!input||document.getElementById("knIsbnScan"))return;
   const label=input.closest("label")||input.parentElement;
-  const row=document.createElement("div");
-  row.className="kn-isbn-tools";
+  // the camera icon sits inside the right edge of the field (one scan button only)
+  const wrap=document.createElement("span");
+  wrap.className="kn-isbn-wrap";
+  input.parentNode.insertBefore(wrap,input);
+  wrap.appendChild(input);
   const btn=document.createElement("button");
-  btn.type="button";btn.id="knIsbnScan";btn.className="kn-btn kn-isbn-scan";
-  btn.textContent="ISBN بارکودىنى سايىلەش";
+  btn.type="button";btn.id="knIsbnScan";btn.className="kn-isbn-cam";
+  btn.setAttribute("aria-label","ISBN بارکودىنى سايىلەش");
+  btn.innerHTML=CAM_SVG;
+  wrap.appendChild(btn);
   const cam=document.createElement("input");
   cam.type="file";cam.accept="image/*";cam.setAttribute("capture","environment");cam.hidden=true;cam.id="knIsbnCamera";
+  wrap.appendChild(cam);
+  const row=document.createElement("div");
+  row.className="kn-isbn-tools";
   const n=document.createElement("p");
   n.id="knIsbnNote";n.className="kn-hint kn-isbn-note";n.hidden=true;n.setAttribute("role","status");
-  row.appendChild(btn);row.appendChild(cam);row.appendChild(n);
+  row.appendChild(n);
   label.insertAdjacentElement("afterend",row);
-  // get the decoder ready while the camera opens
+  function openPhoto(){cam.value="";cam.click()}
+  function openLive(){
+    const S=window.KutadguBarcodeScan;
+    if(!S||photoMode){openPhoto();return}
+    S.open({
+      title:"ISBN بارکودىنى سايىلەش",
+      onPhoto:openPhoto,
+      onAccept:async isbn=>{
+        setField(isbn);
+        const r=await check();
+        if(r&&r.rows&&r.rows.length&&window.KnUi&&window.KnUi.openDialog){
+          await window.KnUi.openDialog({title:"بۇ ISBN بىلەن كىتاب بار",text:dupText(r.rows),actions:[{label:"چۈشەندىم",value:"ok",kind:"primary"}],cancelValue:"ok"});
+        }else if(!(r&&r.bad)&&!note().textContent){setNote("ISBN تولدۇرۇلدى: "+isbn,"ok")}
+      },
+      onError:reason=>{
+        photoMode=true;
+        setNote(reason==="denied"?"كامېرا ئىجازىتى يوق. تېلېفون تەڭشىكىدىن ئىجازەت بېرىڭ، ياكى كامېرا سىنبەلگىسىنى بېسىپ سۈرەت ئېلىڭ.":"جانلىق كامېرا ئېچىلمىدى. كامېرا سىنبەلگىسىنى بېسىپ بارکودنىڭ سۈرىتىنى ئېلىڭ.","warn");
+      }
+    });
+  }
   btn.addEventListener("pointerdown",()=>{loadLib().catch(()=>{})},{passive:true});
-  btn.addEventListener("click",()=>{cam.value="";cam.click()});
+  btn.addEventListener("click",openLive);
   cam.addEventListener("change",()=>onPhoto(cam.files&&cam.files[0],btn));
   input.addEventListener("change",()=>{check()});
   input.addEventListener("input",()=>{setNote("")});

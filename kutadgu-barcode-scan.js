@@ -1,6 +1,6 @@
 /*
   Live barcode scanner (camera on the phone, nothing is uploaded).
-   KutadguBarcodeScan.open({ onAccept(isbn13), onClose(reason), title })
+   KutadguBarcodeScan.open({ onAccept(isbn13), onClose(reason), onError(reason), onPhoto(), title })
   Rules (kutadgu-barcode-core.js): only a valid 978/979 EAN-13, read on 3 identical frames in a row,
   decoded only inside the scan box. The camera stops on close, when the page is hidden and after 60 seconds.
   The decoder (zbar, about 250 KB) is downloaded only when the scanner opens.
@@ -53,6 +53,7 @@
       ".kbs-btn{min-width:48px;min-height:48px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:16px;font-weight:700;cursor:pointer}" +
       ".kbs-btn[aria-pressed=true]{background:#fff;color:#000}" +
       ".kbs-bottom{position:absolute;left:0;right:0;bottom:0;padding:16px 16px max(18px,env(safe-area-inset-bottom));text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.75))}" +
+      ".kbs-photo{margin:0 0 12px;min-height:48px}" +
       ".kbs-msg{margin:0 0 10px;font-size:16px;line-height:1.7}" +
       ".kbs-dots{display:flex;justify-content:center;gap:8px}.kbs-dots i{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.35)}.kbs-dots i.on{background:#6fe3b0}" +
       ".kbs-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}.kbs-flash.on{opacity:.85;transition:none}" +
@@ -84,6 +85,12 @@
     var dots = el("div", "kbs-dots");
     var dotEls = [];
     for (var i = 0; i < Core.NEED; i++) { var d = el("i"); dots.appendChild(d); dotEls.push(d); }
+    if (typeof opts.onPhoto === "function") {
+      var photoBtn = el("button", "kbs-btn kbs-photo", opts.photoLabel || "سۈرەتكە ئېلىپ ئوقۇش");
+      photoBtn.type = "button";
+      photoBtn.addEventListener("click", function () { stop("photo"); try { opts.onPhoto(); } catch (e) { /* caller error */ } });
+      bottom.appendChild(photoBtn);
+    }
     bottom.appendChild(msg); bottom.appendChild(dots);
     var flash = el("div", "kbs-flash");
     wrap.appendChild(video); wrap.appendChild(box); wrap.appendChild(top); wrap.appendChild(bottom); wrap.appendChild(flash);
