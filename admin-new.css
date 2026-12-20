@@ -391,3 +391,9 @@ body.kn .kn-pr-pick:last-child{border-bottom:0}
 body.kn .kn-pr-pick input{width:22px;height:22px}
 body.kn .kn-pr-pick-t{overflow-wrap:anywhere}
 body.kn .kn-pr-pick-p{color:var(--kn-muted);white-space:nowrap}
+body.kn .kn-pr-tabs{margin-bottom:10px}
+body.kn .kn-pr-batch-t{font-weight:700;margin-bottom:4px;overflow-wrap:anywhere}
+body.kn .kn-pr-batch.is-undone{opacity:.75}
+body.kn .kn-pr-status{color:var(--kn-muted);font-size:14px}
+body.kn .kn-dialog-input{margin:12px 0 0}
+body.kn .kn-btn:disabled{opacity:.5}

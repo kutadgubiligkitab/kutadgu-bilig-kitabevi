@@ -65,7 +65,7 @@ test("preview rounds to the kuruş, fixed amount follows direction, nothing is w
   await expect(rows.first()).toContainText("143,45 ₺");
   await expect(rows.first()).toContainText("109,11 ₺");
   expect(writes).toEqual([]);
-  await expect(page.locator("#knPrice [id*='Save'],#knPrice [data-pr-save]")).toHaveCount(0);
+  
 });
 
 test("zero or negative results are listed and block", async ({ page }) => {
@@ -103,6 +103,127 @@ test("select mode hands its books to the price screen", async ({ page }) => {
   await page.getByRole("button", { name: "باھانى ئۆزگەرتىش" }).click();
   await expect(page.locator("#knPrice")).toBeVisible();
   await expect(page.locator("#knPrCount b")).toHaveText("2");
+});
+
+// ---- saving and undo (the database functions are replaced by a recording stand-in; no real writes) ----
+async function openWithRpc(page, behaviour, count) {
+  const rows = count ? Array.from({ length: count }, (_, i) => mk(100 + i, "كىتاب " + (i + 1), 100 + i)) : BOOKS;
+  await page.addInitScript(({ rows }) => {
+    window.__kutadguSkipAdminAuth = true;
+    window.__kutadguAdminPreviewBooks = rows.map((r) => ({ ...r }));
+    window.__kutadguPriceBooks = rows.map((r) => ({ ...r }));
+    window.__rpcCalls = [];
+    window.__batches = [];
+    window.__kutadguPriceHistory = async () => window.__batches.slice();
+    window.__kutadguPriceRpc = async (name, args) => {
+      window.__rpcCalls.push({ name, args: JSON.parse(JSON.stringify(args)) });
+      await new Promise((r) => setTimeout(r, 150));
+      if (window.__failNext) { const m = window.__failNext; window.__failNext = null; throw new Error(m); }
+      if (name === "apply_book_price_batch") {
+        const byId = new Map(window.__kutadguPriceBooks.map((b) => [b.id, b]));
+        args.p_items.forEach((it) => { byId.get(it.book_id).price = it.new_price; });
+        window.__batches.unshift({ id: "b1", created_at: new Date().toISOString(), rule_text: args.p_rule.text, book_count: args.p_items.length, status: "applied" });
+        return { batch_id: "b1", book_count: args.p_items.length, duplicate: false };
+      }
+      window.__batches[0].status = "undone";
+      return { batch_id: "b1", restored: window.__batches[0].book_count, skipped: [] };
+    };
+  }, { rows });
+  await page.goto("/admin-new.html", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#dashboardPanel")).toBeVisible();
+  await page.locator("#knPriceBtn").click();
+  await expect(page.locator("#knPrice")).toBeVisible();
+}
+const calls = (page) => page.evaluate(() => window.__rpcCalls);
+
+test("nothing is saved until the in-page box is confirmed, then one batch is saved and can be undone", async ({ page }) => {
+  const dialogs = [];
+  page.on("dialog", (d) => { dialogs.push(d.type()); d.dismiss(); });
+  await openWithRpc(page);
+  await page.selectOption("#knPrSource", "universal.html");
+  await page.selectOption("#knPrVis", "visible");
+  await page.fill("#knPrPercent", "10");
+  await expect(page.locator("#knPrSave")).toBeEnabled();
+  await page.click("#knPrSave");
+  await expect(page.locator("#knDialog")).toBeVisible();
+  await expect(page.locator("#knDialogTitle")).toContainText("2");
+  await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+  expect(await calls(page)).toEqual([]);
+  await page.click("#knPrSave");
+  await page.locator("#knDialogActions button", { hasText: "ساقلاش" }).click();
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  const c = await calls(page);
+  expect(c.length).toBe(1);
+  expect(c[0].name).toBe("apply_book_price_batch");
+  expect(c[0].args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(c[0].args.p_rule).toMatchObject({ direction: "up", percent: 10, fixed: 0 });
+  expect(c[0].args.p_items).toEqual([
+    { book_id: 1, old_price: 143.45, new_price: 157.8 },
+    { book_id: 4, old_price: 0.05, new_price: 0.06 }
+  ]);
+  // the history tab shows the batch and offers the undo, which also asks first
+  await expect(page.locator(".kn-pr-batch")).toHaveCount(1);
+  await page.locator("[data-pr-undo]").click();
+  await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+  expect((await calls(page)).length).toBe(1);
+  await page.locator("[data-pr-undo]").click();
+  await page.locator("#knDialogActions button", { hasText: "قايتۇرۇش" }).click();
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  const c2 = await calls(page);
+  expect(c2.map((x) => x.name)).toEqual(["apply_book_price_batch", "undo_book_price_batch"]);
+  await expect(page.locator(".kn-pr-status")).toContainText("قايتۇرۇلغان");
+  expect(dialogs).toEqual([]);
+});
+
+test("above 20 books the count must be typed before saving", async ({ page }) => {
+  await openWithRpc(page, null, 25);
+  await page.fill("#knPrPercent", "5");
+  await page.click("#knPrSave");
+  const save = page.locator("#knDialogActions button", { hasText: "ساقلاش" });
+  await expect(page.locator("#knDialogInput input")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.fill("#knDialogInput input", "24");
+  await expect(save).toBeDisabled();
+  await page.fill("#knDialogInput input", "25");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  expect((await calls(page)).length).toBe(1);
+});
+
+test("a double press saves once", async ({ page }) => {
+  await openWithRpc(page);
+  await page.fill("#knPrPercent", "10");
+  await page.click("#knPrSave");
+  const yes = page.locator("#knDialogActions button", { hasText: "ساقلاش" });
+  await yes.dblclick();
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  expect((await calls(page)).length).toBe(1);
+});
+
+test("a failed save says nothing was changed and a retry reuses the same request id", async ({ page }) => {
+  await openWithRpc(page);
+  await page.fill("#knPrPercent", "10");
+  await page.evaluate(() => { window.__failNext = "network down"; });
+  await page.click("#knPrSave");
+  await page.locator("#knDialogActions button", { hasText: "ساقلاش" }).click();
+  await expect(page.locator("#knDialogText")).toContainText("ھېچ باھا ئۆزگەرمىدى");
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  await expect(page.locator(".kn-pr-block")).toHaveCount(0);
+  await page.click("#knPrSave");
+  await page.locator("#knDialogActions button", { hasText: "ساقلاش" }).click();
+  await page.locator("#knDialogActions button", { hasText: "بولدى" }).click();
+  const c = await calls(page);
+  expect(c.length).toBe(2);
+  expect(c[1].args.p_request_id).toBe(c[0].args.p_request_id);
+});
+
+test("a blocked row disables saving", async ({ page }) => {
+  await openWithRpc(page);
+  await page.fill("#knPrFixed", "1");
+  await page.click('[data-pr-dir="down"]');
+  await expect(page.locator("#knPrSave")).toBeDisabled();
+  expect(await calls(page)).toEqual([]);
 });
 
 for (const [name, night] of [["light", false], ["night", true]]) {
