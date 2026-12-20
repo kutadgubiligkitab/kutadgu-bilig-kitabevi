@@ -210,7 +210,7 @@ function applyBooks(html, data, cols) {
   if (html.indexOf(marker) === -1) return html;
   const first = data.cards.slice(0, cols).filter((c) => isSafeCover(c.image));
   const preloads = first.map((c) => '<link rel="preload" as="image" href="' + esc(thumbUrl(c.image) || c.image) + '" fetchpriority="high">').join("");
-  const payload = { v: 1, seed: data.seed, ids: data.ids, cols, cards: data.cards.map((c) => ({ title: c.title, sub: c.sub, image: c.image, price: c.price, href: c.href, set: c.set })) };
+  const payload = { v: 1, seed: data.seed, ids: data.ids, cols, cards: data.cards.map((c) => ({ title: c.title, sub: c.sub, image: c.image, thumb: thumbUrl(c.image), price: c.price, href: c.href, set: c.set })) };
   const section = '<section class="kt-cat-list" id="catList" aria-busy="false" aria-label="كىتابلار" data-ssr="1">' + rowsHtml(data.cards, cols) +
     '</section><script type="application/json" id="ktSsr">' + jsonForHtml(payload) + "</script>";
   return html.replace(marker, section).replace("</head>", preloads + "</head>");
