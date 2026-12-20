@@ -10,6 +10,7 @@ const categoryNav = require("../kutadgu-category-nav.js");
 const sharedCartLinks = require("../kutadgu-shared-cart-links.js");
 const visitCountry = require("./analytics-visit-country.js");
 const verifiedVisits = require("./verified-visits.js");
+const currency = require("./currency.js");
 const memberVisit = require("./member-last-visit.js");
 const assetlinks = require("../.well-known/assetlinks.json");
 const appleAppSiteAssociation = require("../.well-known/apple-app-site-association.json");
@@ -168,6 +169,7 @@ function classifyPath(pathname, search) {
   if (shortPage) return { kind: "shared-cart-page", code: shortPage[1] };
   if (path === "/api/shared-cart") return { kind: "shared-cart-create" };
   if (path === "/api/analytics-event") return { kind: "analytics-event" };
+  if (path === "/api/currency") return { kind: "currency" };
   if (path === "/api/visit-config") return { kind: "visit-config" };
   if (path === "/api/visit-proof") return { kind: "visit-proof" };
   if (path === "/api/visit-count") return { kind: "visit-count" };
@@ -780,6 +782,10 @@ async function dispatch(request, env, deps) {
         : await verifiedVisits.handleVisitCount(request, env, source);
     const headerList = Object.assign({}, result.headers || {});
     return textResponse(result.status, method === "HEAD" ? null : result.body, env, headerList, undefined, hostOf(request));
+  }
+  if (route.kind === "currency") {
+    const result = await currency.handleRequest(request, env, Date.now());
+    return textResponse(result.status, method === "HEAD" ? null : result.body, env, Object.assign({}, result.headers), undefined, hostOf(request));
   }
   if (route.kind === "member-visit") {
     const result = await memberVisit.handleMemberVisit(request, env, source);
