@@ -70,9 +70,45 @@
     const q=normalizeSearchQuery(query);
     const known=finiteOrNull(resultCount);
     const results=known===null?null:Math.max(0,known);
-    const events=[{name:"search",data:{query:q,results}}];
-    if(results===0)events.push({name:"zero_result_search",data:{query:q,results:0}});
-    return events;
+    // One event per search. A search with no results is the same event with results 0
+    // (it used to be sent a second time as "zero_result_search", which counted it twice).
+    return [{name:"search",data:{query:q,results}}];
+  }
+
+  // Logs a search only when it is submitted, or after a pause, and only once per search:
+  // half-typed words are replaced by the next result and never sent.
+  const SEARCH_PAUSE_MS=1500;
+  const SEARCH_REPEAT_MS=60000;
+  function createSearchLogger(send,options){
+    const opts=options||{};
+    const delay=Number.isFinite(opts.delay)?opts.delay:SEARCH_PAUSE_MS;
+    const now=typeof opts.now==="function"?opts.now:Date.now;
+    let timer=0,pending=null,last=null;
+    function flush(){
+      clearTimeout(timer);timer=0;
+      if(!pending)return false;
+      const item=pending;pending=null;
+      const key=normalizeSearchQuery(item.query).toLocaleLowerCase();
+      if(!key)return false;
+      /* The same words sent by the pause timer again within a minute are one search.
+         Pressing Enter is always a new search, as it was before. */
+      if(last&&last.key===key){
+        const age=now()-last.at;
+        if(!item.submitted&&age<SEARCH_REPEAT_MS)return false;
+      }
+      last={key,at:now(),submitted:!!item.submitted};
+      send(item.query,item.results);
+      return true;
+    }
+    function record(query,results,submitted){
+      if(!shouldTrackSearch(query))return;
+      pending={query,results,submitted:!!submitted};
+      clearTimeout(timer);timer=0;
+      if(submitted)flush();
+      else timer=setTimeout(flush,delay);
+    }
+    function cancel(){clearTimeout(timer);timer=0;pending=null}
+    return {record,flush,cancel,pending:()=>pending};
   }
 
   function canonicalBookId(data){
@@ -1140,6 +1176,7 @@
     looksSensitive,
     shouldTrackSearch,
     searchEvents,
+    createSearchLogger,
     finiteOrNull,
     canonicalBookId,
     legacyBookId,

@@ -24,7 +24,7 @@ test("a completed search stays one customer search, and a confirmed zero is sepa
   assert.deepStrictEqual(A.searchEvents("ئۈچ قېتىم", 3).map((ev) => ev.name), ["search"]);
   assert.strictEqual(A.searchEvents("ئۈچ قېتىم", 3)[0].data.results, 3);
   const zero = A.searchEvents("نۆل", 0);
-  assert.deepStrictEqual(zero.map((ev) => ev.name), ["search", "zero_result_search"]);
+  assert.deepStrictEqual(zero.map((ev) => ev.name), ["search"]);
   assert.strictEqual(zero[0].data.results, 0);
   const unknown = A.searchEvents("نامەلۇم", null);
   assert.deepStrictEqual(unknown.map((ev) => ev.name), ["search"]);

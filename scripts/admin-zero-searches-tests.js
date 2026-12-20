@@ -34,16 +34,16 @@ test("confirmed zero is distinct from an unknown total", () => {
   assert.strictEqual(A.confirmedResultCount({ source: "supabase", total: 6, offset: 0, pageSize: 24 }), 6);
   assert.deepStrictEqual(A.searchEvents("q", A.confirmedResultCount({ source: "supabase", status: 200, offset: 0, rowCount: 2, contentRange: "" })).map((ev) => ev.name), ["search"]);
   const zero = A.searchEvents("q", 0);
-  assert.deepStrictEqual(zero.map((ev) => ev.name), ["search", "zero_result_search"]);
+  assert.deepStrictEqual(zero.map((ev) => ev.name), ["search"]);
   assert.strictEqual(zero[0].data.results, 0);
   assert.strictEqual(A.searchEvents("q", null)[0].data.results, null);
   assert.strictEqual(A.searchEvents("q", null).length, 1);
 });
 
 test("short ISBN blank and sensitive queries keep the existing filter", () => {
-  assert.strictEqual(A.searchEvents("ن", 0).length, 2);
+  assert.strictEqual(A.searchEvents("ن", 0).length, 1);
   assert.strictEqual(A.searchEvents("9780306406157", 0)[0].data.query, "9780306406157");
-  assert.strictEqual(A.searchEvents("0306406152", 0).length, 2);
+  assert.strictEqual(A.searchEvents("0306406152", 0).length, 1);
   assert.deepStrictEqual(A.searchEvents("", 0), []);
   assert.deepStrictEqual(A.searchEvents("   ", 0), []);
   assert.deepStrictEqual(A.searchEvents("user@example.com", 0), []);

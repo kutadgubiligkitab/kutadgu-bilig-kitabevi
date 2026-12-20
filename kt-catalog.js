@@ -922,8 +922,10 @@
   /* Placeholders never spin forever: after 10 seconds the request is cut and the error message shows. */
   var LOAD_TIMEOUT_MS = 10000;
 
-  /* Search analytics, as main records them: a confirmed result count, and a zero-result event when it is 0. */
-  function recordSearch(query, total) {
+  /* Search analytics: one event per search, sent after a pause of about 1.5 seconds (or at once on submit). */
+  var searchLogger = null;
+  var submitMark = false;
+  function sendSearch(query, total) {
     try {
       var analytics = window.KutadguAnalytics;
       if (!analytics || typeof analytics.track !== "function") return;
@@ -933,6 +935,21 @@
         : [{ name: "search", data: { query: String(query).trim().slice(0, 80), results: total == null || !isFinite(Number(total)) ? null : Math.max(0, Number(total)) } }];
       events.forEach(function (ev) { analytics.track(ev.name, ev.data); });
     } catch (e) { /* analytics never blocks the catalog */ }
+  }
+  function recordSearch(query, total, submitted) {
+    try {
+      var core = window.KutadguAnalyticsCore;
+      if (core && typeof core.createSearchLogger === "function") {
+        if (!searchLogger) {
+          searchLogger = core.createSearchLogger(sendSearch);
+          window.addEventListener("pagehide", function () { searchLogger.flush(); });
+          document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") searchLogger.flush(); });
+        }
+        searchLogger.record(query, total, !!submitted);
+        return;
+      }
+    } catch (e) { /* fall through to the plain call */ }
+    sendSearch(query, total);
   }
 
   function load(s, scroll) {
@@ -959,7 +976,7 @@
         if (res.items.length) renderCards(res.items);
         else renderEmpty(s);
         renderPager(s, res);
-        if (s.q) recordSearch(s.q, res.total);
+        if (s.q) { recordSearch(s.q, res.total, submitMark); submitMark = false; }
         if (els.status) {
           els.status.textContent = res.total !== null && res.total !== undefined
             ? (res.total ? "جەمئىي " + res.total + " كىتاب تېپىلدى" : "ھېچ كىتاب تېپىلمىدى")
@@ -1009,6 +1026,7 @@
       els.form.addEventListener("submit", function (ev) {
         ev.preventDefault();
         clearTimeout(inputTimer);
+        submitMark = true;
         navigate({ q: cleanText(els.input ? els.input.value : "", 120), page: 1 }, "push", false);
       });
     }

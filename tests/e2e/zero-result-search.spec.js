@@ -82,7 +82,7 @@ async function submitHeaderSearch(page, query) {
 async function waitForZeroPair(events, query) {
   await expect.poll(() => {
     const names = searchEvents(events).filter((row) => row.search_query === query).map((row) => row.event_name);
-    return names.includes("search") && names.includes("zero_result_search");
+    return names.includes("search") && !names.includes("zero_result_search");
   }).toBeTruthy();
 }
 
@@ -98,7 +98,7 @@ test.describe("zero-result search recording", () => {
     await expect(page.locator("#catList")).toContainText("بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق.");
     await waitForZeroPair(events, "zzzz-no-such-book");
     const zero = searchEvents(events).filter((row) => row.search_query === "zzzz-no-such-book");
-    expect(zero.map((row) => row.event_name).sort()).toEqual(["search", "zero_result_search"]);
+    expect(zero.map((row) => row.event_name)).toEqual(["search"]);
     expect(zero.every((row) => row.result_count === 0)).toBeTruthy();
 
     await submitHeaderSearch(page, "zzzz-no-such-book");
@@ -124,7 +124,9 @@ test.describe("zero-result search recording", () => {
     await H.openFresh(page, "/");
     await submitHeaderSearch(page, "9780306406157");
     await waitForZeroPair(events, "9780306406157");
-    expect(searchEvents(events).some((row) => row.search_query === "9780306406157" && row.event_name === "zero_result_search")).toBeTruthy();
+    const isbnRows = searchEvents(events).filter((row) => row.search_query === "9780306406157");
+    expect(isbnRows.map((row) => row.event_name)).toEqual(["search"]);
+    expect(isbnRows[0].result_count).toBe(0);
   });
 
   test("a search whose total is unknown is recorded as a search with null results, not as zero", async ({ page }) => {
