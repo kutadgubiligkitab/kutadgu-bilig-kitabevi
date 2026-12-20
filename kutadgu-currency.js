@@ -23,11 +23,11 @@
     SEK: ["kr", 2, false, "sv-SE"], NOK: ["kr", 2, false, "nb-NO"], DKK: ["kr", 2, false, "da-DK"],
     CHF: ["CHF", 2, true, "de-CH"], KZT: ["\u20b8", 2, false, "ru-KZ"], KGS: ["KGS", 2, false, "ru-KG"],
     UZS: ["UZS", 2, false, "uz-UZ"], USD: ["$", 2, true, "en-US"], CAD: ["C$", 2, true, "en-CA"],
-    AUD: ["A$", 2, true, "en-AU"], JPY: ["\u00a5", 0, true, "ja-JP"], SAR: ["SAR", 2, false, "en-US"],
+    AUD: ["A$", 2, true, "en-AU"], JPY: ["JP\u00a5", 0, true, "de-DE"], SAR: ["SAR", 2, false, "en-US"],
     AED: ["AED", 2, false, "en-US"], QAR: ["QAR", 2, false, "en-US"], KWD: ["KWD", 3, false, "en-US"]
   };
   var LIRA = "\u20ba";
-  var NOTE = "تەخمىنىي";
+  var NOTE = "تەخمىنەن"; // "approximately", written directly before the converted amount
   var CHOICE_KEY = "kutadgu-currency";
   var CACHE_KEY = "kutadgu-currency-answer";
   var CACHE_MS = 30 * 60 * 1000;
@@ -96,9 +96,11 @@
       var holder = document.createElement("span");
       holder.className = "kc-wrap";
       holder.setAttribute("data-kc-orig", text.trim());
-      var main = document.createElement("span"); main.className = "kc-main"; main.appendChild(bdi(format(conv, code)));
+      var main = document.createElement("span"); main.className = "kc-main";
+      var adv = document.createElement("span"); adv.className = "kc-adv"; adv.textContent = NOTE;
+      main.appendChild(adv); main.appendChild(document.createTextNode(" ")); main.appendChild(bdi(format(conv, code)));
       var sub = document.createElement("span"); sub.className = "kc-sub";
-      sub.appendChild(bdi(text.trim())); sub.appendChild(document.createTextNode(" \u00b7 " + NOTE));
+      sub.appendChild(bdi(text.trim()));
       holder.appendChild(main); holder.appendChild(sub);
       node.parentNode.replaceChild(holder, node);
       return;
@@ -113,9 +115,8 @@
       frag.appendChild(document.createTextNode(text.slice(0, j)));
       var inl = document.createElement("span"); inl.className = "kc-inline";
       inl.setAttribute("data-kc-after", text.slice(i, j));
-      inl.appendChild(document.createTextNode(" \u00b7 "));
+      inl.appendChild(document.createTextNode(" \u00b7 " + NOTE + " "));
       inl.appendChild(bdi(format(c2, code)));
-      inl.appendChild(document.createTextNode(" " + NOTE));
       frag.appendChild(inl);
       frag.appendChild(document.createTextNode(text.slice(j)));
       node.parentNode.replaceChild(frag, node);
@@ -204,6 +205,9 @@
       }
     }
     hosts.forEach(function (h) {
+      var sig = [state.enabled, getChoice(), activeCode(), chipList().map(function (c) { return c[0]; }).join(",")].join("|");
+      if (h.getAttribute("data-kc-sig") === sig) return; // nothing changed: do not rebuild (avoids a render loop)
+      h.setAttribute("data-kc-sig", sig);
       h.textContent = "";
       var show = state.enabled && chipList().length > 1;
       h.hidden = !show;
@@ -231,7 +235,7 @@
     st.id = "kcCss";
     st.textContent =
       ".kc-wrap{display:inline-flex;flex-direction:column;align-items:inherit;line-height:1.25;vertical-align:baseline}" +
-      ".kc-main{font-weight:inherit}" +
+      ".kc-main{font-weight:inherit;white-space:nowrap}.kc-adv{font-size:.72em;font-weight:400;opacity:.85}.kc-main bdi,.kc-inline bdi{white-space:nowrap}" +
       ".kc-sub{font-size:.68em;font-weight:400;opacity:.8;white-space:nowrap}" +
       ".kc-inline{font-size:.85em;opacity:.9}" +
       ".kc-bar,[data-kc-note]{margin:14px 0}.kc-bar[hidden],[data-kc-note][hidden]{display:none}" +

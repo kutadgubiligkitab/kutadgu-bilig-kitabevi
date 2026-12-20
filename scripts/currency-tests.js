@@ -19,7 +19,7 @@ assert.strictEqual(cc(""), ""); assert.strictEqual(cc("XX"), ""); assert.strictE
 // symbols are not confusable, decimals
 assert.notStrictEqual(C.CURRENCIES.USD[0], C.CURRENCIES.CAD[0]);
 assert.notStrictEqual(C.CURRENCIES.USD[0], C.CURRENCIES.AUD[0]);
-assert.strictEqual(C.CURRENCIES.JPY[1], 0); assert.strictEqual(C.CURRENCIES.KWD[1], 3); assert.strictEqual(C.CURRENCIES.EUR[1], 2);
+assert.strictEqual(C.CURRENCIES.JPY[0], "JP\u00a5"); assert.strictEqual(C.CURRENCIES.JPY[1], 0); assert.strictEqual(C.CURRENCIES.KWD[1], 3); assert.strictEqual(C.CURRENCIES.EUR[1], 2);
 assert.strictEqual(C.CURRENCIES.TRY[0], "\u20ba");
 
 // answers
