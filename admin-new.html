@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=1"></script>
   <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=1">
+  <link rel="stylesheet" href="admin-new.css?v=2">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -82,6 +82,12 @@
           </div>
           <div class="kn-pane" data-kn-pane="books">
             <button type="button" class="kn-btn kn-btn-primary kn-btn-block kn-add" id="knNewBook">يېڭى كىتاب قوشۇش</button>
+            <div class="kn-tools">
+              <button type="button" class="kn-btn" id="knFilterBtn">سۈزۈش<b class="kn-badge" id="knFilterCount" hidden></b></button>
+              <button type="button" class="kn-btn" id="knSelectBtn" aria-pressed="false">تاللاش</button>
+              <button type="button" class="kn-btn" id="knImportBtn">جەدۋەلدىن كىرگۈزۈش</button>
+              <a class="kn-btn" id="knCsvLink" href="admin-import-template.csv" download>ئۆرنەك جەدۋەل</a>
+            </div>
             <div class="kn-search">
               <input id="knBookSearch" type="search" placeholder="كىتاب نامى، ئاپتور ياكى ISBN" aria-label="كىتاب ئىزدەش" autocomplete="off">
             </div>
@@ -1305,6 +1311,20 @@
   </div>
 </div>
 
+<div id="knSelBar" class="kn-selbar" hidden>
+  <div class="kn-selbar-row"><b id="knSelCount">0</b><span>كىتاب تاللاندى</span>
+    <button type="button" class="kn-btn kn-btn-quiet" id="knSelPage">بەتتىكىنى تاللاش</button>
+    <button type="button" class="kn-btn kn-btn-quiet" id="knSelClear">تازىلاش</button></div>
+  <div class="kn-selbar-row"><button type="button" class="kn-btn kn-btn-primary" id="knSelDo">بىر ئىش تاللاش</button><button type="button" class="kn-btn" id="knSelDone">تاماملاش</button></div>
+  <p id="knSelNote" class="kn-hint" hidden></p>
+</div>
+<div id="knFilterSheet" class="kn-sheetbox" hidden>
+  <div class="kn-sheetbox-card" role="dialog" aria-modal="true" aria-labelledby="knFilterTitle">
+    <h3 id="knFilterTitle">كىتابلارنى سۈزۈش</h3>
+    <div id="knFilterHost"></div>
+    <div class="kn-dialog-actions"><button type="button" class="kn-btn kn-btn-primary kn-btn-block" id="knFilterDone">بولدى</button><button type="button" class="kn-btn kn-btn-block" id="knFilterClear">ھەممىسىنى تازىلاش</button></div>
+  </div>
+</div>
 <div id="knDialog" class="kn-dialog" hidden>
   <div class="kn-dialog-card" role="alertdialog" aria-modal="true" aria-labelledby="knDialogTitle" aria-describedby="knDialogText">
     <h3 id="knDialogTitle"></h3>
@@ -1314,7 +1334,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=1"></script>
-<script defer src="admin-new.js?v=1"></script>
+<script defer src="admin-new.js?v=2"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=1"></script>

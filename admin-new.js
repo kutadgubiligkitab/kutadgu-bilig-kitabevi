@@ -298,6 +298,8 @@ function watchDashboard(){
 /* ---------- Books list (read only) ---------- */
 
 let bookState={books:[],total:0,page:0,pageSize:40,stockColumn:false};
+let selectMode=false;
+const picked=new Set();
 
 function stockText(book){
   if(!bookState.stockColumn)return {text:"",out:false};
@@ -328,13 +330,14 @@ function renderBookRows(){
       const hidden=b.is_active===false;
       const stock=stockText(b);
       const meta=[esc(b.author||""),hidden?"يوشۇرۇلغان":""].filter(Boolean).join(" · ");
-      return `<div class="kn-row${hidden?" is-hidden":""}" data-kn-book="${esc(b.id)}">
+      const check=selectMode?`<label class="kn-pick"><input type="checkbox" data-kn-pick="${esc(b.id)}" ${picked.has(String(b.id))?"checked":""} aria-label="${esc(b.title||"")}"></label>`:"";
+      return `<div class="kn-row${hidden?" is-hidden":""}${selectMode&&picked.has(String(b.id))?" is-picked":""}" data-kn-book="${esc(b.id)}">${check}
         <button type="button" class="kn-row-tap" data-kn-edit="${esc(b.id)}" aria-label="${esc(b.title||"")}">
           ${coverHtml(b)}
           <span class="kn-row-text"><b>${esc(b.title||"")}</b><small>${meta}</small></span>
           <span class="kn-row-num"><b>${esc(money(b.price))}</b>${stock.text?`<small class="${stock.out?"is-out":""}">${esc(stock.text)}</small>`:""}</span>
         </button>
-        <button type="button" class="kn-row-more" data-kn-more="${esc(b.id)}" aria-label="تېخىمۇ كۆپ">${dotsIcon()}</button>
+        ${selectMode?"":`<button type="button" class="kn-row-more" data-kn-more="${esc(b.id)}" aria-label="تېخىمۇ كۆپ">${dotsIcon()}</button>`}
       </div>`;
     }).join("");
     host.querySelectorAll("img.kn-cover").forEach(img=>{
@@ -422,10 +425,33 @@ function bindBooks(){
       pageSize:Number(d.pageSize)||40,
       stockColumn:!!d.stockColumn
     };
+    picked.clear();
+    (Array.isArray(d.selected)?d.selected:[]).forEach(id=>picked.add(String(id)));
     renderBookRows();
+    paintSelection();
   });
   const list=$("#knBookList");
+  if(list)list.addEventListener("change",e=>{
+    const box=e.target.closest("[data-kn-pick]");
+    if(!box)return;
+    const id=box.getAttribute("data-kn-pick");
+    const legacy=legacyBookButton("select",id);
+    if(legacy&&legacy.checked!==box.checked)legacy.click();
+    if(box.checked)picked.add(String(id));else picked.delete(String(id));
+    const row=box.closest(".kn-row");
+    if(row)row.classList.toggle("is-picked",box.checked);
+    paintSelection();
+  });
   if(list)list.addEventListener("click",e=>{
+    if(selectMode){
+      const tap=e.target.closest("[data-kn-edit]");
+      if(tap){
+        const id=tap.getAttribute("data-kn-edit");
+        const box=list.querySelector(`[data-kn-pick="${CSS.escape(id)}"]`);
+        if(box){box.checked=!box.checked;box.dispatchEvent(new Event("change",{bubbles:true}))}
+      }
+      return;
+    }
     const more=e.target.closest("[data-kn-more]");
     if(more){moreFlow(more.getAttribute("data-kn-more"));return}
     const edit=e.target.closest("[data-kn-edit]");
@@ -447,6 +473,171 @@ function bindBooks(){
       const legacy=document.querySelector(`#adminPager [data-page="${dir}"]`);
       if(legacy&&!legacy.disabled)legacy.click();
     });
+  });
+}
+
+/* ---------- Filters, select mode, bulk actions, import ---------- */
+
+function paintSelection(){
+  const bar=$("#knSelBar");
+  if(bar)bar.hidden=!selectMode;
+  document.body.classList.toggle("kn-selecting",selectMode);
+  const count=$("#knSelCount");
+  if(count)count.textContent=String(picked.size);
+  const btn=$("#knSelectBtn");
+  if(btn){btn.setAttribute("aria-pressed",selectMode?"true":"false");btn.classList.toggle("is-on",selectMode)}
+  const doBtn=$("#knSelDo");
+  if(doBtn)doBtn.disabled=picked.size===0;
+}
+
+function setSelectMode(on){
+  selectMode=!!on;
+  if(!selectMode){
+    const clear=$("#clearSelectionBtn");
+    if(clear&&picked.size)clear.click();
+    picked.clear();
+  }
+  renderBookRows();
+  paintSelection();
+}
+
+function legacyClick(id){const el=document.getElementById(id);if(el&&!el.disabled)el.click()}
+
+async function bulkMenu(){
+  if(!picked.size)return;
+  const pick=await openDialog({
+    title:picked.size+" كىتاب ئۈچۈن",
+    text:"قايسى ئىشنى قىلىشنى تاللاڭ.",
+    actions:[
+      {label:"باھانى ئۆزگەرتىش",value:"price",kind:"primary"},
+      {label:"ئەسلى باھاغا قايتۇرۇش",value:"reset"},
+      {label:"تور بەتتە كۆرسىتىش",value:"activate"},
+      {label:"تور بەتتىن يوشۇرۇش",value:"deactivate"},
+      {label:"تەۋسىيە قىلىش",value:"recommended_on"},
+      {label:"تەۋسىيەنى ئېلىۋېتىش",value:"recommended_off"},
+      {label:"يېڭى دەپ بەلگە قويۇش",value:"new_on"},
+      {label:"يېڭى بەلگىسىنى ئېلىۋېتىش",value:"new_off"},
+      {label:"ۋاز كېچىش",value:"cancel"}
+    ],
+    cancelValue:"cancel"
+  });
+  if(pick==="price")return legacyClick("bulkPriceOpenBtn");
+  if(pick==="reset")return legacyClick("bulkResetOpenBtn");
+  if(!pick||pick==="cancel")return;
+  const sel=$("#bulkAction");
+  if(!sel)return;
+  sel.value=pick;
+  sel.dispatchEvent(new Event("change",{bubbles:true}));
+  legacyClick("bulkApplyBtn");
+}
+
+const FILTER_FIELDS=[
+  ["adminFilterSource","تۈر"],
+  ["adminFilterActive","كۆرۈنۈش ھالىتى"],
+  ["adminFilterRecommended","تەۋسىيە"],
+  ["adminFilterNew","يېڭى بەلگىسى"],
+  ["adminFilterQuality","مەزمۇن تولۇقلۇقى"],
+  ["adminSort","تەرتىپ"]
+];
+let filtersMoved=false;
+function moveFilters(){
+  if(filtersMoved)return;
+  const host=$("#knFilterHost");
+  if(!host)return;
+  FILTER_FIELDS.forEach(([id,label])=>{
+    const el=document.getElementById(id);
+    if(!el)return;
+    const wrap=document.createElement("label");
+    wrap.className="kn-field";
+    const span=document.createElement("span");
+    span.textContent=label;
+    wrap.appendChild(span);
+    wrap.appendChild(el);
+    host.appendChild(wrap);
+  });
+  const groups=[["bu","[data-status-filter]","تېز سۈزگۈچ"],["pr","#adminProblemFilters","تولۇقلانمىغان ئۇچۇرلار"]];
+  const status=document.querySelector(".admin-status-filters");
+  if(status){
+    const box=document.createElement("div");box.className="kn-chips-box";
+    const t=document.createElement("strong");t.textContent="تېز سۈزگۈچ";
+    box.appendChild(t);box.appendChild(status);host.appendChild(box);
+  }
+  const prob=$("#adminProblemFilters");
+  if(prob){
+    const lab=prob.querySelector(".admin-problem-label");
+    if(lab)lab.remove();
+    const box=document.createElement("div");box.className="kn-chips-box";
+    const t=document.createElement("strong");t.textContent="تولۇقلانمىغان ئۇچۇرلار";
+    box.appendChild(t);box.appendChild(prob);host.appendChild(box);
+  }
+  filtersMoved=true;
+}
+
+function activeFilterCount(){
+  let n=0;
+  ["adminFilterSource","adminFilterActive","adminFilterRecommended","adminFilterNew","adminFilterQuality"].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el&&el.value)n++;
+  });
+  const st=document.querySelector("[data-status-filter].is-active");
+  if(st&&st.getAttribute("data-status-filter")!=="all")n++;
+  const pr=document.querySelector("[data-problem-filter].is-active");
+  if(pr&&pr.getAttribute("data-problem-filter"))n++;
+  return n;
+}
+function paintFilterCount(){
+  const el=$("#knFilterCount");
+  if(!el)return;
+  const n=activeFilterCount();
+  el.hidden=n<=0;
+  el.textContent=String(n);
+}
+
+function bindBookTools(){
+  moveFilters();
+  const open=$("#knFilterBtn"),sheet=$("#knFilterSheet");
+  const close=()=>{if(sheet)sheet.hidden=true;paintFilterCount()};
+  if(open&&sheet)open.addEventListener("click",()=>{sheet.hidden=false});
+  const done=$("#knFilterDone");
+  if(done)done.addEventListener("click",close);
+  if(sheet)sheet.addEventListener("click",e=>{if(e.target===sheet)close()});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sheet&&!sheet.hidden&&!dialogOpen)close()});
+  const clear=$("#knFilterClear");
+  if(clear)clear.addEventListener("click",()=>{
+    FILTER_FIELDS.forEach(([id])=>{
+      const el=document.getElementById(id);
+      if(!el||id==="adminSort")return;
+      if(el.value!==""){el.value="";el.dispatchEvent(new Event("change",{bubbles:true}))}
+    });
+    const all=document.querySelector('[data-status-filter="all"]');
+    if(all&&!all.classList.contains("is-active"))all.click();
+    const none=document.querySelector('[data-problem-filter=""]');
+    if(none&&!none.classList.contains("is-active"))none.click();
+    paintFilterCount();
+  });
+  if(sheet)sheet.addEventListener("click",()=>setTimeout(paintFilterCount,0));
+  const selBtn=$("#knSelectBtn");
+  if(selBtn)selBtn.addEventListener("click",()=>setSelectMode(!selectMode));
+  const selDone=$("#knSelDone");
+  if(selDone)selDone.addEventListener("click",()=>setSelectMode(false));
+  const selPage=$("#knSelPage");
+  if(selPage)selPage.addEventListener("click",()=>legacyClick("selectPageBtn"));
+  const selClear=$("#knSelClear");
+  if(selClear)selClear.addEventListener("click",()=>legacyClick("clearSelectionBtn"));
+  const selDo=$("#knSelDo");
+  if(selDo)selDo.addEventListener("click",bulkMenu);
+  const imp=$("#knImportBtn");
+  if(imp)imp.addEventListener("click",()=>legacyClick("importCsvBtn"));
+  paintSelection();
+}
+
+// The category, set and waiting-approval screens are the same working panels as before, shown inside the new tabs.
+function adoptPanels(){
+  const map={categories:"#bookCategoryManager","volume-groups":"#volumeGroupsCard",submissions:"#submissionsCard"};
+  Object.entries(map).forEach(([tab,sel])=>{
+    const pane=document.querySelector(`[data-kn-pane="${tab}"]`);
+    const node=$(sel);
+    if(pane&&node){pane.textContent="";pane.appendChild(node)}
   });
 }
 
@@ -474,6 +665,8 @@ function init(){
   bindBadges();
   bindNavigation();
   bindBooks();
+  bindBookTools();
+  adoptPanels();
   watchDashboard();
 }
 
