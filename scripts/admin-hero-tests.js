@@ -7,7 +7,7 @@ const crypto = require("crypto");
 
 const root = path.join(__dirname, "..");
 const Hero = require(path.join(root, "admin-hero.js"));
-const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const adminJs = fs.readFileSync(path.join(root, "admin.js"), "utf8");
 const adminCss = fs.readFileSync(path.join(root, "admin.css"), "utf8");
 const heroJs = fs.readFileSync(path.join(root, "admin-hero.js"), "utf8");

@@ -220,7 +220,7 @@ test("no SECURITY DEFINER price RPC was added",()=>{
   const js=fs.readFileSync(path.join(__dirname,"../admin-bulk-price.js"),"utf8");
   const admin=fs.readFileSync(path.join(__dirname,"../admin.js"),"utf8");
   const css=fs.readFileSync(path.join(__dirname,"../admin.css"),"utf8");
-  const html=fs.readFileSync(path.join(__dirname,"../admin.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"../admin-new.html"),"utf8");
   assert.doesNotMatch(js,/SECURITY DEFINER/i);
   assert.doesNotMatch(js,/\.rpc\(/);
   assert.doesNotMatch(admin,/admin_bulk_update_book_prices/);

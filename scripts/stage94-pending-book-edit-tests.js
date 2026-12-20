@@ -30,7 +30,7 @@ function functionBlock(source, name) {
 
 const sql = read("STAGE94_PENDING_BOOK_EDIT.sql");
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const staffJs = read("book-staff.js");
 const memberJs = read("member.js");
 const shopJs = read("shop.js");

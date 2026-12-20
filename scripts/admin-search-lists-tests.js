@@ -106,7 +106,7 @@ test("search pages reuse the snapshot helpers and keep a failed read off zero", 
 
 test("admin search list is paginated and the summary paint does not replace it", () => {
   const admin = read("admin.js");
-  const html = read("admin.html");
+  const html = read("admin-new.html");
   assert.match(admin, /rpc\("get_kutadgu_searches"/);
   assert.match(admin, /loadSearches\(\{append:true\}\)/);
   assert.match(admin, /missingSearchTermsRpc/);

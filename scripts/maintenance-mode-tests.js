@@ -24,7 +24,7 @@ const maint = read("kutadgu-maintenance.js");
 const sql = read("SITE_MAINTENANCE_MODE.sql");
 const cfg = read("supabase-config.js");
 const adminJs = read("admin.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const vercel = read("vercel.json");
 const helpers = read("tests/e2e/helpers.js");
 

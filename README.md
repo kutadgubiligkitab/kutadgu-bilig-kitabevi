@@ -12,7 +12,7 @@
 - `catalog.js` — Supabase ئىشلىمىگەندە static fallback catalog
 - `supabase-config.js` — public Supabase config ۋە دۇكان ئالاقە ئۇچۇرلىرى
 - `analytics.js` — شەخسىي ئۇچۇر ساقلىمايدىغان event analytics
-- `admin.html` / `admin.css` / `admin.js` — Admin panel
+- `admin-new.html` (served at /admin) with `admin.css` / `admin.js` / `admin-new.*` — Admin panel
 - `account.html` / `account.css` / `account.js` — خېرىدار ھېسابى
 - `book.html` — database كىتابلىرىنىڭ dynamic detail بېتى
 

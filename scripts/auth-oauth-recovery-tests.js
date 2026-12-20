@@ -207,8 +207,8 @@ test("reset-password.html loads reset-password.js v=10", () => {
   assert.match(account, /supabase-config\.js\?v=22/);
   assert.doesNotMatch(account, /supabase-config\.js\?v=16/);
   assert.match(index, /supabase-config\.js\?v=22/);
-  assert.match(read("admin.html"), /supabase-config\.js\?v=22/);
-  assert.match(read("admin.html"), /admin\.js\?v=86/);
+  assert.match(read("admin-new.html"), /supabase-config\.js\?v=22/);
+  assert.match(read("admin-new.html"), /admin\.js\?v=86/);
 });
 
 test("account.html no longer pins stale auth assets", () => {

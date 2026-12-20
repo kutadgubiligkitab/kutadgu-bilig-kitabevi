@@ -118,7 +118,7 @@ async function armScrollCounter(page) {
 }
 
 async function openCustomers(page) {
-  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#memberManagement")).toBeVisible();
   await expect(page.getByRole("button", { name: "سېۋەتنى كۆرۈش" })).toHaveCount(3);
   await expect(page.locator("[data-member-status]")).toHaveCount(3);
@@ -349,7 +349,7 @@ test("a long member list scrolls the cart heading into view and late responses d
   const identity = page.locator("#memberCartIdentity");
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 800 }]) {
     await page.setViewportSize(viewport);
-    await page.goto("/admin-classic?cart-list=" + viewport.width + "#customers", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin?cart-list=" + viewport.width + "#customers", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#memberManagement")).toBeVisible();
     await expect(page.getByRole("button", { name: "سېۋەتنى كۆرۈش" })).toHaveCount(members.length);
     await page.evaluate(() => window.scrollTo(0, 0));

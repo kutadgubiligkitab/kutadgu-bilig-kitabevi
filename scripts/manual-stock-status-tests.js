@@ -17,7 +17,7 @@ function test(name, fn) {
 
 const on = { stockEnforcement: true };
 const sql = read("STAGE85_STOCK_STATUS_OVERRIDE.sql");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const adminJs = read("admin.js");
 const shop = read("shop.js");
 

@@ -30,7 +30,7 @@ function test(name, fn) {
 const api = require(path.join(root, "kutadgu-cover-image.js"));
 const adminJs = read("admin.js");
 const staffJs = read("book-staff.js");
-const adminHtml = read("admin.html");
+const adminHtml = read("admin-new.html");
 const staffHtml = read("book-staff.html");
 const helperJs = read("kutadgu-cover-image.js");
 

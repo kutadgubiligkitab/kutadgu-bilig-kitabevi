@@ -181,7 +181,7 @@ test("storefront category links resolve the new hubs and leave cart and view pin
   assert.strictEqual(sandbox.categoryHref("missing.html"), "/#books");
   assert.match(shop, /app-config\.js\?v=6/);
   assert.match(shop, /kutadgu-book-views\.js\?v=6/);
-  assert.match(read("admin.html"), /app-config\.js\?v=6/);
+  assert.match(read("admin-new.html"), /app-config\.js\?v=6/);
   assert.match(read("book-staff.html"), /app-config\.js\?v=6/);
   assert.match(read("book-shell.html"), /shop\.js\?v=147/);
   assert.match(read("book-shell.html"), /kutadgu-book-views\.js\?v=6/);

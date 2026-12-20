@@ -57,7 +57,7 @@ function fsBucket(dir) {
 }
 
 function harnessPage() {
-  const html = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+  const html = fs.readFileSync(path.join(ROOT, "admin-new.html"), "utf8");
   const card = html.match(/<section class="admin-card" id="readingCard"[\s\S]*?<\/section>\s*(?=<section class="admin-card" id="bookReviewsCard")/)[0];
   const sec = html.match(/<section class="admin-book-section" data-book-section="reading"[\s\S]*?<\/section>/)[0];
   return `<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>reading admin harness</title>

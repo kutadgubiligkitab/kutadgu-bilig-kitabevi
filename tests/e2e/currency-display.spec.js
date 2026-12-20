@@ -95,7 +95,7 @@ test("the converted price is not put into the page for everybody: the HTML has n
 
 test("the old admin and the new admin never load the currency script", async () => {
   const fs = require("fs");
-  for (const f of ["admin.html", "admin-new.html"]) {
+  for (const f of ["admin-new.html"]) {
     expect(fs.readFileSync(path.join(__dirname, "../../", f), "utf8")).not.toContain("kutadgu-currency");
   }
 });

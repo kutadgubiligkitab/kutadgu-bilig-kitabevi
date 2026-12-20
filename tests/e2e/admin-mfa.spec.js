@@ -52,7 +52,7 @@ async function installMfaMock(page, opts = {}) {
 }
 
 async function openSystem(page) {
-  await page.goto("/admin-classic#system", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#system", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#mfaCard")).toBeVisible();
 }
@@ -74,7 +74,7 @@ async function storageHasSecret(page) {
 
 test.describe("stage 2C optional Admin TOTP MFA", () => {
   test("unauthenticated visitor cannot see MFA Admin controls", async ({ page }) => {
-    await page.goto("/admin-classic#system", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin#system", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaCard")).toBeHidden();

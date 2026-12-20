@@ -29,7 +29,7 @@ async function open(page, which) {
     window.__kutadguAdminFetchGiftOffer = async () => { window.__giftReads += 1; return { ok: true, present: false, enabled: false, updatedAt: null }; };
     window.__kutadguAdminPersistGiftOffer = async () => { window.__giftWrites += 1; return { ok: true, skipped: true }; };
   }, BOOKS);
-  await page.goto(which === "new" ? "/admin-new.html" : "/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto(which === "new" ? "/admin-new.html" : "/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate(() => {
     const spec = window.KUTADGU_BOOKS_SCHEMA || { optionalColumns: {} };

@@ -9,7 +9,7 @@ async function openAdminCreate(page) {
     window.__kutadguSkipAdminAuth = true;
     window.__kutadguAdminPreviewBooks = books;
   }, FIXTURES);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator("#newBookBtn").click();
   await expect(page.locator("#bookModal")).toBeVisible();

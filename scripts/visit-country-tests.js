@@ -360,7 +360,7 @@ test("history requests keep the snapshot and reject private fields", () => {
   assert.match(rollback, /DROP TABLE IF EXISTS private\.kutadgu_visit_history_snapshots/);
   assert.doesNotMatch(rollback, /delete from/i);
   assert.doesNotMatch(rollback, /analytics_country_counter/);
-  const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+  const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
   assert.match(adminHtml, /admin\.js\?v=116/);
   assert.match(adminHtml, /kutadgu-analytics-core\.js\?v=15/);
   assert.match(adminHtml, /id="analyticsVisitHistoryPager"/);

@@ -262,7 +262,7 @@ test("admin approval stays behind AAL2", async ({ page }) => {
     };
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   const item = page.locator(".admin-review-item");
   await expect(item).toBeVisible();
   await expect(item.locator(".admin-review-body")).toHaveText('<script>alert(1)</script>');
@@ -288,7 +288,7 @@ test("admin below AAL2 cannot send a moderation request", async ({ page }) => {
       rpc() { window.__reviewDecisions.push("rpc"); return Promise.resolve({ error: null }); }
     };
   });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#bookReviewModerationStatus")).toContainText("AAL2");
   expect(await page.evaluate(() => window.__reviewDecisions)).toEqual([]);
 });
@@ -645,7 +645,7 @@ test("moderation failure restores both buttons and a later click can succeed", a
       }
     };
   });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   const item = page.locator(".admin-review-item");
   await expect(item).toBeVisible();
   const approve = item.getByRole("button", { name: "تەستىقلاش" });
@@ -996,7 +996,7 @@ test("admin can delete one review after confirmation", async ({ page }) => {
       }
     };
   });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await page.locator(".admin-review-filters button[data-review-status='approved']").click();
   const item = page.locator(".admin-review-item");
   await expect(item.locator("a")).toHaveAttribute("href", "/book/252");
@@ -1048,7 +1048,7 @@ test("the admin bell shows approval totals, keeps a failed read, and drops a sta
     };
   });
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   const bell = page.locator(".admin-approval-bell-button");
   const panel = page.locator(".admin-approval-panel");
   await expect(bell).toContainText("6");
@@ -1111,7 +1111,7 @@ test("the admin bell shows approval totals, keeps a failed read, and drops a sta
 test("a zero approval count keeps the closed dropdown hidden", async ({ page }) => {
   await installApprovalBell(page, { submissions: 0, reviews: 0, replies: 0 });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   const bell = page.locator(".admin-approval-bell-button");
   const panel = page.locator(".admin-approval-panel");
   await expect(bell).toContainText("0");
@@ -1157,7 +1157,7 @@ test("a warm cached admin stylesheet stays broken until the new pin loads", asyn
   expect(gitBlobSha1(oldCssBuffer)).toBe("e61cc4e4d3830ee68e176aec529f5a7e36b6b1f0");
   expect(oldCss).toContain(".admin-approval-panel{position:absolute");
   expect(oldCss).not.toContain(".admin-approval-panel[hidden]");
-  const currentHtml = fs.readFileSync(path.join(__dirname, "../../admin.html"), "utf8");
+  const currentHtml = fs.readFileSync(path.join(__dirname, "../../admin-new.html"), "utf8");
   const currentPinMatch = currentHtml.match(/admin\.css\?v=(\d+)/);
   expect(currentPinMatch, "admin.html must pin admin.css").toBeTruthy();
   const currentPin = currentPinMatch[1];
@@ -1225,7 +1225,7 @@ test("a warm cached admin stylesheet stays broken until the new pin loads", asyn
     await expect(bell).toHaveAttribute("aria-expanded", "false");
     expect(await panel.evaluate((el) => getComputedStyle(el).display)).not.toBe("none");
     expect(await panel.getByRole("button", { name: "كىتاب تەستىقى 1" }).evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
-    await page.goto(origin.origin + "/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto(origin.origin + "/admin", { waitUntil: "domcontentloaded" });
     expect(hits.current).toBe(1);
     expect(hits.v49).toBe(1);
     await expect(bell).toContainText("3");
@@ -1868,7 +1868,7 @@ test("moderation pages reach every status and name the deleted record", async ({
     };
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item")).toHaveCount(10);
   await expect(page.locator(".admin-reply-item")).toHaveCount(10);
   await expect(page.locator("#bookReviewModerationList .admin-review-total")).toContainText("جەمئىي 105 ئىنكاس");
@@ -1969,7 +1969,7 @@ test("late moderation responses stay on the requested filter and private lists c
       }
     };
   });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item")).toContainText("كۈتۈۋاتقان ئىنكاس");
   await page.evaluate(() => { window.__holdPending = true; window.__pendingHeld = false; });
   await page.locator(".admin-review-filters button[data-review-status='pending']").click();
@@ -2122,7 +2122,7 @@ test("a failed moderation page keeps the last successful page and retries that p
   test.setTimeout(90000);
   await installPagedModeration(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   const reviewList = page.locator("#bookReviewModerationList");
   const replyList = page.locator("#bookReviewReplyList");
   const reviewNext = reviewList.getByRole("button", { name: "كېيىنكى بەت" });
@@ -2283,7 +2283,7 @@ test("a failed moderation page keeps the last successful page and retries that p
 
 test("a malformed review page keeps the current rows and retries the same page index", async ({ page }) => {
   await installPagedModeration(page);
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item")).toHaveCount(10);
   await page.evaluate(() => { window.__pageFail = { kind: "reviews", mode: "malformed" }; });
   await page.locator(".admin-review-filters button[data-review-status='rejected']").click();
@@ -2306,7 +2306,7 @@ test("a malformed review page keeps the current rows and retries the same page i
 test("a delayed moderation page does not land after a filter change, idle lock, or sign-out", async ({ page }) => {
   await installPagedModeration(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   const reviewList = page.locator("#bookReviewModerationList");
   await expect(page.locator(".admin-review-body", { hasText: /^باھا-pending-1$/ })).toBeVisible();
   await page.evaluate(() => { window.__delayReview = true; });

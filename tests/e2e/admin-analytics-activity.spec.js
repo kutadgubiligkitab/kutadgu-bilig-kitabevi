@@ -99,7 +99,7 @@ test.describe("admin analytics activity", () => {
   test("shows one category, ignores a stale reply, and keeps raw summaries unlabeled", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await install(page);
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await page.locator('[data-admin-section="insights"]').click();
     await page.locator("#reloadAnalytics").click();
     const results = page.locator("#analyticsActivityResults");
@@ -159,7 +159,7 @@ test.describe("admin analytics activity", () => {
   test("category buttons stay inside a phone width and use the server sort", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await install(page);
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     const select = page.locator("#adminSectionSelect");
     if (await select.isVisible()) await select.selectOption("insights");
     else await page.locator('[data-admin-section="insights"]').click();

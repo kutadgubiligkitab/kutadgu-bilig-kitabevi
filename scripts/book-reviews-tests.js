@@ -11,7 +11,7 @@ const storefront = fs.readFileSync(path.join(root, "book-reviews.js"), "utf8");
 const admin = fs.readFileSync(path.join(root, "admin-book-reviews.js"), "utf8");
 const sql = fs.readFileSync(path.join(root, "STAGE107_BOOK_REVIEWS.sql"), "utf8");
 const shell = fs.readFileSync(path.join(root, "book-shell.html"), "utf8");
-const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 const adminCss = fs.readFileSync(path.join(root, "admin.css"), "utf8");
 
 let failed = 0;

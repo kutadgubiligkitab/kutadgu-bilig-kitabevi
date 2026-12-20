@@ -123,7 +123,7 @@ async function install(page) {
 }
 
 async function openCustomers(page) {
-  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#memberManagement")).toBeVisible();
   await page.locator("#reloadMembers").click();
   await expect(page.locator(".admin-member-row")).toHaveCount(20);
@@ -476,7 +476,7 @@ async function installOrders(page) {
 }
 
 async function openOrders(page) {
-  await page.goto("/admin-classic#orders", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#orders", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#orderManagement")).toBeVisible();
 }
 

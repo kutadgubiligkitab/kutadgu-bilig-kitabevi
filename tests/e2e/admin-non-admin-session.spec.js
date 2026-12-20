@@ -114,7 +114,7 @@ async function installSharedAuth(page, opts = {}) {
 test.describe("Admin non-admin session must not globally sign out", () => {
   test("member session on admin.html stays signed in locally unauthorized", async ({ page }) => {
     await installSharedAuth(page, { isAdmin: false, userId: "staff-1", email: "staff@example.com" });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -139,7 +139,7 @@ test.describe("Admin non-admin session must not globally sign out", () => {
 
   test("book-staff.html stays reachable while Admin shows unauthorized", async ({ page }) => {
     await installSharedAuth(page, { isAdmin: false, userId: "staff-1", email: "staff@example.com" });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginStatus")).toHaveText("بۇ ھېسابات باشقۇرغۇچى ھېسابى ئەمەس.");
     expect(await page.evaluate(() => window.__kutadguAuthCalls.signOut)).toBe(0);
     const staff = await page.goto("/book-staff.html", { waitUntil: "domcontentloaded" });
@@ -149,7 +149,7 @@ test.describe("Admin non-admin session must not globally sign out", () => {
 
   test("Full Admin AAL2 still opens the dashboard", async ({ page }) => {
     await installSharedAuth(page, { isAdmin: true, currentLevel: "aal2" });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator("#loginPanel")).toBeHidden();
     expect(await page.evaluate(() => window.__kutadguAuthCalls.signOut)).toBe(0);
@@ -157,7 +157,7 @@ test.describe("Admin non-admin session must not globally sign out", () => {
 
   test("explicit Admin logout still signs out", async ({ page }) => {
     await installSharedAuth(page, { isAdmin: true, currentLevel: "aal2" });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#adminLogout").click();
     await expect(page.locator("#loginPanel")).toBeVisible();

@@ -153,7 +153,7 @@ function test(name, fn) {
   });
 
   await test("wired in admin.html / admin.js; no SQL migration; IMPORT_BATCH 80", () => {
-    const html = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+    const html = fs.readFileSync(path.join(ROOT, "admin-new.html"), "utf8");
     const admin = fs.readFileSync(path.join(ROOT, "admin.js"), "utf8");
     assert.ok(/coverRepairCard/.test(html));
     assert.ok(/admin-cover-repair\.js/.test(html));

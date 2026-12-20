@@ -16,7 +16,7 @@ const BASE_SECURITY = Object.freeze({
 });
 
 // The camera is allowed only on the pages that scan barcodes: the scan page and the new admin page.
-// /admin and /admin.html are served from admin-new.html; the old admin (/admin-classic, admin.html) keeps camera=().
+// /admin and /admin.html are served from admin-new.html; every other page keeps camera=().
 const CAMERA_POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
 const CAMERA_FILES = Object.freeze(["/scan.html", "/admin-new.html"]);
 
@@ -32,7 +32,6 @@ const LONG_ASSET = "public, max-age=3600, s-maxage=86400, stale-while-revalidate
 const CACHE_RULES = Object.freeze([
   { exact: "/admin.html", value: NO_STORE },
   { exact: "/admin", value: NO_STORE },
-  { exact: "/admin-classic", value: NO_STORE },
   { exact: "/admin-new.html", value: NO_STORE },
   { exact: "/book-staff.html", value: NO_STORE },
   { exact: "/book-staff.js", value: NO_STORE },

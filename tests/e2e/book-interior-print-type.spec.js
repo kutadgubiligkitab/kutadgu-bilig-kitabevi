@@ -87,7 +87,7 @@ async function openAdminBooks(page) {
       return row ? { ...row } : null;
     };
   }, BOOKS);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 

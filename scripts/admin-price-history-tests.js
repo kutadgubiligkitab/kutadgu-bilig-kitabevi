@@ -19,7 +19,7 @@ function read(rel){return fs.readFileSync(path.join(root,rel),"utf8")}
 const sql=read("STAGE65_PRICE_HISTORY.sql");
 const setup=read("SUPABASE_SETUP.sql");
 const adminJs=read("admin.js");
-const adminHtml=read("admin.html");
+const adminHtml=read("admin-new.html");
 const workflow=read(".github/workflows/stage10-regression.yml");
 const pkg=read("package.json");
 

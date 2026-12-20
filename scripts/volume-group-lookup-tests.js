@@ -6,7 +6,7 @@ const assert = require("assert");
 
 const root = path.join(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "admin-volume-groups.js"), "utf8");
-const html = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const html = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 
 function sliceBetween(start, end) {
   const from = source.indexOf(start);

@@ -89,7 +89,7 @@ test("queue replaces on next import and does not mix old runs", () => {
 test("no full-catalog scan; IMPORT_BATCH 80; intake wired", () => {
   const admin = fs.readFileSync(path.join(ROOT, "admin.js"), "utf8");
   const intake = fs.readFileSync(path.join(ROOT, "admin-import-intake.js"), "utf8");
-  const html = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+  const html = fs.readFileSync(path.join(ROOT, "admin-new.html"), "utf8");
   assert.ok(/const IMPORT_BATCH=80;/.test(admin));
   assert.ok(/KutadguAdminImportIntake/.test(admin));
   assert.ok(/buildMissingCoverQueue/.test(admin));

@@ -34,7 +34,7 @@ async function openAdminBooks(page, extraInit) {
     };
   }, FIXTURES);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
   await page.evaluate(() => {
@@ -57,7 +57,7 @@ async function noOverflow(page) {
 
 test.describe("admin catalog productivity", () => {
   test("login gate still hides books without skip-auth", async ({ page }) => {
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#quickEditModal")).toBeHidden();

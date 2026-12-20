@@ -87,7 +87,7 @@ function db(handler) {
   });
 
   await test("the page is wired into the administrator section, and no author id is handled", () => {
-    const html = read("admin.html");
+    const html = read("admin-new.html");
     assert.ok(/id="contentReportsCard" data-admin-section-panel="reviews" hidden/.test(html));
     assert.ok(/admin-content-reports\.js\?v=1/.test(html));
     const adminJs = read("admin.js");
@@ -123,7 +123,7 @@ function db(handler) {
   });
 
   await test("the card explains the 7-day retention and lists restrictions", () => {
-    const html = read("admin.html");
+    const html = read("admin-new.html");
     assert.ok(/id="contentReportsRetention"/.test(html) && /id="contentRestrictionsList"/.test(html));
     const source = read("admin-content-reports.js");
     assert.ok(/7 كۈن/.test(source), "the retention period is shown to administrators");

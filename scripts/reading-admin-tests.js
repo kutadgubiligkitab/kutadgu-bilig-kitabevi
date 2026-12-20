@@ -169,7 +169,7 @@ const noSleep = { sleep: async () => {} };
     assert.strictEqual(core.describe({ status: "draft", published: false, intent: false, version: { status: "prepared", verified: false } }).canShow, false, "an unverified version can never be shown");
   });
   await test("one rendering path: the page has only the compact form and list; no old panel code, ids or styles remain", () => {
-    const html = read("admin.html"), flow = read("admin-reading-flow.js"), ui = read("admin-reading.js"), css = read("admin.css");
+    const html = read("admin-new.html"), flow = read("admin-reading-flow.js"), ui = read("admin-reading.js"), css = read("admin.css");
     const card = html.slice(html.indexOf('id="readingCard"'), html.indexOf("</section>", html.indexOf('id="readingCard"')));
     assert.deepStrictEqual([...card.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]), ["readingFlow", "readingQueue"]);
     assert.ok(!/<details|reading-all|readingEditor|readingList|readingDigitalForm/.test(card));
@@ -201,7 +201,7 @@ const noSleep = { sleep: async () => {} };
     assert.strictEqual(core.rankMatches(rank, [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: "t" + id })), "t", 3).length, 3);
   });
   await test("wiring: nav item, section panel, book-editor panel, scripts and hooks exist; reading is not in public pages", () => {
-    const html = read("admin.html"), js = read("admin.js");
+    const html = read("admin-new.html"), js = read("admin.js");
     assert.match(html, /data-admin-section="reading"/); assert.match(html, /id="readingCard"[^>]*data-admin-section-panel="reading"/);
     assert.match(html, /id="bookReadingSection"/); assert.match(html, /kutadgu-reading-admin-core\.js/); assert.match(html, /admin-reading\.js/); assert.match(html, /admin-reading-flow\.js/); assert.match(html, /id="readingFlow"/); assert.match(html, /id="readingQueue"/);
     assert.ok(html.indexOf("kutadgu-reading-admin-core.js") < html.indexOf("admin-reading.js") && html.indexOf("admin-reading.js") < html.indexOf("admin.js?v="));

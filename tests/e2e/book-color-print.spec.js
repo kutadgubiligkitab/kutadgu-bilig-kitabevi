@@ -11,7 +11,7 @@ test.describe("legacy book color-print boolean", () => {
         return { error: null, data: [{ id }] };
       };
     });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#newBookBtn").click();
     await expect(page.locator("#bookModal")).toBeVisible();

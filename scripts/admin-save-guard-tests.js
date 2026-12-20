@@ -9,7 +9,7 @@ const root = path.join(__dirname, "..");
 const Guard = require(path.join(root, "admin-save-guard.js"));
 const Cover = require(path.join(root, "kutadgu-cover-image.js"));
 const adminJs = fs.readFileSync(path.join(root, "admin.js"), "utf8");
-const adminHtml = fs.readFileSync(path.join(root, "admin.html"), "utf8");
+const adminHtml = fs.readFileSync(path.join(root, "admin-new.html"), "utf8");
 
 let failed = 0;
 const pending = [];

@@ -12,7 +12,7 @@ async function openInsights(page) {
     window.__kutadguAdminPreviewBooks = [];
     window.__kutadguExposeAnalyticsRender = true;
   });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   const select = page.locator("#adminSectionSelect");
   if (await select.isVisible()) await select.selectOption("insights");

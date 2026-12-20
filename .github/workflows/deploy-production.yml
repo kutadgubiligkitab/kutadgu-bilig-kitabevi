@@ -139,7 +139,7 @@ jobs:
           PY
             }
             # The pages this deployment changes, served by their public routes (/privacy -> privacy.html, /delete-account -> delete-account.html).
-            for pair in "privacy:privacy.html" "delete-account:delete-account.html" "admin:admin-new.html" "admin-classic:admin.html"; do
+            for pair in "privacy:privacy.html" "delete-account:delete-account.html" "admin:admin-new.html"; do
               route="${pair%%:*}"; f="${pair#*:}"
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$route" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"

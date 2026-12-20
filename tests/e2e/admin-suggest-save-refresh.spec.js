@@ -30,7 +30,7 @@ async function openAdmin(page, extraInit) {
     };
   }, EXISTING);
   if (extraInit) await page.addInitScript(extraInit);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 

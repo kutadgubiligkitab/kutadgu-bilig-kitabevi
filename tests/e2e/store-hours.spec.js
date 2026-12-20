@@ -61,7 +61,7 @@ async function openStorefrontAdmin(page) {
   await page.addInitScript(() => {
     window.__kutadguSkipAdminAuth = true;
   });
-  await page.goto("/admin-classic#storefront", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#storefront", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#shopHoursCard")).toBeVisible({ timeout: 15000 });
 }

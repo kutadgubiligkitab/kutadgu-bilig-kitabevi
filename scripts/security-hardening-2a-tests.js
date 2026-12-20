@@ -169,7 +169,7 @@ test("static-preview-server mirrors catch-all security headers including CSP Rep
 });
 
 test("supabase js is self-hosted at a pinned 2.45.4 UMD path",()=>{
-  const admin=fs.readFileSync(path.join(__dirname,"..","admin.html"),"utf8");
+  const admin=fs.readFileSync(path.join(__dirname,"..","admin-new.html"),"utf8");
   const reset=fs.readFileSync(path.join(__dirname,"..","reset-password.html"),"utf8");
   const member=fs.readFileSync(path.join(__dirname,"..","member.js"),"utf8");
   assert.match(admin,/vendor\/supabase-js-2\.45\.4\.umd\.js/);

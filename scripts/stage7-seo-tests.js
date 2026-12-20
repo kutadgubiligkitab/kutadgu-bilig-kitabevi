@@ -73,7 +73,7 @@ jobs.push(test("F private URLs never emitted", () => {
     { loc: "https://www.kutadgubilik.com/book-staff.html" },
     { loc: "https://www.kutadgubilik.com/book/1" }
   ]);
-  assert.ok(!xml.includes("admin.html"));
+  assert.ok(!xml.includes("admin-new.html"));
   assert.ok(!xml.includes("cart.html"));
   assert.ok(!xml.includes("account.html"));
   assert.ok(!xml.includes("favorites.html"));
@@ -342,7 +342,7 @@ jobs.push(test("Book JSON-LD breadcrumb uses clean public category URLs", () => 
   assert.ok(!JSON.stringify(evil).includes("evil.example"));
   assert.strictEqual(seo.categoryCanonicalUrl("javascript:alert(1)"), "");
   assert.strictEqual(seo.categoryCanonicalUrl("https://evil.example/romanlar.html"), "");
-  assert.strictEqual(seo.categoryCanonicalUrl("admin.html"), "");
+  assert.strictEqual(seo.categoryCanonicalUrl("admin-new.html"), "");
   assert.strictEqual(seo.categoryCanonicalUrl("cart.html"), "");
   assert.strictEqual(seo.categoryCanonicalUrl("index.html"), "");
   assert.strictEqual(seo.categoryCanonicalUrl(""), "");
@@ -434,7 +434,7 @@ jobs.push(test("G robots.txt keeps sitemap URL and does not Disallow noindex HTM
   const robots = fs.readFileSync(path.join(__dirname, "..", "robots.txt"), "utf8");
   const pagesXml = fs.readFileSync(path.join(__dirname, "..", "sitemap-pages.xml"), "utf8");
   const noindexPages = [
-    "admin.html",
+    "admin-new.html",
     "admin-quality-preview.html",
     "account.html",
     "reset-password.html",

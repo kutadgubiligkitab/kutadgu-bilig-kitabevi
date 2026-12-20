@@ -215,7 +215,7 @@ async function installDirectory(page) {
 
 test("admin category controls keep order, hidden assignments, and retired slugs", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator("[data-admin-section='categories']").click();
   await expect(page.locator("[data-category-source='yeni-tur.html']")).toBeVisible();
@@ -385,7 +385,7 @@ test("admin category controls keep order, hidden assignments, and retired slugs"
 
 test("adding a category keeps its name, group, and draft across a lost response", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryCreate").locator("button[type=submit]").click();
@@ -437,7 +437,7 @@ test("adding a category keeps its name, group, and draft across a lost response"
 
 test("a committed create whose response was lost is retried with the original payload", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -483,7 +483,7 @@ test("a committed create whose response was lost is retried with the original pa
 
 test("an in-flight create keeps the original payload when save is pressed again", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -546,7 +546,7 @@ test("an in-flight create keeps the original payload when save is pressed again"
 
 test("a replacement slug is generated only after a definitive collision", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.locator("#bookCategoryAdd").click();
   await page.locator("#bookCategoryLabel").fill("مەشھۇر شەخسلەر");
@@ -580,7 +580,7 @@ async function releaseHeldRead(page, source) {
 
 test("a late source read stays discarded after clearing, switching, and reopening", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.evaluate(() => {
     window.__holdCategoryBooks = true;
@@ -659,7 +659,7 @@ async function paintContrast(page, selector) {
 
 test("category manager text and checkboxes stay readable in both themes", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.setViewportSize({ width: 390, height: 844 });
   const readings = [];
@@ -715,7 +715,7 @@ test("category manager text and checkboxes stay readable in both themes", async 
 
 test("category move actions stay apart at desktop, tablet, and mobile widths", async ({ page }) => {
   await installDirectory(page);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator("[data-admin-section='categories']").click();
   await page.getByRole("button", { name: "باشقۇرۇش: رومانلار يېڭى" }).click();
   await page.getByRole("button", { name: "كىتابلارنى يۆتكەش" }).click();

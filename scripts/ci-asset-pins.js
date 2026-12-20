@@ -50,7 +50,7 @@ function canonicalPins(root) {
   const problems = [];
   accept(pins, problems, "shop.js", versionsAcrossHtml(root, "shop.js"), root);
   for (const asset of ["admin.css", "admin.js", "admin-volume-groups.js"]) {
-    accept(pins, problems, asset, versionsInFile(root, "admin.html", asset), root);
+    accept(pins, problems, asset, versionsInFile(root, "admin-new.html", asset), root);
   }
   const optional = {
     "member.js": versionsAcrossHtml(root, "member.js"),

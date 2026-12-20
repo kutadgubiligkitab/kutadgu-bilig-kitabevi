@@ -11,7 +11,7 @@ test.describe("admin analytics daily visitors", () => {
       window.__kutadguSkipAdminAuth = true;
       window.__kutadguAdminPreviewBooks = [];
     });
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator('[data-admin-section="insights"]').click();
     const panel = page.locator('[data-admin-section-panel="insights"]');

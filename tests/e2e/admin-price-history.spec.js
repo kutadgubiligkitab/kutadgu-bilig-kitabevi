@@ -122,7 +122,7 @@ async function openAdminBooks(page, books = BASE, history = seedHistory()) {
       return window.KutadguAdminBulkPrice.selectScopeBooks(window.__kutadguAdminPreviewBooks, settings).books;
     };
   }, { rows: books, historyRows: history });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((historyRows) => {
     const Hist = window.KutadguAdminPriceHistory;

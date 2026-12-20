@@ -32,7 +32,7 @@ test("search activity is one phrase list instead of the old simultaneous panels"
     };
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator('[data-admin-section="insights"]').click();
   await page.locator("#reloadAnalytics").click();
   await page.locator('[data-activity-category="search"]').click();

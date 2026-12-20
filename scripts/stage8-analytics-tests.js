@@ -161,7 +161,7 @@ test("SQL is repeat-safe and does not touch sales_count or delete events",()=>{
 });
 
 test("H I date range 7 and 30 remain in Admin",()=>{
-  const html=fs.readFileSync(path.join(__dirname,"..","admin.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","admin-new.html"),"utf8");
   assert.ok(html.includes('value="7"'));
   assert.ok(html.includes('value="30"'));
   assert.ok(html.includes("WhatsApp زاكاز چېكىش"));

@@ -56,7 +56,7 @@ async function openEditor(page) {
     window.__kutadguSuggestionRows = [];
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((rows) => {
     window.__lookupBooks = rows;

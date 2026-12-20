@@ -14,7 +14,7 @@ test("admin and staff pages optimize a new cover locally without uploading", asy
     window.__kutadguSkipAdminAuth = true;
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.KutadguCoverImage && window.KutadguCoverImage.MAX_EDGE === 1600);
   const admin = await page.evaluate(async () => {
     const api = window.KutadguCoverImage;

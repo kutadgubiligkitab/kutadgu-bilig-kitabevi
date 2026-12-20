@@ -291,31 +291,23 @@ test.describe("new admin page: in-page boxes", () => {
   });
 });
 
-test.describe("new admin page: the old admin is untouched", () => {
-  test("the previous admin still opens and does not load the new page's files", async ({ page, request }) => {
-    const res = await request.get("/admin-classic");
-    expect(res.ok()).toBeTruthy();
-    const html = await res.text();
-    expect(html).not.toContain("admin-new");
-    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
-  });
-});
-
 test.describe("switch-over: addresses", () => {
-  test("/admin opens the new page, /admin-classic the previous one, and Settings links to it", async ({ page, request }) => {
-    const fresh = await (await request.get("/admin")).text();
-    expect(fresh).toContain("admin-new.js");
-    const old = await (await request.get("/admin-classic")).text();
-    expect(old).not.toContain("admin-new");
-    expect(old).toContain('id="loginPanel"');
-    const link = await (await request.get("/admin-new.html")).text();
-    expect(link).toContain('href="/admin-classic"');
+  test("/admin and /admin.html open the admin page; the old address leads to /admin", async ({ request }) => {
+    for (const address of ["/admin", "/admin.html"]) {
+      const html = await (await request.get(address)).text();
+      expect(html).toContain("admin-new.js");
+      expect(html).toContain('id="loginPanel"');
+    }
+    const moved = await request.get("/admin-classic", { maxRedirects: 0 });
+    expect([301, 302, 307, 308]).toContain(moved.status());
+    expect(new URL(moved.headers().location, "http://x").pathname).toBe("/admin");
+    const page = await (await request.get("/admin-classic")).text();
+    expect(page).toContain("admin-new.js");
   });
 });
 
 test.describe("switch-over: public page helpers stay off every admin address", () => {
-  for (const address of ["/admin", "/admin-classic", "/admin-new.html"]) {
+  for (const address of ["/admin", "/admin-new.html"]) {
     test(`${address} loads no maintenance or announcement script`, async ({ page }) => {
       await page.goto(address, { waitUntil: "domcontentloaded" });
       await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });

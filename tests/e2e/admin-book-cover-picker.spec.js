@@ -32,7 +32,7 @@ async function openAdminBooks(page) {
       return { error: null, data: [{ id }] };
     };
   }, FIXTURES);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
 }
 

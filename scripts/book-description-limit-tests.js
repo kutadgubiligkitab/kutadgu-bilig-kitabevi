@@ -34,7 +34,7 @@ function uyghurDescription(length) {
 }
 
 function staticChecks() {
-  const adminHtml = read("admin.html");
+  const adminHtml = read("admin-new.html");
   const staffHtml = read("book-staff.html");
   const shop = read("shop.js");
   const form = adminHtml.slice(adminHtml.indexOf('id="bookDescription"'), adminHtml.indexOf('id="bookPrice"'));

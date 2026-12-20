@@ -166,7 +166,7 @@ function fakeFile(name) {
     assert.ok(!/storage\.from\([^)]*\)\.upload/.test(admin));
     assert.ok(/classifyImportRowAction/.test(admin));
     assert.ok(!/OPTIONAL_BOOK_COLS=\[(?:(?!\]).)*cover_file/.test(admin.replace(/\n/g, "")));
-    const html = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+    const html = fs.readFileSync(path.join(ROOT, "admin-new.html"), "utf8");
     assert.ok(/importCoverFiles/.test(html));
     assert.ok(/admin-import-covers\.js/.test(html));
     assert.ok(/multiple/.test(html));

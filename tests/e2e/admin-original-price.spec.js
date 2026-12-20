@@ -141,7 +141,7 @@ async function openAdminBooks(page, books = BASE) {
       ).books;
     };
   }, books);
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
 }

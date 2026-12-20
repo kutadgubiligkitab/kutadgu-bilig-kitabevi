@@ -36,7 +36,7 @@ test("no-result searches show the phrase and do not paint a missing list as zero
     };
   });
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   const select = page.locator("#adminSectionSelect");
   if (await select.isVisible()) await select.selectOption("insights");
   else await page.locator('[data-admin-section="insights"]').click();
@@ -137,7 +137,7 @@ test("the raw no-result card uses the summary total and ignores the activity pag
     };
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   await page.locator('[data-admin-section="insights"]').click();
   await page.locator("#reloadAnalytics").click();
   const card = page.locator("#analyticsZeroSearchesCount");

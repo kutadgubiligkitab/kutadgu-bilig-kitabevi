@@ -1,6 +1,11 @@
 {
   "redirects": [
     {
+      "source": "/admin-classic",
+      "destination": "/admin",
+      "permanent": false
+    },
+    {
       "source": "/index.html",
       "destination": "/",
       "permanent": true
@@ -242,10 +247,6 @@
     {
       "source": "/admin",
       "destination": "/admin-new.html"
-    },
-    {
-      "source": "/admin-classic",
-      "destination": "/admin.html"
     },
     {
       "source": "/privacy",

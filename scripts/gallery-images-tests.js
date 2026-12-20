@@ -71,7 +71,7 @@ test("live schema capability enables gallery_images",()=>{
 
 test("Admin gallery delete control is an icon with Uyghur accessible name",()=>{
   const js=fs.readFileSync(path.join(__dirname,"..","admin.js"),"utf8");
-  const html=fs.readFileSync(path.join(__dirname,"..","admin.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","admin-new.html"),"utf8");
   const css=fs.readFileSync(path.join(__dirname,"..","admin.css"),"utf8");
   assert.match(js,/aria-label="ئۆچۈرۈش"/);
   assert.match(js,/title="ئۆچۈرۈش"/);

@@ -93,7 +93,7 @@ async function openPendingAdmin(page) {
       return { error: null };
     };
   }, PENDING_BOOK);
-  await page.goto("/admin-classic#submissions", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#submissions", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator('[data-admin-section="submissions"]').click();
   await expect(page.locator("#submissionsCard")).toBeVisible();

@@ -147,7 +147,7 @@ test("review and reply pages keep separate totals and an exact search", async ({
   replies[7].display_name = "جاۋاب يازغۇچى";
   await installReviewPages(page, { reviews: reviews, replies: replies });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("label[for='bookReviewSearch']")).toHaveText("كىتاب نامى ياكى يازغۇچى ئىسمى");
   await expect(page.locator(".admin-review-item")).toHaveCount(10);
   await expect(page.locator(".admin-reply-item")).toHaveCount(10);
@@ -195,7 +195,7 @@ test("review and reply pages keep separate totals and an exact search", async ({
 test("page sizes 0 through 60 disable the extra page and stay on the server query", async ({ page }) => {
   const cases = [0, 1, 9, 10, 11, 20, 21, 60];
   await installReviewPages(page, { reviews: rows(60, "باھا"), replies: rows(60, "جاۋاب") });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => {
     const allReviews = [];
     const allReplies = [];
@@ -257,7 +257,7 @@ test("search debounce, a failed read, and a failed refresh stay independent", as
   const reviews = rows(12, "باھا");
   reviews[11].book_title = "ئالما كىتابى";
   await installReviewPages(page, { reviews: reviews, replies: rows(3, "جاۋاب") });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item")).toHaveCount(10);
   await page.evaluate(() => { window.__reviewHold = true; });
   await page.locator("#bookReviewModerationList").getByRole("button", { name: "كېيىنكى بەت" }).click();
@@ -301,7 +301,7 @@ test("search debounce, a failed read, and a failed refresh stay independent", as
 test("uncertain deletion, logout, and AAL2 loss do not restore private rows", async ({ page }) => {
   await installReviewPages(page, { reviews: rows(2, "باھا"), replies: rows(1, "جاۋاب") });
   await page.setViewportSize({ width: 768, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   page.once("dialog", (dialog) => dialog.accept());
   await page.evaluate(() => { window.__writeError = { message: "lost", code: "08006" }; window.__reviewExistsError = true; });
@@ -363,7 +363,7 @@ test("a failed status or search keeps the committed rows, actions, and page", as
   const replies = rows(12, "جاۋاب-تەستىق", "approved").concat(rows(2, "جاۋاب-كۈتۈش", "pending"));
   await installReviewPages(page, { reviews: reviews, replies: replies });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.locator(".admin-review-filters button[data-review-status='approved']").click();
   await expect(page.locator(".admin-review-item")).toHaveCount(10);
@@ -456,7 +456,7 @@ test("a failed status or search keeps the committed rows, actions, and page", as
 test("paging one review list does not cancel or reread the other", async ({ page }) => {
   await installReviewPages(page, { reviews: rows(12, "باھا", "pending"), replies: rows(12, "جاۋاب", "pending") });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#bookReviewModerationList .admin-review-body").first()).toContainText("باھا 1");
   await expect(page.locator("#bookReviewReplyList .admin-review-body").first()).toContainText("جاۋاب 1");
 
@@ -517,7 +517,7 @@ test("paging one review list does not cancel or reread the other", async ({ page
 test("a confirmed write survives a rejected session read and is not sent again", async ({ page }) => {
   await installReviewPages(page, { reviews: rows(12, "باھا", "pending"), replies: rows(2, "جاۋاب", "pending") });
   await page.setViewportSize({ width: 768, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const reviewId = await page.locator(".admin-review-item").first().getAttribute("data-review-id");
   const replyId = await page.locator(".admin-reply-item").first().getAttribute("data-reply-id");
@@ -646,7 +646,7 @@ async function showReviewSurface(page) {
 test("a superseded refresh keeps the confirmed review protected", async ({ page }) => {
   await installReviewPages(page, { reviews: rows(4, "باھا", "pending"), replies: rows(3, "جاۋاب", "pending") });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const reviewId = await page.locator(".admin-review-item").first().getAttribute("data-review-id");
   await page.evaluate(() => { window.__reviewHold = true; });
@@ -722,7 +722,7 @@ test("a retained list cannot mutate or offer a retry that does nothing", async (
   const replies = rows(12, "جاۋاب", "pending").concat(rows(2, "جاۋاب-تەستىق", "approved"));
   await installReviewPages(page, { reviews: reviews, replies: replies });
   await page.setViewportSize({ width: 768, height: 900 });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item").first().getByRole("button", { name: "تەستىقلاش" })).toBeEnabled();
   await page.evaluate(() => { window.__reviewReadFail = true; window.__replyReadError = true; });
   await page.locator(".admin-review-filters button[data-review-status='approved']").click();
@@ -801,7 +801,7 @@ const REPLY_SEARCH_EMPTY = "بۇ ئىزدەشكە ماس جاۋاب تېپىلم
 
 test("each empty review sentence is announced once", async ({ page }) => {
   await installReviewPages(page, { reviews: rows(1, "باھا", "pending"), replies: rows(1, "جاۋاب", "pending") });
-  await page.goto("/admin-classic#reviews", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".admin-review-item")).toHaveCount(1);
   await expect(page.locator(".admin-reply-item")).toHaveCount(1);
   for (const viewport of [
