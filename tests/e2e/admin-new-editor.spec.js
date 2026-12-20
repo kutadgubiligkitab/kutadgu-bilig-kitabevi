@@ -72,6 +72,7 @@ async function createAndSave(page, which) {
   await page.locator("#bookStock").fill("4");
   await page.locator("#bookSource").selectOption("universal.html");
   await page.locator("#bookCover").setInputFiles(STUB);
+  await page.locator("#knCropPlain").click({ timeout: 4000 }).catch(() => {}); // the crop screen opens first; use the picture as it is
   await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللاندى");
   await page.locator("#bookForm button[type='submit']").click();
   await expect.poll(() => page.evaluate(() => window.__kutadguBookSaves.length)).toBe(1);
@@ -162,6 +163,7 @@ test.describe("new book editor", () => {
     await open(page, "new");
     await openEditor(page, "new", 2);
     await page.locator("#bookCover").setInputFiles(STUB);
+    await page.locator("#knCropPlain").click({ timeout: 4000 }).catch(() => {});
     await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللاندى");
     await page.locator("#bookForm button[type='submit']").click();
     await expect.poll(() => page.evaluate(() => window.__kutadguBookSaves.length)).toBe(1);
