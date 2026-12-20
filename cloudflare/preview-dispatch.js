@@ -11,6 +11,7 @@ const sharedCartLinks = require("../kutadgu-shared-cart-links.js");
 const visitCountry = require("./analytics-visit-country.js");
 const verifiedVisits = require("./verified-visits.js");
 const currency = require("./currency.js");
+const shelfSsr = require("./shelf-ssr.js");
 const memberVisit = require("./member-last-visit.js");
 const assetlinks = require("../.well-known/assetlinks.json");
 const appleAppSiteAssociation = require("../.well-known/apple-app-site-association.json");
@@ -270,6 +271,20 @@ async function finishAsset(request, env, deps, filePath, statusOverride) {
           html = categoryNav.applyDirectoryDocument(html, directory.body);
         }
       } catch (err) {} // Keep the storefront usable if the public directory is unavailable.
+    }
+    if (status === 200 && (filePath === "/books.html" || filePath === "/index.html")) {
+      /* First books written into the page (60 s edge copy of the data, lira prices only); unchanged page on any failure. */
+      const here = new URL(request.url);
+      if (!here.search && (here.pathname === "/" || here.pathname === "/books" || here.pathname === "/books.html" || here.pathname === "/index.html")) {
+        const before = html;
+        html = await shelfSsr.render(filePath === "/books.html" ? "books" : "home", html, request, deps);
+        if (html !== before) {
+          /* The page text now depends on the data: browsers must ask again every visit, and it varies by phone or desktop. */
+          outHeaders.delete("etag");
+          outHeaders.set("Cache-Control", "no-cache");
+          outHeaders.set("Vary", "Sec-CH-UA-Mobile, User-Agent");
+        }
+      }
     }
     const decorated = decoratePreviewHtml(html, request, env);
     if (decorated !== undefined) {

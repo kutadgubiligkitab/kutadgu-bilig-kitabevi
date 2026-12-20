@@ -542,9 +542,14 @@
       localStorage.setItem(LAST_KEY, JSON.stringify({ v: 1, at: Date.now(), seed: visit.seed, ids: visit.ids, cards: keep }));
     } catch (e) { /* storage full or blocked: the page just loads normally */ }
   }
+  /* A book is the same book whether its link is /book/5 or the preview form ?id=5. */
+  function hrefKey(h) {
+    var m = /(?:\/book\/|[?&]id=)(\d+)/.exec(String(h || ""));
+    return m ? "b" + m[1] : String(h || "");
+  }
   function sameList(a, b) {
     if (!a || a.length !== b.length) return false;
-    for (var i = 0; i < a.length; i += 1) if (a[i].href !== b[i].href) return false;
+    for (var i = 0; i < a.length; i += 1) if (hrefKey(a[i].href) !== hrefKey(b[i].href)) return false;
     return true;
   }
   /* Draw the saved list before any request. Returns true when something was drawn. */
@@ -564,6 +569,47 @@
     lastCols = columnCount();
     els.list.textContent = "";
     for (var i = 0; i < last.cards.length; i += lastCols) els.list.appendChild(shelfRow(last.cards.slice(i, i + lastCols), i === 0));
+    els.list.setAttribute("aria-busy", "false");
+    return true;
+  }
+  /* A cover that fails on its small picture shows the full one (server-written images carry data-full). */
+  function armCoverFallback(root) {
+    var imgs = root.querySelectorAll("img[data-full]");
+    Array.prototype.forEach.call(imgs, function (img) {
+      var full = img.getAttribute("data-full");
+      var swap = function () {
+        if (img.dataset.coverFull) return;
+        img.dataset.coverFull = "1";
+        img.src = full;
+      };
+      if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
+      else img.addEventListener("error", swap, { once: true });
+    });
+  }
+
+  /* The Worker wrote the first 24 books into the page (shared order, changed every 5 minutes). Keep that markup, adopt its
+     order as this visit's order, and let load() quietly check price, stock and new books. Returns true when adopted. */
+  function adoptSsr(s) {
+    if (!els.list || els.list.getAttribute("data-ssr") !== "1") return false;
+    var node = document.getElementById("ktSsr");
+    var data = null;
+    try { data = node ? JSON.parse(node.textContent) : null; } catch (e) { data = null; }
+    if (!data || data.v !== 1 || !Array.isArray(data.cards) || !data.cards.length || !Array.isArray(data.ids)) return false;
+    if (!isDiscovery(s) || s.page !== 1) return false;
+    var storage = visitStorage();
+    if (!storage) return false;
+    var store = window.KutadguVisitOrder.visitStore(storage);
+    var visit = store.load();
+    if (!visit || visit.seed !== data.seed) store.save({ seed: data.seed, ids: data.ids, cursor: 0 });
+    cachedPaint = data.cards;
+    lastCards = data.cards;
+    lastCols = data.cols;
+    if (columnCount() !== data.cols) {
+      lastCols = columnCount();
+      els.list.textContent = "";
+      for (var i = 0; i < data.cards.length; i += lastCols) els.list.appendChild(shelfRow(data.cards.slice(i, i + lastCols), i === 0));
+    }
+    armCoverFallback(els.list);
     els.list.setAttribute("aria-busy", "false");
     return true;
   }
@@ -1162,7 +1208,7 @@
         paintHeading(lastPaint.s, lastPaint.res, lastPaint.identity);
       }
     });
-    drawLast(state);
+    if (!adoptSsr(state)) drawLast(state);
     load(state, false);
   }
 
