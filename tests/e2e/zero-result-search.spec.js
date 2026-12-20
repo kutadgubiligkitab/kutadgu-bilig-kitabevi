@@ -83,7 +83,7 @@ async function waitForZeroPair(events, query) {
   await expect.poll(() => {
     const names = searchEvents(events).filter((row) => row.search_query === query).map((row) => row.event_name);
     return names.includes("search") && !names.includes("zero_result_search");
-  }).toBeTruthy();
+  }, { timeout: 20000 }).toBeTruthy();
 }
 
 test.describe("zero-result search recording", () => {
@@ -95,7 +95,7 @@ test.describe("zero-result search recording", () => {
     await submitHeaderSearch(page, "zzzz-no-such-book");
     await expect(page).toHaveURL(/\/books[^?]*\?.*q=/, { timeout: 45_000 });
     await expect(page.locator("#catStatus")).toContainText("ھېچ كىتاب تېپىلمىدى", { timeout: 45_000 });
-    await expect(page.locator("#catList")).toContainText("بۇ ئىزدەشكە ماس كىتاب تاپالمىدۇق.");
+    await expect(page.locator("#catList")).toContainText("بۇ كىتاب تور بېتىمىزدە يوق. كىتابخانىمىزدىن سوراڭ.");
     await waitForZeroPair(events, "zzzz-no-such-book");
     const zero = searchEvents(events).filter((row) => row.search_query === "zzzz-no-such-book");
     expect(zero.map((row) => row.event_name)).toEqual(["search"]);
@@ -151,4 +151,62 @@ test.describe("zero-result search recording", () => {
     await page.waitForTimeout(600);
     expect(searchEvents(events).some((row) => row.search_query === "failed-zero-term")).toBeFalsy();
   });
+
+  const ASK = "بۇ كىتاب تور بېتىمىزدە يوق. كىتابخانىمىزدىن سوراڭ.";
+
+  async function openEmpty(page, events, query, night) {
+    await installSearchMocks(page, events);
+    if (night) await page.addInitScript(() => localStorage.setItem("kutadgu-theme", "night"));
+    await H.openFresh(page, "/");
+    await submitHeaderSearch(page, query);
+    await expect(page.locator("#catList [data-ask-book]")).toBeVisible({ timeout: 45_000 });
+  }
+
+  test("an empty search shows the exact message and a WhatsApp link with no text", async ({ page }) => {
+    test.setTimeout(120000);
+    await openEmpty(page, [], "zzzz-no-such-book");
+    await expect(page.locator("#catList .kt-ask-msg")).toHaveText(ASK);
+    const href = await page.locator("#catList [data-ask-book-btn]").getAttribute("href");
+    expect(href).toBe("https://wa.me/905368999888");
+    expect(href).not.toContain("?");
+    expect(href).not.toContain("text=");
+  });
+
+  test("a Latin search adds only the short Uyghur-spelling note", async ({ page }) => {
+    test.setTimeout(120000);
+    await openEmpty(page, [], "Qum Basqan Sheher");
+    await expect(page.locator("#catList .kt-ask-note")).toContainText("ئۇيغۇرچە");
+    await page.goto("/books?q=" + encodeURIComponent("زززز-بۇ-يوق"), { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#catList [data-ask-book]")).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator("#catList .kt-ask-note")).toHaveCount(0);
+  });
+
+  test("tapping the button records one event even on a double tap", async ({ page }) => {
+    test.setTimeout(120000);
+    const events = [];
+    await openEmpty(page, events, "zzzz-no-such-book");
+    await page.locator("#catList [data-ask-book-btn]").evaluate((a) => { a.removeAttribute("target"); a.setAttribute("href", "#"); a.click(); a.click(); });
+    await expect.poll(() => events.filter((r) => r.event_name === "contact_click" && r.category === "ask_book").length).toBe(1);
+    await page.waitForTimeout(600);
+    expect(events.filter((r) => r.event_name === "contact_click" && r.category === "ask_book").length).toBe(1);
+    expect(events.some((r) => r.event_name === "contact_click" && r.search_query)).toBeFalsy();
+  });
+
+  for (const [width, night] of [[390, false], [390, true], [1280, false], [1280, true]]) {
+    test("the ask block fits at " + width + "px" + (night ? " in night mode" : ""), async ({ page }) => {
+      test.setTimeout(120000);
+      await page.setViewportSize({ width, height: 800 });
+      await openEmpty(page, [], "Qum Basqan Sheher", night);
+      const fit = await page.evaluate(() => {
+        const box = document.querySelector("#catList [data-ask-book]");
+        const r = box.getBoundingClientRect();
+        const btn = box.querySelector("[data-ask-book-btn]").getBoundingClientRect();
+        return { inside: r.left >= 0 && r.right <= window.innerWidth, h: btn.height, noScroll: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+      });
+      expect(fit.inside).toBeTruthy();
+      expect(fit.noScroll).toBeTruthy();
+      expect(fit.h).toBeGreaterThanOrEqual(44);
+      await page.screenshot({ path: "test-results/ask-" + width + (night ? "-night" : "") + ".png" });
+    });
+  }
 });

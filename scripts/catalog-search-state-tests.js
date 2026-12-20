@@ -37,7 +37,7 @@ test("search failure is not the confirmed-empty class", () => {
   assert.doesNotMatch(failure, /ئىزدەش نەتىجىسى تېپىلمىدى/);
   const empty = sliceBetween(search, "function draw(result,append=false){", "function paintSearchLoading(){");
   assert.match(empty, /class="search-empty" data-search-state="empty"/);
-  assert.match(empty, /نەتىجە تېپىلمىدى/);
+  assert.match(empty, /askBookMarkup\(input\.value\)/);
   assert.match(search, /setSearchState\("loading"\)/);
   assert.match(search, /setSearchState\("idle"\)/);
   assert.match(search, /SEARCH_AUTO_RETRY_MS=350/);
@@ -66,7 +66,7 @@ test("smart empty state enhances only a confirmed empty result", () => {
   const enhance = sliceBetween(premium, "function setupSmartEmptyState(){", "function setupFilterUX(){");
   assert.match(enhance, /results\.dataset\.searchState!=="empty"/);
   assert.match(enhance, /querySelector\("\.search-empty"\)/);
-  assert.match(enhance, /ئىزدەش نەتىجىسى تېپىلمىدى/);
+  assert.match(enhance, /askBookHtml/);
   const before = enhance.slice(0, enhance.indexOf("querySelector(\".search-empty\")"));
   assert.match(before, /searchState!=="empty"/);
 });

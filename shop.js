@@ -1364,6 +1364,11 @@ function getSearchLogger(){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushPending()});
   return searchLogger;
 }
+function askBookMarkup(query){
+  const rank=window.KutadguSearchRank;
+  if(rank&&typeof rank.askBookHtml==="function")return rank.askBookHtml(String(query||"").trim());
+  return '<div class="kt-ask-book"><p class="kt-ask-msg">بۇ كىتاب تور بېتىمىزدە يوق. كىتابخانىمىزدىن سوراڭ.</p></div>';
+}
 function trackCompletedSearch(query,result){
   const total=confirmedCatalogTotal(result);
   const submitted=searchSubmitMark;
@@ -4346,7 +4351,7 @@ function searchEnhance(){
     const empty=!items.length;
     setSearchState(empty?"empty":"results");
     res.innerHTML=fallbackNotice()+`<div class="advanced-search-summary" data-search-state="${empty?"empty":"results"}"><strong>${result.total}</strong> دانە كىتاب تېپىلدى</div>`+
-      (items.length?`<div class="advanced-search-results-grid" data-search-state="results">${items.map(searchResultCard).join("")}</div>${result.hasMore?`<button type="button" class="search-load-more" id="searchLoadMore">يەنە ${result.pageSize} دانە كۆرۈش</button>`:""}`:'<div class="search-empty" data-search-state="empty"><strong>نەتىجە تېپىلمىدى.</strong><br>سۈزگۈچنى تازىلاڭ ياكى باشقا كىتاب/ئاپتور نامىنى سىناڭ.</div>');
+      (items.length?`<div class="advanced-search-results-grid" data-search-state="results">${items.map(searchResultCard).join("")}</div>${result.hasMore?`<button type="button" class="search-load-more" id="searchLoadMore">يەنە ${result.pageSize} دانە كۆرۈش</button>`:""}`:`<div class="search-empty" data-search-state="empty">${askBookMarkup(input.value)}<p class="kt-ask-more">سۈزگۈچنى تازىلاڭ ياكى باشقا كىتاب/ئاپتور نامىنى سىناڭ.</p></div>`);
     bindDynamicActions(res);
     const more=res.querySelector("#searchLoadMore");
     if(more)more.onclick=()=>run(true);
@@ -4653,7 +4658,7 @@ function setupCatalogFilters(){
     if(isCreditListing)paintCreditHeading(creditIdentity&&creditIdentity.display_name,totalShown);
     controls.innerHTML=result.hasMore?`<button type="button" class="catalog-load-more">تېخىمۇ كۆپ — يەنە ${pageSize()} دانە</button>`:"";
     controls.querySelector(".catalog-load-more")?.addEventListener("click",()=>apply(true));
-    empty.innerHTML=listingFiltersIdle()?emptySectionMarkup:emptyFilterMarkup;
+    empty.innerHTML=listingFiltersIdle()?emptySectionMarkup:(text&&String(text.value||"").trim()?askBookMarkup(text.value)+'<button type="button" class="catalog-empty-reset">↺ سۈزگۈچنى تازىلاش</button>':emptyFilterMarkup);
     empty.querySelector(".catalog-empty-reset")?.addEventListener("click",()=>{if(reset)reset.click();else{text.value="";hubSub="";writeHubUrl("","","replace");syncHubChrome();apply(false)}});
     const showEmpty=!items.length&&!result.hasMore;
     empty.hidden=!showEmpty;
@@ -7299,7 +7304,7 @@ function loadPremiumUX(){
     const directory=window.KutadguBookCategories;
     const boot=directory&&directory.boot?directory.boot():null;
     return loadAssetScript("/kutadgu-category-nav.js?v=5","kutadguCategoryNavScript").then(()=>boot);
-  }).then(()=>loadAssetScript("/premium-ux.js?v=24","kutadguPremiumUxScript"));
+  }).then(()=>loadAssetScript("/premium-ux.js?v=25","kutadguPremiumUxScript"));
 }
 let staticShellReady=false;
 function initStaticShell(){

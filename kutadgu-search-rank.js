@@ -125,6 +125,60 @@
     return sort === "relevance";
   }
 
+  // ---- "Ask the bookshop" block for searches that find no book ----
+  var ASK_MESSAGE = "بۇ كىتاب تور بېتىمىزدە يوق. كىتابخانىمىزدىن سوراڭ.";
+  var ASK_BUTTON = "WhatsApp ئارقىلىق سوراش";
+  var ASK_NOTE = "كىتاب ناملىرى ئۇيغۇرچە تىزىلغان؛ ئۇيغۇرچە يېزىلىشى بىلەن ئىزدەپ بېقىڭ.";
+
+  function needsUyghurNote(query) {
+    // Latin (with Turkish letters), Cyrillic or Chinese characters
+    return /[A-Za-z\u00C0-\u024F\u0400-\u04FF\u3400-\u9FFF]/.test(String(query == null ? "" : query));
+  }
+
+  function whatsappAskUrl(win) {
+    var w = win || (typeof window !== "undefined" ? window : {});
+    var cfg = w.KUTADGU_CONTACT_CONFIG || {};
+    var digits = String(cfg.whatsapp || w.KUTADGU_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+    // No text parameter on purpose: the customer types the book name.
+    return digits ? "https://wa.me/" + digits : "https://wa.me/";
+  }
+
+  function askBookHtml(query, win) {
+    var note = needsUyghurNote(query) ? '<p class="kt-ask-note">' + ASK_NOTE + "</p>" : "";
+    return '<div class="kt-ask-book" data-ask-book="1"><p class="kt-ask-msg">' + ASK_MESSAGE + "</p>" + note +
+      '<a class="kt-ask-btn" data-ask-book-btn="1" href="' + whatsappAskUrl(win) + '" target="_blank" rel="noopener noreferrer">' + ASK_BUTTON + "</a></div>";
+  }
+
+  var askBound = false;
+  var askLast = 0;
+  function bindAskBook() {
+    if (askBound || typeof document === "undefined") return;
+    askBound = true;
+    var css = document.createElement("style");
+    css.textContent = ".kt-ask-book{margin:14px auto 4px;max-width:420px;text-align:center}" +
+      ".kt-ask-msg{margin:0 0 10px;font-weight:700;color:var(--ink,var(--site-text,#2b2a26))}" +
+      ".kt-ask-note{margin:0 0 10px;font-size:14px;color:var(--ink-2,var(--site-text-soft,#7a7466))}" +
+      ".kt-ask-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:12px;" +
+      "background:var(--lapis,#1f6f55);color:#fff!important;text-decoration:none!important;font-weight:700}" +
+      ".kt-ask-btn:focus-visible{outline:2px solid currentColor;outline-offset:3px}";
+    document.head.appendChild(css);
+    document.addEventListener("click", function (event) {
+      var link = event.target && event.target.closest ? event.target.closest("[data-ask-book-btn]") : null;
+      if (!link) return;
+      var now = Date.now();
+      if (now - askLast < 1500) return; // a double tap counts once
+      askLast = now;
+      try {
+        var a = window.KutadguAnalytics;
+        if (a && typeof a.track === "function") a.track("contact_click", { category: "ask_book" });
+      } catch (e) { /* never blocks the link */ }
+    }, true);
+  }
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindAskBook);
+    else bindAskBook();
+  }
+
   var api = {
     SCORE: SCORE,
     normalizeText: normalizeText,
@@ -134,7 +188,11 @@
     isbnDigits: isbnDigits,
     scoreHit: scoreHit,
     rankHits: rankHits,
-    usesSearchRelevance: usesSearchRelevance
+    usesSearchRelevance: usesSearchRelevance,
+    ASK_MESSAGE: ASK_MESSAGE,
+    needsUyghurNote: needsUyghurNote,
+    whatsappAskUrl: whatsappAskUrl,
+    askBookHtml: askBookHtml
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

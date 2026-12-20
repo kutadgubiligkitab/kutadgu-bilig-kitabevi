@@ -138,7 +138,7 @@ test.describe("Redesign search: header form and catalog results", () => {
     await H.installReadSafeNetwork(page);
     await mockCatalog(page);
     await openCatalog(page, "/books.html?q=" + encodeURIComponent("zzzz-no-match-kutadgu"));
-    await expect(page.locator("#catList")).toContainText("ماس كىتاب تاپالمىدۇق", { timeout: 20000 });
+    await expect(page.locator("#catList")).toContainText("بۇ كىتاب تور بېتىمىزدە يوق", { timeout: 20000 });
     await expect(page.locator("#catPager")).toBeHidden();
   });
 
