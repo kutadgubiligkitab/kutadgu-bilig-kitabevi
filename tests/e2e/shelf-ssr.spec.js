@@ -101,6 +101,8 @@ test("when the database fails the page is returned unchanged", async () => {
 test("covers and prices show with the database still silent; the list then stays still", async ({ page }) => {
   const ctl = await serve(page, { mobile: true, delay: 4000 });
   await page.setViewportSize({ width: 390, height: 800 });
+  const full = [];
+  page.on("request", (r) => { const u = r.url(); if (/\/__r2\/book-covers\//.test(u) && !/\/variants\//.test(u)) full.push(u); });
   const t0 = Date.now();
   await page.goto("/books", { waitUntil: "domcontentloaded" });
   const covers = page.locator(".kt-cat-covers a.kt-cover");
@@ -115,6 +117,8 @@ test("covers and prices show with the database still silent; the list then stays
   await page.waitForTimeout(4500);
   expect(await page.locator('.kt-cat-row[data-mark="same"]').count()).toBe(1);
   expect(await page.evaluate(() => window.__cls)).toBeLessThan(0.01);
+  // a cover that is still waiting (lazy) is never swapped for the full-size picture
+  expect(full).toEqual([]);
 });
 
 test("a changed price is corrected in place", async ({ page }) => {
@@ -168,3 +172,25 @@ for (const vp of [{ w: 390, h: 800, mobile: true }, { w: 1280, h: 800, mobile: f
     });
   }
 }
+
+test("a page written for desktop that opens on a phone is regrouped with the small covers only", async ({ page }) => {
+  await serve(page, { mobile: false, delay: 3000 });
+  const full = [];
+  page.on("request", (r) => { const u = r.url(); if (/\/__r2\/book-covers\//.test(u) && !/\/variants\//.test(u) && !/availability/.test(u)) full.push(u); });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/books", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".kt-cat-covers a.kt-cover").first()).toBeVisible({ timeout: 2500 });
+  expect(await page.locator(".kt-cat-row").count()).toBe(8); // 24 books in rows of 3
+  await page.waitForTimeout(1500);
+  expect(await page.locator(".kt-cat-covers img").evaluateAll((l) => l.filter((i) => !/\/variants\//.test(i.getAttribute("src"))).length)).toBe(0);
+  expect(full).toEqual([]);
+});
+
+test("the saved list and saved home shelves keep the small covers on a repeat visit", async ({ page, context }) => {
+  await serve(page, { mobile: true });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/books", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem("kutadgu-books-last-v1")), { timeout: 15000 }).toBe(true);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kutadgu-books-last-v1")));
+  expect(saved.cards.every((c) => /\/variants\/v1\/w480\//.test(c.thumb))).toBe(true);
+});

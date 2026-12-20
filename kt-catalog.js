@@ -537,7 +537,7 @@
       var visit = api.visitStore(storage).load();
       if (!visit || !visit.seed || !Array.isArray(visit.ids)) return;
       var keep = cards.slice(0, 24).map(function (c) {
-        return { title: c.title, sub: c.sub, image: c.image, price: c.price, href: c.href, set: c.set || null };
+        return { title: c.title, sub: c.sub, image: c.image, thumb: c.thumb || thumbFor(c.image) || "", price: c.price, href: c.href, set: c.set || null };
       });
       localStorage.setItem(LAST_KEY, JSON.stringify({ v: 1, at: Date.now(), seed: visit.seed, ids: visit.ids, cards: keep }));
     } catch (e) { /* storage full or blocked: the page just loads normally */ }
@@ -582,7 +582,8 @@
         img.dataset.coverFull = "1";
         img.src = full;
       };
-      if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
+      /* Only a picture that has really been asked for can have failed: a lazy one that has not started reports complete too. */
+      if (img.getAttribute("loading") !== "lazy" && img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
       else img.addEventListener("error", swap, { once: true });
     });
   }
@@ -838,7 +839,8 @@
     var link;
     if (isSafeCover(card.image)) {
       var full = String(card.image);
-      var thumb = thumbFor(full);
+      /* card.thumb: kept with a saved or server-written card, because the cover-variants script may not have loaded yet. */
+      var thumb = card.thumb || thumbFor(full);
       var img = el("img", {
         src: thumb || full,
         alt: "",

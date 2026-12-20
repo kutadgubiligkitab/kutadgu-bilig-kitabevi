@@ -328,7 +328,7 @@
     var link;
     if (isSafeCover(book.image_url)) {
       var full = String(book.image_url);
-      var thumb = thumbFor(full);
+      var thumb = book.thumb || thumbFor(full);
       var img = el("img", {
         src: thumb || full,
         alt: "",
@@ -402,7 +402,7 @@
       if (!v || v.v !== 1) v = { v: 1, shelves: {} };
       v.at = Date.now();
       v.shelves[id] = rows.slice(0, 12).map(function (b) {
-        return { id: b.id, title: b.title, author: b.author, price: b.price, image_url: b.image_url };
+        return { id: b.id, title: b.title, author: b.author, price: b.price, image_url: b.image_url, thumb: b.thumb || thumbFor(b.image_url) || "" };
       });
       localStorage.setItem(SHELF_COPY_KEY, JSON.stringify(v));
     } catch (e) { /* storage full or blocked */ }
@@ -456,7 +456,8 @@
       Array.prototype.forEach.call(stage.querySelectorAll("img[data-full]"), function (img) {
         var full = img.getAttribute("data-full");
         var swap = function () { if (!img.dataset.coverFull) { img.dataset.coverFull = "1"; img.src = full; } };
-        if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
+        /* Only a picture that has really been asked for can have failed: a lazy one that has not started reports complete too. */
+        if (img.getAttribute("loading") !== "lazy" && img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
         else img.addEventListener("error", swap, { once: true });
       });
     } else stage.textContent = "";
