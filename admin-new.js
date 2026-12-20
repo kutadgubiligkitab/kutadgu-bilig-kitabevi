@@ -54,13 +54,37 @@ function nextDialog(){
     b.addEventListener("click",()=>closeDialog(a.value));
     actions.appendChild(b);
   });
+  const oldInput=document.getElementById("knDialogInput");
+  if(oldInput)oldInput.remove();
+  if(o.input){
+    const wrap=document.createElement("label");
+    wrap.className="kn-field kn-dialog-input";
+    wrap.id="knDialogInput";
+    wrap.innerHTML='<span></span><input type="text" inputmode="numeric" autocomplete="off">';
+    wrap.firstChild.textContent=o.input.label||"";
+    actions.parentNode.insertBefore(wrap,actions);
+    const field=wrap.querySelector("input");
+    const gate=()=>{
+      const ok=normalizeDigitsLocal(field.value)===String(o.input.expect);
+      actions.querySelectorAll(".kn-btn-primary,.kn-btn-danger").forEach(b=>{b.disabled=!ok});
+    };
+    field.addEventListener("input",gate);
+    gate();
+    setTimeout(()=>{try{field.focus()}catch(e){}},0);
+  }
   host.hidden=false;
   item.cancelValue=Object.prototype.hasOwnProperty.call(o,"cancelValue")?o.cancelValue:false;
-  const first=actions.querySelector(".kn-btn-primary,.kn-btn-danger")||actions.querySelector("button");
+  const first=o.input?null:(actions.querySelector(".kn-btn-primary,.kn-btn-danger")||actions.querySelector("button"));
   if(first)setTimeout(()=>{try{first.focus()}catch(e){}},0);
 }
 
+function normalizeDigitsLocal(v){
+  return String(v==null?"":v).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)-0x6f0)).trim();
+}
+
 function closeDialog(value){
+  const gone=document.getElementById("knDialogInput");
+  if(gone)gone.remove();
   const item=dialogOpen;
   const host=$("#knDialog");
   if(host)host.hidden=true;
@@ -82,6 +106,7 @@ function showMessage(text){
   return openDialog({text:String(text==null?"":text),actions:[{label:"بولدى",value:true,kind:"primary"}],cancelValue:true});
 }
 window.alert=function(text){showMessage(text)};
+window.KnUi={openDialog,showMessage};
 
 /*
   confirm(): admin.js asks synchronously before it changes anything. On this page the first call

@@ -91,5 +91,17 @@ test("a book without a valid price blocks the batch",()=>{
   assert.strictEqual(p.canSave,false);
   assert.strictEqual(p.blocked[0].reason,"no_price");
 });
+test("payload carries old and new prices with two decimals and the rule",()=>{
+  const rule=C.parseRule({direction:"up",percentText:"10",fixedText:"20"});
+  const p=C.buildPreview(books.slice(0,2),rule);
+  assert.deepStrictEqual(C.buildItems(p),[{book_id:1,old_price:143.45,new_price:177.8},{book_id:2,old_price:220,new_price:262}]);
+  assert.deepStrictEqual(C.buildRulePayload(rule,"t"),{direction:"up",percent:10,fixed:20,text:"t"});
+});
+test("typed count rule: above 20 books, digits in any script",()=>{
+  assert.strictEqual(C.needsTypedCount(20),false);
+  assert.strictEqual(C.needsTypedCount(21),true);
+  assert.strictEqual(C.normalizeDigits("\u0662\u0661"),"21");
+  assert.strictEqual(C.normalizeDigits("\u06f2\u06f1 "),"21");
+});
 if(failed){console.error(failed+" failed");process.exit(1)}
 console.log("all passed");

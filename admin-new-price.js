@@ -1,6 +1,7 @@
 /*
   admin-new-price.js: the bulk price screen of the new admin (admin-new.html).
-  This step only chooses books and shows the preview. Nothing is saved from here.
+  Choose books, preview, save as one batch after the in-page confirmation, and undo a batch.
+  Saving and undo go through the database functions apply_book_price_batch and undo_book_price_batch.
 */
 (function(){
 "use strict";
@@ -20,7 +21,10 @@ const S={
   filters:{source:"",cover:"",color:"",size:"",publisher:"",visibility:""},
   hand:new Set(),handQuery:"",
   direction:"up",percentText:"",fixedText:"",
-  showAll:false
+  showAll:false,
+  tab:"change",
+  reqKey:"",reqId:"",saving:false,
+  history:[],historyLoaded:false,historyError:"",undoing:false
 };
 let root=null;
 
@@ -106,14 +110,167 @@ function previewHtml(books,rule){
   const rows=S.showAll?p.rows:p.rows.slice(0,PREVIEW_FIRST);
   parts.push('<div class="kn-pr-table" role="table">'+rows.map(r=>`<div class="kn-pr-row${r.blocked?" is-bad":""}" role="row"><span class="kn-pr-t">${esc(r.title)}</span><span class="kn-pr-old">${esc(Core.centsText(r.oldCents))}</span><span class="kn-pr-new">${r.newCents==null?"—":esc(Core.centsText(r.newCents))}</span></div>`).join("")+'</div>');
   if(!S.showAll&&p.rows.length>PREVIEW_FIRST)parts.push(`<button type="button" class="kn-btn kn-btn-block" id="knPrMore">ھەممىنى كۆرسىتىش (${p.rows.length})</button>`);
+  parts.push(`<button type="button" class="kn-btn kn-btn-primary kn-btn-block" id="knPrSave"${p.canSave&&!S.saving?"":" disabled"}>${S.saving?"ساقلىنىۋاتىدۇ...":"ساقلاش"}</button>`);
+  if(!p.canSave&&!p.blocked.length&&p.count&&!p.changed)parts.push('<p class="kn-hint">بۇ ھېسابتا باھا ئۆزگەرمەيدۇ.</p>');
   parts.push('<p class="kn-hint">كونا باھا (ئەسلى باھا) ئۆزگەرمەيدۇ. توپلام باھاسى بىرىكمىلەرنىڭ باھاسى بىلەن ئاپتوماتىك ئۆزگىرىدۇ.</p>');
   return parts.join("");
+}
+
+
+function scopeText(){
+  if(S.mode==="hand")return "ئۆزەم تاللىغان كىتابلار";
+  const f=S.filters,bits=[];
+  const fac=Core.facetCounts(S.books);
+  if(f.source)bits.push(fac.sourceLabel.get(f.source)||f.source);
+  if(f.cover)bits.push(f.cover===Core.EMPTY?NOT_SET:(COVER_LABEL[f.cover]||f.cover));
+  if(f.color)bits.push(COLOR_LABEL[f.color]);
+  if(f.size)bits.push(f.size===Core.EMPTY?NOT_SET:f.size);
+  if(f.publisher)bits.push(f.publisher===Core.EMPTY?"نەشرىياتى يوق":f.publisher);
+  if(f.visibility)bits.push(f.visibility==="hidden"?"يوشۇرۇنغان":"كۆرۈنىدىغان");
+  return bits.length?bits.join("، "):"بارلىق كىتابلار";
+}
+function uuid(){
+  if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16)});
+}
+async function rpc(name,args){
+  if(typeof window.__kutadguPriceRpc==="function")return window.__kutadguPriceRpc(name,args);
+  const client=db();
+  if(!client)throw new Error("NO_CLIENT");
+  const {data,error}=await client.rpc(name,args);
+  if(error)throw error;
+  return data;
+}
+function errText(e){
+  const m=String((e&&(e.message||e.details))||e||"");
+  if(m.includes("PRICE_CHANGED"))return "بەزى كىتابلارنىڭ باھاسى باشقا يەردە ئۆزگىرىپ بولغان. ھېچ نەرسە ساقلانمىدى. كىتابلار يېڭىلاندى، قايتا ئالدىن كۆرۈڭ.";
+  if(m.includes("NON_POSITIVE_PRICE"))return "بەزى كىتابلارنىڭ باھاسى نۆل ياكى نۆلدىن تۆۋەن بولۇپ قالىدۇ. ھېچ نەرسە ساقلانمىدى.";
+  if(m.includes("RULE_MISMATCH"))return "ھېسابلاش نەتىجىسى ماس كەلمىدى. ھېچ نەرسە ساقلانمىدى. بەتنى يېڭىلاپ قايتا سىناڭ.";
+  if(m.includes("ALREADY_UNDONE"))return "بۇ ئۆزگەرتىش ئاللىبۇرۇن قايتۇرۇلغان.";
+  if(m.includes("NOTHING_RESTORABLE"))return "بۇ ئۆزگەرتىشتىن كېيىن كىتابلارنىڭ باھاسى يەنە ئۆزگەرگەن، شۇڭا قايتۇرۇلمىدى.";
+  if(m.includes("BATCH_NOT_FOUND"))return "بۇ ئۆزگەرتىش تېپىلمىدى.";
+  if(m.includes("Admin permission")||m.includes("42501"))return "بۇ ئىشنى قىلىش ئىجازىتىڭىز يوق. قايتا كىرىپ سىناڭ.";
+  return "ساقلانمىدى. ھېچ باھا ئۆزگەرمىدى. تورنى تەكشۈرۈپ قايتا سىناڭ.";
+}
+function dateText(v){
+  const d=new Date(v);
+  return isNaN(d)?"":d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+
+async function save(){
+  if(S.saving)return;
+  const ui=window.KnUi;
+  const books=selectedBooks();
+  const rule=currentRule();
+  if(!rule.ok||!books.length)return;
+  const preview=Core.buildPreview(books,rule);
+  if(!preview.canSave)return;
+  const text=Core.ruleText(rule,scopeText());
+  const n=preview.changed;
+  const rows=preview.rows.filter(r=>r.newCents!==r.oldCents);
+  const dlg={
+    title:`${n} كىتابنىڭ باھاسى ئۆزگىرىدۇ`,
+    text:`${text}\nساقلىغاندىن كېيىن "ئالدىنقى ئۆزگەرتىشلەر" بەتتىن قايتۇرالايسىز.`,
+    actions:[{label:"ساقلاش",value:true,kind:"primary"},{label:"ۋاز كېچىش",value:false}],
+    cancelValue:false
+  };
+  if(Core.needsTypedCount(n))dlg.input={label:`جەزملەش ئۈچۈن كىتاب سانىنى (${n}) يېزىڭ`,expect:n};
+  const yes=ui?await ui.openDialog(dlg):false;
+  if(yes!==true)return;
+  // the same request id is kept for the same choice, so a retry after a lost answer cannot save twice
+  const items=Core.buildItems({rows});
+  const rulePayload=Core.buildRulePayload(rule,text);
+  const key=JSON.stringify([rulePayload,items]);
+  if(S.reqKey!==key){S.reqKey=key;S.reqId=uuid()}
+  S.saving=true;renderLive();
+  try{
+    const res=await rpc("apply_book_price_batch",{p_request_id:S.reqId,p_rule:rulePayload,p_items:items});
+    S.reqKey="";S.reqId="";
+    S.saving=false;
+    S.percentText="";S.fixedText="";S.hand=new Set();S.historyLoaded=false;
+    S.loaded=false;
+    const count=(res&&res.book_count)||items.length;
+    await ui.showMessage(`${count} كىتابنىڭ باھاسى ساقلاندى.`);
+    S.tab="history";
+    render();
+    loadBooks();
+    loadHistory();
+  }catch(e){
+    S.saving=false;
+    const msg=String((e&&e.message)||"");
+    if(msg.includes("PRICE_CHANGED")||msg.includes("RULE_MISMATCH")||msg.includes("NON_POSITIVE")){S.reqKey="";S.reqId=""}
+    renderLive();
+    await ui.showMessage(errText(e));
+    if(msg.includes("PRICE_CHANGED")){S.loaded=false;loadBooks()}
+  }
+}
+
+async function loadHistory(){
+  S.historyError="";
+  try{
+    if(typeof window.__kutadguPriceHistory==="function")S.history=await window.__kutadguPriceHistory();
+    else{
+      const client=db();
+      if(!client)throw new Error("NO_CLIENT");
+      const {data,error}=await client.from("book_price_batches").select("id,created_at,rule_text,book_count,status,undone_at,undo_skipped").order("created_at",{ascending:false}).limit(40);
+      if(error)throw error;
+      S.history=data||[];
+    }
+    S.historyLoaded=true;
+  }catch(e){S.historyError="تارىخ يۈكلەنمىدى. قايتا سىناڭ."}
+  render();
+}
+
+function historyHtml(){
+  if(S.historyError)return `<div class="kn-empty">${esc(S.historyError)}</div><button type="button" class="kn-btn kn-btn-block" id="knPrHistRetry">قايتا سىناش</button>`;
+  if(!S.historyLoaded)return '<div class="kn-empty">يۈكلىنىۋاتىدۇ...</div>';
+  if(!S.history.length)return '<div class="kn-empty">ئۆزگەرتىش تارىخى يوق</div>';
+  return S.history.map(h=>{
+    const undone=h.status==="undone";
+    return `<section class="kn-card kn-pr-batch${undone?" is-undone":""}">
+      <div class="kn-pr-batch-t">${esc(h.rule_text||"")}</div>
+      <div class="kn-hint">${esc(dateText(h.created_at))} · ${esc(h.book_count)} كىتاب</div>
+      ${undone?`<div class="kn-pr-status">قايتۇرۇلغان${h.undo_skipped?` · ${esc(h.undo_skipped)} كىتاب قالدى`:""}</div>`
+        :`<button type="button" class="kn-btn kn-btn-block" data-pr-undo="${esc(h.id)}" data-pr-undo-n="${esc(h.book_count)}"${S.undoing?" disabled":""}>كونا باھاغا قايتۇرۇش</button>`}
+    </section>`;
+  }).join("");
+}
+
+async function undo(id,n){
+  if(S.undoing)return;
+  const ui=window.KnUi;
+  const yes=await ui.openDialog({
+    title:"كونا باھاغا قايتۇرامسىز؟",
+    text:`${n} كىتابنىڭ باھاسى ئۆزگىرىشتىن ئىلگىرىكى ھالىتىگە قايتىدۇ. بۇ ئارىلىقتا باھاسى يەنە ئۆزگەرگەن كىتابلارغا تېگىلمەيدۇ.`,
+    actions:[{label:"قايتۇرۇش",value:true,kind:"danger"},{label:"ۋاز كېچىش",value:false}],
+    cancelValue:false
+  });
+  if(yes!==true)return;
+  S.undoing=true;render();
+  try{
+    const res=await rpc("undo_book_price_batch",{p_batch_id:id});
+    S.undoing=false;
+    const skipped=res&&Array.isArray(res.skipped)?res.skipped.length:0;
+    const restored=res&&res.restored!=null?res.restored:n;
+    await ui.showMessage(`${restored} كىتابنىڭ باھاسى قايتۇرۇلدى.`+(skipped?` ${skipped} كىتابنىڭ باھاسى كېيىن يەنە ئۆزگەرگەنلىكى ئۈچۈن تېگىلمىدى.`:""));
+    S.loaded=false;
+    await loadHistory();
+    loadBooks();
+  }catch(e){
+    S.undoing=false;render();
+    await ui.showMessage(errText(e));
+    loadHistory();
+  }
 }
 
 function render(){
   if(!root)return;
   const body=$("#knPrBody",root);
   if(!body)return;
+  root.querySelectorAll("[data-pr-tab]").forEach(b=>b.classList.toggle("is-on",b.dataset.prTab===S.tab));
+  const safe=$(".kn-pr-safe",root);
+  if(safe)safe.hidden=S.tab!=="change";
+  if(S.tab==="history"){body.innerHTML=historyHtml();return}
   if(S.loading||(!S.loaded&&!S.error)){body.innerHTML='<div class="kn-empty">كىتابلار يۈكلىنىۋاتىدۇ...</div>';return}
   if(S.error){body.innerHTML=`<div class="kn-empty">${esc(S.error)}</div><button type="button" class="kn-btn kn-btn-block" id="knPrRetry">قايتا سىناش</button>`;return}
   const active=document.activeElement&&document.activeElement.id;
@@ -195,11 +352,15 @@ function onChange(e){
 }
 function onClick(e){
   const t=e.target.closest("button");
-  if(!t)return;
+  if(!t||t.disabled)return;
   if(t.dataset.prMode){S.mode=t.dataset.prMode;S.showAll=false;render();return}
   if(t.dataset.prDir){S.direction=t.dataset.prDir;S.showAll=false;render();return}
   if(t.id==="knPrMore"){S.showAll=true;renderLive();return}
   if(t.id==="knPrRetry"){S.error="";loadBooks();return}
+  if(t.dataset.prTab){S.tab=t.dataset.prTab;render();if(S.tab==="history")loadHistory();return}
+  if(t.id==="knPrSave"){save();return}
+  if(t.id==="knPrHistRetry"){loadHistory();return}
+  if(t.dataset.prUndo){undo(t.dataset.prUndo,t.dataset.prUndoN);return}
 }
 
 function build(){
@@ -212,7 +373,11 @@ function build(){
       <button id="knPrBack" type="button" class="kn-icon-btn kn-back" aria-label="قايتىش"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <h2 id="knPrTitle">باھا ئۆزگەرتىش</h2>
     </header>
-    <div class="kn-editor-body"><p class="kn-hint kn-pr-safe">بۇ يەردە باھا ساقلانمايدۇ. ئالدى بىلەن ئالدىن كۆرۈش بىلەن تەكشۈرۈڭ.</p><div id="knPrBody"></div></div>
+    <div class="kn-editor-body">
+      <div class="kn-seg kn-pr-tabs" role="tablist"><button type="button" class="kn-seg-b is-on" data-pr-tab="change">باھا ئۆزگەرتىش</button><button type="button" class="kn-seg-b" data-pr-tab="history">ئالدىنقى ئۆزگەرتىشلەر</button></div>
+      <p class="kn-hint kn-pr-safe">ساقلاشتىن ئىلگىرى ئالدىن كۆرۈشنى تەكشۈرۈڭ. ساقلاشتىن ئىلگىرى سوراق چىقىدۇ.</p>
+      <div id="knPrBody"></div>
+    </div>
   </div>`;
   document.body.appendChild(root);
   $("#knPrBack",root).addEventListener("click",close);
@@ -230,7 +395,7 @@ function build(){
 
 function open(opts){
   if(!root)build();
-  S.showAll=false;
+  S.showAll=false;S.tab="change";
   const ids=opts&&Array.isArray(opts.ids)?opts.ids:null;
   if(ids&&ids.length){S.mode="hand";S.hand=new Set(ids.map(String))}
   root.hidden=false;

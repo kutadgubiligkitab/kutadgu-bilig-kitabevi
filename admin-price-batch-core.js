@@ -151,7 +151,22 @@ function buildPreview(books,rule){
     canSave:rows.length>0&&!blocked.length&&changed.length>0};
 }
 
-const api={EMPTY,parseDecimalUnits,toCents,newCents,centsText,parseRule,ruleText,splitPublishers,matchesFilters,filterBooks,facetCounts,buildPreview};
+// What is sent to the database function: numbers with two decimals, built from whole kuruş.
+function centsToNumber(c){return Number((c/100).toFixed(2))}
+function buildItems(preview){
+  return preview.rows.map(r=>({book_id:r.id,old_price:centsToNumber(r.oldCents),new_price:centsToNumber(r.newCents)}));
+}
+function buildRulePayload(rule,text){
+  return {direction:rule.direction,percent:rule.percent,fixed:rule.fixed,text:String(text||"")};
+}
+// Same digits in Uyghur/Arabic/Latin forms, for the typed count box.
+function normalizeDigits(v){
+  return String(v==null?"":v).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)-0x6f0)).trim();
+}
+const COUNT_CONFIRM_ABOVE=20;
+function needsTypedCount(n){return n>COUNT_CONFIRM_ABOVE}
+
+const api={centsToNumber,buildItems,buildRulePayload,normalizeDigits,COUNT_CONFIRM_ABOVE,needsTypedCount,EMPTY,parseDecimalUnits,toCents,newCents,centsText,parseRule,ruleText,splitPublishers,matchesFilters,filterBooks,facetCounts,buildPreview};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.KutadguPriceBatch=api;
 })(typeof window!=="undefined"?window:typeof globalThis!=="undefined"?globalThis:{});
