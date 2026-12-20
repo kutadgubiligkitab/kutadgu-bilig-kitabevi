@@ -357,3 +357,13 @@ body.kn .kn-detail .admin-order-status-form select,body.kn #knSiteHost select,bo
 html[dir=rtl] body.kn .kn-detail .admin-order-status-form select,html[dir=rtl] body.kn #knSiteHost select,html[dir=rtl] body.kn #knSettingsHost select{background-position:left 15px center!important}
 body.kn #bookCoverType,body.kn #bookSize,body.kn #bookInteriorPrintType,body.kn #bookStockStatus,body.kn #bookSource{min-height:50px;font-size:16px}
 body.kn #bookModal .kn-save{background:linear-gradient(to bottom,transparent,var(--kn-bg) 24%)!important;border-top:0!important;box-shadow:none!important}
+
+/* ---------- "Pick from existing values" lists ---------- */
+body.kn .kutadgu-combo{position:relative}
+body.kn .kutadgu-combo-list{background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line);border-radius:12px;box-shadow:var(--kn-shadow);z-index:60;-webkit-overflow-scrolling:touch}
+body.kn .kutadgu-combo.kn-sg-up .kutadgu-combo-list{top:auto;bottom:calc(100% + 4px)}
+body.kn .kn-sg-option{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:8px 14px;color:var(--kn-text);font-size:16px;line-height:1.5;text-align:start;border-bottom:1px solid var(--kn-line-soft)}
+body.kn .kn-sg-option:last-child{border-bottom:0}
+body.kn .kn-sg-text{flex:1;min-width:0;overflow-wrap:anywhere}
+body.kn .kn-sg-count{flex:none;min-width:28px;padding:2px 8px;border-radius:999px;background:var(--kn-soft);color:var(--kn-muted);font-size:13px;text-align:center}
+body.kn .kutadgu-combo-option.is-active,body.kn .kutadgu-combo-option:hover{background:var(--kn-soft)}
