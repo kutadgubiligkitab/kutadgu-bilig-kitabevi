@@ -54,8 +54,9 @@ test("the cart shows the note and the switch, and the order message keeps lira a
   const text = await previewOrder(page);
   // 153 + 2 x 412.10 = 977.20 lira; 977.20 x 0.0201 = 19.64 euro (cut down)
   expect(text).toContain("جەمئىي: 977,20 ₺*");
-  expect(text).toMatch(/تەخمىنىي \(ئۇچۇر ئۈچۈن\): 19,64\s*€/);
-  expect(text.indexOf("977,20 ₺")).toBeLessThan(text.indexOf("تەخمىنىي"));
+  expect(text).toMatch(/تەخمىنەن 19,64\s*€ \(ئۇچۇر ئۈچۈن\)/);
+  expect(text).not.toContain("تەخمىنىي");
+  expect(text.indexOf("977,20 ₺")).toBeLessThan(text.indexOf("تەخمىنەن"));
 });
 
 test("with lira chosen the order message has no estimate line", async ({ page }) => {
@@ -63,7 +64,7 @@ test("with lira chosen the order message has no estimate line", async ({ page })
   await openCart(page);
   const text = await previewOrder(page);
   expect(text).toContain("977,20 ₺");
-  expect(text).not.toContain("تەخمىنىي");
+  expect(text).not.toContain("تەخمىنەن");
 });
 
 test("a visitor in Turkey sees lira only, with no note; the switch lets them preview dollars and euros", async ({ page }) => {

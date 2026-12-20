@@ -32,7 +32,7 @@ const CURRENCIES = Object.freeze({
   USD: ["$", 2, true, "en-US"],
   CAD: ["C$", 2, true, "en-CA"],
   AUD: ["A$", 2, true, "en-AU"],
-  JPY: ["¥", 0, true, "ja-JP"],
+  JPY: ["JP¥", 0, true, "de-DE"],
   SAR: ["SAR", 2, false, "en-US"],
   AED: ["AED", 2, false, "en-US"],
   QAR: ["QAR", 2, false, "en-US"],

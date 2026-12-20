@@ -37,7 +37,10 @@ test("a visitor in the euro area sees the estimate large and the lira small belo
   await expect(first.locator(".kc-main")).toContainText("5,62", { timeout: 15000 }); // 280 x 0.0201 = 5.628, cut down (not 5,63)
   await expect(first.locator(".kc-sub")).toContainText("280");
   await expect(first.locator(".kc-sub")).toContainText("₺");
-  await expect(first.locator(".kc-sub")).toContainText("تەخمىنىي");
+  await expect(first.locator(".kc-sub")).not.toContainText("تەخمىنىي");
+  await expect(first.locator(".kc-main")).toHaveText(/^تەخمىنەن\s+5,62\s*€$/);
+  // the word comes first in the markup and the amount is one unbroken unit
+  expect(await first.locator(".kc-main").evaluate((e) => [e.firstElementChild.className, e.lastElementChild.tagName, getComputedStyle(e).whiteSpace])).toEqual(["kc-adv", "BDI", "nowrap"]);
   await expect(first.locator(".kc-main")).toContainText("€");
   // never rounded up: 361.63 x 0.0201 = 7.2687 -> 7,26
   await expect(page.locator(".kt-meta-price").nth(1).locator(".kc-main")).toContainText("7,26");
@@ -52,7 +55,7 @@ test("the estimate is cut down, never rounded up, and each currency has its own 
   const page2 = await page.context().newPage();
   await setup(page2, JPY);
   await page2.goto("/books?q=x", { waitUntil: "domcontentloaded" });
-  await expect(page2.locator(".kt-meta-price").nth(2).locator(".kc-main")).toContainText("¥4,320", { timeout: 15000 });
+  await expect(page2.locator(".kt-meta-price").nth(2).locator(".kc-main")).toContainText("تەخمىنەن JP¥4.320", { timeout: 15000 });
 });
 
 test("Turkey, crawlers and old rates keep lira only", async ({ page }) => {
@@ -61,7 +64,7 @@ test("Turkey, crawlers and old rates keep lira only", async ({ page }) => {
   await expect(page.locator(".kt-meta-price").first()).toContainText("280", { timeout: 15000 });
   await page.waitForTimeout(500);
   expect(await page.locator(".kc-main").count()).toBe(0);
-  expect(await priceTexts(page)).toEqual(["280 ₺", "361,63 ₺", "1.200 ₺"]);
+  await expect.poll(() => priceTexts(page)).toEqual(["280 ₺", "361,63 ₺", "1.200 ₺"]);
 });
 
 test("choosing lira turns the estimates off and choosing dollar uses dollars; the choice is remembered", async ({ page }) => {

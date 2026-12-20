@@ -5425,7 +5425,7 @@ function orderEstimateLines(total){
   try{
     const k=window.KutadguCurrency;
     const text=k&&typeof k.estimateText==="function"?k.estimateText(total):"";
-    return text?[`تەخمىنىي (ئۇچۇر ئۈچۈن): ${text}`]:[];
+    return text?[`تەخمىنەن ${text} (ئۇچۇر ئۈچۈن)`]:[];
   }catch(e){return []}
 }
 function orderItemAmount(n){return orderMessageAmount(n,false)}
