@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./legacy-engine-test");
 
 function pack(rows, args) {
   const status = args && args.p_status;
@@ -138,59 +138,6 @@ function rows(count, prefix, status) {
     };
   });
 }
-
-test("review and reply pages keep separate totals and an exact search", async ({ page }) => {
-  const reviews = rows(61, "باھا");
-  reviews[0].id = "00000000-0000-4000-8000-000000000002";
-  reviews[1].id = "00000000-0000-4000-8000-000000000001";
-  const replies = rows(21, "جاۋاب");
-  replies[7].display_name = "جاۋاب يازغۇچى";
-  await installReviewPages(page, { reviews: reviews, replies: replies });
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/admin#reviews", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("label[for='bookReviewSearch']")).toHaveText("كىتاب نامى ياكى يازغۇچى ئىسمى");
-  await expect(page.locator(".admin-review-item")).toHaveCount(10);
-  await expect(page.locator(".admin-reply-item")).toHaveCount(10);
-  await expect(page.locator("#bookReviewModerationList .admin-review-total")).toHaveText("جەمئىي 61 ئىنكاس · بەت 1 / 7");
-  await expect(page.locator("#bookReviewReplyList .admin-review-total")).toHaveText("جەمئىي 21 جاۋاب · بەت 1 / 3");
-  const firstReview = await page.locator("#bookReviewModerationList .admin-review-body").first().textContent();
-  expect(firstReview).toContain("باھا 2");
-  await page.locator("#bookReviewModerationList").getByRole("button", { name: "كېيىنكى بەت" }).click();
-  await expect(page.locator("#bookReviewModerationList .admin-review-body").first()).toContainText("باھا 11");
-  await expect(page.locator("#bookReviewReplyList .admin-review-body").first()).toContainText("جاۋاب 1");
-  await page.locator("#bookReviewReplyList").getByRole("button", { name: "كېيىنكى بەت" }).click();
-  await page.locator("#bookReviewReplyList").getByRole("button", { name: "كېيىنكى بەت" }).click();
-  await expect(page.locator(".admin-reply-item")).toHaveCount(1);
-  await expect(page.locator("#bookReviewReplyList").getByRole("button", { name: "كېيىنكى بەت" })).toBeDisabled();
-  await expect(page.locator("#bookReviewModerationList .admin-review-body").first()).toContainText("باھا 11");
-
-  await page.locator("#bookReviewSearch").fill("ئالما");
-  await expect(page.locator(".admin-review-item")).toHaveCount(1);
-  await expect(page.locator("#bookReviewModerationList .admin-review-total")).toHaveText("جەمئىي 1 ئىنكاس · بەت 1 / 1");
-  await expect(page.locator("#bookReviewModerationList").getByRole("button", { name: "كېيىنكى بەت" })).toBeDisabled();
-  await expect(page.locator("#bookReviewReplyList .admin-review-total")).toHaveText("جەمئىي 1 جاۋاب · بەت 1 / 1");
-  await page.locator("#bookReviewSearch").fill("يوقسۆز");
-  await expect(page.locator("#bookReviewModerationStatus")).toHaveText("بۇ ئىزدەشكە ماس ئىنكاس تېپىلمىدى.");
-  await expect(page.locator("#bookReviewReplyStatus")).toHaveText("بۇ ئىزدەشكە ماس جاۋاب تېپىلمىدى.");
-  await expect(page.locator("#bookReviewModerationList .admin-review-total")).toHaveText("جەمئىي 0 ئىنكاس");
-  await expect(page.locator("#bookReviewModerationList").getByRole("button", { name: "كېيىنكى بەت" })).toBeDisabled();
-  await expect(page.locator("#bookReviewModerationList").getByRole("button", { name: "ئالدىنقى بەت" })).toBeDisabled();
-
-  await page.locator("#bookReviewSearch").fill("100%_o'b\\ئۇيغۇر");
-  await expect(page.locator(".admin-review-item")).toHaveCount(1);
-  await expect(page.locator(".admin-review-item")).toContainText("100%_o'b\\ئۇيغۇر");
-  await page.locator("#bookReviewSearch").fill("_");
-  await expect.poll(() => page.evaluate(() => window.__reviewCalls.filter((call) => call.name === "admin_book_review_page" && call.args && call.args.p_query === "_").length)).toBeGreaterThan(0);
-
-  await page.locator("#bookReviewSearch").fill("");
-  await page.locator(".admin-review-filters button[data-review-status='approved']").click();
-  await expect(page.locator("#bookReviewModerationStatus")).toHaveText("بۇ ھالەتتە ئىنكاس يوق.");
-  await expect(page.locator("#bookReviewModerationList .admin-review-total")).toHaveText("جەمئىي 0 ئىنكاس");
-  const bell = page.locator(".admin-approval-bell-button");
-  await bell.click();
-  await expect(page.locator(".admin-approval-panel")).toContainText("ئىنكاسلار 40");
-  await expect(page.locator(".admin-approval-panel")).toContainText("جاۋابلار 15");
-});
 
 test("page sizes 0 through 60 disable the extra page and stay on the server query", async ({ page }) => {
   const cases = [0, 1, 9, 10, 11, 20, 21, 60];

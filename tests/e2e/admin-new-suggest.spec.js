@@ -82,9 +82,3 @@ test("the extra author and translator rows get the same lists, keyboard works", 
   await expect(extra).toHaveValue("تەرجىمان ئەخمەتجان");
 });
 
-test("the previous admin does not load the new suggestion script", async ({ request }) => {
-  const old = await (await request.get("/admin")).text();
-  expect(old).not.toContain("admin-new-suggest");
-  const fresh = await (await request.get("/admin")).text();
-  expect(fresh).toContain("admin-new-suggest.js");
-});

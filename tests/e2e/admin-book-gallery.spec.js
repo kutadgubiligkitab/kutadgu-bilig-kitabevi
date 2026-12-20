@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 const path = require("path");
 

@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const H = require("./helpers");
 
 const STUB = path.join(__dirname, "..", "fixtures", "ci-book-cover-stub.png");

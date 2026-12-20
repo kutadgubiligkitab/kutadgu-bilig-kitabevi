@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 // Local query-builder integration. This is not a live authenticated admin session.
 // admin.js calls the same select/eq/or/order/range chain; the page supplies the rows.

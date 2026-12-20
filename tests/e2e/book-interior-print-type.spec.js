@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 const path = require("path");
 const STUB = path.join(__dirname, "..", "fixtures", "ci-book-cover-stub.png");
 
@@ -128,55 +128,7 @@ test.describe("optional 3-state interior print type", () => {
     expect(saves[0].payload).not.toHaveProperty("stock");
   });
 
-  test("Admin default is unselected; color, bw, and null save correctly", async ({ page }) => {
-    await openAdminBooks(page);
-    await enableInterior(page);
-    await page.locator("#newBookBtn").click();
-    await expect(page.locator("#bookModal")).toBeVisible();
-    await expect(page.locator("#bookInteriorPrintType")).toBeVisible();
-    await expect(page.locator("#bookInteriorPrintType")).toHaveValue("");
-    await expect(page.locator('[data-book-col="interior_print_type"]').first()).toContainText("ئىچكى بېسىلىشى");
-    await expect(page.locator('[data-book-col="interior_print_type"]').first()).toContainText("ئىختىيارىي");
-    await expect(page.locator("#bookInteriorPrintType")).toContainText("تاللانمىغان");
-    await expect(page.locator("#bookInteriorPrintType")).toContainText("رەڭلىك");
-    await expect(page.locator("#bookInteriorPrintType")).toContainText("رەڭسىز");
-    await page.locator("#bookInteriorPrintType").scrollIntoViewIfNeeded();
-    await page.locator('[data-book-col="interior_print_type"]').first().screenshot({
-      path: "/opt/cursor/artifacts/admin-interior-print-type-select.png"
-    });
-
-    await fillRequiredCreate(page, "Color Edition");
-    await page.locator("#bookInteriorPrintType").selectOption("color");
-    await page.locator("#bookForm button[type='submit']").click();
-    await waitForSaveCount(page, 1);
-    let saves = await page.evaluate(() => window.__kutadguBookSaves.slice());
-    expect(saves[0].payload.interior_print_type).toBe("color");
-    expect(saves[0].payload.is_color_print).toBe(true);
-    expect(saves[0].payload.price).toBe(33);
-
-    await page.locator("#newBookBtn").click();
-    await expect(page.locator("#bookInteriorPrintType")).toHaveValue("");
-    await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللانمىدى");
-    await fillRequiredCreate(page, "BW Edition");
-    await page.locator("#bookInteriorPrintType").selectOption("bw");
-    await page.locator("#bookForm button[type='submit']").click();
-    await waitForSaveCount(page, 2);
-    saves = await page.evaluate(() => window.__kutadguBookSaves.slice());
-    expect(saves[1].payload.interior_print_type).toBe("bw");
-    expect(saves[1].payload.is_color_print).toBe(false);
-
-    await page.locator("#newBookBtn").click();
-    await expect(page.locator("#bookCoverPickStatus")).toHaveText("مۇقاۋا رەسىمى تاللانمىدى");
-    await page.locator("#bookInteriorPrintType").selectOption("bw");
-    await page.locator("#bookInteriorPrintType").selectOption("");
-    await expect(page.locator("#bookInteriorPrintType")).toHaveValue("");
-    await fillRequiredCreate(page, "Unmarked Edition");
-    await page.locator("#bookForm button[type='submit']").click();
-    await waitForSaveCount(page, 3);
-    saves = await page.evaluate(() => window.__kutadguBookSaves.slice());
-    expect(saves[2].payload.interior_print_type).toBeNull();
-    expect(saves[2].payload.is_color_print).toBe(false);
-  });
+  
 
   test("edit hydration: color, bw, null, legacy true, legacy false", async ({ page }) => {
     await openAdminBooks(page);

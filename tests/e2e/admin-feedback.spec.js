@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./legacy-engine-test");
 
 function stamp(index) {
   return new Date(Date.UTC(2026, 0, 1, 0, index, 0)).toISOString();

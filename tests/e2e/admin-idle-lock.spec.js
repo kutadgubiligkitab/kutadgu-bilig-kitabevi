@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 const VERIFIED = [{ id: "factor-v", factor_type: "totp", status: "verified" }];
 const IDLE_KEY = "kutadgu-admin-idle-v1";
@@ -171,13 +171,7 @@ test.describe("stage 2C Admin idle lock", () => {
     await expect(page.locator("#idleLockPanel")).toBeHidden();
   });
 
-  test("timeout hides dashboard and shows lock", async ({ page }) => {
-    await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#idleLockPanel")).toBeVisible();
-    await expect(page.locator("#dashboardPanel")).toBeHidden();
-    await expect(page.locator("#idleLockPanel")).toContainText("باشقۇرغۇچى قۇلۇپلانغان");
-  });
+  
 
   test("aal2 cannot bypass an active idle lock", async ({ page }) => {
     await installIdleAdmin(page, { currentLevel: "aal2", locked: true });

@@ -1,4 +1,4 @@
-const { test, expect } = require("./playwright-test");
+const { test, expect } = require("./legacy-engine-test");
 
 test.describe("legacy book color-print boolean", () => {
   test("Admin checkbox is gone; public detail still uses legacy true as رەڭلىك", async ({ page }) => {
