@@ -132,15 +132,16 @@ test("partial days count only identified visitors", () => {
   assert.strictEqual(day.events, 2);
 });
 
-test("unknown search results stay unknown and a true zero still records one zero-result event", () => {
+test("unknown search results stay unknown and a true zero is one search event with results 0", () => {
   const unknown = A.searchEvents("تارىخ", null);
   assert.strictEqual(unknown.length, 1);
   assert.strictEqual(unknown[0].data.results, null);
   const row = A.buildRow("search", unknown[0].data, { path: "/index.html", sessionId: "s" });
   assert.strictEqual(row.result_count, null);
   const zero = A.searchEvents("يوق", 0);
-  assert.strictEqual(zero.length, 2);
-  assert.strictEqual(zero[1].name, "zero_result_search");
+  assert.strictEqual(zero.length, 1);
+  assert.strictEqual(zero[0].name, "search");
+  assert.strictEqual(zero[0].data.results, 0);
   assert.strictEqual(A.searchEvents("يوق", undefined)[0].data.results, null);
 });
 

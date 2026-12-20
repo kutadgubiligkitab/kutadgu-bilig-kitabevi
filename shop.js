@@ -1349,8 +1349,28 @@ function trackSearchQuery(query,resultCount){
     events.forEach(ev=>trackEvent(ev.name,ev.data));
   }catch(err){}
 }
+// A search is logged when it is submitted (Enter or the button) or after a pause of about 1.5 seconds,
+// and only once: half-typed words are replaced by the next result before they are sent.
+let searchSubmitMark=false;
+let searchLogger=null;
+function markSearchSubmitted(){searchSubmitMark=true}
+function getSearchLogger(){
+  if(searchLogger)return searchLogger;
+  const core=window.KutadguAnalyticsCore;
+  if(!core||typeof core.createSearchLogger!=="function")return null;
+  searchLogger=core.createSearchLogger(trackSearchQuery);
+  const flushPending=()=>{try{searchLogger.flush()}catch(err){}};
+  window.addEventListener("pagehide",flushPending);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushPending()});
+  return searchLogger;
+}
 function trackCompletedSearch(query,result){
-  trackSearchQuery(query,confirmedCatalogTotal(result));
+  const total=confirmedCatalogTotal(result);
+  const submitted=searchSubmitMark;
+  searchSubmitMark=false;
+  const logger=getSearchLogger();
+  if(!logger){trackSearchQuery(query,total);return}
+  logger.record(query,total,submitted);
 }
 
 function supabasePublicConfig(){
@@ -1425,6 +1445,7 @@ function staticQueryPage(input={}){
     const shape=searchDigitShape(state.search);
     const hay=storefrontStaticSearchHaystack(book,state.search);
     if(searchNormalize(hay).includes(q))return true;
+    if(!shape.isbnLike&&Rank.variantMatch&&Rank.variantMatch(storefrontStaticSearchHaystack(book,state.search)+" "+(book&&book.translator||"")+" "+(book&&book.publisher||""),state.search))return true;
     if(!shape.isbnLike||!shape.digits)return false;
     const digitsFn=bibliographicLib().normalizeIsbnDigits||(value=>String(value??"").replace(/[\s-]+/g,"").replace(/[^0-9Xx]/g,""));
     return searchNormalize(digitsFn(book&&book.isbn)).includes(searchNormalize(shape.digits));
@@ -4409,10 +4430,10 @@ function searchEnhance(){
       }
     }finally{if(token===requestId)loadingMore=false}
   }
-  if(btn)btn.onclick=()=>{clearTimeout(inputTimer);run(false)};
+  if(btn)btn.onclick=()=>{clearTimeout(inputTimer);markSearchSubmitted();run(false)};
   const debouncedRun=()=>{invalidateSearch();inputTimer=setTimeout(()=>run(false),400)};
   input.addEventListener("input",debouncedRun);
-  input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();clearTimeout(inputTimer);run(false)}});
+  input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();clearTimeout(inputTimer);markSearchSubmitted();run(false)}});
   [category,collection,sortEl].forEach(el=>el&&el.addEventListener("change",()=>run(false)));
   [minEl,maxEl].forEach(el=>el&&el.addEventListener("input",debouncedRun));
   if(reset)reset.onclick=()=>{input.value="";if(category)category.value="";if(collection)collection.value="";if(minEl)minEl.value="";if(maxEl)maxEl.value="";if(sortEl)sortEl.value="relevance";clearTimeout(inputTimer);invalidateSearch();items=[];setSearchState("idle");res.innerHTML=fallbackNotice();reset.dispatchEvent(new Event("input",{bubbles:true}))};
