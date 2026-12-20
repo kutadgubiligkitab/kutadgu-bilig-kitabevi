@@ -38,10 +38,32 @@ function putFiles(input,files){
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
 
+/* A photo used without cropping is made smaller on the phone first (long side 1600), so drafts and uploads stay light. */
+async function shrink(file){
+  try{
+    if(!file||typeof createImageBitmap!=="function"||/heic|heif/i.test((file.type||"")+file.name))return file;
+    if(file.size<1500000&&!/^image\/(jpeg|webp|png)$/.test(file.type||""))return file;
+    const bmp=await createImageBitmap(file);
+    const long=Math.max(bmp.width,bmp.height);
+    if(long<=1600&&file.size<1500000){if(bmp.close)bmp.close();return file}
+    const k=Math.min(1,1600/long);
+    const c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    if(bmp.close)bmp.close();
+    const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.92));
+    if(!blob||blob.size>=file.size)return file;
+    const base=String(file.name||"photo").replace(/\.[^.]+$/,"");
+    return new File([blob],base+"-small.jpg",{type:"image/jpeg",lastModified:Date.now()});
+  }catch(e){return file}
+}
+
 async function cropOne(file,title,camera){
   let KnCrop;
-  try{KnCrop=await loadCrop()}catch(e){return {file,plain:true,failed:true}}
-  return KnCrop.open(file,{title,onRetake:camera?()=>camera.click():null});
+  try{KnCrop=await loadCrop()}catch(e){return {file:await shrink(file),plain:true,failed:true}}
+  const res=await KnCrop.open(file,{title,onRetake:camera?()=>camera.click():null});
+  if(res&&res.plain&&res.file)res.file=await shrink(res.file);
+  return res;
 }
 
 function bindCover(){
