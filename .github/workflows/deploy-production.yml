@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (c7a6de6)'
+        description: 'Type the first 7 characters of the commit to deploy (2d77b9b)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: c7a6de683bf0494d1d694112a07596caf32dd68a
+  EXPECTED_SHA: 2d77b9ba7331f925c75318c5d934bcd24ac9851e
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: c7a6de683bf0494d1d694112a07596caf32dd68a
+          ref: 2d77b9ba7331f925c75318c5d934bcd24ac9851e
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Pin production deploy to c7a6de6 (PR #448): PR #448 (c7a6de6)"
+            --message "Pin production deploy to REPL: PR #450 (2d77b9b)"
 
       - name: Record the new production version
         env:
@@ -150,7 +150,7 @@ jobs:
               fi
             done
             # Files this deployment does not change must still match the reviewed commit (regression check).
-            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css; do
+            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js; do
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"
               if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
