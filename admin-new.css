@@ -210,3 +210,48 @@ body.kn .kn-row-tap{display:flex;align-items:center;gap:12px;flex:1;min-width:0;
 body.kn .kn-row-more{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--kn-muted)}
 body.kn .kn-row-more svg{width:22px;height:22px;fill:currentColor}
 body.kn .kn-add{margin-bottom:12px}
+
+/* ---------- Books tools, filter sheet, select mode ---------- */
+body.kn .kn-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+body.kn .kn-tools .kn-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;font-size:15px;text-decoration:none;text-align:center;padding:0 8px}
+body.kn .kn-tools .kn-btn.is-on{background:var(--kn-brand);color:var(--kn-brand-text);border-color:var(--kn-brand)}
+@media (min-width:700px){body.kn .kn-tools{grid-template-columns:repeat(4,auto);justify-content:start}}
+body.kn .kn-sheetbox{position:fixed;inset:0;z-index:80000;display:flex;align-items:flex-end;background:rgba(40,28,20,.5)}
+body.kn .kn-sheetbox-card{width:100%;max-height:90vh;overflow:auto;padding:18px 16px calc(22px + env(safe-area-inset-bottom));background:var(--kn-surface);color:var(--kn-text);border-radius:18px 18px 0 0}
+body.kn .kn-sheetbox-card h3{margin:0 0 12px;font-size:18px}
+body.kn .kn-sheetbox-card .kn-dialog-actions{margin-top:14px}
+@media (min-width:900px){body.kn .kn-sheetbox{align-items:center;justify-content:center}body.kn .kn-sheetbox-card{max-width:520px;border-radius:18px}}
+body.kn .kn-chips-box{margin:6px 0 12px}
+body.kn .kn-chips-box>strong{display:block;margin-bottom:8px;font-size:14px;color:var(--kn-muted)}
+body.kn .kn-chips-box .admin-status-filters,body.kn .kn-chips-box .admin-problem-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0;background:none}
+body.kn .kn-chips-box .admin-status-chip{min-height:44px;padding:0 14px;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);font-size:15px}
+body.kn .kn-chips-box .admin-status-chip.is-active{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text);font-weight:700}
+body.kn .kn-selbar{position:fixed;inset-inline:0;bottom:0;z-index:25;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:var(--kn-surface);border-top:1px solid var(--kn-line);box-shadow:0 -4px 14px rgba(61,47,38,.12)}
+body.kn .kn-selbar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+body.kn .kn-selbar-row:last-of-type{margin-bottom:0}
+body.kn .kn-selbar-row .kn-btn{flex:1;min-height:48px}
+body.kn .kn-selbar-row .kn-btn-quiet{flex:none;margin-inline-start:auto}
+body.kn .kn-selbar-row b{font-size:18px}
+body.kn .kn-selbar-row span{color:var(--kn-muted)}
+body.kn.kn-selecting .kn-bar{display:none}
+body.kn.kn-selecting .kn-main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+body.kn .kn-pick{display:grid;place-items:center;flex:none;width:44px;height:44px}
+body.kn .kn-pick input{width:26px;height:26px;margin:0;accent-color:var(--kn-brand)}
+body.kn .kn-row.is-picked{background:var(--kn-soft)}
+
+/* ---------- Older panels shown inside the new tabs ---------- */
+body.kn .kn-pane .admin-card{background:var(--kn-card);border:1px solid var(--kn-line);border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:var(--kn-shadow);color:var(--kn-text);max-width:none}
+body.kn .kn-pane .admin-card h2,body.kn .kn-pane .admin-section-title{font-size:17px;margin:0 0 8px;color:var(--kn-text)}
+body.kn .kn-pane .admin-section-kicker{display:none}
+body.kn .kn-pane .admin-help,body.kn .kn-pane .book-category-heading+.admin-help{color:var(--kn-muted);font-size:14px;line-height:1.8}
+body.kn .kn-pane .admin-toolbar,body.kn .kn-pane .book-category-heading,body.kn .kn-pane .admin-toolbar-group,body.kn .kn-pane .book-category-actions{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+body.kn .kn-pane .admin-primary,body.kn .kn-pane .admin-secondary,body.kn .kn-pane .admin-danger,body.kn .kn-pane button:not(.kn-btn):not(.volume-series-accordion-toggle):not(.volume-group-list-toggle){min-height:48px;border-radius:12px;font-size:15px;padding:0 14px}
+body.kn .kn-pane .admin-primary{background:var(--kn-brand);color:var(--kn-brand-text);border:1px solid var(--kn-brand)}
+body.kn .kn-pane .admin-secondary{background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line)}
+body.kn .kn-pane input:not([type=checkbox]):not([type=radio]),body.kn .kn-pane select,body.kn .kn-pane textarea{width:100%;min-height:48px;border:1px solid var(--kn-line);border-radius:12px;padding:8px 12px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
+body.kn .kn-pane .admin-form,body.kn .kn-pane .book-category-form{display:grid;grid-template-columns:1fr;gap:10px}
+body.kn .kn-pane label span{display:block;margin-bottom:4px;color:var(--kn-muted);font-size:14px}
+body.kn .kn-pane .volume-admin-layout{display:block}
+body.kn .kn-pane .admin-status{padding:10px 12px;border-radius:12px}
+body.kn .kn-pane .admin-submission-list>*{max-width:100%}
+body.kn .kn-pane img{max-width:100%}
