@@ -1662,9 +1662,22 @@ function renderPager(){
   host.querySelector("[data-page='prev']").onclick=()=>{if(listPage>0){listPage--;loadBooks()}};
   host.querySelector("[data-page='next']").onclick=()=>{if(listPage<pages-1){listPage++;loadBooks()}};
 }
+// Read-only notice for the new admin page (admin-new.html), which draws its own list from the same rows.
+function announceBooks(){
+  try{
+    document.dispatchEvent(new CustomEvent("kutadgu:admin-books-rendered",{detail:{
+      books:books.map(b=>({...b})),
+      total:listTotal,
+      page:listPage,
+      pageSize:PAGE_SIZE,
+      selected:[...selectedIds].map(String),
+      stockColumn:presentBookCols.has("stock")
+    }}));
+  }catch(err){}
+}
 function renderBooks(){
   const host=$("#adminBookList");
-  if(!books.length){host.innerHTML='<div class="admin-empty">كىتاب تېپىلمىدى.</div>';renderSelection();return}
+  if(!books.length){host.innerHTML='<div class="admin-empty">كىتاب تېپىلمىدى.</div>';renderSelection();announceBooks();return}
   host.innerHTML=books.map(b=>`
     <article class="admin-book-row ${b.is_active===false?"admin-hidden-book":""}" data-book-id="${esc(b.id)}">
       <label class="admin-book-check-wrap">
@@ -1709,6 +1722,7 @@ function renderBooks(){
     }
   });
   renderSelection();
+  announceBooks();
 }
 function dateText(value){
   if(!value)return "—";

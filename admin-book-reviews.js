@@ -1189,12 +1189,26 @@
     }
   }
 
+  // Read-only notice for the new admin page (admin-new.html): the counts the bell already shows.
+  function announceApprovals() {
+    try {
+      document.dispatchEvent(new CustomEvent("kutadgu:admin-approval-counts", {
+        detail: approvalState.last ? {
+          submissions: Number(approvalState.last.submissions || 0),
+          reviews: Number(approvalState.last.reviews || 0),
+          replies: Number(approvalState.last.replies || 0)
+        } : null
+      }));
+    } catch (error) {}
+  }
+
   function clearApprovals() {
     approvalState.generation += 1;
     approvalState.last = null;
     approvalState.failed = false;
     approvalState.open = false;
     renderBell();
+    announceApprovals();
   }
 
   function refreshApprovalCounts() {
@@ -1235,6 +1249,7 @@
       approvalState.failed = false;
       approvalState.last = result.data;
       renderBell();
+      announceApprovals();
     })().finally(() => {
       approvalState.inflight = null;
       if (approvalQueued) {

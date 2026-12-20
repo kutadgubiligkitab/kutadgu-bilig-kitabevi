@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="ug" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" href="/kutadgu-favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" type="image/png" href="/kutadgu-apple-touch-icon.png" sizes="180x180">
+  <title>باشقۇرۇش - قۇتادغۇبىلىك كىتابخانىسى</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F6F2E9">
+  <script src="kt-theme-boot.js?v=1"></script>
+  <link rel="stylesheet" href="admin.css?v=83">
+  <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
+  <link rel="stylesheet" href="admin-new.css?v=1">
+</head>
+<body class="kn">
+<div class="admin-shell kn-shell">
+  <main class="admin-main kn-auth">
+    <div class="kn-auth-brand"><picture class="kutadgu-site-logo-picture"><source type="image/webp" srcset="kutadgu-logo-128.webp"><img src="kutadgu-logo-128.png" alt="قۇتادغۇبىلىك" class="kutadgu-site-logo" width="48" height="48" decoding="async"></picture><span>قۇتادغۇبىلىك باشقۇرۇش</span></div>
+
+    <section id="setupPanel" class="admin-card admin-login" hidden>
+      <h1>باشقۇرۇش بېتى ھازىر ئېچىلمىدى</h1>
+      <div class="admin-status warn">تور ئۇلىنىشىنى تەكشۈرۈپ، سەل تۇرۇپ قايتا سىناڭ.</div>
+    </section>
+
+    <section id="loginPanel" class="admin-card admin-login" hidden>
+      <h1>باشقۇرغۇچى كىرىش</h1>
+      <div id="loginStatus" class="admin-status">پەقەت باشقۇرغۇچى كىرەلەيدۇ.</div>
+      <form id="loginForm" class="admin-form">
+        <label class="admin-wide"><span>ئېلخەت</span><input id="adminEmail" type="email" autocomplete="username" required></label>
+        <label class="admin-wide"><span>پارول</span><input id="adminPassword" type="password" autocomplete="current-password" required></label>
+        <button class="admin-primary admin-wide" type="submit">كىرىش</button>
+        <button class="admin-secondary admin-wide" id="forgotPasswordBtn" type="button">پارولنى ئۇنتۇپ قالدىڭىزمۇ؟</button>
+      </form>
+    </section>
+
+    <section id="mfaGatePanel" class="admin-card admin-login" hidden>
+      <h1>ئىككى باسقۇچلۇق كىرىش</h1>
+      <div id="mfaGateStatus" class="admin-status">تېلېفونىڭىزدىكى دەلىللەش ئەپىدىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
+      <form id="mfaGateForm" class="admin-form">
+        <label class="admin-wide"><span>6 خانىلىق كود</span><input id="mfaGateOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" required></label>
+        <button class="admin-primary admin-wide" id="mfaGateSubmit" type="submit">جەزملەش</button>
+        <button class="admin-secondary admin-wide" id="mfaGateLogout" type="button">چىقىش</button>
+      </form>
+    </section>
+
+    <section id="idleLockPanel" class="admin-card admin-login" hidden>
+      <h1>باشقۇرۇش قۇلۇپلاندى</h1>
+      <div id="idleLockStatus" class="admin-status">ئۇزۇن ۋاقىت ئىشلەتمىگەچكە قۇلۇپلاندى. تېلېفونىڭىزدىكى 6 خانىلىق كودنى كىرگۈزۈڭ.</div>
+      <form id="idleLockForm" class="admin-form">
+        <label class="admin-wide"><span>6 خانىلىق كود</span><input id="idleLockOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" required></label>
+        <button class="admin-primary admin-wide" id="idleLockSubmit" type="submit">ئېچىش</button>
+        <button class="admin-secondary admin-wide" id="idleLockLogout" type="button">چىقىش</button>
+      </form>
+    </section>
+  </main>
+
+  <section id="dashboardPanel" class="kn-dashboard" hidden>
+    <header class="kn-top">
+      <button type="button" class="kn-icon-btn kn-back" id="knBack" hidden aria-label="قايتىش"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <h1 id="knTitle">كىتابلار</h1>
+      <button type="button" class="kn-icon-btn" data-theme-toggle aria-label="كېچىلىك ھالەت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+      <button id="adminLogout" type="button" class="kn-text-btn" hidden>چىقىش</button>
+    </header>
+    <div class="kn-wrap">
+      <nav class="kn-side" aria-label="باشقۇرۇش بۆلەكلىرى">
+        <button type="button" class="kn-nav" data-kn-nav="books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg><span>كىتابلار</span><b class="kn-badge" data-kn-badge="books" hidden></b></button>
+        <button type="button" class="kn-nav" data-kn-nav="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><span>زاكازلار</span><b class="kn-badge" data-kn-badge="orders" hidden></b></button>
+        <button type="button" class="kn-nav" data-kn-nav="members"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg><span>ئەزالار</span><b class="kn-badge" data-kn-badge="members" hidden></b></button>
+        <button type="button" class="kn-nav" data-kn-nav="site"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 21h8"/></svg><span>تور بەت مەزمۇنى</span></button>
+        <button type="button" class="kn-nav" data-kn-nav="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>ستاتىستىكا</span></button>
+        <button type="button" class="kn-nav" data-kn-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>تەڭشەكلەر</span></button>
+      </nav>
+      <main class="kn-main" id="knMain">
+        <section class="kn-screen" data-kn-screen="books">
+          <div class="kn-tabs" role="tablist" aria-label="كىتاب بۆلەكلىرى">
+            <button type="button" class="kn-tab" data-kn-tab="books" role="tab">ھەممىسى</button>
+            <button type="button" class="kn-tab" data-kn-tab="categories" role="tab">تۈرلەر</button>
+            <button type="button" class="kn-tab" data-kn-tab="volume-groups" role="tab">يۈرۈشلۈك</button>
+            <button type="button" class="kn-tab" data-kn-tab="submissions" role="tab">تەستىق<b class="kn-badge" data-kn-badge="submissions" hidden></b></button>
+          </div>
+          <div class="kn-pane" data-kn-pane="books">
+            <div class="kn-search">
+              <input id="knBookSearch" type="search" placeholder="كىتاب نامى، ئاپتور ياكى ISBN" aria-label="كىتاب ئىزدەش" autocomplete="off">
+            </div>
+            <div id="knBookSummary" class="kn-summary" aria-live="polite"></div>
+            <div id="knBookList" class="kn-list" aria-live="polite"><div class="kn-empty">كىتابلار يۈكلىنىۋاتىدۇ...</div></div>
+            <div id="knBookPager" class="kn-pager" hidden>
+              <button type="button" class="kn-btn" data-kn-page="prev">ئالدىنقى بەت</button>
+              <span id="knBookPageText"></span>
+              <button type="button" class="kn-btn" data-kn-page="next">كېيىنكى بەت</button>
+            </div>
+          </div>
+          <div class="kn-pane" data-kn-pane="categories" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
+          <div class="kn-pane" data-kn-pane="volume-groups" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
+          <div class="kn-pane" data-kn-pane="submissions" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
+        </section>
+        <section class="kn-screen" data-kn-screen="orders" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="members" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="site" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="stats" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="settings" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+      </main>
+    </div>
+    <nav class="kn-bar" aria-label="باشقۇرۇش بۆلەكلىرى">
+      <button type="button" class="kn-nav" data-kn-nav="books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg><span>كىتابلار</span><b class="kn-badge" data-kn-badge="books" hidden></b></button>
+      <button type="button" class="kn-nav" data-kn-nav="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><span>زاكازلار</span><b class="kn-badge" data-kn-badge="orders" hidden></b></button>
+      <button type="button" class="kn-nav" data-kn-nav="members"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg><span>ئەزالار</span><b class="kn-badge" data-kn-badge="members" hidden></b></button>
+      <button type="button" class="kn-nav" data-kn-nav="site"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 21h8"/></svg><span>تور بەت</span></button>
+      <button type="button" class="kn-nav" data-kn-nav="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>ستاتىستىكا</span></button>
+      <button type="button" class="kn-nav" data-kn-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>تەڭشەك</span></button>
+    </nav>
+
+    <!-- The previous admin's controls. The new page drives them, so books, prices, orders and members are read and saved by the same code as before. -->
+    <div class="kn-legacy" id="knLegacy" hidden aria-hidden="true">
+      <div class="admin-dashboard-layout">
+        <nav class="admin-sidenav" aria-label="باشقۇرۇش بۆلەكلىرى">
+          <p class="admin-sidenav-title">باشقۇرۇش تىزىملىكى</p>
+          <button type="button" class="admin-nav-item is-active" data-admin-section="books" aria-current="page">كىتابلار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="categories">كىتاب تۈرلىرى</button>
+          <button type="button" class="admin-nav-item" data-admin-section="volume-groups">قىسىملىق كىتابلار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="submissions">تەستىق ساقلاۋاتقان كىتابلار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="reading">ھەقسىز ئوقۇش</button>
+          <button type="button" class="admin-nav-item" data-admin-section="reviews">كىتاب ئىنكاسلىرى</button>
+          <button type="button" class="admin-nav-item" data-admin-section="feedback">پىكىرلەر</button>
+          <button type="button" class="admin-nav-item" data-admin-section="overview">ئومۇمىي كۆرۈنۈش</button>
+          <button type="button" class="admin-nav-item" data-admin-section="storefront">تور بەت مەزمۇنى</button>
+          <button type="button" class="admin-nav-item" data-admin-section="import-covers">ئىمپورت ۋە مۇقاۋا</button>
+          <button type="button" class="admin-nav-item" data-admin-section="insights">ستاتىستىكا</button>
+          <button type="button" class="admin-nav-item" data-admin-section="customers">ئەزالار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="orders">زاكازلار</button>
+          <button type="button" class="admin-nav-item" data-admin-section="system">سىستېما</button>
+        </nav>
+        <div class="admin-dashboard-main">
+          <div class="admin-section-picker">
+            <label for="adminSectionSelect">باشقۇرۇش بۆلىكى</label>
+            <select id="adminSectionSelect" aria-label="باشقۇرۇش بۆلىكى">
+              <option value="books">كىتابلار</option>
+              <option value="categories">كىتاب تۈرلىرى</option>
+              <option value="volume-groups">قىسىملىق كىتابلار</option>
+              <option value="submissions">تەستىق ساقلاۋاتقان كىتابلار</option>
+              <option value="reading">ھەقسىز ئوقۇش</option>
+              <option value="reviews">كىتاب ئىنكاسلىرى</option>
+              <option value="feedback">پىكىرلەر</option>
+              <option value="overview">ئومۇمىي كۆرۈنۈش</option>
+              <option value="storefront">تور بەت مەزمۇنى</option>
+              <option value="import-covers">ئىمپورت ۋە مۇقاۋا</option>
+              <option value="insights">ستاتىستىكا</option>
+              <option value="customers">ئەزالار</option>
+              <option value="orders">زاكازلار</option>
+              <option value="system">سىستېما</option>
+            </select>
+          </div>
+      <div id="bookCategoryManager" data-admin-section-panel="categories" hidden>
+        <section class="admin-card">
+          <div class="book-category-heading">
+            <h2>كىتاب تۈرلىرى</h2>
+            <div class="book-category-actions">
+              <button class="admin-secondary" id="bookCategoryReveal" type="button" aria-pressed="false" aria-controls="bookCategoryList">يوشۇرۇن ۋە ئېلىۋېتىلگەنلەرنى كۆرسەت</button>
+              <button class="admin-primary" id="bookCategoryAdd" type="button">تۈر قوشۇش</button>
+            </div>
+          </div>
+          <p class="admin-help">نام ئۆزگەرسە كىتاب ۋە ئۇلىنىش ساقلىنىدۇ. يوشۇرۇلغان تۈردىكى كىتابلار ئۆچمەيدۇ. تاللانغان چوڭ گۇرۇپپا تور بەتتىكى تۈر تىزىمىدا كۆرۈنىدۇ.</p>
+          <div id="bookCategoryStatus" class="admin-status" role="status" hidden></div>
+          <form id="bookCategoryCreate" class="book-category-form" hidden>
+            <label>تۈر نامى<input id="bookCategoryLabel" maxlength="80" autocomplete="off"></label>
+            <label>چوڭ گۇرۇپپا<select id="bookCategoryGroup"></select></label>
+            <label>قىسقىچە، ئىختىيارىي<textarea id="bookCategorySummary" maxlength="240" rows="2"></textarea></label>
+            <div class="book-category-actions">
+              <button class="admin-primary" type="submit">ساقلاش</button>
+              <button class="admin-secondary" id="bookCategoryCreateCancel" type="button">بىكار قىلىش</button>
+            </div>
+          </form>
+          <div id="bookCategoryList" class="book-category-list" aria-live="polite"></div>
+          <div id="bookCategoryMovePark" hidden>
+        <section class="admin-card" id="bookCategoryMovePanel" hidden>
+          <h2>كىتابلارنىڭ تۈرىنى ئۆزگەرتىش</h2>
+          <p class="admin-help">كىتابلارنى تاللاڭ، نىشان تۈرنى ئۆزىڭىز تاللاڭ، ئاندىن تەسىرگە ئۇچرايدىغان كىتاب ۋە يۈرۈشلۈكنى تەكشۈرۈپ جەزملەڭ. يۈرۈشلۈكنىڭ قالغان قىسىملىرىمۇ بىللە يۆتكىلىدۇ.</p>
+          <label>مەنبە تۈر<select id="bookCategoryMoveSource"></select></label>
+          <div id="bookCategoryUniversal" class="book-category-books"></div>
+          <label>نىشان تۈر<select id="bookCategoryMoveDestination"></select></label>
+          <div class="book-category-move-actions">
+            <button class="admin-secondary" id="bookCategoryPreviewMove" type="button">تەسىرگە ئۇچرايدىغانلىرىنى كۆرۈش</button>
+            <button class="admin-primary" id="bookCategoryConfirmMove" type="button" disabled>جەزملەپ يۆتكەش</button>
+            <button class="admin-secondary" id="bookCategoryMoveClose" type="button">يېپىش</button>
+          </div>
+          <div id="bookCategoryMovePreview" class="admin-help" hidden></div>
+        </section>
+          </div>
+        </section>
+      </div>
+      <div id="overviewSection" data-admin-section-panel="overview" hidden>
+      <div id="adminStatus" class="admin-status ok">باشقۇرغۇچى ھالىتى تەييار.</div>
+
+      <section class="admin-stats">
+        <div class="admin-stat"><strong id="statAll">0</strong><span>سانداندىكى كىتاب</span></div>
+        <div class="admin-stat"><strong id="statActive">0</strong><span>كۆرۈنىدىغان كىتاب</span></div>
+        <div class="admin-stat"><strong id="statRecommended">0</strong><span>تەۋسىيە قىلىنغان</span></div>
+        <div class="admin-stat" data-book-col="stock"><strong id="statStock">0</strong><span>جەمئىي ئامبار سانى</span></div>
+        <div class="admin-stat admin-stat-member"><strong id="statMembers">0</strong><span>تىزىملاتقان خېرىدار</span></div>
+        <div class="admin-stat admin-stat-member"><strong id="statVisits">0</strong><span>جەمئىي زىيارەت</span></div>
+        <div class="admin-stat admin-stat-order"><strong id="statOrders">0</strong><span>زاكاز سانى</span></div>
+        <div class="admin-stat admin-stat-order"><strong id="statRevenue">0 ₺</strong><span>زاكاز ئومۇمىي سوممىسى</span></div>
+      </section>
+      </div>
+
+      <div data-admin-section-panel="system" hidden>
+      <section class="admin-card admin-maint-card is-inactive" id="maintenanceCard">
+        <h2>تور بەت ئاسراش ھالىتى</h2>
+        <p class="admin-help">ئاسراش ئوچۇق بولسا ئادەتتىكى زىيارەتچى ۋە ئەزالار كاتالوگنى كۆرەلمەيدۇ. پەقەت ھەقىقىي باشقۇرغۇچى ھېساباتى تور بەتنى نورمال كۆرەلەيدۇ. بۇ تەڭشەك سانداندا ساقلىنىدۇ؛ قايتا ئېلان قىلىش ھاجەتسىز.</p>
+        <div id="maintenanceStatus" class="admin-status">ئاسراش ھالىتى تەكشۈرۈلىۋاتىدۇ...</div>
+        <button class="admin-primary" id="maintenanceToggleBtn" type="button" disabled>ئاسراشنى باشلاش</button>
+      </section>
+      <section class="admin-card" id="mfaCard">
+        <h2>2 باسقۇچلۇق قوغداش</h2>
+        <p class="admin-help">دەلىللىگۈچ ئەپ بىلەن قوشۇمچە قوغداش. تەڭشەلگەن ھېسابات كىرىشتە 6 خانىلىق كود تەلەپ قىلىدۇ. تەڭشەلمىگەن باشقۇرغۇچى ھازىرچە قۇلۇپلانمايدۇ. پارول ئەسلىگە كەلتۈرۈش ۋە Google كىرىش ئۆزگەرمەيدۇ.</p>
+        <div id="mfaStatus" class="admin-status">تەڭشەلمىگەن — دەلىللىگۈچ ئەپ تېخى ئۇلانمىغان. باشقۇرغۇچى نورمال ئىشلەيدۇ.</div>
+        <div class="admin-toolbar-group">
+          <button class="admin-primary" id="mfaSetupBtn" type="button">دەلىللىگۈچ ئەپ تەڭشەش</button>
+          <button class="admin-secondary" id="mfaCleanupBtn" type="button" hidden>قالدۇق تەڭشەكنى تازىلاش</button>
+          <button class="admin-danger" id="mfaRemoveBtn" type="button" hidden>دەلىللىگۈچ ئەپنى ئېلىش</button>
+        </div>
+        <div id="mfaRemoveConfirm" class="admin-mfa-confirm" hidden>
+          <p class="admin-help">راستىنلا ئۆچۈرەمسىز؟ ھازىرچە ئىككى باسقۇچلۇق دەلىللەش مەجبۇرىي ئەمەس؛ ئۆچۈرسىڭىزمۇ باشقۇرۇش بېتىگە كىرەلەيسىز.</p>
+          <div class="admin-toolbar-group">
+            <button class="admin-danger" id="mfaRemoveConfirmBtn" type="button">جەزملەش</button>
+            <button class="admin-secondary" id="mfaRemoveCancelBtn" type="button">بىكار قىلىش</button>
+          </div>
+        </div>
+        <div id="mfaEnrollPanel" class="admin-mfa-enroll" hidden>
+          <img id="mfaQr" alt="دەلىللىگۈچ ئەپ QR" width="180" height="180" hidden>
+          <div class="admin-mfa-enroll-fields">
+            <p class="admin-help">ئەپتە قولدا كىرگۈزۈش كودى پەقەت بۇ ئېكراندا. ساقلانمايدۇ.</p>
+            <code id="mfaSecret" dir="ltr"></code>
+            <label class="admin-wide"><span>6 خانىلىق كود</span><input id="mfaOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>
+            <div class="admin-toolbar-group">
+              <button class="admin-primary" id="mfaVerifyBtn" type="button">كودنى جەزملەش</button>
+              <button class="admin-secondary" id="mfaEnrollCancelBtn" type="button">بىكار قىلىش</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="admin-card" id="bookStaffCard">
+        <h2>كىتاب قوشۇش خادىملىرى</h2>
+        <p class="admin-help">خادىم ئاۋۋال شۇ ئېلخەت بىلەن نورمال تىزىملاتقان بولۇشى كېرەك. بۇ يەرگە قوشۇش پەقەت چەكلىك «كىتاب قوشۇش خادىمى» ھوقۇقى بېرىدۇ؛ تولۇق باشقۇرغۇچى قىلمايدۇ.</p>
+        <form id="bookStaffAddForm" class="admin-form">
+          <label class="admin-wide"><span>ئېلخەت</span><input id="bookStaffEmail" type="email" dir="ltr" autocomplete="off" inputmode="email" placeholder="staff@example.com"></label>
+          <div class="admin-wide"><button class="admin-primary" id="bookStaffAddBtn" type="submit">قوشۇش</button></div>
+        </form>
+        <div id="bookStaffStatus" class="admin-status">كىتاب قوشۇش خادىملىرى يۈكلىنىدۇ.</div>
+        <div id="bookStaffList" class="admin-staff-list"></div>
+      </section>
+      </div>
+
+      <div data-admin-section-panel="storefront" hidden>
+      <section class="admin-card" id="announcementCard">
+        <h2>ئېلان بالدىقى</h2>
+        <p class="admin-help">بۇ يەردىكى ئېلانلار تور بەتنىڭ چوققىسىدىكى قوڭۇر ئۈستۈنكى بالداقنىڭ ئاستىدا كۆرۈنىدۇ. پەقەت قوزغىتىلغان ۋە ۋاقتى كەلگەن ئېلانلار ئايلىنىدۇ. بوش قالسا بالداق كۆرۈنمەيدۇ.</p>
+        <div id="announcementStatus" class="admin-status">ئېلانلار تەكشۈرۈلىۋاتىدۇ...</div>
+        <form id="announcementSettingsForm" class="admin-form admin-announce-settings">
+          <label>
+            <span>ئايلىنىش ئارىلىقى (سېكۇنت، 2–60)</span>
+            <input id="announceInterval" type="number" min="2" max="60" step="1" value="5" dir="ltr">
+          </label>
+          <div class="admin-wide">
+            <button class="admin-secondary" id="announceIntervalSave" type="submit">ئارىلىقنى ساقلاش</button>
+          </div>
+        </form>
+        <form id="announcementForm" class="admin-form admin-announce-form">
+          <input type="hidden" id="announceEditId">
+          <label class="admin-wide">
+            <span>ئېلان تېكىستى</span>
+            <textarea id="announceMessage" rows="2" maxlength="280" required placeholder="قىسقا ئۇچۇر يېزىڭ"></textarea>
+          </label>
+          <label class="admin-check">
+            <input id="announceEnabled" type="checkbox" checked>
+            <span>قوزغىتىلغان</span>
+          </label>
+          <label>
+            <span>تەرتىپ نومۇرى</span>
+            <input id="announceSort" type="number" step="1" value="0" dir="ltr">
+          </label>
+          <label>
+            <span>باشلىنىش ۋاقتى (ئىختىيارىي)</span>
+            <input id="announceStart" type="datetime-local">
+          </label>
+          <label>
+            <span>ئاخىرلىشىش ۋاقتى (ئىختىيارىي)</span>
+            <input id="announceEnd" type="datetime-local">
+          </label>
+          <div class="admin-wide admin-toolbar-group">
+            <button class="admin-primary" id="announceSaveBtn" type="submit">ئېلاننى ساقلاش</button>
+            <button class="admin-secondary" id="announceResetBtn" type="button">يېڭى ئېلان</button>
+          </div>
+        </form>
+        <div id="announcementList" class="admin-announce-list"></div>
+      </section>
+
+      <section class="admin-card" id="heroAdminCard">
+        <h2>باش بەت رەسىملىرىنى باشقۇرۇش</h2>
+        <div id="heroAdminStatus" class="admin-status">باش بەت رەسىملىرى تەڭشىكى تەكشۈرۈلىۋاتىدۇ...</div>
+        <form id="heroForm" class="admin-form admin-hero-form">
+          <div class="admin-hero-slots admin-wide">
+            <p class="admin-hero-group-label">باش بەت رەسىملىرى</p>
+            <div class="admin-hero-slot" data-hero-slot="1">
+              <p class="admin-hero-slot-title">رەسىم 1</p>
+              <div class="admin-hero-slot-row">
+                <img id="heroSlot1Img" alt="" hidden>
+                <div class="admin-hero-slot-actions">
+                  <label class="admin-secondary admin-hero-file-label">رەسىم تاللاش<input id="heroSlot1File" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                  <button class="admin-secondary" id="heroSlot1Restore" type="button">ئەسلى رەسىمگە قايتۇرۇش</button>
+                  <span id="heroSlot1Pending" class="admin-hero-pending" hidden>ئۆزگەرتىش ساقلانمىدى</span>
+                </div>
+              </div>
+            </div>
+            <div class="admin-hero-slot" data-hero-slot="2">
+              <p class="admin-hero-slot-title">رەسىم 2</p>
+              <div class="admin-hero-slot-row">
+                <img id="heroSlot2Img" alt="" hidden>
+                <div class="admin-hero-slot-actions">
+                  <label class="admin-secondary admin-hero-file-label">رەسىم تاللاش<input id="heroSlot2File" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                  <button class="admin-secondary" id="heroSlot2Restore" type="button">ئەسلى رەسىمگە قايتۇرۇش</button>
+                  <span id="heroSlot2Pending" class="admin-hero-pending" hidden>ئۆزگەرتىش ساقلانمىدى</span>
+                </div>
+              </div>
+            </div>
+            <div class="admin-hero-slot" data-hero-slot="3">
+              <p class="admin-hero-slot-title">رەسىم 3</p>
+              <div class="admin-hero-slot-row">
+                <img id="heroSlot3Img" alt="" hidden>
+                <div class="admin-hero-slot-actions">
+                  <label class="admin-secondary admin-hero-file-label">رەسىم تاللاش<input id="heroSlot3File" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                  <button class="admin-secondary" id="heroSlot3Restore" type="button">ئەسلى رەسىمگە قايتۇرۇش</button>
+                  <span id="heroSlot3Pending" class="admin-hero-pending" hidden>ئۆزگەرتىش ساقلانمىدى</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <label class="admin-wide">
+            <span>2013-يىلدىن بۇيان</span>
+            <input id="heroTrustLine" type="text" maxlength="80" value="2013-يىلدىن بۇيان">
+          </label>
+          <label class="admin-wide">
+            <span>باش بەت چۈشەندۈرۈشى</span>
+            <textarea id="heroBody" rows="4" maxlength="500">قۇتادغۇبىلىك كىتابخانىسى — قەدىمكى تۈرك ئەدەبىياتىدىن زامانىۋى ئىلىم-پەنگىچە بولغان تۈرلۈك كىتابلارنى بىر يەرگە جەم قىلىپ، خەلقىمىزنىڭ بىلىم ۋە مەنىۋى ئېھتىياجىغا خىزمەت قىلىدىغان كىتابخانا.</textarea>
+          </label>
+          <label>
+            <span>رەسىم ئالمىشىش ۋاقتى</span>
+            <select id="heroRotation">
+              <option value="5">5 سېكۇنت</option>
+              <option value="7" selected>7 سېكۇنت</option>
+              <option value="10">10 سېكۇنت</option>
+              <option value="15">15 سېكۇنت</option>
+            </select>
+          </label>
+          <div class="admin-wide">
+            <button class="admin-primary" id="heroSave" type="submit">باش بەت رەسىملىرىنى ساقلاش</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-card" id="shopHoursCard">
+        <h2>دۇكان ئىش ۋاقتى</h2>
+        <div id="shopHoursStatus" class="admin-status" hidden></div>
+        <form id="shopHoursForm" class="admin-form admin-shop-hours-form">
+          <fieldset class="admin-shop-hours-block">
+            <legend>دۈشەنبە–شەنبە</legend>
+            <label>
+              <span>ئېچىلىش ۋاقتى</span>
+              <input id="shopHoursWeekdayOpen" type="time" required step="60" dir="ltr" value="08:30">
+            </label>
+            <label>
+              <span>تاقىلىش ۋاقتى</span>
+              <input id="shopHoursWeekdayClose" type="time" required step="60" dir="ltr" value="20:00">
+            </label>
+          </fieldset>
+          <fieldset class="admin-shop-hours-block">
+            <legend>يەكشەنبە</legend>
+            <label>
+              <span>ئېچىلىش ۋاقتى</span>
+              <input id="shopHoursSundayOpen" type="time" required step="60" dir="ltr" value="10:30">
+            </label>
+            <label>
+              <span>تاقىلىش ۋاقتى</span>
+              <input id="shopHoursSundayClose" type="time" required step="60" dir="ltr" value="18:00">
+            </label>
+          </fieldset>
+          <div class="admin-wide">
+            <button class="admin-primary" id="shopHoursSaveBtn" type="submit">ئۆزگەرتىشلەرنى ساقلاش</button>
+          </div>
+        </form>
+      </section>
+      </div>
+
+      <section class="admin-card" id="booksCard" data-admin-section-panel="books">
+        <div class="admin-toolbar">
+          <div class="admin-toolbar-group">
+            <button class="admin-primary" id="newBookBtn" type="button">يېڭى كىتاب قوشۇش</button>
+            <button class="admin-secondary" id="importCsvBtn" type="button">CSV / Excel كىرگۈزۈش</button>
+            <a class="admin-secondary" id="downloadImportTemplate" href="admin-import-template.csv" download>⬇ئۆرنەك CSV</a>
+          </div>
+        </div>
+        <div class="admin-filter-row">
+          <input id="adminSearch" class="admin-search" type="text" inputmode="search" dir="rtl" lang="ug" placeholder="ئاپتور، تەرجىمە قىلغۇچى، نەشرىيات ياكى كىتاب نامى" autocomplete="off">
+          <select id="adminFilterSource" aria-label="تۈر سۈزگۈچى"><option value="">بارلىق تۈرلەر</option></select>
+          <select id="adminFilterActive" aria-label="كۆرۈنۈش"><option value="">بارلىق ھالەت</option><option value="yes">كۆرۈنىدۇ</option><option value="no">يوشۇرۇلغان</option></select>
+          <select id="adminFilterRecommended" aria-label="تەۋسىيە"><option value="">تەۋسىيە: ھەممىسى</option><option value="yes">تەۋسىيەلىك</option><option value="no">تەۋسىيەسىز</option></select>
+          <select id="adminFilterNew" aria-label="يېڭى"><option value="">يېڭى: ھەممىسى</option><option value="yes">يېڭى بەلگىسى بار</option><option value="no">يېڭى بەلگىسى يوق</option></select>
+          <select id="adminFilterQuality" aria-label="مەزمۇن سۈپىتى">
+            <option value="">مەزمۇن سۈپىتى: ھەممىسى</option>
+            <option value="missing_author">ئاپتور يوق / ئورۇنباسار</option>
+            <option value="placeholder_cover">ئورۇنباسار مۇقاۋا</option>
+            <option value="missing_description">چۈشەندۈرۈش يوق</option>
+            <option value="missing_isbn">ISBN يوق</option>
+            <option value="complete">تولۇق كىتابلار</option>
+          </select>
+          <select id="adminSort" aria-label="تەرتىپ">
+            <option value="created_at.desc">يېڭى قوشۇلغان</option>
+            <option value="created_at.asc">كونا قوشۇلغان</option>
+            <option value="title.asc">كىتاب نامى</option>
+            <option value="author.asc">ئاپتور</option>
+            <option value="sales_count.desc">سېتىلىش سانى</option>
+            <option value="price.asc">باھا (ئەرزان)</option>
+            <option value="price.desc">باھا (قىممەت)</option>
+          </select>
+        </div>
+        <div class="admin-status-filters" role="group" aria-label="تەۋسىيە ۋە يېڭى كەلگەن تېز سۈزگۈچ">
+          <button type="button" class="admin-status-chip is-active" data-status-filter="all" aria-pressed="true">ھەممىسى</button>
+          <button type="button" class="admin-status-chip" data-status-filter="recommended" aria-pressed="false">تەۋسىيەلىك</button>
+          <button type="button" class="admin-status-chip" data-status-filter="new" aria-pressed="false">يېڭى كەلگەن</button>
+          <button type="button" class="admin-status-chip" data-status-filter="unmarked" aria-pressed="false">بەلگىلەنمىگەن</button>
+        </div>
+        <div class="admin-problem-filters" id="adminProblemFilters" role="group" aria-label="دىققەت تەلەپ / كەمچىل مەلۇمات">
+          <span class="admin-problem-label">دىققەت تەلەپ</span>
+          <button type="button" class="admin-status-chip is-active" data-problem-filter="" aria-pressed="true">ھەممىسى</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_title" aria-pressed="false">نام يوق</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_author" aria-pressed="false">ئاپتور يوق</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_category" aria-pressed="false">تۈر يوق</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_price" aria-pressed="false">باھا يوق / ئىناۋەتسىز</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_cover" aria-pressed="false">مۇقاۋا يوق</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="inactive" aria-pressed="false">يوشۇرۇلغان</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_stock" data-book-col="stock" aria-pressed="false">ئامبار سانى تەڭشەلمىگەن</button>
+          <button type="button" class="admin-status-chip" data-problem-filter="missing_stock_status" data-book-col="stock_status" hidden aria-pressed="false">ئامبار ھالىتى يوق</button>
+        </div>
+        <p id="adminCatalogNote" class="admin-help admin-schema-note" hidden></p>
+        <p id="adminUnconfiguredStock" class="admin-help" data-book-col="stock" hidden></p>
+        <div id="adminBulkBar" class="admin-bulk-bar">
+          <span id="adminSelectedCount">تاللانغان: 0 (پەقەت نۆۋەتتىكى بەت / يۈكلەنگەن نەتىجە)</span>
+          <div class="admin-toolbar-group">
+            <button type="button" class="admin-secondary" id="selectPageBtn">نۆۋەتتىكى بەتنى تاللاش</button>
+            <button type="button" class="admin-secondary" id="clearSelectionBtn">تاللاشنى تازىلاش</button>
+            <button type="button" class="admin-secondary" id="bulkPriceOpenBtn">توپ باھا ئۆزگەرتىش</button>
+            <button type="button" class="admin-secondary" id="bulkResetOpenBtn">ئەسلى باھاغا قايتۇرۇش</button>
+          </div>
+          <div class="admin-toolbar-group admin-bulk-actions">
+            <select id="bulkAction" aria-label="توپلام مەشغۇلات">
+              <option value="">توپلام مەشغۇلات تاللاڭ</option>
+              <option value="category">تۈرنى ئۆزگەرتىش</option>
+              <option value="stock_status" data-book-col="stock_status">ئامبار ھالىتى</option>
+              <option value="stock" data-book-col="stock">ئامبار سانى</option>
+              <option value="publisher" data-book-col="publisher">نەشرىيات</option>
+              <option value="recommended_on">تەۋسىيە قىلىش</option>
+              <option value="recommended_off">تەۋسىيەنى ئېلىش</option>
+              <option value="new_on">يېڭى بەلگىسى قويۇش</option>
+              <option value="new_off">يېڭى بەلگىسىنى ئېلىش</option>
+              <option value="activate">كۆرسىتىش</option>
+              <option value="deactivate">يوشۇرۇش</option>
+            </select>
+            <select id="bulkValueSelect" hidden></select>
+            <input id="bulkValueInput" hidden>
+            <button type="button" class="admin-primary" id="bulkApplyBtn">ئىجرا قىلىش</button>
+          </div>
+          <p id="adminBulkResult" class="admin-help admin-bulk-result" role="status" aria-live="polite" hidden></p>
+        </div>
+        <div id="adminBookList" class="admin-book-list"></div>
+        <div id="adminPager" class="admin-pager"></div>
+      </section>
+
+      <section class="admin-card" id="volumeGroupsCard" data-admin-section-panel="volume-groups" hidden>
+        <div class="admin-toolbar">
+          <div>
+            <span class="admin-section-kicker">قىسىملىق كىتابلار</span>
+            <h2 class="admin-section-title">كىتابنىڭ قىسىملىرىنى بىر يەرگە جەملەڭ</h2>
+            <p class="admin-help">بۇرۇن قوشقان كىتابلىرىڭىزنى تاللاپ، قىسىم تەرتىپى بويىچە تىزىڭ. ھەر بىر قىسمىنىڭ مۇقاۋىسى، باھاسى ۋە ئامبار سانى ساقلىنىدۇ.</p>
+          </div>
+          <div class="admin-toolbar-group">
+            <button class="admin-primary" id="newVolumeGroupBtn" type="button">يېڭى يۈرۈشلۈك</button>
+            <button class="admin-secondary" id="reloadVolumeGroupsBtn" type="button">↻ يېڭىلاش</button>
+          </div>
+        </div>
+        <div id="volumeGroupStatus" class="admin-status" role="status">قىسىملىق كىتابلار يۈكلىنىۋاتىدۇ…</div>
+        <div id="volumeGroupSlugRecovery" hidden></div>
+        <div class="volume-entry-switch admin-toolbar-group">
+          <button class="admin-primary" id="showVolumeSeriesBtn" type="button">قىسىملىق كىتاب قوشۇش</button>
+          <button class="admin-secondary" id="showVolumeLinkBtn" type="button">بۇرۇن قوشقان كىتابلارنى باغلاش</button>
+        </div>
+        <div class="volume-admin-layout">
+          <aside id="volumeGroupList" class="volume-group-list" aria-label="قىسىملىق كىتابلار">
+            <button type="button" id="volumeGroupListToggle" class="volume-group-list-toggle" aria-expanded="false" aria-controls="volumeGroupListPanel">يۈرۈشلۈكلەر تىزىملىكى</button>
+            <div id="volumeGroupListPanel" class="volume-group-list-panel" hidden></div>
+          </aside>
+          <div class="volume-admin-editor">
+          <form id="volumeSeriesForm" class="admin-form volume-series-form" hidden novalidate>
+            <input id="volumeSeriesRequestId" type="hidden">
+            <input id="volumeSeriesSource" type="hidden">
+            <div class="volume-series-shared" data-series-accordion-section="shared">
+            <h2 class="admin-section-title volume-series-heading">
+              <button type="button" class="volume-series-accordion-toggle" data-series-accordion aria-expanded="true" aria-controls="volumeSeriesSharedPanel">
+                <span class="volume-series-accordion-label">قىسىملىق كىتاب قوشۇش</span>
+                <span class="volume-series-accordion-summary" data-series-shared-title></span>
+                <span class="volume-series-badge" data-series-shared-badge data-state="incomplete">تولۇق ئەمەس</span>
+              </button>
+            </h2>
+            <div id="volumeSeriesSharedPanel" data-series-accordion-panel>
+            <p class="admin-help volume-series-note">ساقلاش خېرىدارغا چىقارمايدۇ. تور بەتكە چىقىرىش ئايرىم.</p>
+            <label class="admin-wide"><span>كىتاب نامى</span><input id="volumeSeriesTitle" type="text" maxlength="500" required placeholder="مەسىلەن: ئويغانغان زېمىن"></label>
+            <label><span>ئاپتور</span><input id="volumeSeriesAuthor" type="text" maxlength="500"></label>
+            <div id="volumeSeriesAuthorExtras" class="book-credit-extras admin-wide"></div>
+            <button type="button" class="admin-secondary book-credit-add" id="volumeSeriesAuthorAdd">ئاپتور قوشۇش</button>
+            <label><span>تەرجىمە قىلغۇچى</span><input id="volumeSeriesTranslator" type="text" maxlength="500"></label>
+            <div id="volumeSeriesTranslatorExtras" class="book-credit-extras admin-wide"></div>
+            <button type="button" class="admin-secondary book-credit-add" id="volumeSeriesTranslatorAdd">تەرجىمان قوشۇش</button>
+            <label><span>نەشرىيات</span><input id="volumeSeriesPublisher" type="text" maxlength="500" autocomplete="off"></label>
+            <label><span>كىتاب تۈرى</span><input id="volumeSeriesCategory" type="text" maxlength="200" placeholder="تىزىمدىن تاللاڭ"></label>
+            <label><span>نەشر يىلى</span><input id="volumeSeriesYear" type="number" min="1000" max="2100" step="1" inputmode="numeric" dir="ltr"></label>
+            <label><span>بەت سانى</span><input id="volumeSeriesPages" type="number" min="1" step="1" inputmode="numeric" dir="ltr"></label>
+            <label><span>مۇقاۋا تۈرى</span><select id="volumeSeriesCoverType"><option value="">تاللانمىغان</option><option value="hardcover">قاتتىق مۇقاۋىلىق</option><option value="paperback">يۇمشاق مۇقاۋىلىق</option><option value="other">باشقا</option></select></label>
+            <label><span>كىتاب ئۆلچىمى</span><select id="volumeSeriesSize"><option value="">تاللانمىغان</option><option value="A4">A4</option><option value="A5">A5</option><option value="B5">B5</option><option value="other">باشقا</option></select></label>
+            <label class="admin-wide"><span>كىتاب ھەققىدە</span><textarea id="volumeSeriesDescription" rows="4" maxlength="10000"></textarea></label>
+            </div>
+            </div>
+            <div class="volume-series-parts-head">
+              <h3 id="volumeSeriesPartsHeading">قىسىملار</h3>
+              <span id="volumeSeriesPartCount" aria-live="polite">2 / 100</span>
+              <button class="admin-primary volume-series-add" id="volumeSeriesAddPart" type="button">＋ قىسىم قوشۇش</button>
+            </div>
+            <p id="volumeSeriesRemoveLimit" class="admin-help volume-series-remove-note">ھەر قۇردىكى «× بۇ قىسىمنى ئېلىۋېتىش» ئارتۇق قىسىمنى ئېلىۋېتىدۇ. ئاز دېگەندە ئىككى قىسىم قېلىدۇ.</p>
+            <div id="volumeSeriesParts" class="volume-series-parts" aria-labelledby="volumeSeriesPartsHeading"></div>
+            <div class="volume-series-submit">
+              <button class="admin-primary" type="submit">يۈرۈشلۈكنى ساقلاش</button>
+            </div>
+            <div id="volumeSeriesStatus" class="admin-status" role="status"></div>
+          </form>
+          <form id="volumeGroupForm" class="admin-form volume-group-form">
+            <input id="volumeGroupId" type="hidden">
+            <input id="volumeGroupRevision" type="hidden">
+            <input id="volumeGroupSlug" type="hidden">
+            <input id="volumeGroupRepresentative" type="hidden">
+            <input id="volumeGroupSource" type="hidden">
+            <p id="volumeGroupMode" class="volume-group-mode admin-wide" data-mode="draft" role="status">يېڭى يۈرۈشلۈك</p>
+            <label class="admin-wide"><span>كىتاب نامى</span><input id="volumeGroupTitle" type="text" maxlength="500" required placeholder="مەسىلەن: ئويغانغان زېمىن"></label>
+            <label><span>ئاپتور</span><input id="volumeGroupAuthor" type="text" maxlength="500"></label>
+            <label><span>كىتاب تۈرى</span><input id="volumeGroupCategory" type="text" maxlength="200" placeholder="ھەرپ يېزىپ تىزىمدىن تاللاڭ"></label>
+            <label class="admin-wide"><span>كىتاب ھەققىدە</span><textarea id="volumeGroupDescription" rows="4" maxlength="10000"></textarea></label>
+            <label class="admin-check admin-wide"><input id="volumeGroupActive" type="checkbox" checked><span>بۇ يۈرۈشلۈكنى ئىشلىتىش</span></label>
+
+            <div class="admin-wide volume-admin-lookup-box">
+              <h3>بۇرۇن قوشقان كىتابتىن قىسىم قوشۇش</h3>
+              <div class="admin-toolbar-group">
+                <input id="volumeGroupBookLookup" class="admin-search" type="search" placeholder="كىتاب نامى، ئاپتور، نومۇر ياكى ISBN" aria-label="كىتاب نامى، ئاپتور، نومۇر ياكى ISBN" autocomplete="off">
+                <button class="admin-secondary" id="volumeGroupLookupBtn" type="button">كىتابنى تېپىش</button>
+              </div>
+              <div id="volumeGroupLookupPreview" role="region" aria-live="polite" aria-relevant="additions text"></div>
+            </div>
+
+            <div class="admin-wide">
+              <h3>قىسىملارنىڭ تەرتىپى</h3>
+              <p id="volumeGroupMemberNote" class="admin-help volume-member-note">كىتاب تىزىمدا قالىدۇ. «يۈرۈشلۈكتىن ئايرىش» پەقەت بۇ ئېكراندا. ئۆزگەرتىش «يۈرۈشلۈكنى ساقلاش» بېسىلغاندىن كېيىن ئاندىن يېزىلىدۇ.</p>
+              <div id="volumeGroupMembers" class="volume-admin-members"></div>
+            </div>
+
+            <div class="admin-wide volume-admin-publish-row">
+              <span>ھالىتى: <strong id="volumeGroupVisibility">تېخى چىقىرىلمىغان</strong></span>
+              <button class="admin-secondary" id="volumeGroupPublishBtn" type="button" disabled>تور بەتكە تەييارلاش</button>
+              <button class="admin-secondary" id="volumeGroupAbandon" type="button" hidden>ساقلىمىغان ئۆزگەرتىشنى تاشلاش</button>
+              <button class="admin-primary" type="submit">يۈرۈشلۈكنى ساقلاش</button>
+            </div>
+          </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-card" id="submissionsCard" data-admin-section-panel="submissions" hidden>
+        <h2>تەستىق ساقلاۋاتقان كىتابلار</h2>
+        <p class="admin-help">پەقەت كىتاب قوشۇش خادىمى يوللىغان ۋە تېخى تەستىقلانمىغان كىتابلار. خاتا يەرلىرىنى تەھرىرلەپ ساقلىغاندىن كېيىن كىتاب يەنىلا تەستىق كۈتۈش ھالىتىدە تۇرىدۇ. تەستىقلاش ياكى رەت قىلىش ئايرىم مەشغۇلات.</p>
+        <input id="pendingSubmissionSearch" class="admin-search" type="search" placeholder="نام، ئاپتور ياكى ISBN..." autocomplete="off" aria-label="تەستىق كۈتۈۋاتقان كىتاب ئىزدەش">
+        <p id="pendingSubmissionCount" class="admin-help" role="status">تەستىق ساقلاۋاتقان: 0</p>
+        <div id="pendingSubmissionStatus" class="admin-status">تەستىق كۈتۈۋاتقان كىتابلار يۈكلىنىدۇ.</div>
+        <div id="pendingSubmissionList" class="admin-submission-list"></div>
+        <div id="pendingSubmissionPager" class="admin-pager" hidden></div>
+      </section>
+
+      <section class="admin-card" id="readingCard" data-admin-section-panel="reading" hidden>
+        <h2>ھەقسىز ئوقۇش</h2>
+        <div id="readingFlow" class="reading-flow"></div>
+        <div id="readingQueue" class="reading-queue"></div>
+      </section>
+
+      <section class="admin-card" id="bookReviewsCard" data-admin-section-panel="reviews" hidden>
+        <h2>كىتاب ئىنكاسلىرى</h2>
+        <p class="admin-help">كۈتۈۋاتقان ئىنكاس تەستىقلانغاندىن كېيىن كىتاب بېتىدە كۆرۈنىدۇ. رەت قىلىنغان ئىنكاس كۆرۈنمەيدۇ.</p>
+        <label class="admin-review-search-label" for="bookReviewSearch">كىتاب نامى ياكى يازغۇچى ئىسمى</label>
+        <input id="bookReviewSearch" class="admin-review-search" type="search" maxlength="200" autocomplete="off" enterkeyhint="search">
+        <div class="admin-review-filters" role="group" aria-label="ئىنكاس ھالىتى">
+          <button type="button" data-review-status="pending" aria-pressed="true">كۈتۈۋاتقان</button>
+          <button type="button" data-review-status="approved" aria-pressed="false">تەستىقلانغان</button>
+          <button type="button" data-review-status="rejected" aria-pressed="false">رەت قىلىنغان</button>
+        </div>
+        <div id="bookReviewModerationStatus" class="admin-status" role="status"></div>
+        <div id="bookReviewModerationList"></div>
+        <h3 class="admin-help">جاۋابلار</h3>
+        <div id="bookReviewReplyStatus" class="admin-status" role="status"></div>
+        <div id="bookReviewReplyList"></div>
+      </section>
+
+      <section class="admin-card" id="contentReportsCard" data-admin-section-panel="reviews" hidden>
+        <h2>دوكلات قىلىنغان مەزمۇنلار</h2>
+        <p class="admin-help">ئەزالار دوكلات قىلغان ئىنكاس ۋە جاۋابلار. «مەزمۇننى يوشۇرۇش» مەزمۇننى ئاممىغا كۆرسەتمەيدۇ؛ ئىنكاس ۋە ئەزا ھېسابى ئۆچمەيدۇ. بۇ تىزىملىك پەقەت 2-باسقۇچلۇق دەلىللەنگەن باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
+        <div class="admin-review-filters" role="group" aria-label="دوكلات ھالىتى">
+          <button type="button" data-report-status="open" aria-pressed="true">ئوچۇق</button>
+          <button type="button" data-report-status="resolved" aria-pressed="false">بىر تەرەپ قىلىنغان</button>
+        </div>
+        <p id="contentReportsRetention" class="admin-help" role="status"></p>
+        <div id="contentReportsStatus" class="admin-status" role="status"></div>
+        <div id="contentReportsList"></div>
+        <div id="contentReportsPager" class="admin-review-pager" hidden></div>
+        <h3 class="admin-help">يېزىش چەكلىمىسى بار ئاپتورلار</h3>
+        <p class="admin-help">بۇ تىزىملىك دوكلات ئۆچۈرۈلگەندىن كېيىنمۇ ساقلىنىدۇ. چەكلىمە ئېلىۋېتىلگەندە ياكى ھېساب ئۆچۈرۈلگەندە ئاندىن ئۆچىدۇ.</p>
+        <div id="contentRestrictionsStatus" class="admin-status" role="status"></div>
+        <div id="contentRestrictionsList"></div>
+        <div id="contentRestrictionsPager" class="admin-review-pager" hidden></div>
+      </section>
+
+      <section class="admin-card" id="websiteFeedbackCard" data-admin-section-panel="feedback" hidden>
+        <h2>پىكىرلەر</h2>
+        <p class="admin-help">ئەزالار يوللىغان تور بەت پىكرى. بۇ تىزىملىك پەقەت باشقۇرغۇچىغا كۆرۈنىدۇ.</p>
+        <div id="websiteFeedbackStatus" class="admin-status" role="status"></div>
+        <div id="websiteFeedbackList"></div>
+        <button id="websiteFeedbackRetry" class="admin-secondary" type="button" hidden>قايتا سىناش</button>
+        <div id="websiteFeedbackPager" class="admin-review-pager" hidden></div>
+      </section>
+
+      <div data-admin-section-panel="import-covers" hidden>
+      <section class="admin-card" id="coverRepairCard">
+        <h2>مۇقاۋا رېمونت / قايتا باغلاش</h2>
+        <p class="admin-help">توپلام كىرگۈزۈشتە مۇقاۋا يۈكلەنمىگەن كىتابقا پەقەت رەسىم باغلايدۇ. باشقا مەيدانلار (نام، باھا، sales_count قاتارلىق) ئۆزگەرمەيدۇ. پەقەت كىتاب ID ياكى بىر ISBN؛ ئىسىم بىلەن پەرەز قىلىنمايدۇ. جەزملەشتۈرمىگۈچە يېزىلمايدۇ.</p>
+        <div class="admin-form">
+          <label class="admin-wide"><span>كىتاب ID ياكى ISBN</span><input id="coverRepairLookup" dir="ltr" autocomplete="off" placeholder="مەسىلەن 102 ياكى 978..."></label>
+          <label class="admin-wide"><span>يېڭى مۇقاۋا رەسىمى</span><input id="coverRepairFile" type="file" accept="image/*"></label>
+        </div>
+        <div class="admin-toolbar-group" style="margin-top:12px">
+          <button class="admin-secondary" id="coverRepairPreviewBtn" type="button">كىتابنى تەكشۈرۈش</button>
+          <button class="admin-primary" id="coverRepairConfirmBtn" type="button" disabled>مۇقاۋىنى جەزملەش</button>
+        </div>
+        <div id="coverRepairStatus" class="admin-status">ID ياكى ISBN كىرگۈزۈپ تەكشۈرۈڭ.</div>
+        <div id="coverRepairPreview" class="admin-cover-repair-preview" hidden>
+          <img id="coverRepairThumb" alt="" width="86" height="115">
+          <div>
+            <div class="admin-book-title" id="coverRepairTitle"></div>
+            <div class="admin-book-meta" id="coverRepairMeta"></div>
+          </div>
+        </div>
+        <div id="lastImportCoverQueue" class="admin-import-queue" hidden>
+          <h3 class="admin-analytics-sub">ئاخىرقى كىرگۈزۈش — مۇقاۋا يوق نۆۋەت</h3>
+          <p class="admin-help">پەقەت شۇ كىرگۈزۈش. پۈتۈن كاتالوگ ئىزدەلمەيدۇ. رەسىم تاللاپ جەزملەڭ.</p>
+          <div id="lastImportCoverQueueBody"></div>
+        </div>
+      </section>
+      </div>
+
+      <div data-admin-section-panel="insights" hidden>
+      <section class="admin-card" id="analyticsManagement">
+        <div class="admin-toolbar">
+          <div>
+            <span class="admin-section-kicker">Analytics</span>
+            <h2 class="admin-section-title">تور بەت ئىشلىتىش سانلىق مەلۇماتى</h2>
+          </div>
+          <div class="admin-toolbar-group">
+            <select id="analyticsRange" class="admin-search" aria-label="ستاتىستىكا ۋاقىت دائىرىسى">
+              <option value="7">ئاخىرقى 7 كۈن</option>
+              <option value="30" selected>ئاخىرقى 30 كۈن</option>
+              <option value="90">ئاخىرقى 90 كۈن</option>
+            </select>
+            <button class="admin-secondary" id="reloadAnalytics" type="button">↻ يېڭىلاش</button>
+          </div>
+        </div>
+        <p class="admin-help">كىتاب كۆرۈش، سېۋەتكە قوشۇش ۋە WhatsApp چېكىش (مەقسەت، سېتىش ئەمەس) دومىلىما ۋاقىت دائىرىسىدە. ئىزدەش سۆزلىرى ۋە نەتىجىسىز ئىزدەش Europe/Istanbul كۈن چېگرىسىدە، بەت-بەت. زىيارەت قېتىمى 3 سائەت قائىدىسىدە؛ ئىزدەش بۇ قائىدىگە كىرمەيدۇ. شەخسىي خېرىدار ئۇچۇرى ۋە <code>sales_count</code> بۇ يەردە ئۆزگەرمەيدۇ.</p>
+        <p class="admin-help" id="analyticsMeta">Europe/Istanbul · يۈكلىنىۋاتىدۇ...</p>
+        <div class="admin-stats admin-analytics-stats" id="analyticsVisitors">
+          <div class="admin-stat"><strong id="analyticsVisitorsToday">—</strong><span>بۈگۈنكى زىيارەت قېتىمى</span></div>
+          <div class="admin-stat"><strong id="analyticsVisitorsYesterday">—</strong><span>تۈنۈگۈنكى زىيارەت قېتىمى</span></div>
+          <div class="admin-stat"><strong id="analyticsVisitorsPeriod">—</strong><span>تاللانغان دائىرىدىكى زىيارەت قېتىمى</span></div>
+        </div>
+        <div class="admin-analytics-chart" id="analyticsVisitorChart" aria-label="زىيارەت قېتىمى، ئاخىرقى 7 كۈن، Europe/Istanbul"></div>
+        <p class="admin-help" id="analyticsVisitorNote">دەلىللەنگەن زىيارەت قېتىمى تەكشۈرۈشتىن ئۆتكەن تور كۆرگۈچ زىيارىتى. بۇ دەلىللەنگەن ئادەم ياكى ماشىنا خالىغان زىيارەت ئەمەس. بىر كۆرگۈچ كىملىكى 3 سائەتتە بىر قېتىم سانىلىدۇ. يېڭىلاش، ئوخشاش كىملىكلىك قوش بەتكۈچ، قايتا يوللاش ۋە كېچە يېرىمى قوشۇلمايدۇ، بۇ 3 سائەتنىمۇ ئۇزارتمايدۇ. دەل 3 سائەتتىن كېيىن يەنە بىر قېتىم سانىلىدۇ. كۈن چېگرىسى Europe/Istanbul. سەپلىمە يوق ياكى دەلىللەش ئۈزۈلگەن ئارىلىق تولۇق قاپلاش دەپ كۆرۈنمەيدۇ. سانىش باشلانغاندىن بۇرۇن «—». قىسمەن ئارىلىقتا پەقەت خاتىرىلەنگەن قېتىم كۆرۈنىدۇ. نۆل پەقەت تولۇق قاپلانغان بوش ئارىلىق. كونا ئىستاتىستىكا ئايرىم ۋە قايتا ئاتالمايدۇ.</p>
+        <p class="admin-help" id="analyticsLegacyVisits">كونا ئىستاتىستىكا: —</p>
+        <div id="analyticsVisitCountries">
+          <button type="button" class="admin-country-toggle" id="analyticsVisitCountryToggle" aria-expanded="false" aria-controls="analyticsVisitCountryPanel">زىيارەت دۆلەتلىرى</button>
+          <div id="analyticsVisitCountryPanel" class="admin-country-panel" hidden>
+            <p class="admin-help" id="analyticsVisitCountryNote">دەلىللەنگەن زىيارەت خاتىرىسى. ساناش ئارىلىقى: 3 سائەت. VPN دۆلەت نەتىجىسىگە تەسىر قىلىشى مۇمكىن. كونا دۆلەت سانى بۇ جەدۋەلگە قوشۇلمايدۇ.</p>
+            <p class="admin-help" id="analyticsVisitCountryStatus">يۈكلىنىۋاتىدۇ...</p>
+            <label id="analyticsVisitCountryFilter" class="admin-country-filter" hidden>
+              <span>دۆلەت ئىزدەش</span>
+              <input id="analyticsVisitCountrySearch" type="search" autocomplete="off" enterkeyhint="search" placeholder="دۆلەت نامى ياكى كودى" aria-label="دۆلەت نامى ياكى كودى">
+            </label>
+            <div id="analyticsVisitCountryTotals" class="admin-country-list"><div class="admin-empty">يۈكلىنىۋاتىدۇ...</div></div>
+            <div id="analyticsVisitCountryPager" class="admin-country-pager" hidden>
+              <button type="button" id="analyticsVisitCountryPrev">ئالدىنقى</button>
+              <span id="analyticsVisitCountryPage" dir="ltr"></span>
+              <button type="button" id="analyticsVisitCountryNext">كېيىنكى</button>
+            </div>
+            <h3 class="admin-country-latest-title" id="analyticsVisitCountryLatestTitle">ئاخىرقى 20 سانىلىدىغان زىيارەت</h3>
+            <p class="admin-help" id="analyticsVisitCountryLatestNote">بۇ ئاخىرقى 20 قېتىمنىڭ كۆرۈنۈشى. تولۇق زىيارەت خاتىرىسى ئەمەس.</p>
+            <div id="analyticsVisitCountryLatest" class="admin-country-list"><div class="admin-empty">يۈكلىنىۋاتىدۇ...</div></div>
+            <div id="analyticsVisitHistoryPager" class="admin-country-pager" hidden>
+              <button type="button" id="analyticsVisitHistoryPrev">ئالدىنقى</button>
+              <span id="analyticsVisitHistoryPage" dir="ltr"></span>
+              <button type="button" id="analyticsVisitHistoryNext">كېيىنكى</button>
+            </div>
+            <button type="button" class="admin-secondary" id="analyticsVisitCountryRetry" hidden>قايتا سىناش</button>
+          </div>
+        </div>
+        <div class="admin-stats admin-analytics-stats">
+          <div class="admin-stat"><strong id="analyticsBookViews">—</strong><span>كىتاب كۆرۈش</span></div>
+          <div class="admin-stat"><strong id="analyticsCartAdds">—</strong><span>سېۋەتكە قوشۇش</span></div>
+          <div class="admin-stat"><strong id="analyticsWhatsapp">—</strong><span>WhatsApp زاكاز چېكىش</span></div>
+          <div class="admin-stat"><strong id="analyticsZeroSearchesCount">—</strong><span>نەتىجىسىز ئىزدەش</span></div>
+        </div>
+        <p class="admin-help" id="analyticsRawSummaryNote">بۇ تۆت سان خام خاتىرە جەمئىي. تەكشۈرۈشتىن ئۆتكەن كۆرگۈچ سانى ئەمەس. زىيارەت قېتىمى يۇقىرىدا ئايرىم.</p>
+        <p class="admin-help" id="analyticsZeroSearchesNote" hidden></p>
+        <p class="admin-help admin-analytics-sub">بەت زىيارىتى: <strong id="analyticsPageViews">—</strong> — ھەر بەت ئېچىلىشى؛ سېتىش ئەمەس. <span id="analyticsUnknownSearches"></span></p>
+        <div class="admin-analytics-funnel" id="analyticsFunnel" aria-label="ئىشلىتىش يولى">
+          <h3 id="analyticsFunnelTitle">يوسۇن (كۆرۈش → سېۋەت → WhatsApp چېكىش)</h3>
+          <div class="admin-analytics-funnel-steps" id="analyticsFunnelSteps"></div>
+          <p class="admin-help" id="analyticsFunnelNote">WhatsApp چېكىش = زاكاز مەقسىتى. تاماملانغان سېتىش ئەمەس.</p>
+        </div>
+        <div id="analyticsActivity" class="admin-activity">
+          <h3 id="analyticsActivityTitle">ھەرىكەت تىزىملىكى</h3>
+          <p class="admin-help">بىر كاتېگورىيەنى تاللاڭ. سۈكۈتتىكى تەرتىپ ئاخىرقى ماس ھەرىكەت. بۇ كىتابنىڭ نەشر ۋاقتى ئەمەس. ئىزدەش سۆز كۆرسىتىدۇ، ئىزدەلگەن كىتاب دەپ يېزىلمايدۇ. 3 سائەتلىك زىيارەت دەرۋازىسى بۇ ھەرىكەتلەرگە قوللىنىلمايدۇ.</p>
+          <div class="admin-activity-scopes" role="radiogroup" aria-label="خاتىرە دائىرىسى">
+            <button type="button" data-activity-scope="verified" aria-pressed="true">تەكشۈرۈشتىن ئۆتكەن كۆرگۈچلەر</button>
+            <button type="button" data-activity-scope="raw" aria-pressed="false">بارلىق خام خاتىرىلەر</button>
+          </div>
+          <div class="admin-activity-categories" role="tablist" aria-label="ھەرىكەت كاتېگورىيەسى">
+            <button type="button" role="tab" data-activity-category="book_view" aria-selected="true">كۆرۈلگەن كىتابلار</button>
+            <button type="button" role="tab" data-activity-category="add_to_cart" aria-selected="false">سېۋەتكە قوشۇلغان كىتابلار</button>
+            <button type="button" role="tab" data-activity-category="whatsapp_order_click" aria-selected="false">WhatsApp زاكاز چېكىشلىرى</button>
+            <button type="button" role="tab" data-activity-category="search" aria-selected="false">ئىزدەشلەر</button>
+            <button type="button" role="tab" data-activity-category="zero_search" aria-selected="false">نەتىجىسىز ئىزدەشلەر</button>
+          </div>
+          <div class="admin-activity-filters">
+            <label>تەرتىپ
+              <select id="analyticsActivitySort" aria-label="ھەرىكەت تەرتىپى">
+                <option value="latest">ئاخىرقى ھەرىكەت ئالدىدا</option>
+                <option value="oldest">ئەڭ بۇرۇنقى ھەرىكەت ئالدىدا</option>
+                <option value="count_desc">سانى ئەڭ كۆپ</option>
+                <option value="count_asc">سانى ئەڭ ئاز</option>
+              </select>
+            </label>
+            <label>ۋاقىت
+              <select id="analyticsActivityPreset" aria-label="ھەرىكەت ۋاقتى">
+                <option value="today">بۈگۈن</option>
+                <option value="yesterday">تۈنۈگۈن</option>
+                <option value="last_7">ئاخىرقى 7 كۈن</option>
+                <option value="last_30" selected>ئاخىرقى 30 كۈن</option>
+                <option value="custom">ئارىلىق تاللاش</option>
+              </select>
+            </label>
+            <label id="analyticsActivityCustom" hidden>باشلىنىش
+              <input id="analyticsActivityStart" type="date" aria-label="باشلىنىش چېسلاسى">
+            </label>
+            <label id="analyticsActivityCustomEnd" hidden>ئاخىرلىشىش
+              <input id="analyticsActivityEnd" type="date" aria-label="ئاخىرلىشىش چېسلاسى">
+            </label>
+            <label>سۈزگۈچ
+              <input id="analyticsActivityQuery" type="search" autocomplete="off" enterkeyhint="search" placeholder="كىتاب نامى ياكى ئىزدەش سۆزى" aria-label="كىتاب نامى ياكى ئىزدەش سۆزى">
+            </label>
+          </div>
+          <p class="admin-help" id="analyticsActivityStatus">يۈكلىنىۋاتىدۇ...</p>
+          <p class="admin-help" id="analyticsActivityPhraseNote" hidden>بۇ ئىزدەش سۆزى. ئىزدەلگەن كىتاب دەپ قارالمايدۇ.</p>
+          <div id="analyticsActivityResults" class="admin-analytics-list" aria-live="polite"><div class="admin-empty">يۈكلىنىۋاتىدۇ...</div></div>
+          <div id="analyticsActivityPager" class="admin-country-pager" hidden>
+            <button type="button" id="analyticsActivityPrev">ئالدىنقى</button>
+            <span id="analyticsActivityPage" dir="ltr"></span>
+            <button type="button" id="analyticsActivityNext">كېيىنكى</button>
+          </div>
+        </div>
+      </section>
+      </div>
+
+      <div data-admin-section-panel="customers" hidden>
+      <section class="admin-card" id="memberManagement">
+        <div class="admin-toolbar">
+          <div>
+            <span class="admin-section-kicker">ئەزالىق باشقۇرۇش</span>
+            <h2 class="admin-section-title">خېرىدارلار</h2>
+          </div>
+          <div class="admin-toolbar-group">
+            <input id="memberSearch" class="admin-search" type="search" placeholder="ئىسىم، ئېلخەت ياكى تېلېفون ئىزدەڭ..." autocomplete="off">
+            <button class="admin-secondary" id="reloadMembers" type="button">↻ يېڭىلاش</button>
+          </div>
+        </div>
+        <p class="admin-help">تىزىملاتقان ۋاقىت، ئاخىرقى كىرىش، ئاخىرقى زىيارەت، زىيارەت سانى ۋە زاكاز تارىخى بۇ يەردە كۆرۈنىدۇ.</p>
+        <div id="cartShareControls" class="admin-member-share">
+          <p id="cartShareStatus" class="admin-help" role="status"></p>
+          <button type="button" id="cartShareGlobal" aria-pressed="false">بارلىق ئەزالارغا سېۋەت ئۇلانمىسىنى ئېچىش</button>
+          <div id="cartShareSelf"></div>
+        </div>
+        <div class="admin-filter-row" id="adminMemberFilters">
+          <label for="memberStatusFilter">ھېساب</label>
+          <select id="memberStatusFilter" aria-label="ھېساب ھالىتى">
+            <option value="all">بارلىق ئەزالار</option>
+            <option value="active">نورمال</option>
+            <option value="suspended">توختىتىلغان</option>
+          </select>
+          <label for="memberCartFilter">سېۋەت</label>
+          <select id="memberCartFilter" aria-label="ساقلانغان سېۋەت">
+            <option value="all">ھەممىسى</option>
+            <option value="with_items">سېۋىتىدە كىتاب بار</option>
+          </select>
+        </div>
+        <p id="adminMemberNotice" class="admin-help" hidden></p>
+        <div id="adminMemberList" class="admin-member-list"><div class="admin-empty">خېرىدارلار يۈكلىنىۋاتىدۇ...</div></div>
+        <div id="adminMemberPager" class="admin-pager" hidden></div>
+        <div id="memberCartPanel" class="admin-order-detail" hidden role="region" aria-labelledby="memberCartTitle">
+          <div class="admin-modal-head">
+            <h3 id="memberCartTitle" tabindex="-1">سېۋەت</h3>
+            <button id="closeMemberCart" type="button" aria-label="يېپىش"></button>
+          </div>
+          <p id="memberCartIdentity" class="admin-help"></p>
+          <p class="admin-help">بۇ ئەزانىڭ تور بېتىدە ساقلانغان نۆۋەتتىكى سېۋىتى. زاكاز ياكى سېتىۋېلىش ئەمەس.</p>
+          <div id="memberCartBody"></div>
+        </div>
+      </section>
+      </div>
+
+      <div data-admin-section-panel="orders" hidden>
+      <section class="admin-card" id="orderManagement">
+        <div class="admin-toolbar">
+          <div>
+            <span class="admin-section-kicker">زاكاز باشقۇرۇش</span>
+            <h2 class="admin-section-title">زاكازلار</h2>
+          </div>
+          <div class="admin-toolbar-group">
+            <button class="admin-secondary" id="reloadAdminOrders" type="button">↻ يېڭىلاش</button>
+          </div>
+        </div>
+        <p class="admin-help">تەييارلانغان زاكازلارمۇ بۇ يەردە كۆرۈنىدۇ. زاكاز سانى ۋە سومما پەقەت جەزملەنگەن، تەييارلىنىۋاتقان، كارگوغا بېرىلگەن ۋە تاماملانغان زاكازلارنى ھېسابلايدۇ.</p>
+        <div class="admin-filter-row" id="adminOrderFilters">
+          <input id="adminOrderSearch" class="admin-search" type="search" placeholder="زاكاز نومۇرى، ئىسىم ياكى تېلېفون..." autocomplete="off">
+          <label class="admin-order-filter-label" for="adminOrderStatusFilter">ھالەت</label>
+          <select id="adminOrderStatusFilter" aria-label="زاكاز ھالىتى">
+            <option value="all">بارلىق ھالەتلەر</option>
+            <option value="prepared">تەييارلاندى</option>
+            <option value="confirmed">جەزملەشتۈرۈلدى</option>
+            <option value="processing">تەييارلىنىۋاتىدۇ</option>
+            <option value="shipped">كارگوغا بېرىلدى</option>
+            <option value="completed">تاماملاندى</option>
+            <option value="cancelled">بىكار قىلىندى</option>
+          </select>
+        </div>
+        <div id="adminOrderList" class="admin-order-list"><div class="admin-empty">زاكازلار يۈكلىنىۋاتىدۇ...</div></div>
+        <div id="adminOrderPager" class="admin-pager" hidden></div>
+        <div id="adminOrderDetail" class="admin-order-detail" hidden></div>
+      </section>
+      </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="bookModal" class="admin-modal" hidden>
+  <div class="admin-modal-card">
+    <div class="admin-modal-head">
+      <h2 id="bookModalTitle">يېڭى كىتاب</h2>
+      <button id="closeBookModal" type="button"></button>
+    </div>
+    <p id="pendingEditHelp" class="admin-help" hidden>تۈزىتىپ ساقلىسىڭىز، كىتاب يەنىلا تەستىق كۈتۈپ تۇرىدۇ.</p>
+
+    <form id="bookForm" class="admin-form admin-book-form" data-save-mode="create">
+      <input id="bookId" type="hidden">
+      <div class="admin-book-form-scroll">
+      <section class="admin-book-section" data-book-section="basics">
+        <h3 class="admin-book-section-title">ئاساسىي ئۇچۇرلار</h3>
+        <div class="admin-book-section-grid">
+      <label><span>كىتاب ئىسمى *</span><input id="bookTitle" required><div id="bookTitleSimilarWarning" class="kutadgu-title-warn" hidden></div></label>
+      <label><span>ئاپتورى *</span><input id="bookAuthor" required></label>
+      <div id="bookAuthorExtras" class="book-credit-extras admin-book-span"></div>
+      <button type="button" id="bookAuthorAdd" class="admin-secondary book-credit-add">ئاپتور قوشۇش</button>
+      <p class="kutadgu-combo-hint admin-book-span" id="bookEntrySuggestHint">بۇرۇنقى ئۇچۇرلاردىن تاللىسىڭىز بولىدۇ.</p>
+      <label data-book-col="isbn"><span>خەلقئارا كىتاب نومۇرى (ISBN)</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="مەسىلەن 978..."><span class="admin-help">ئىختىيارىي.</span></label>
+      <label><span>كىتاب تۈرى *</span><select id="bookSource" required></select></label>
+      <label data-book-col="translator"><span>تەرجىمە قىلغۇچى</span><input id="bookTranslator"><span class="admin-help">تەرجىمە كىتابلارغىلا.</span></label>
+      <div id="bookTranslatorExtras" class="book-credit-extras admin-book-span" data-book-col="translator"></div>
+      <button type="button" id="bookTranslatorAdd" class="admin-secondary book-credit-add" data-book-col="translator">تەرجىمان قوشۇش</button>
+      <label class="admin-book-span"><span id="bookDescriptionLabel">كىتاب ھەققىدە</span><textarea id="bookDescription" rows="4"></textarea><span id="bookDescriptionHelp" class="admin-help">قىسقىچە چۈشەندۈرۈش. ئەڭ كۆپ 5,000 ھەرپ.</span><span id="bookDescriptionCount" class="admin-help" aria-live="polite">0 / 5,000</span></label>
+        </div>
+      </section>
+
+      <section class="admin-book-section" data-book-section="price-stock">
+        <h3 class="admin-book-section-title">باھا ۋە ئامبار</h3>
+        <div class="admin-book-section-grid">
+      <label><span>باھاسى (₺)</span><input id="bookPrice" type="number" min="0" step="0.01">
+        <span class="admin-original-price-row" data-book-col="original_price" data-pending-hide="1">
+          <span id="bookOriginalPriceStatus" class="admin-help">ئەسلى باھا تېخى ساقلانمىغان</span>
+          <button type="button" class="admin-secondary" id="bookOriginalPriceCorrectBtn" hidden>ئەسلى باھانى بەلگىلەش</button>
+          <button type="button" class="admin-secondary" id="bookOriginalPriceResetBtn" hidden>ئەسلى باھاغا قايتۇرۇش</button>
+        </span>
+        <span class="admin-original-price-row" data-pending-hide="1">
+          <button type="button" class="admin-secondary" id="bookPriceHistoryBtn" hidden>باھا تارىخى</button>
+        </span>
+        <span id="bookOriginalPriceNote" class="admin-help" hidden></span>
+      </label>
+      <label data-book-col="stock"><span>ئامبار سانى</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off">
+        <span id="bookStockDerivedStatus" class="admin-help">ئامبار ھالىتى: تەڭشەلمىگەن</span>
+        <span class="admin-help">0 = تۈگەپ كەتتى.</span>
+      </label>
+      <label data-book-col="stock_status"><span>سېتىش ھالىتى</span>
+        <select id="bookStockStatus">
+          <option value="">ئاپتوماتىك</option>
+          <option value="in_stock">ئامباردا بار</option>
+          <option value="low_stock">ئاز قالدى</option>
+          <option value="out_of_stock">تۈگەپ كەتتى</option>
+        </select>
+        <span class="admin-help">ئاپتوماتىك بولسا ئامبار سانىغا قاراپ كۆرۈنىدۇ. سانى 0 بولسا ھەمىشە تۈگەپ كەتتى.</span>
+      </label>
+      <label data-pending-hide="1"><span>سېتىلىش سانى</span><input id="bookSalesCount" type="number" min="0" step="1" value="0"></label>
+        </div>
+      </section>
+
+      <section class="admin-book-section" data-book-section="publish">
+        <h3 class="admin-book-section-title">نەشر ئۇچۇرلىرى</h3>
+        <div class="admin-book-section-grid">
+      <label data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
+      <label data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="number" min="1000" max="2100" step="1" inputmode="numeric"><span class="admin-help">مىلادىيە يىلى.</span></label>
+      <label data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="number" min="1" step="1"></label>
+      <label data-book-col="cover_type"><span>مۇقاۋا تۈرى</span>
+        <select id="bookCoverType">
+          <option value="">تاللانمىغان</option>
+          <option value="hardcover">قاتتىق مۇقاۋىلىق</option>
+          <option value="paperback">يۇمشاق مۇقاۋىلىق</option>
+          <option value="other">باشقا</option>
+        </select>
+      </label>
+      <label data-book-col="book_size"><span>كىتاب ئۆلچىمى</span>
+        <select id="bookSize">
+          <option value="">تاللانمىغان</option>
+          <option value="A4">A4</option>
+          <option value="A5">A5</option>
+          <option value="B5">B5</option>
+          <option value="other">باشقا</option>
+        </select>
+      </label>
+      <label data-book-col="language" data-pending-hide="1"><span>تىلى</span><input id="bookLanguage" placeholder="ئۇيغۇرچە"></label>
+      <label data-book-col="publish_date" data-pending-hide="1"><span>نەشر ۋاقتى</span><input id="bookPublishDate" placeholder="2026-يىل 8-ئاي"></label>
+      <label data-pending-only="1"><span>ئەسلى باھا</span><input id="pendingOriginalPrice" type="number" min="0" step="0.01" dir="ltr" inputmode="decimal"></label>
+      <label data-pending-only="1"><span>ئۆلچەم</span><input id="pendingDimensions" dir="ltr" maxlength="120"></label>
+      <label class="admin-check" data-pending-only="1"><input id="pendingColorPrint" type="checkbox"><span>رەڭلىك بېسىش</span></label>
+      <label data-book-col="interior_print_type" hidden><span>ئىچكى بېسىلىشى <small class="admin-optional">(ئىختىيارىي)</small></span>
+        <select id="bookInteriorPrintType">
+          <option value="">تاللانمىغان</option>
+          <option value="color">رەڭلىك</option>
+          <option value="bw">رەڭسىز</option>
+        </select>
+      </label>
+        </div>
+      </section>
+
+      <section class="admin-book-section" data-book-section="images">
+        <h3 class="admin-book-section-title">رەسىملەر</h3>
+        <div class="admin-book-section-grid">
+      <div class="admin-book-span admin-gallery-picker admin-cover-picker">
+        <span class="admin-gallery-picker-label" id="bookCoverPickerLabel">مۇقاۋا</span>
+        <input id="bookCover" class="admin-gallery-file-input" type="file" accept="image/*" aria-labelledby="bookCoverPickerLabel" aria-describedby="bookCoverPickStatus bookCoverText">
+        <button type="button" class="admin-secondary" id="bookCoverPickBtn" aria-controls="bookCover">مۇقاۋا رەسىمى تاللاش</button>
+        <span id="bookCoverPickStatus" class="admin-help">مۇقاۋا رەسىمى تاللانمىدى</span>
+        <span class="admin-help">تاللانمىسا ھازىرقى رەسىم ساقلىنىدۇ.</span>
+      </div>
+      <div class="admin-book-span admin-cover-preview"><img id="bookCoverPreview" alt="مۇقاۋا"><span id="bookCoverText" class="admin-help">يېڭى ھۆججەت تاللانمىسا ھازىرقى مۇقاۋا ساقلىنىدۇ</span>
+        <button type="button" class="admin-secondary" id="clearCoverPick">يېڭى رەسىم تاللاشنى بىكار قىلىش</button>
+      </div>
+
+      <div class="admin-book-span admin-gallery-section" data-book-col="gallery_images" hidden>
+        <div class="admin-gallery-head">
+          <strong id="bookGalleryHeading">قوشۇمچە / ئىچكى بەت رەسىملىرى</strong>
+          <span class="admin-help">ئەڭ كۆپ 4 پارچە.</span>
+        </div>
+        <div class="admin-gallery-picker">
+          <span class="admin-gallery-picker-label">قوشۇمچە رەسىم يۈكلەش</span>
+          <input id="bookGallery" class="admin-gallery-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple aria-describedby="bookGalleryPickStatus">
+          <button type="button" class="admin-secondary" id="bookGalleryPickBtn">رەسىم تاللاش</button>
+          <span id="bookGalleryPickStatus" class="admin-help">رەسىم تاللانمىدى</span>
+        </div>
+        <div id="bookGalleryStatus" class="admin-help">ھازىرچە قوشۇمچە رەسىم يوق.</div>
+        <div id="bookGalleryList" class="admin-gallery-list"></div>
+      </div>
+        </div>
+      </section>
+
+      <section class="admin-book-section" data-book-section="reading" id="bookReadingSection" hidden>
+        <h3 class="admin-book-section-title">ھەقسىز ئوقۇش</h3>
+        <div id="bookReadingHost" class="reading-editor"></div>
+      </section>
+
+      <section class="admin-book-section" data-book-section="visibility">
+        <h3 class="admin-book-section-title">كۆرۈنۈش تەڭشەكلىرى</h3>
+        <div class="admin-book-section-grid admin-book-visibility-grid">
+      <label class="admin-check" data-pending-hide="1"><input id="bookIsActive" type="checkbox" checked><span>تور بەتتە كۆرۈنسۇن</span></label>
+      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsNew" type="checkbox"><span>🆕 يېڭى قوشۇلغان (قولدا)</span></label>
+      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsRecommended" type="checkbox"><span>تەۋسىيە قىلىنغان</span></label>
+      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsGift" type="checkbox"><span>ھەدىيەلىك كىتاب</span></label>
+      <p id="bookGiftStatus" class="admin-help admin-wide" data-pending-hide="1" hidden></p>
+        </div>
+      </section>
+      </div>
+
+      <div class="admin-book-form-footer">
+      <div id="createDuplicateWarning" class="admin-status warn admin-wide" hidden>
+        <strong id="createDuplicateMessage">بۇ نام ۋە ئاپتور بىلەن ئوخشاش كىتاب بار.</strong>
+        <div id="createDuplicateMatches" class="admin-dup-list"></div>
+        <label class="admin-check"><input id="createDuplicateConfirm" type="checkbox"><span>بۇ يېڭى كىتاب، داۋاملاشتۇرۇشنى جەزملەشتۈرىمەن</span></label>
+      </div>
+
+      <p id="bookSaveStatus" class="admin-help admin-wide" hidden></p>
+      <div class="admin-toolbar-group admin-book-form-actions">
+        <button class="admin-primary" id="bookSaveBtn" type="submit">ساقلاش</button>
+        <button class="admin-secondary" id="cancelBookEdit" type="button">بىكار قىلىش</button>
+      </div>
+      <p id="bookSaveDiag" class="admin-help admin-wide" hidden></p>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="originalPriceCorrectModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="originalPriceCorrectTitle">
+    <div class="admin-modal-head">
+      <h2 id="originalPriceCorrectTitle">ئەسلى باھانى تۈزىتىش</h2>
+      <button id="closeOriginalPriceCorrect" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p id="originalPriceCorrectBook" class="admin-help"></p>
+    <p id="originalPriceCorrectCurrent" class="admin-help"></p>
+    <p id="originalPriceCorrectExisting" class="admin-help"></p>
+    <p class="admin-status warn">بۇ مەشغۇلات پەقەت ئەسلى باھانى ئۆزگەرتىدۇ. ھازىرقى سېتىش باھاسى ئۆزگەرمەيدۇ.</p>
+    <label>
+      <span>يېڭى ئەسلى باھا (₺)</span>
+      <input id="originalPriceCorrectValue" type="number" min="0" step="0.01">
+    </label>
+    <p id="originalPriceCorrectError" class="admin-status error" hidden></p>
+    <p id="originalPriceCorrectStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="originalPriceCorrectSaveBtn" type="button">ئەسلى باھانى ساقلاش</button>
+      <button class="admin-secondary" id="originalPriceCorrectCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="singleOriginalResetModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="singleOriginalResetTitle">
+    <div class="admin-modal-head">
+      <h2 id="singleOriginalResetTitle">ئەسلى باھاغا قايتۇرۇش</h2>
+      <button id="closeSingleOriginalReset" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p id="singleOriginalResetBook" class="admin-help"></p>
+    <p id="singleOriginalResetPreview" class="admin-help"></p>
+    <p class="admin-status warn">بۇ مەشغۇلات پەقەت ھازىرقى سېتىش باھاسىنى ئەسلى باھاغا قايتۇرىدۇ. ئەسلى باھا ئۆزگەرمەيدۇ.</p>
+    <p id="singleOriginalResetError" class="admin-status error" hidden></p>
+    <p id="singleOriginalResetStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="singleOriginalResetSaveBtn" type="button">ئەسلى باھاغا قايتۇرۇش</button>
+      <button class="admin-secondary" id="singleOriginalResetCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="priceHistoryModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="priceHistoryTitle">
+    <div class="admin-modal-head">
+      <h2 id="priceHistoryTitle">باھا تارىخى</h2>
+      <button id="closePriceHistory" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p id="priceHistoryBook" class="admin-help"></p>
+    <p id="priceHistoryCurrent" class="admin-help">ھازىرقى باھا: —</p>
+    <p id="priceHistoryOriginal" class="admin-help">ئەسلى باھا تېخى ساقلانمىغان</p>
+    <p id="priceHistoryEmpty" class="admin-help" hidden>تېخى باھا ئۆزگىرىش تارىخى يوق.</p>
+    <div id="priceHistoryList" class="admin-price-history-list"></div>
+    <p id="priceHistoryError" class="admin-status error" hidden></p>
+    <p id="priceHistoryStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-secondary" id="priceHistoryMoreBtn" type="button" hidden>تېخىمۇ كۆپ</button>
+      <button class="admin-secondary" id="priceHistoryCloseBtn" type="button">تاقاش</button>
+    </div>
+  </div>
+</div>
+
+<div id="priceRollbackModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="priceRollbackTitle">
+    <div class="admin-modal-head">
+      <h2 id="priceRollbackTitle">بۇ باھاغا قايتۇرۇش</h2>
+      <button id="closePriceRollback" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p id="priceRollbackBook" class="admin-help"></p>
+    <p id="priceRollbackCurrent" class="admin-help">ھازىرقى باھا: <bdi class="admin-price-ltr" dir="ltr">—</bdi></p>
+    <p id="priceRollbackTarget" class="admin-help">قايتۇرۇلىدىغان باھا: <bdi class="admin-price-ltr" dir="ltr">—</bdi></p>
+    <p id="priceRollbackWhen" class="admin-help"></p>
+    <p class="admin-status warn">بۇ مەشغۇلات پەقەت ھازىرقى سېتىش باھاسىنى تارىختىكى باھاغا قايتۇرىدۇ. ئەسلى باھا ئۆزگەرمەيدۇ.</p>
+    <p id="priceRollbackError" class="admin-status error" hidden></p>
+    <p id="priceRollbackStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="priceRollbackSaveBtn" type="button">بۇ باھاغا قايتۇرۇش</button>
+      <button class="admin-secondary" id="priceRollbackCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="quickEditModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-quick-edit-card" role="dialog" aria-modal="true" aria-labelledby="quickEditTitle">
+    <div class="admin-modal-head">
+      <h2 id="quickEditTitle">تېز تەھرىر</h2>
+      <button id="closeQuickEdit" type="button" aria-label="تاقاش"></button>
+    </div>
+    <form id="quickEditForm" class="admin-form">
+      <input id="quickEditId" type="hidden">
+      <p id="quickEditProtected" class="admin-help">id، legacy_id، sales_count ۋە created_at بۇ يەردە ئۆزگەرمەيدۇ.</p>
+      <label><span>كىتاب ئىسمى *</span><input id="quickTitle" required></label>
+      <label><span>ئاپتورى</span><input id="quickAuthor"></label>
+      <label><span>باھاسى (₺)</span><input id="quickPrice" type="number" min="0" step="0.01"></label>
+      <label><span>كىتاب تۈرى *</span><select id="quickSource" required></select></label>
+      <label data-book-col="stock"><span>ئامبار سانى</span><input id="quickStock" type="text" inputmode="numeric" autocomplete="off">
+        <span id="quickStockDerivedStatus" class="admin-help">ئامبار ھالىتى: تەڭشەلمىگەن</span>
+      </label>
+      <label data-book-col="stock_status"><span>سېتىش ھالىتى</span>
+        <select id="quickStockStatus">
+          <option value="">ئاپتوماتىك</option>
+          <option value="in_stock">ئامباردا بار</option>
+          <option value="low_stock">ئاز قالدى</option>
+          <option value="out_of_stock">تۈگەپ كەتتى</option>
+        </select>
+      </label>
+      <label><span>مۇقاۋا URL</span><input id="quickCoverUrl" dir="ltr" inputmode="url" autocomplete="off"></label>
+      <label class="admin-check"><input id="quickIsActive" type="checkbox"><span>تور بەتتە كۆرۈنسۇن</span></label>
+      <label class="admin-check"><input id="quickIsRecommended" type="checkbox"><span>تەۋسىيە قىلىنغان</span></label>
+      <label class="admin-check"><input id="quickIsNew" type="checkbox"><span>🆕 يېڭى بەلگىسى</span></label>
+      <p id="quickEditStatus" class="admin-help" role="status" aria-live="polite"></p>
+      <p id="quickEditError" class="admin-status error" hidden></p>
+      <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+        <button class="admin-primary" id="quickEditSave" type="submit">ساقلاش</button>
+        <button class="admin-secondary" id="quickEditCancel" type="button">بىكار قىلىش</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="bulkConfirmModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-confirm-card" role="dialog" aria-modal="true" aria-labelledby="bulkConfirmTitle">
+    <div class="admin-modal-head">
+      <h2 id="bulkConfirmTitle">توپلام يېڭىلاشنى جەزملەش</h2>
+      <button id="closeBulkConfirm" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p id="bulkConfirmCount" class="admin-help"></p>
+    <pre id="bulkConfirmText" class="admin-bulk-confirm-text"></pre>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="bulkConfirmOk" type="button">جەزملەش</button>
+      <button class="admin-secondary" id="bulkConfirmCancel" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="bulkPriceModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="bulkPriceTitle">
+    <div class="admin-modal-head">
+      <h2 id="bulkPriceTitle">توپ باھا ئۆزگەرتىش</h2>
+      <button id="closeBulkPrice" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p class="admin-help">باھا تارىخى ۋە قايتۇرۇش بۇ قورالدا يوق. ئالدىن كۆرۈش ۋە ئايرىم جەزملەشتۈرۈشتىن كېيىنلا يېزىلىدۇ.</p>
+    <fieldset class="admin-bulk-price-scopes">
+      <legend>دائىرە</legend>
+      <label class="admin-check"><input type="radio" name="bulkPriceScope" value="all" checked><span>بارلىق كىتابلار</span></label>
+      <label class="admin-check"><input type="radio" name="bulkPriceScope" value="category"><span>بىر كاتېگورىيە</span></label>
+      <label class="admin-check"><input type="radio" name="bulkPriceScope" value="selected"><span>تىزىملىكتىن تاللانغان كىتابلار</span></label>
+    </fieldset>
+    <label id="bulkPriceCategoryWrap" hidden>
+      <span>كاتېگورىيە</span>
+      <select id="bulkPriceCategory"></select>
+    </label>
+    <div id="bulkPriceSelectedWrap" hidden>
+      <p id="bulkPriceSelectedHint" class="admin-help" role="status"></p>
+      <ul id="bulkPriceSelectedList" class="admin-bulk-selected-list" hidden></ul>
+    </div>
+    <label>
+      <span>مەشغۇلات</span>
+      <select id="bulkPriceOperation">
+        <option value="pct_inc">پىرسەنت بويىچە ئۆستۈرۈش</option>
+        <option value="pct_dec">پىرسەنت بويىچە چۈشۈرۈش</option>
+        <option value="fixed_inc">مۇقىم سومما قوشۇش</option>
+        <option value="fixed_dec">مۇقىم سومما كېمەيتىش</option>
+      </select>
+    </label>
+    <label>
+      <span>قوشۇلىدىغان / ئېلىنىدىغان سان</span>
+      <input id="bulkPriceAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="10">
+    </label>
+    <p class="admin-help">+ ياكى − بەلگىسى يازماڭ. مەسىلەن 10، 15، 20.</p>
+    <div class="admin-wide admin-toolbar-group">
+      <button class="admin-secondary" id="bulkPricePreviewBtn" type="button">ئالدىن كۆرۈش</button>
+    </div>
+    <p id="bulkPriceSummary" class="admin-help" hidden></p>
+    <p id="bulkPriceZeroWarning" class="admin-status warn" hidden></p>
+    <p id="bulkPriceError" class="admin-status error" hidden></p>
+    <div id="bulkPricePreviewWrap" class="admin-bulk-price-preview" hidden>
+      <div id="bulkPricePreviewList"></div>
+    </div>
+    <div id="bulkPricePreviewPager" class="admin-pager" hidden></div>
+    <p id="bulkPriceStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="bulkPriceConfirmBtn" type="button" disabled>باھا ئۆزگەرتىشنى جەزملەشتۈرۈش</button>
+      <button class="admin-secondary" id="bulkPriceCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="bulkPriceHighRiskModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card admin-bulk-confirm-card" role="dialog" aria-modal="true" aria-labelledby="bulkPriceHighRiskTitle">
+    <div class="admin-modal-head">
+      <h2 id="bulkPriceHighRiskTitle">يۇقىرى خەتەرلىك باھا ئۆزگەرتىش</h2>
+      <button id="closeBulkPriceHighRisk" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p class="admin-status warn">دىققەت: بۇ مەشغۇلات كۆپ ھەقىقىي كاتالوگ باھاسىنى ئۆزگەرتىدۇ. ئالدىن كۆرۈشتىكى ساننى قولدا كىرگۈزمىگىچە يېزىلمايدۇ.</p>
+    <pre id="bulkPriceHighRiskText" class="admin-bulk-confirm-text"></pre>
+    <p id="bulkPriceHighRiskZero" class="admin-status warn" hidden></p>
+    <label>
+      <span>يېڭىلىنىدىغان كىتاب سانىنى كىرگۈزۈڭ</span>
+      <input id="bulkPriceHighRiskCount" type="text" inputmode="numeric" autocomplete="off" dir="ltr">
+    </label>
+    <p class="admin-help">ئالدىن كۆرۈشتىكى «يېڭىلىنىدۇ» سانى بىلەن ئوخشاش پۈتۈن سان بولسۇن.</p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-danger" id="bulkPriceHighRiskConfirmBtn" type="button" disabled>باھا ئۆزگەرتىشنى ئاخىرقى جەزملەشتۈرۈش</button>
+      <button class="admin-secondary" id="bulkPriceHighRiskCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="bulkResetModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card" role="dialog" aria-modal="true" aria-labelledby="bulkResetTitle">
+    <div class="admin-modal-head">
+      <h2 id="bulkResetTitle">ئەسلى باھاغا قايتۇرۇش</h2>
+      <button id="closeBulkReset" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p class="admin-help">پەقەت نۆۋەتتىكى باھا ئەسلى باھاغا قايتىدۇ. ئەسلى باھا ئۆزگەرمەيدۇ. ئەسلى باھا يوق كىتابلار ئۆتكۈزۈلىدۇ.</p>
+    <fieldset class="admin-bulk-price-scopes">
+      <legend>دائىرە</legend>
+      <label class="admin-check"><input type="radio" name="bulkResetScope" value="all" checked><span>بارلىق كىتابلار</span></label>
+      <label class="admin-check"><input type="radio" name="bulkResetScope" value="category"><span>بىر كاتېگورىيە</span></label>
+      <label class="admin-check"><input type="radio" name="bulkResetScope" value="selected"><span>تىزىملىكتىن تاللانغان كىتابلار</span></label>
+    </fieldset>
+    <label id="bulkResetCategoryWrap" hidden>
+      <span>كاتېگورىيە</span>
+      <select id="bulkResetCategory"></select>
+    </label>
+    <div id="bulkResetSelectedWrap" hidden>
+      <p id="bulkResetSelectedHint" class="admin-help" role="status"></p>
+      <ul id="bulkResetSelectedList" class="admin-bulk-selected-list" hidden></ul>
+    </div>
+    <div class="admin-wide admin-toolbar-group">
+      <button class="admin-secondary" id="bulkResetPreviewBtn" type="button">ئالدىن كۆرۈش</button>
+    </div>
+    <p id="bulkResetSummary" class="admin-help" hidden></p>
+    <p id="bulkResetError" class="admin-status error" hidden></p>
+    <div id="bulkResetPreviewWrap" class="admin-bulk-price-preview" hidden>
+      <div id="bulkResetPreviewList"></div>
+    </div>
+    <div id="bulkResetPreviewPager" class="admin-pager" hidden></div>
+    <p id="bulkResetStatus" class="admin-help" role="status" aria-live="polite"></p>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-primary" id="bulkResetConfirmBtn" type="button" disabled>ئەسلى باھاغا قايتۇرۇشنى جەزملەشتۈرۈش</button>
+      <button class="admin-secondary" id="bulkResetCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="bulkResetHighRiskModal" class="admin-modal admin-sheet" hidden>
+  <div class="admin-modal-card admin-bulk-price-card admin-bulk-confirm-card" role="dialog" aria-modal="true" aria-labelledby="bulkResetHighRiskTitle">
+    <div class="admin-modal-head">
+      <h2 id="bulkResetHighRiskTitle">يۇقىرى خەتەرلىك قايتۇرۇش</h2>
+      <button id="closeBulkResetHighRisk" type="button" aria-label="تاقاش"></button>
+    </div>
+    <p class="admin-status warn">دىققەت: بۇ مەشغۇلات كۆپ ھەقىقىي كاتالوگ باھاسىنى ئەسلى باھاغا قايتۇرىدۇ. ئالدىن كۆرۈشتىكى ساننى قولدا كىرگۈزمىگىچە يېزىلمايدۇ.</p>
+    <pre id="bulkResetHighRiskText" class="admin-bulk-confirm-text"></pre>
+    <label>
+      <span>قايتۇرۇلىدىغان كىتاب سانىنى كىرگۈزۈڭ</span>
+      <input id="bulkResetHighRiskCount" type="text" inputmode="numeric" autocomplete="off" dir="ltr">
+    </label>
+    <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
+      <button class="admin-danger" id="bulkResetHighRiskConfirmBtn" type="button" disabled>ئەسلى باھاغا قايتۇرۇشنى ئاخىرقى جەزملەشتۈرۈش</button>
+      <button class="admin-secondary" id="bulkResetHighRiskCancelBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="importModal" class="admin-modal" hidden>
+  <div class="admin-modal-card admin-import-card">
+    <div class="admin-modal-head">
+      <h2>توپلام كىرگۈزۈش</h2>
+      <button id="closeImportModal" type="button"></button>
+    </div>
+    <p class="admin-help">Excel/CSV دا پەقەت كىتاب ئۇچۇرى بولىدۇ. <strong>cover_file</strong> ستونىغا رەسىمنىڭ ھۆججەت نامى يېزىلىدۇ (مەسىلەن 001.jpg) — رەسىمنى Excel ئىچىگە قىستۇرماڭ. مۇقاۋا رەسىملىرىنى تۆۋەندىن ئايرىم، كۆپ تاللاڭ؛ ھۆججەت نامى جەدۋەلدىكى cover_file بىلەن ئوخشاش بولسۇن. جەزملەشتۈرمىگۈچە ساندانغا يېزىلمايدۇ ۋە رەسىم يۈكلەنمەيدۇ. ISBN تەكرار بولسا تاللىشىڭىز بويىچە؛ ئىسىم+ئاپتور تەكرار بولسا يېڭى كىتاب قوشۇلمايدۇ.</p>
+    <div id="importStatus" class="admin-status">CSV ياكى Excel (.xlsx) تاللاڭ.</div>
+    <div id="importUnsupportedNote" class="admin-status warn" hidden></div>
+    <div class="admin-toolbar-group">
+      <label class="admin-secondary admin-hero-file-label admin-import-file-label">ھۆججەت تاللاش<input id="importFile" type="file" data-file-status="importFileStatus" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <span id="importFileStatus" class="admin-book-meta">ھۆججەت تاللانمىدى</span>
+      <a class="admin-secondary" href="admin-import-template.csv" download>⬇ئۆرنەك CSV</a>
+    </div>
+    <label class="admin-wide" style="margin-top:12px"><span>مۇقاۋا رەسىملىرى (كۆپ ھۆججەت، پەقەت رەسىم)</span>
+      <label class="admin-secondary admin-hero-file-label admin-import-file-label">ھۆججەت تاللاش<input id="importCoverFiles" type="file" data-file-status="importCoverFilesStatus" accept="image/*" multiple></label>
+      <span id="importCoverFilesStatus" class="admin-book-meta">ھۆججەت تاللانمىدى</span>
+    </label>
+    <p class="admin-help">ئالدىن كۆرۈشتە ھەر قۇرنىڭ مۇقاۋا ھالىتى كۆرۈنىدۇ: ماس كەلدى / رەسىم تېپىلمىدى / تەكرار نام / تەلەپ قىلىنمىدى.</p>
+    <div id="importBackupNote" class="admin-status warn">چوڭ كىرگۈزۈشتىن بۇرۇن ساندان زاپاس قىلىڭ. ساندان زاپىسىدا Supabase Storage مۇقاۋا رەسىملىرى بولمايدۇ — ئەسلى رەسىملەرنى ئايرىم ساقلاڭ. بۇ ئەسكەرتىش پەقەت ئۇچۇر؛ زاپاس تەكشۈرۈلمەيدۇ.</div>
+    <label class="admin-wide" style="margin-top:12px"><span>ISBN تەكرار بولسا</span>
+      <select id="importDupIsbn">
+        <option value="skip">ئۆتكۈزۈۋېتىش</option>
+        <option value="new">يېڭى كىتاب قىلىپ كىرگۈزۈش</option>
+        <option value="update">مەۋجۇت كىتابنى يېڭىلاش (ISBN توغرا ماسلاشسا)</option>
+      </select>
+    </label>
+    <div id="importPreviewWrap" class="admin-import-preview" hidden>
+      <div id="importSummary" class="admin-help"></div>
+      <div class="admin-table-scroll">
+        <table class="admin-import-table">
+          <thead>
+            <tr><th>قۇر</th><th>كىتاب</th><th>ئاپتور</th><th>ISBN</th><th>legacy_id</th><th>باھا</th><th>تۈر</th><th>مۇقاۋا</th><th>ھالەت</th></tr>
+          </thead>
+          <tbody id="importPreviewBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="importProgress" class="admin-help" hidden></div>
+    <div id="importMissingCoverWrap" class="admin-import-queue" hidden>
+      <div class="admin-help" id="importMissingCoverSummary"></div>
+      <div class="admin-table-scroll">
+        <table class="admin-import-table">
+          <thead>
+            <tr><th>ID</th><th>كىتاب</th><th>ئاپتور</th><th>سەۋەب</th><th></th></tr>
+          </thead>
+          <tbody id="importMissingCoverBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="admin-wide admin-toolbar-group" style="margin-top:16px">
+      <button class="admin-primary" id="confirmImportBtn" type="button" disabled>جەزملەشتۈرۈپ كىرگۈزۈش</button>
+      <button class="admin-secondary" id="cancelImportBtn" type="button">بىكار قىلىش</button>
+    </div>
+  </div>
+</div>
+
+<div id="knDialog" class="kn-dialog" hidden>
+  <div class="kn-dialog-card" role="alertdialog" aria-modal="true" aria-labelledby="knDialogTitle" aria-describedby="knDialogText">
+    <h3 id="knDialogTitle"></h3>
+    <p id="knDialogText"></p>
+    <div id="knDialogActions" class="kn-dialog-actions"></div>
+  </div>
+</div>
+
+<script defer src="kt-theme.js?v=1"></script>
+<script defer src="admin-new.js?v=1"></script>
+<script defer src="supabase-config.js?v=22"></script>
+<script defer src="app-config.js?v=6"></script>
+<script defer src="catalog.js?v=1"></script>
+<script defer src="gallery-images.js?v=2"></script>
+<script defer src="/vendor/supabase-js-2.45.4.umd.js"></script>
+<script defer src="admin-supabase-global.js?v=1"></script>
+<script defer src="kutadgu-safe-url.js?v=1"></script>
+<script defer src="kutadgu-stock.js?v=4"></script>
+<script defer src="admin-book-write.js?v=2"></script>
+<script defer src="admin-book-quality.js?v=2"></script>
+<script defer src="admin-catalog-productivity.js?v=7"></script>
+<script defer src="admin-bulk-price.js?v=3"></script>
+<script defer src="admin-original-price.js?v=5"></script>
+<script defer src="admin-price-history.js?v=4"></script>
+<script defer src="catalog-bibliography.js?v=3"></script>
+<script defer src="catalog-credits.js?v=3"></script>
+<script defer src="kutadgu-analytics-core.js?v=15"></script>
+<script defer src="admin-import-scale.js?v=1"></script>
+<script defer src="admin-import-covers.js?v=1"></script>
+<script defer src="admin-cover-repair.js?v=2"></script>
+<script defer src="admin-import-intake.js?v=1"></script>
+<script defer src="admin-mfa.js?v=7"></script>
+<script defer src="admin-idle.js?v=8"></script>
+<script defer src="kutadgu-shop-hours.js?v=1"></script>
+<script defer src="admin-shop-hours.js?v=1"></script>
+<script defer src="admin-hero.js?v=8"></script>
+<script defer src="kutadgu-book-entry-suggest.js?v=2"></script>
+<script defer src="admin-save-guard.js?v=1"></script>
+<script defer src="kutadgu-cover-availability.js?v=1"></script><script defer src="kutadgu-cover-variants.js?v=5"></script><script defer src="kutadgu-cover-image.js?v=5"></script>
+<script defer src="admin-book-reviews.js?v=10"></script>
+<script defer src="admin-feedback.js?v=2"></script>
+<script defer src="admin-content-reports.js?v=2"></script>
+<script defer src="kutadgu-book-categories.js?v=2"></script>
+<script defer src="admin-book-categories.js?v=9"></script>
+<script defer src="admin-volume-groups.js?v=18"></script>
+<script defer src="kutadgu-member-page-label.js?v=1"></script>
+<script defer src="kutadgu-reading-admin-core.js?v=5"></script>
+<script defer src="kutadgu-search-rank.js?v=1"></script>
+<script defer src="admin-reading-flow.js?v=10"></script>
+<script defer src="admin-reading.js?v=5"></script>
+<script defer src="admin.js?v=137"></script>
+<script defer src="admin-member-cart.js?v=3"></script>
+</body>
+</html>
