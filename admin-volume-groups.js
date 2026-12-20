@@ -176,7 +176,6 @@
       category:text($("#volumeGroupCategory")&&$("#volumeGroupCategory").value),
       source:text($("#volumeGroupSource")&&$("#volumeGroupSource").value),
       description:text($("#volumeGroupDescription")&&$("#volumeGroupDescription").value),
-      price:$("#volumeGroupSetPrice")?$("#volumeGroupSetPrice").value:"",
       active:$("#volumeGroupActive")?$("#volumeGroupActive").checked:true,
       representative:positiveId($("#volumeGroupRepresentative")&&$("#volumeGroupRepresentative").value),
       members:state.members.map(member=>({id:member.book_id,label:text(member.volume_label)}))
@@ -456,7 +455,6 @@
     $("#volumeGroupSource").value=text(value.source);
     markHiddenAssignment($("#volumeGroupCategory"),text(value.source));
     $("#volumeGroupDescription").value=text(value.description);
-    $("#volumeGroupSetPrice").value=value.complete_set_price==null?"":value.complete_set_price;
     $("#volumeGroupActive").checked=value.is_active!==false;
     $("#volumeGroupRepresentative").value=positiveId(value.representative_book_id);
     $("#volumeGroupVisibility").textContent=value.is_public?"كۆرسىتىشكە تەييار":"تېخى چىقىرىلمىغان";
@@ -590,7 +588,6 @@
         category:text($("#volumeGroupCategory").value),
         source:text($("#volumeGroupSource").value),
         description:text($("#volumeGroupDescription").value),
-        complete_set_price:$("#volumeGroupSetPrice").value===""?null:Number($("#volumeGroupSetPrice").value),
         representative_book_id:representative||null,
         is_active:$("#volumeGroupActive").checked
       },
@@ -1079,9 +1076,6 @@
     const source=text(value.source);
     if(!title)return seriesFail("كىتاب نامىنى كىرگۈزۈڭ.","shared","title");
     if(!category||!source)return seriesFail("كىتاب تۈرىنى تىزىمدىن تاللاڭ.","shared","category");
-    const rawPrice=value.completeSetPrice;
-    const complete=rawPrice==null||rawPrice===""?null:Number(rawPrice);
-    if(complete!=null&&(!Number.isFinite(complete)||complete<0))return seriesFail("يۈرۈشلۈك باھاسى توغرا ئەمەس.","shared","setPrice");
     const authors=seriesCreditNames(value.authors);
     if(authors==null)return seriesFail("ئاپتور نامى 500 ھەرپتىن ئاشمايدۇ.","shared","author");
     const translators=seriesCreditNames(value.translators);
@@ -1170,7 +1164,6 @@
       category,
       source,
       description:text(value.description),
-      complete_set_price:complete,
       representative_position:representative||1,
       parts:built
     };
@@ -1418,8 +1411,7 @@
       bookSize:$("#volumeSeriesSize")&&$("#volumeSeriesSize").value,
       category:$("#volumeSeriesCategory")&&$("#volumeSeriesCategory").value,
       source:$("#volumeSeriesSource")&&$("#volumeSeriesSource").value,
-      description:$("#volumeSeriesDescription")&&$("#volumeSeriesDescription").value,
-      completeSetPrice:$("#volumeSeriesSetPrice")&&$("#volumeSeriesSetPrice").value
+      description:$("#volumeSeriesDescription")&&$("#volumeSeriesDescription").value
     };
   }
   function seriesValidProbePart(position){
@@ -1465,7 +1457,6 @@
       title:"نام",
       category:"تۈر",
       source:"probe.html",
-      completeSetPrice:"",
       skipCoverCheck:hasCover,
       parts:[seriesRowProbePart(row),seriesValidProbePart(2)]
     });
@@ -1488,7 +1479,6 @@
     const shared={
       title:"#volumeSeriesTitle",
       category:"#volumeSeriesCategory",
-      setPrice:"#volumeSeriesSetPrice",
       author:"#volumeSeriesAuthor",
       translator:"#volumeSeriesTranslator",
       publisher:"#volumeSeriesPublisher",
@@ -1643,7 +1633,6 @@
     $("#volumeSeriesCategory").value="";
     $("#volumeSeriesCategory").setCustomValidity("");
     $("#volumeSeriesSource").value="";
-    $("#volumeSeriesSetPrice").value="";
     $("#volumeSeriesDescription").value="";
     const host=$("#volumeSeriesParts");
     if(host){
@@ -1839,7 +1828,6 @@
           category:$("#volumeSeriesCategory").value,
           source:$("#volumeSeriesSource").value,
           description:$("#volumeSeriesDescription").value,
-          completeSetPrice:$("#volumeSeriesSetPrice").value,
           skipCoverCheck:true,
           parts:rows.map(row=>({
             title:row.title,price:row.price,stock:row.stock,isbn:row.isbn,imageUrl:row.imageUrl||"pending",
@@ -1885,7 +1873,6 @@
           category:$("#volumeSeriesCategory").value,
           source:$("#volumeSeriesSource").value,
           description:$("#volumeSeriesDescription").value,
-          completeSetPrice:$("#volumeSeriesSetPrice").value,
           allowPreviewUrls:root.__kutadguSkipAdminAuth===true,
           parts:rows.map(row=>({
             title:row.title,price:row.price,stock:row.stock,isbn:row.isbn,imageUrl:row.imageUrl,main:row.main,
@@ -1968,7 +1955,6 @@
     $("#volumeGroupTitle")?.addEventListener("input",()=>markMetadataTouched("title"));
     $("#volumeGroupAuthor")?.addEventListener("input",()=>markMetadataTouched("author"));
     $("#volumeGroupDescription")?.addEventListener("input",()=>markMetadataTouched("description"));
-    $("#volumeGroupSetPrice")?.addEventListener("input",syncAbandon);
     $("#volumeGroupActive")?.addEventListener("change",syncAbandon);
     $("#volumeSeriesCategory")?.addEventListener("input",syncSeriesCategory);
     $("#volumeGroupListToggle")?.addEventListener("click",()=>{

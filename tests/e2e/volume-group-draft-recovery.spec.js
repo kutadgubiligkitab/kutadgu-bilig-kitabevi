@@ -258,7 +258,7 @@ test.describe("volume editor draft recovery", () => {
     await expect(page.locator("#volumeGroupCategory")).toHaveValue("تارىخىي رومانلار");
     await expect(page.locator("#volumeGroupSource")).toHaveValue("tarikhiy-romanlar.html");
     await expect(page.locator("#volumeGroupDescription")).toHaveValue("بىرىنچى قىسىم ھەققىدە");
-    await expect(page.locator("#volumeGroupSetPrice")).toHaveValue("");
+    await expect(page.locator("#volumeGroupSetPrice")).toHaveCount(0);
     const member = await page.evaluate(() => window.KutadguAdminVolumeGroups._state.members[0]);
     expect(member).toMatchObject({ book_id: "301", price: 120, href: "/book/301", image_url: "/sample-book-cover.png" });
     await page.locator("#volumeGroupDescription").fill("");
@@ -267,7 +267,7 @@ test.describe("volume editor draft recovery", () => {
     await expect(page.locator("#volumeGroupDescription")).toHaveValue("");
     await expect(page.locator("#volumeGroupAuthor")).toHaveValue("قولدا يېزىلغان");
     await expect(page.locator("#volumeGroupTitle")).toHaveValue("ئالما خاتىرىسى");
-    await expect(page.locator("#volumeGroupSetPrice")).toHaveValue("");
+    await expect(page.locator("#volumeGroupSetPrice")).toHaveCount(0);
     const reads = await page.evaluate(() => window.__catalogCalls);
     expect(reads.every((call) => call.select === "id,category,source,description")).toBe(true);
     expect(reads.length).toBeGreaterThan(0);
@@ -284,7 +284,7 @@ test.describe("volume editor draft recovery", () => {
     await addBook(page, 301);
     await expect(page.locator("#volumeGroupTitle")).toHaveValue("بۇرۇنقى نام");
     await expect(page.locator("#volumeGroupDescription")).toHaveValue("بۇرۇنقى چۈشەندۈرۈش");
-    await expect(page.locator("#volumeGroupSetPrice")).toHaveValue("700");
+    await expect(page.locator("#volumeGroupSetPrice")).toHaveCount(0);
   });
 
   test("detaching a member stays local and unsaved edits can be abandoned", async ({ page }) => {
@@ -497,7 +497,7 @@ test.describe("volume editor draft recovery", () => {
     await addBook(page, 140);
     await page.locator("#volumeGroupCategory").fill("تارىخىي رومانلار");
     await expect(page.locator("#volumeGroupSlug")).toHaveValue(slug);
-    await expect(page.locator("#volumeGroupSetPrice")).toHaveValue("");
+    await expect(page.locator("#volumeGroupSetPrice")).toHaveCount(0);
     const originalTitle = await page.locator("#volumeGroupTitle").inputValue();
     await page.evaluate(() => { window.__holdSave = true; window.__saveHeld = false; window.__loseSave = true; });
     await page.locator("#volumeGroupForm button[type='submit']").click();
@@ -518,7 +518,7 @@ test.describe("volume editor draft recovery", () => {
     expect(creates[0].args).toEqual(creates[1].args);
     expect(creates[0].args.p_group.slug).toBe(slug);
     expect(creates[0].args.p_group.title).toBe(originalTitle);
-    expect(creates[0].args.p_group.complete_set_price).toBeNull();
+    expect(Object.prototype.hasOwnProperty.call(creates[0].args.p_group,"complete_set_price")).toBe(false);
     expect(creates[0].args.p_members.map((member) => member.book_id)).toEqual(["139", "140"]);
     const stored = await page.evaluate(() => window.__groups.map((group) => ({ id: group.id, revision: group.revision, slug: group.slug, title: group.title, members: (group.members || []).map((member) => String(member.book_id)) })));
     expect(stored.find((group) => group.id === 2)).toEqual({ id: 2, revision: 8, slug: "series-139", title: "ئاننا كارېنىنا", members: ["147", "148"] });

@@ -188,20 +188,24 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const calls=await page.evaluate(()=>window.__volumeEditorCalls);
     const saves=calls.filter(c=>c.name==="admin_save_book_volume_group");
     expect(saves).toHaveLength(1);
-    expect(saves[0].args).toMatchObject({p_group_id:null,p_expected_revision:null,p_group:{category:"تارىخىي رومانلار",source:"tarikhiy-romanlar.html",complete_set_price:null},p_members:[{book_id:"156",position:1},{book_id:"157",position:2}]});
+    expect(saves[0].args).toMatchObject({p_group_id:null,p_expected_revision:null,p_group:{category:"تارىخىي رومانلار",source:"tarikhiy-romanlar.html"},p_members:[{book_id:"156",position:1},{book_id:"157",position:2}]});
+    expect(Object.prototype.hasOwnProperty.call(saves[0].args.p_group,"complete_set_price")).toBe(false);
     expect(saves[0].args.p_group.slug).toMatch(/^series-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     expect(saves[0].args.p_group.slug).not.toBe("series-156");
     expect(calls.some(c=>c.name==="admin_set_book_volume_group_publication")).toBe(false);
   });
 
-  test("editing keeps the saved link, legacy routing, explicit price and revision",async({page})=>{
+  test("editing keeps the saved link, legacy routing and revision, and sends no set price",async({page})=>{
     await openVolumeEditor(page,{id:88,revision:4,slug:"existing-series",title:"بۇرۇنقى نام",category:"بۇرۇنقى تۈر",source:"existing-category.html",complete_set_price:700,is_active:true,members:[{book_id:156,position:1},{book_id:157,position:2}]});
     await page.evaluate(()=>window.KutadguAdminVolumeGroups.openGroup("88"));
     await page.locator("#volumeGroupTitle").fill("يېڭى نام");
     await page.locator('#volumeGroupForm button[type="submit"]').click();
     await expect(page.locator("#volumeGroupStatus")).toContainText("ساقلاندى");
     const args=await page.evaluate(()=>window.__volumeEditorCalls.find(c=>c.name==="admin_save_book_volume_group").args);
-    expect(args).toMatchObject({p_group_id:"88",p_expected_revision:4,p_group:{slug:"existing-series",category:"بۇرۇنقى تۈر",source:"existing-category.html",complete_set_price:700}});
+    expect(args).toMatchObject({p_group_id:"88",p_expected_revision:4,p_group:{slug:"existing-series",category:"بۇرۇنقى تۈر",source:"existing-category.html"}});
+    // The editor no longer has a set price field and never sends one, so a set's price is always the sum of its volumes.
+    await expect(page.locator("#volumeGroupSetPrice")).toHaveCount(0);
+    expect(Object.prototype.hasOwnProperty.call(args.p_group,"complete_set_price")).toBe(false);
   });
 
   test("unknown edited category blocks a save and mobile controls fit",async({page})=>{
@@ -228,7 +232,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي");
     await page.locator("#volumeSeriesCategory").locator("..").getByRole("option",{name:"تارىخىي رومانلار",exact:true}).click();
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     const parts=page.locator(".volume-series-part");
     await expect(parts).toHaveCount(2);
     await parts.nth(0).locator("[data-series-price]").fill("370");
@@ -246,7 +249,8 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const calls=await page.evaluate(()=>window.__volumeEditorCalls);
     const saves=calls.filter(c=>c.name==="admin_create_book_volume_series");
     expect(saves).toHaveLength(1);
-    expect(saves[0].args.p_payload.complete_set_price).toBe(750);
+    await expect(page.locator("#volumeSeriesSetPrice")).toHaveCount(0);
+    expect(Object.prototype.hasOwnProperty.call(saves[0].args.p_payload,"complete_set_price")).toBe(false);
     expect(saves[0].args.p_payload.parts.map(part=>part.price)).toEqual([370,399]);
     expect(saves[0].args.p_payload.parts[0].image_url).toContain("/book-covers/series-new/");
     expect(saves[0].args.p_payload.parts[0].gallery_images).toBeUndefined();
@@ -409,7 +413,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const tinyPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","base64");
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     const parts=page.locator(".volume-series-part");
     for(const index of [0,1]){
       await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
@@ -431,7 +434,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
     expect(saves).toHaveLength(2);
     expect(saves[0].args.p_request_id).toBe(requestId);
     expect(saves[1].args.p_request_id).toBe(requestId);
-    expect(saves[1].args.p_payload.complete_set_price).toBe(750);
+    expect(Object.prototype.hasOwnProperty.call(saves[1].args.p_payload,"complete_set_price")).toBe(false);
   });
 
   test("a lost response keeps the committed payload and the same covers",async({page})=>{
@@ -450,7 +453,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const tinyPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","base64");
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     const parts=page.locator(".volume-series-part");
     for(const index of [0,1]){
       await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
@@ -471,7 +473,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
     expect(saves[0].args.p_request_id).toBe(requestId);
     expect(saves[1].args).toEqual(saves[0].args);
     expect(saves[1].args.p_payload.title).toBe("ئويغانغان زېمىن");
-    expect(saves[1].args.p_payload.complete_set_price).toBe(750);
+    expect(Object.prototype.hasOwnProperty.call(saves[1].args.p_payload,"complete_set_price")).toBe(false);
     expect(await page.evaluate(()=>window.__seriesUploads)).toBe(2);
     expect(await page.evaluate(()=>window.__kutadguDiscardedSeriesCovers||[])).toEqual([]);
   });
@@ -492,7 +494,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const tinyPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","base64");
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     const parts=page.locator(".volume-series-part");
     for(const index of [0,1]){
       await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
@@ -658,7 +659,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي");
     await page.locator("#volumeSeriesCategory").locator("..").getByRole("option",{name:"تارىخىي رومانلار",exact:true}).click();
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     await page.locator('#volumeSeriesForm button[type="submit"]').click();
     await expect(page.locator("#volumeSeriesStatus")).toContainText("ساقلاندى");
     const saved=await page.evaluate(()=>window.__volumeEditorCalls.filter(call=>call.name==="admin_create_book_volume_series"));
@@ -719,7 +719,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await expect(selected).not.toContainText("bad.png");
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     for(const index of [0,1]){
       await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
       await parts.nth(index).locator("[data-series-stock]").fill("8");
@@ -882,7 +881,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     const tinyPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","base64");
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-    await page.locator("#volumeSeriesSetPrice").fill("750.75");
     const parts=page.locator(".volume-series-part");
     await parts.nth(0).locator("summary").click();
     await parts.nth(1).locator("summary").click();
@@ -899,7 +897,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await expect(page.locator("#volumeSeriesStatus")).toContainText("يۈرۈشلۈك ساقلانمىدى");
     await expect(page.locator("#volumeSeriesStatus")).not.toContainText("href");
     expect(await page.locator("#volumeSeriesTitle").inputValue()).toBe("ئويغانغان زېمىن");
-    expect(await page.locator("#volumeSeriesSetPrice").inputValue()).toBe("750.75");
     expect(await parts.nth(0).locator("[data-series-price]").inputValue()).toBe("370.50");
     expect(await parts.nth(1).locator("[data-series-price]").inputValue()).toBe("0.25");
     expect(await parts.nth(0).locator("[data-series-stock]").inputValue()).toBe("8");
@@ -930,7 +927,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
     expect(retry.covers).toBe(4);
     expect(retry.calls).toHaveLength(2);
     expect(retry.calls[1].title).toBe("ئويغانغان زېمىن");
-    expect(retry.calls[1].complete_set_price).toBe(750.75);
+    expect(Object.prototype.hasOwnProperty.call(retry.calls[1],"complete_set_price")).toBe(false);
     expect(retry.calls[1].parts.map(part=>part.price)).toEqual([370.5,0.25]);
     expect(retry.calls[1].parts.map(part=>part.stock)).toEqual([8,0]);
     expect(retry.calls[1].parts.map(part=>part.isbn)).toEqual(["","9781234567890"]);
@@ -1262,7 +1259,6 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
     await page.locator("#volumeSeriesCategory").fill("تارىخىي");
     await page.locator("#volumeSeriesCategory").locator("..").getByRole("option",{name:"تارىخىي رومانلار",exact:true}).click();
-    await page.locator("#volumeSeriesSetPrice").fill("750");
     const parts=page.locator(".volume-series-part");
     for(const index of [0,1]){
       await parts.nth(index).locator("[data-series-accordion]").click();
@@ -1274,7 +1270,7 @@ test.describe("plain-language multi-volume admin editor",()=>{
     await expect(page.locator("#volumeSeriesStatus")).toContainText("ساقلاندى");
     const saves=await page.evaluate(()=>window.__volumeEditorCalls.filter(call=>call.name==="admin_create_book_volume_series"));
     expect(saves).toHaveLength(1);
-    expect(saves[0].args.p_payload.complete_set_price).toBe(750);
+    expect(Object.prototype.hasOwnProperty.call(saves[0].args.p_payload,"complete_set_price")).toBe(false);
     expect(saves[0].args.p_payload.category).toBe("تارىخىي رومانلار");
     expect(saves[0].args.p_payload.source).toBe("tarikhiy-romanlar.html");
     expect(saves[0].args.p_payload.parts.map(part=>part.price)).toEqual([370,399]);
@@ -1379,7 +1375,6 @@ async function fillSeriesParts(page){
   await page.locator("#showVolumeSeriesBtn").click();
   await page.locator("#volumeSeriesTitle").fill("ئويغانغان زېمىن");
   await page.locator("#volumeSeriesCategory").fill("تارىخىي رومانلار");
-  await page.locator("#volumeSeriesSetPrice").fill("750");
   const parts=page.locator(".volume-series-part");
   for(const index of [0,1]){
     await parts.nth(index).locator("[data-series-price]").fill(index?"399":"370");
@@ -1418,7 +1413,7 @@ test.describe("series save gateway responses",()=>{
       expect(calls[0].args.p_request_id).toBe(requestId);
       expect(calls[1].args).toEqual(calls[0].args);
       expect(calls[1].args.p_payload.title).toBe("ئويغانغان زېمىن");
-      expect(calls[1].args.p_payload.complete_set_price).toBe(750);
+      expect(Object.prototype.hasOwnProperty.call(calls[1].args.p_payload,"complete_set_price")).toBe(false);
       expect(calls[1].args.p_payload.parts.map(part=>part.image_url)).toEqual(calls[0].args.p_payload.parts.map(part=>part.image_url));
       expect(await page.evaluate(()=>window.__seriesUploads)).toBe(2);
       expect(await page.evaluate(()=>window.__kutadguDiscardedSeriesCovers||[])).toEqual([]);
