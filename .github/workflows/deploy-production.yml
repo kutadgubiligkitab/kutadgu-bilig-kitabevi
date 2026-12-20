@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (0e69c05)'
+        description: 'Type the first 7 characters of the commit to deploy (450ad53)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 0e69c0555aa90d0e9b4c73d22ababcc8c8309c13
+  EXPECTED_SHA: 450ad5348e859eee2dacbd805c63dbac7d0c6a0b
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 0e69c0555aa90d0e9b4c73d22ababcc8c8309c13
+          ref: 450ad5348e859eee2dacbd805c63dbac7d0c6a0b
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "New admin editor fields no longer clip: PR #440 (0e69c05)"
+            --message "New admin pick-from-existing lists: PR #442 (450ad53)"
 
       - name: Record the new production version
         env:
