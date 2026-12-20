@@ -45,7 +45,8 @@
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
-.kt-cat-sub:empty { display: none; }
+/* the count line keeps its height while the books load, so the shelves below do not move */
+.kt-cat-sub:empty { display: block; min-height: 1.6em; }
 /* «بارلىق كىتابلار»: clears the author / publisher filter. Shown only while a name filter is on. */
 .kt-cat-clear {
   display: inline-block; margin-top: 8px;
@@ -92,6 +93,7 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding: 18px 0 4px;
+  min-height: 59px; /* room for one row of pills before the categories arrive, so nothing moves */
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -101,6 +103,7 @@
 @media (min-width: 769px) {
   .kt-cat-pills {
     flex-wrap: wrap;
+    min-height: 106px; /* two rows */
     overflow-x: visible;
   }
 }
@@ -273,7 +276,7 @@
   .kt-cat-sort label { flex: 0 0 auto; }
   .kt-cat-select { flex: 1 1 auto; min-width: 0; width: 100%; }
 
-  .kt-cat-pills { padding-top: 14px; }
+  .kt-cat-pills { padding-top: 14px; min-height: 55px; }
 
   .kt-cat-list { --cols: 3; --gap: 14px; --overlap: 7px; margin-top: 22px; }
   .kt-cat-covers,
