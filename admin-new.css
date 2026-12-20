@@ -432,3 +432,10 @@ body.kn .kn-carry-chip small{color:var(--kn-muted);font-size:12px}
 body.kn .kn-carry-chip span{overflow-wrap:anywhere}
 body.kn .kn-carry-actions{display:flex;gap:10px}
 body.kn .kn-carry-actions .kn-btn{flex:1;min-height:44px;font-size:15px}
+
+/* upload progress */
+body.kn .kn-upload{margin:0 0 10px;padding:10px 12px;border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card)}
+body.kn .kn-upload-text{margin:0 0 8px;font-size:14px;line-height:1.6;color:var(--kn-text)}
+body.kn .kn-upload-bar{height:8px;border-radius:99px;background:var(--kn-line);overflow:hidden}
+body.kn .kn-upload-bar i{display:block;height:100%;width:0;background:var(--kn-brand);transition:width .2s}
+body.kn .kn-upload .kn-btn{margin-top:8px;width:100%;min-height:44px;font-size:15px}
