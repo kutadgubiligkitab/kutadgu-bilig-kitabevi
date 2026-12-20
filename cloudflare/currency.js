@@ -66,7 +66,12 @@ function answer(store, country, userAgent, now) {
   if (!ageOk(store, now) || !store.rates) return off;
   let code = currencyForCountry(country);
   if (!code) return off;
-  if (code === "TRY") return off;
+  if (code === "TRY") {
+    // Turkey sees lira only by default; the dollar and euro rates are given so the switch can preview them
+    const tr = { enabled: true, local: "TRY", rates: {}, asof: store.fetched_at };
+    ["USD", "EUR"].forEach((c) => { if (store.rates[c] > 0) tr.rates[c] = store.rates[c]; });
+    return tr.rates.USD || tr.rates.EUR ? tr : off;
+  }
   if (!(store.rates[code] > 0)) code = "USD";
   if (!(store.rates[code] > 0)) return off;
   const out = { enabled: true, local: code, rates: {} };

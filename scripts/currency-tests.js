@@ -27,7 +27,9 @@ const ua = "Mozilla/5.0 (iPhone)";
 let a = C.answer(fresh(RATES), "DE", ua, NOW);
 assert.strictEqual(a.enabled, true); assert.strictEqual(a.local, "EUR"); assert.ok(a.rates.EUR > 0 && a.rates.USD > 0);
 a = C.answer(fresh(RATES), "CA", ua, NOW); assert.strictEqual(a.local, "CAD");
-assert.strictEqual(C.answer(fresh(RATES), "TR", ua, NOW).enabled, false);                // Turkey: lira only
+a = C.answer(fresh(RATES), "TR", ua, NOW);                                              // Turkey: lira by default, rates for the switch
+assert.strictEqual(a.enabled, true); assert.strictEqual(a.local, "TRY"); assert.ok(a.rates.USD > 0 && !a.rates.TRY);
+assert.strictEqual(C.answer(fresh(RATES), "TR", "Googlebot", NOW).enabled, false);
 assert.strictEqual(C.answer(fresh(RATES), "", ua, NOW).enabled, false);                  // unknown country
 assert.strictEqual(C.answer(fresh(RATES), "DE", "Googlebot/2.1", NOW).enabled, false);   // crawlers see lira
 assert.strictEqual(C.answer(null, "DE", ua, NOW).enabled, false);
