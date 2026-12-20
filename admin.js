@@ -2714,6 +2714,7 @@ function clearMemberPrivate(){
   resetMemberDirectoryStats();
   if(window.KutadguAdminMemberCart&&typeof window.KutadguAdminMemberCart.syncList==="function")window.KutadguAdminMemberCart.syncList([]);
   resetCartShareAdmin();
+  announceMembers();
 }
 function discardUnownedMemberDirectory(admin){
   const committed=memberDirectoryCommitted;
@@ -2733,6 +2734,7 @@ function discardUnownedMemberDirectory(admin){
   if(pager){pager.hidden=true;pager.replaceChildren()}
   setMemberNotice("");
   if(window.KutadguAdminMemberCart&&typeof window.KutadguAdminMemberCart.syncList==="function")window.KutadguAdminMemberCart.syncList([]);
+  announceMembers();
   return false;
 }
 async function finishMemberDirectoryAuth(generation,before){
@@ -2788,6 +2790,7 @@ function showMemberFailure(context,message){
     const pager=$("#adminMemberPager");
     if(pager){pager.hidden=true;pager.replaceChildren()}
     setMemberNotice("");
+    announceMembers();
     return;
   }
   setMemberNotice(text,context);
@@ -2814,6 +2817,7 @@ async function loadMembers(request){
     return {ok:false,reason:"no_db"};
   }
   if(!opts.silent&&!memberDirectoryCommitted&&host)host.innerHTML='<div class="admin-empty">خېرىدارلار يۈكلىنىۋاتىدۇ...</div>';
+  if(!opts.silent&&!memberDirectoryCommitted)announceMembers();
   if(!opts.silent&&memberDirectoryCommitted)setMemberNotice("خېرىدارلار يۈكلىنىۋاتىدۇ...");
   let result;
   try{
@@ -3197,6 +3201,23 @@ function memberLastPageText(value){
   if(!helper||typeof helper.memberPageLabel!=="function")return "نامەلۇم";
   return helper.memberPageLabel(value);
 }
+// Read-only notice for the new admin page (admin-new.html), which draws its own member list. It carries no country data.
+function announceMembers(){
+  try{
+    const st=cartShareAdmin;
+    const c=memberDirectoryCommitted;
+    document.dispatchEvent(new CustomEvent("kutadgu:admin-members-rendered",{detail:{
+      members:members.map(m=>{
+        const sum=m.order_count==null?memberOrderSummary(m.id):{count:Number(m.order_count)||0,total:Number(m.order_total)||0};
+        return {id:m.id,full_name:m.full_name,email:m.email,phone:m.phone,city:m.city,created_at:m.created_at,last_login_at:m.last_login_at,last_seen_at:m.last_seen_at,visit_count:m.visit_count,status:m.status,order_count:sum.count,order_total:sum.total};
+      }),
+      total:c?c.total:members.length,
+      page:c?c.page:0,
+      pageSize:MEMBER_PAGE_SIZE,
+      share:{loaded:!!st.loaded,error:!!st.error,globalEnabled:!!st.globalEnabled,pendingKey:st.pendingKey||"",grants:[...st.grants].filter(e=>e[1]===true).map(e=>String(e[0]))}
+    }}));
+  }catch(err){}
+}
 function renderMembers(){
   const host=$("#adminMemberList");if(!host)return;
   renderCartShareControls();
@@ -3204,6 +3225,7 @@ function renderMembers(){
   if(!filtered.length){
     host.innerHTML='<div class="admin-empty">ماس خېرىدار تېپىلمىدى.</div>';
     renderMemberPager();
+    announceMembers();
     if(window.KutadguAdminMemberCart&&typeof window.KutadguAdminMemberCart.syncList==="function")window.KutadguAdminMemberCart.syncList([]);
     return;
   }
@@ -3235,6 +3257,7 @@ function renderMembers(){
   host.querySelectorAll("[data-member-status]").forEach(btn=>btn.onclick=()=>toggleMemberStatus(btn.dataset.memberStatus,btn.dataset.nextStatus));
   host.querySelectorAll("[data-cart-share]").forEach(btn=>btn.addEventListener("click",()=>setCartShareGrant(btn.dataset.cartShare,btn.dataset.nextGranted==="1",btn.dataset.cartShare)));
   renderMemberPager();
+  announceMembers();
   if(window.KutadguAdminMemberCart&&typeof window.KutadguAdminMemberCart.syncList==="function")window.KutadguAdminMemberCart.syncList(filtered.map(m=>m.id));
 }
 function renderMemberPager(){
@@ -3460,6 +3483,7 @@ async function loadAdminOrders(opts){
   if(!host)return {ok:false,reason:"no_host"};
   if(!db){
     host.innerHTML='<div class="admin-empty">زاكازلار يۈكلىنىشى ئۈچۈن باشقۇرغۇچى كىرىشى كېرەك.</div>';
+    announceOrders("زاكازلار يۈكلىنىشى ئۈچۈن باشقۇرغۇچى كىرىشى كېرەك.");
     if(pager)pager.hidden=true;
     return {ok:false,reason:"no_db"};
   }
@@ -3473,6 +3497,7 @@ async function loadAdminOrders(opts){
   if(req!==adminOrdersRequest)return {ok:true,stale:true};
   if(error){
     host.innerHTML=`<div class="admin-empty">زاكازلارنى ئوقۇش مەغلۇپ بولدى: ${esc(error.message)}</div>`;
+    announceOrders("زاكازلارنى ئوقۇش مەغلۇپ بولدى. قايتا سىناپ كۆرۈڭ.");
     if(pager)pager.hidden=true;
     return {ok:false,error};
   }
@@ -3499,12 +3524,26 @@ function renderAdminOrderPager(){
   host.querySelector("[data-order-page='prev']").onclick=()=>{if(adminOrderPage>0){adminOrderPage--;loadAdminOrders()}};
   host.querySelector("[data-order-page='next']").onclick=()=>{if(adminOrderPage<pages-1){adminOrderPage++;loadAdminOrders()}};
 }
+// Read-only notice for the new admin page (admin-new.html), which draws its own order list.
+function announceOrders(note){
+  try{
+    document.dispatchEvent(new CustomEvent("kutadgu:admin-orders-rendered",{detail:{
+      orders:(note?[]:adminOrders).map(o=>({id:o.id,order_no:o.order_no,created_at:o.created_at,customer_name:o.customer_name,customer_phone:o.customer_phone,customer_city:o.customer_city,total:o.total,total_qty:o.total_qty,status_key:orderStatusKey(o),status_label:orderStatusLabel(o.status)})),
+      total:adminOrderTotal,
+      page:adminOrderPage,
+      pageSize:ADMIN_ORDER_PAGE_SIZE,
+      detailId:adminOrderDetail?String(adminOrderDetail.id):"",
+      note:note||""
+    }}));
+  }catch(err){}
+}
 function renderAdminOrders(){
   const host=$("#adminOrderList");if(!host)return;
   if(!adminOrders.length){
     host.innerHTML='<div class="admin-empty">ماس زاكاز تېپىلمىدى.</div>';
     renderAdminOrderPager();
     renderAdminOrderDetail();
+    announceOrders();
     return;
   }
   host.innerHTML=adminOrders.map(order=>{
@@ -3530,6 +3569,7 @@ function renderAdminOrders(){
   host.querySelectorAll("[data-open-order]").forEach(btn=>btn.onclick=()=>openAdminOrder(btn.getAttribute("data-open-order")));
   renderAdminOrderPager();
   renderAdminOrderDetail();
+  announceOrders();
 }
 function openAdminOrder(orderId){
   adminOrderDetail=adminOrders.find(order=>String(order.id)===String(orderId))||null;

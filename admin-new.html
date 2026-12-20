@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=1"></script>
   <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=2">
+  <link rel="stylesheet" href="admin-new.css?v=3">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -103,8 +103,51 @@
           <div class="kn-pane" data-kn-pane="volume-groups" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
           <div class="kn-pane" data-kn-pane="submissions" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
         </section>
-        <section class="kn-screen" data-kn-screen="orders" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
-        <section class="kn-screen" data-kn-screen="members" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
+        <section class="kn-screen" data-kn-screen="orders" hidden>
+          <div class="kn-pane" data-kn-pane="orders">
+            <div id="knOrderListView">
+              <div class="kn-filters" id="knOrderFilters"></div>
+              <div id="knOrderSummary" class="kn-summary" aria-live="polite"></div>
+              <div id="knOrderList" class="kn-list" aria-live="polite"><div class="kn-empty">زاكازلار يۈكلىنىۋاتىدۇ...</div></div>
+              <div id="knOrderPager" class="kn-pager" hidden>
+                <button type="button" class="kn-btn" data-kn-order-page="prev">ئالدىنقى بەت</button>
+                <span id="knOrderPageText"></span>
+                <button type="button" class="kn-btn" data-kn-order-page="next">كېيىنكى بەت</button>
+              </div>
+            </div>
+            <div id="knOrderDetailView" class="kn-detail" hidden>
+              <button type="button" class="kn-btn kn-btn-quiet" id="knOrderBack">زاكاز تىزىمىغا قايتىش</button>
+              <div id="knOrderDetailHost"></div>
+            </div>
+          </div>
+        </section>
+        <section class="kn-screen" data-kn-screen="members" hidden>
+          <div class="kn-tabs" role="tablist" aria-label="ئەزا بۆلەكلىرى">
+            <button type="button" class="kn-tab" data-kn-tab="customers" role="tab">ئەزالار</button>
+            <button type="button" class="kn-tab" data-kn-tab="reviews" role="tab">ئىنكاس ۋە ئەرزلەر<b class="kn-badge" data-kn-badge="members" hidden></b></button>
+            <button type="button" class="kn-tab" data-kn-tab="feedback" role="tab">پىكىرلەر</button>
+          </div>
+          <div class="kn-pane" data-kn-pane="customers">
+            <div id="knMemberListView">
+              <div class="kn-filters" id="knMemberFilters"></div>
+              <p id="knMemberNotice" class="kn-hint" role="status" hidden></p>
+              <div id="knMemberSummary" class="kn-summary" aria-live="polite"></div>
+              <div id="knMemberList" class="kn-list" aria-live="polite"><div class="kn-empty">ئەزالار يۈكلىنىۋاتىدۇ...</div></div>
+              <div id="knMemberPager" class="kn-pager" hidden>
+                <button type="button" class="kn-btn" data-kn-member-page="prev">ئالدىنقى بەت</button>
+                <span id="knMemberPageText"></span>
+                <button type="button" class="kn-btn" data-kn-member-page="next">كېيىنكى بەت</button>
+              </div>
+            </div>
+            <div id="knMemberDetailView" class="kn-detail" hidden>
+              <button type="button" class="kn-btn kn-btn-quiet" id="knMemberBack">ئەزا تىزىمىغا قايتىش</button>
+              <div id="knMemberDetailHost"></div>
+              <div id="knMemberCartHost"></div>
+            </div>
+          </div>
+          <div class="kn-pane" data-kn-pane="reviews" hidden></div>
+          <div class="kn-pane" data-kn-pane="feedback" hidden></div>
+        </section>
         <section class="kn-screen" data-kn-screen="site" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
         <section class="kn-screen" data-kn-screen="stats" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
         <section class="kn-screen" data-kn-screen="settings" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></section>
@@ -1334,7 +1377,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=1"></script>
-<script defer src="admin-new.js?v=2"></script>
+<script defer src="admin-new.js?v=3"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=1"></script>
