@@ -259,6 +259,7 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/returns",
     "/delete-account",
     "/feedback",
+    "/scan",
     "/adabiyat",
     "/romanlar",
     "/tarikhiy-romanlar",

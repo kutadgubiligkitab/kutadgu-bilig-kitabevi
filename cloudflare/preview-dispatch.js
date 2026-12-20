@@ -60,6 +60,7 @@ const CLEAN_REWRITES = Object.freeze({
   "/returns": "/returns.html",
   "/delete-account": "/delete-account.html",
   "/feedback": "/feedback.html",
+  "/scan": "/scan.html",
   // The admin address opens the new admin page; the previous admin stays reachable at a hidden address.
   "/admin": "/admin-new.html",
   "/admin.html": "/admin-new.html",
@@ -203,10 +204,10 @@ function hostOf(request) {
   }
 }
 
-function applyHeaders(headerList, env, cacheControl, hostname) {
+function applyHeaders(headerList, env, cacheControl, hostname, filePath) {
   const out = new Headers(headerList || {});
   if (cacheControl) out.set("Cache-Control", cacheControl);
-  headers.applySecurity(out, env, hostname);
+  headers.applySecurity(out, env, hostname, filePath);
   return out;
 }
 
@@ -250,7 +251,7 @@ async function finishAsset(request, env, deps, filePath, statusOverride) {
   if (status === 404 && filePath !== "/404.html") {
     return finishAsset(request, env, deps, "/404.html", 404);
   }
-  const outHeaders = applyHeaders(asset.headers, env, headers.cacheControlForPath(filePath), hostOf(request));
+  const outHeaders = applyHeaders(asset.headers, env, headers.cacheControlForPath(filePath), hostOf(request), filePath);
   if (!outHeaders.get("Content-Type") && /\.html$/i.test(filePath)) {
     outHeaders.set("Content-Type", "text/html; charset=utf-8");
   }

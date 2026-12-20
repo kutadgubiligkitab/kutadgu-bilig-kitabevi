@@ -15,6 +15,16 @@ const BASE_SECURITY = Object.freeze({
   "Content-Security-Policy": ENFORCED_CSP
 });
 
+// The camera is allowed only on the pages that scan barcodes: the scan page and the new admin page.
+// /admin and /admin.html are served from admin-new.html; the old admin (/admin-classic, admin.html) keeps camera=().
+const CAMERA_POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
+const CAMERA_FILES = Object.freeze(["/scan.html", "/admin-new.html"]);
+
+function permissionsPolicyForFile(filePath) {
+  const path = String(filePath || "").split("?")[0];
+  return CAMERA_FILES.indexOf(path) >= 0 ? CAMERA_POLICY : BASE_SECURITY["Permissions-Policy"];
+}
+
 const NO_STORE = "no-store, must-revalidate";
 const STOREFRONT_CODE = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 const LONG_ASSET = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
@@ -71,11 +81,11 @@ function cspReportOnly(env) {
   );
 }
 
-function securityHeaders(env) {
+function securityHeaders(env, filePath) {
   return {
     "X-Content-Type-Options": BASE_SECURITY["X-Content-Type-Options"],
     "Referrer-Policy": BASE_SECURITY["Referrer-Policy"],
-    "Permissions-Policy": BASE_SECURITY["Permissions-Policy"],
+    "Permissions-Policy": permissionsPolicyForFile(filePath),
     "X-Frame-Options": BASE_SECURITY["X-Frame-Options"],
     "Content-Security-Policy": ENFORCED_CSP,
     "Content-Security-Policy-Report-Only": cspReportOnly(env)
@@ -106,8 +116,8 @@ function shouldSendHsts(env, hostname) {
   return true;
 }
 
-function applySecurity(headers, env, hostname) {
-  const security = securityHeaders(env);
+function applySecurity(headers, env, hostname, filePath) {
+  const security = securityHeaders(env, filePath);
   Object.keys(security).forEach((key) => headers.set(key, security[key]));
   if (shouldSendHsts(env, hostname)) headers.set("Strict-Transport-Security", HSTS_VALUE);
   return headers;
@@ -125,6 +135,9 @@ module.exports = {
   r2PublicOrigin,
   cspReportOnly,
   securityHeaders,
+  CAMERA_POLICY,
+  CAMERA_FILES,
+  permissionsPolicyForFile,
   shouldSendHsts,
   cacheControlForPath,
   applySecurity

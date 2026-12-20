@@ -159,7 +159,7 @@
       ".kt-ask-msg{margin:0 0 10px;font-weight:700;color:var(--ink,var(--site-text,#2b2a26))}" +
       ".kt-ask-note{margin:0 0 10px;font-size:14px;color:var(--ink-2,var(--site-text-soft,#7a7466))}" +
       ".kt-ask-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:12px;" +
-      "background:var(--lapis,#1f6f55);color:#fff!important;text-decoration:none!important;font-weight:700}" +
+      "background:var(--lapis,#1f6f55);color:var(--cream,#fff)!important;text-decoration:none!important;font-weight:700}" +
       ".kt-ask-btn:focus-visible{outline:2px solid currentColor;outline-offset:3px}";
     document.head.appendChild(css);
     document.addEventListener("click", function (event) {
