@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (4926884)'
+        description: 'Type the first 7 characters of the commit to deploy (ce59607)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 4926884d0a2a7cb37701859d8d6240bc2f2dbaec
+  EXPECTED_SHA: ce59607b6dfbf52914a86b7dc3228c552b0af46c
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 4926884d0a2a7cb37701859d8d6240bc2f2dbaec
+          ref: ce59607b6dfbf52914a86b7dc3228c552b0af46c
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Currency wording and JP yen symbol: PR #474 (4926884)"
+            --message "Yen thousands separator: PR #476 (ce59607)"
 
       - name: Record the new production version
         env:
