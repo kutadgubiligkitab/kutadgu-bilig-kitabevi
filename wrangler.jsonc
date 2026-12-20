@@ -188,6 +188,8 @@
           "bucket_name": "kutadgu-reading-production"
         }
       ],
+      "kv_namespaces": [{ "binding": "RATES" }],
+      "triggers": { "crons": ["0 */6 * * *"] },
       "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
       "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }]
     }
