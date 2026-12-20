@@ -1500,3 +1500,6 @@ body.kt-page .shop-floating { display: none !important; }
   line-height: 1.4;
   pointer-events: none;
 }
+
+/* barcode link next to the search button */
+.kt-scan-link { text-decoration: none; }
