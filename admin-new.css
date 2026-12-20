@@ -153,7 +153,9 @@ body.kn .kn-field input:not([type=checkbox]):not([type=file]),body.kn .kn-field 
 body.kn .kn-field textarea{min-height:110px;line-height:1.7;resize:vertical}
 body.kn .kn-hint{display:block;margin:4px 0 10px;color:var(--kn-muted);font-size:13.5px;line-height:1.7}
 body.kn .kn-pad{padding:0 14px}
-body.kn .kn-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+body.kn .kn-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 12px}
+body.kn .kn-g2.kn-short{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+body.kn .kn-g2>.kn-field{min-width:0}
 body.kn .kn-block{margin:6px 0 12px}
 body.kn .kn-block>strong{display:block;margin-bottom:4px}
 body.kn .kn-file-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -174,7 +176,7 @@ body.kn .kn-dup{margin-bottom:10px;padding:12px;border-radius:12px;background:va
 
 /* ---------- Book editor (a full screen above the menu) ---------- */
 body.kn .kn-editor{position:fixed;inset:0;z-index:30;display:block;padding:0;background:var(--kn-bg);overflow:auto;-webkit-overflow-scrolling:touch}
-body.kn .kn-editor-card{min-height:100%;display:flex;flex-direction:column;max-width:1000px;margin:0 auto}
+body.kn .kn-editor-card{min-height:100%;display:flex;flex-direction:column;max-width:1280px;margin:0 auto}
 body.kn .kn-editor .kn-top{position:sticky;top:0}
 body.kn .kn-editor .kn-top h2{flex:1;margin:0;font-size:19px}
 body.kn .kn-form{flex:1;display:flex;flex-direction:column}
@@ -188,7 +190,7 @@ body.kn .kn-save{position:sticky;bottom:0;z-index:5;padding:12px 14px calc(14px 
 body.kn .kn-save-actions{display:flex;gap:10px}
 body.kn .kn-save-actions .kn-btn{flex:1}
 @media (min-width:900px){
-  body.kn .kn-two{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}
+  body.kn .kn-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
   body.kn .kn-editor-body{padding:24px 28px}
   body.kn .kn-save{padding-inline:28px}
 }
@@ -339,3 +341,19 @@ body.kn #knStatsHost #analyticsActivityResults{background:var(--kn-card);border:
 body.kn #knStatsHost #analyticsActivity{margin-top:4px}
 body.kn #knStatsHost #analyticsVisitorChart{order:5}
 body.kn #knStatsHost #analyticsActivity{order:6}
+
+/* ---------- Fields never clip their value ---------- */
+body.kn select{appearance:none;-webkit-appearance:none;text-overflow:clip;padding-inline-start:14px;padding-inline-end:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%238a7766' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center;background-size:14px 9px;line-height:1.5}
+html[dir=rtl] body.kn select{background-position:left 15px center}
+body.kn .kn-pane select,body.kn .kn-filters select,body.kn .kn-detail select,body.kn .kn-field select,body.kn #knSiteHost select,body.kn #knSettingsHost select,body.kn .admin-modal:not(.kn-editor) select{appearance:none;-webkit-appearance:none;padding-inline-start:14px;padding-inline-end:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%238a7766' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center;background-size:14px 9px}
+html[dir=rtl] body.kn .kn-pane select,html[dir=rtl] body.kn .kn-filters select,html[dir=rtl] body.kn .kn-detail select,html[dir=rtl] body.kn .kn-field select,html[dir=rtl] body.kn #knSiteHost select,html[dir=rtl] body.kn #knSettingsHost select,html[dir=rtl] body.kn .admin-modal:not(.kn-editor) select{background-position:left 15px center}
+body.kn input:not([type=checkbox]):not([type=radio]):not([type=file]),body.kn select{text-overflow:clip}
+body.kn .kn-field input:not([type=checkbox]):not([type=file]),body.kn .kn-field select{padding-top:8px;padding-bottom:8px;min-width:0}
+body.kn .kn-field select,body.kn .kn-pane select,body.kn .kn-filters select,body.kn .kn-detail select{height:auto;min-height:50px}
+body.kn .kn-field textarea#bookDescription{min-height:170px;resize:vertical}
+@media (min-width:900px){body.kn .kn-field textarea#bookDescription{min-height:220px}}
+body.kn select{padding-inline-end:42px!important;padding-inline-start:14px!important;min-height:50px;background-repeat:no-repeat!important;background-size:14px 9px!important}
+body.kn .kn-detail .admin-order-status-form select,body.kn #knSiteHost select,body.kn #knSettingsHost select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%238a7766' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-position:right 15px center!important}
+html[dir=rtl] body.kn .kn-detail .admin-order-status-form select,html[dir=rtl] body.kn #knSiteHost select,html[dir=rtl] body.kn #knSettingsHost select{background-position:left 15px center!important}
+body.kn #bookCoverType,body.kn #bookSize,body.kn #bookInteriorPrintType,body.kn #bookStockStatus,body.kn #bookSource{min-height:50px;font-size:16px}
+body.kn #bookModal .kn-save{background:linear-gradient(to bottom,transparent,var(--kn-bg) 24%)!important;border-top:0!important;box-shadow:none!important}

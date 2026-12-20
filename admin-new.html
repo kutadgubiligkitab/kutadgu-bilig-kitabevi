@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=1"></script>
   <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=5">
+  <link rel="stylesheet" href="admin-new.css?v=9">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -981,7 +981,7 @@
               <label class="kn-field"><span>ئاپتور</span><input id="bookAuthor" required autocomplete="off"></label>
               <p class="kn-hint" id="bookEntrySuggestHint">بۇرۇنقى ئۇچۇرلاردىن تاللىسىڭىز بولىدۇ.</p>
               <label class="kn-field"><span>تۈرى</span><select id="bookSource" required></select></label>
-              <div class="kn-g2">
+              <div class="kn-g2 kn-short">
                 <label class="kn-field"><span>باھاسى (₺)</span><input id="bookPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
                 <label class="kn-field" data-book-col="stock"><span>ئامباردا (دانە)</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off"></label>
               </div>
@@ -1000,12 +1000,13 @@
                 <summary>تېخىمۇ كۆپ ئۇچۇر</summary>
                 <label class="kn-field"><span id="bookDescriptionLabel">كىتاب ھەققىدە</span><textarea id="bookDescription" rows="4"></textarea><span id="bookDescriptionHelp" class="kn-hint">قىسقىچە چۈشەندۈرۈش. ئەڭ كۆپ 5,000 ھەرپ.</span><span id="bookDescriptionCount" class="kn-hint" aria-live="polite">0 / 5,000</span></label>
                 <label class="kn-field" data-book-col="isbn"><span>ISBN</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="978..."></label>
-                <div class="kn-g2">
-                  <label class="kn-field" data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
+                <label class="kn-field" data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
+
+                <div class="kn-g2 kn-short">
                   <label class="kn-field" data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="number" min="1000" max="2100" step="1" inputmode="numeric"></label>
-                </div>
-                <div class="kn-g2">
                   <label class="kn-field" data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="number" min="1" step="1" inputmode="numeric"></label>
+                </div>
+                <div class="kn-g2 kn-selects">
                   <label class="kn-field" data-book-col="book_size"><span>ئۆلچىمى</span>
                     <select id="bookSize">
                       <option value="">تاللانمىغان</option>
@@ -1015,8 +1016,6 @@
                       <option value="other">باشقا</option>
                     </select>
                   </label>
-                </div>
-                <div class="kn-g2">
                   <label class="kn-field" data-book-col="cover_type"><span>مۇقاۋا تۈرى</span>
                     <select id="bookCoverType">
                       <option value="">تاللانمىغان</option>
