@@ -81,6 +81,7 @@
             <button type="button" class="kn-tab" data-kn-tab="submissions" role="tab">تەستىق<b class="kn-badge" data-kn-badge="submissions" hidden></b></button>
           </div>
           <div class="kn-pane" data-kn-pane="books">
+            <button type="button" class="kn-btn kn-btn-primary kn-btn-block kn-add" id="knNewBook">يېڭى كىتاب قوشۇش</button>
             <div class="kn-search">
               <input id="knBookSearch" type="search" placeholder="كىتاب نامى، ئاپتور ياكى ISBN" aria-label="كىتاب ئىزدەش" autocomplete="off">
             </div>
@@ -871,164 +872,150 @@
   </section>
 </div>
 
-<div id="bookModal" class="admin-modal" hidden>
-  <div class="admin-modal-card">
-    <div class="admin-modal-head">
+<div id="bookModal" class="admin-modal kn-editor" hidden>
+  <div class="kn-editor-card" role="dialog" aria-modal="false" aria-labelledby="bookModalTitle">
+    <header class="kn-top">
+      <button id="closeBookModal" type="button" class="kn-icon-btn kn-back" aria-label="قايتىش"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <h2 id="bookModalTitle">يېڭى كىتاب</h2>
-      <button id="closeBookModal" type="button"></button>
-    </div>
-    <p id="pendingEditHelp" class="admin-help" hidden>تۈزىتىپ ساقلىسىڭىز، كىتاب يەنىلا تەستىق كۈتۈپ تۇرىدۇ.</p>
+    </header>
+    <p id="pendingEditHelp" class="kn-hint kn-pad" hidden>تۈزىتىپ ساقلىسىڭىز، كىتاب يەنىلا تەستىق كۈتۈپ تۇرىدۇ.</p>
 
-    <form id="bookForm" class="admin-form admin-book-form" data-save-mode="create">
+    <form id="bookForm" class="kn-form" data-save-mode="create">
       <input id="bookId" type="hidden">
-      <div class="admin-book-form-scroll">
-      <section class="admin-book-section" data-book-section="basics">
-        <h3 class="admin-book-section-title">ئاساسىي ئۇچۇرلار</h3>
-        <div class="admin-book-section-grid">
-      <label><span>كىتاب ئىسمى *</span><input id="bookTitle" required><div id="bookTitleSimilarWarning" class="kutadgu-title-warn" hidden></div></label>
-      <label><span>ئاپتورى *</span><input id="bookAuthor" required></label>
-      <div id="bookAuthorExtras" class="book-credit-extras admin-book-span"></div>
-      <button type="button" id="bookAuthorAdd" class="admin-secondary book-credit-add">ئاپتور قوشۇش</button>
-      <p class="kutadgu-combo-hint admin-book-span" id="bookEntrySuggestHint">بۇرۇنقى ئۇچۇرلاردىن تاللىسىڭىز بولىدۇ.</p>
-      <label data-book-col="isbn"><span>خەلقئارا كىتاب نومۇرى (ISBN)</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="مەسىلەن 978..."><span class="admin-help">ئىختىيارىي.</span></label>
-      <label><span>كىتاب تۈرى *</span><select id="bookSource" required></select></label>
-      <label data-book-col="translator"><span>تەرجىمە قىلغۇچى</span><input id="bookTranslator"><span class="admin-help">تەرجىمە كىتابلارغىلا.</span></label>
-      <div id="bookTranslatorExtras" class="book-credit-extras admin-book-span" data-book-col="translator"></div>
-      <button type="button" id="bookTranslatorAdd" class="admin-secondary book-credit-add" data-book-col="translator">تەرجىمان قوشۇش</button>
-      <label class="admin-book-span"><span id="bookDescriptionLabel">كىتاب ھەققىدە</span><textarea id="bookDescription" rows="4"></textarea><span id="bookDescriptionHelp" class="admin-help">قىسقىچە چۈشەندۈرۈش. ئەڭ كۆپ 5,000 ھەرپ.</span><span id="bookDescriptionCount" class="admin-help" aria-live="polite">0 / 5,000</span></label>
+      <div class="admin-book-form-scroll kn-editor-body">
+        <div class="kn-two">
+          <div class="kn-col">
+            <div class="kn-card">
+              <div class="kn-coverbox">
+                <img id="bookCoverPreview" class="kn-cover kn-cover-lg" alt="">
+                <div class="kn-coverside">
+                  <input id="bookCover" class="kn-file-hidden" type="file" accept="image/*" aria-describedby="bookCoverPickStatus bookCoverText">
+                  <button type="button" class="kn-btn" id="bookCoverPickBtn" aria-controls="bookCover">مۇقاۋىنى ئالماشتۇرۇش</button>
+                  <span id="bookCoverPickStatus" class="kn-hint">مۇقاۋا رەسىمى تاللانمىدى</span>
+                  <span id="bookCoverText" class="kn-hint">رەسىمنى تېلېفوندىن تاللاڭ. تاللىمىسىڭىز ھازىرقى مۇقاۋا قالىدۇ.</span>
+                  <button type="button" class="kn-btn kn-btn-quiet" id="clearCoverPick">يېڭى رەسىم تاللاشنى بىكار قىلىش</button>
+                </div>
+              </div>
+            </div>
+            <div class="kn-card">
+              <label class="kn-field"><span>كىتاب نامى</span><input id="bookTitle" required autocomplete="off"><div id="bookTitleSimilarWarning" class="kutadgu-title-warn" hidden></div></label>
+              <label class="kn-field"><span>ئاپتور</span><input id="bookAuthor" required autocomplete="off"></label>
+              <p class="kn-hint" id="bookEntrySuggestHint">بۇرۇنقى ئۇچۇرلاردىن تاللىسىڭىز بولىدۇ.</p>
+              <label class="kn-field"><span>تۈرى</span><select id="bookSource" required></select></label>
+              <div class="kn-g2">
+                <label class="kn-field"><span>باھاسى (₺)</span><input id="bookPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                <label class="kn-field" data-book-col="stock"><span>ئامباردا (دانە)</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off"></label>
+              </div>
+              <p id="bookStockDerivedStatus" class="kn-hint" data-book-col="stock">ئامبار ھالىتى: تەڭشەلمىگەن</p>
+              <p class="kn-hint" data-book-col="stock">0 بولسا «تۈگەپ كەتتى» دەپ كۆرۈنىدۇ.</p>
+            </div>
+          </div>
+          <div class="kn-col">
+            <div class="kn-card kn-switches">
+              <label class="kn-switch" data-pending-hide="1"><span>تور بەتتە كۆرۈنسۇن</span><input id="bookIsActive" type="checkbox" checked></label>
+              <label class="kn-switch" data-pending-hide="1"><span>تەۋسىيە قىلىنغان</span><input id="bookIsRecommended" type="checkbox"></label>
+              <label class="kn-switch" data-pending-hide="1"><span>يېڭى كەلگەن</span><input id="bookIsNew" type="checkbox"></label>
+            </div>
+            <div class="kn-card kn-more-card">
+              <details class="kn-more" id="knMoreInfo">
+                <summary>تېخىمۇ كۆپ ئۇچۇر</summary>
+                <label class="kn-field"><span id="bookDescriptionLabel">كىتاب ھەققىدە</span><textarea id="bookDescription" rows="4"></textarea><span id="bookDescriptionHelp" class="kn-hint">قىسقىچە چۈشەندۈرۈش. ئەڭ كۆپ 5,000 ھەرپ.</span><span id="bookDescriptionCount" class="kn-hint" aria-live="polite">0 / 5,000</span></label>
+                <label class="kn-field" data-book-col="isbn"><span>ISBN</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="978..."></label>
+                <div class="kn-g2">
+                  <label class="kn-field" data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
+                  <label class="kn-field" data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="number" min="1000" max="2100" step="1" inputmode="numeric"></label>
+                </div>
+                <div class="kn-g2">
+                  <label class="kn-field" data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="number" min="1" step="1" inputmode="numeric"></label>
+                  <label class="kn-field" data-book-col="book_size"><span>ئۆلچىمى</span>
+                    <select id="bookSize">
+                      <option value="">تاللانمىغان</option>
+                      <option value="A4">A4</option>
+                      <option value="A5">A5</option>
+                      <option value="B5">B5</option>
+                      <option value="other">باشقا</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="kn-g2">
+                  <label class="kn-field" data-book-col="cover_type"><span>مۇقاۋا تۈرى</span>
+                    <select id="bookCoverType">
+                      <option value="">تاللانمىغان</option>
+                      <option value="hardcover">قاتتىق مۇقاۋىلىق</option>
+                      <option value="paperback">يۇمشاق مۇقاۋىلىق</option>
+                      <option value="other">باشقا</option>
+                    </select>
+                  </label>
+                  <label class="kn-field" data-book-col="interior_print_type" hidden><span>ئىچكى بېسىلىشى</span>
+                    <select id="bookInteriorPrintType">
+                      <option value="">تاللانمىغان</option>
+                      <option value="color">رەڭلىك</option>
+                      <option value="bw">رەڭسىز</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="kn-field" data-book-col="translator"><span>تەرجىمان</span><input id="bookTranslator"></label>
+                <div id="bookTranslatorExtras" class="book-credit-extras" data-book-col="translator"></div>
+                <button type="button" id="bookTranslatorAdd" class="kn-btn kn-btn-block book-credit-add" data-book-col="translator">تەرجىمان قوشۇش</button>
+                <div id="bookAuthorExtras" class="book-credit-extras"></div>
+                <button type="button" id="bookAuthorAdd" class="kn-btn kn-btn-block book-credit-add">يەنە بىر ئاپتور قوشۇش</button>
+                <div class="kn-g2">
+                  <label class="kn-field" data-book-col="language" data-pending-hide="1"><span>تىلى</span><input id="bookLanguage" placeholder="ئۇيغۇرچە"></label>
+                  <label class="kn-field" data-book-col="publish_date" data-pending-hide="1"><span>نەشر ۋاقتى</span><input id="bookPublishDate"></label>
+                </div>
+                <label class="kn-field" data-pending-only="1"><span>ئەسلى باھا</span><input id="pendingOriginalPrice" type="number" min="0" step="0.01" dir="ltr" inputmode="decimal"></label>
+                <label class="kn-field" data-pending-only="1"><span>ئۆلچەم</span><input id="pendingDimensions" dir="ltr" maxlength="120"></label>
+                <label class="kn-switch" data-pending-only="1"><span>رەڭلىك بېسىش</span><input id="pendingColorPrint" type="checkbox"></label>
+                <label class="kn-field" data-book-col="stock_status"><span>سېتىش ھالىتى</span>
+                  <select id="bookStockStatus">
+                    <option value="">ئاپتوماتىك</option>
+                    <option value="in_stock">ئامباردا بار</option>
+                    <option value="low_stock">ئاز قالدى</option>
+                    <option value="out_of_stock">تۈگەپ كەتتى</option>
+                  </select>
+                  <span class="kn-hint">ئاپتوماتىك بولسا ئامبار سانىغا قاراپ كۆرۈنىدۇ.</span>
+                </label>
+                <label class="kn-field" data-pending-hide="1"><span>سېتىلغان سانى</span><input id="bookSalesCount" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+                <div class="kn-block" data-book-col="original_price" data-pending-hide="1">
+                  <span id="bookOriginalPriceStatus" class="kn-hint">ئەسلى باھا تېخى ساقلانمىغان</span>
+                  <button type="button" class="kn-btn kn-btn-block" id="bookOriginalPriceCorrectBtn" hidden>ئەسلى باھانى بەلگىلەش</button>
+                  <button type="button" class="kn-btn kn-btn-block" id="bookOriginalPriceResetBtn" hidden>ئەسلى باھاغا قايتۇرۇش</button>
+                  <span id="bookOriginalPriceNote" class="kn-hint" hidden></span>
+                </div>
+                <div class="kn-block" data-pending-hide="1">
+                  <button type="button" class="kn-btn kn-btn-block" id="bookPriceHistoryBtn" hidden>باھا تارىخى</button>
+                </div>
+                <div class="kn-block admin-gallery-section" data-book-col="gallery_images" hidden>
+                  <strong id="bookGalleryHeading">قوشۇمچە رەسىملەر</strong>
+                  <span class="kn-hint">ئەڭ كۆپ 4 پارچە.</span>
+                  <input id="bookGallery" class="kn-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple aria-describedby="bookGalleryPickStatus">
+                  <button type="button" class="kn-btn kn-btn-block" id="bookGalleryPickBtn">قوشۇمچە رەسىم تاللاش</button>
+                  <span id="bookGalleryPickStatus" class="kn-hint">رەسىم تاللانمىدى</span>
+                  <div id="bookGalleryStatus" class="kn-hint">ھازىرچە قوشۇمچە رەسىم يوق.</div>
+                  <div id="bookGalleryList" class="admin-gallery-list"></div>
+                </div>
+                <section class="kn-block" data-book-section="reading" id="bookReadingSection" hidden>
+                  <strong>ھەقسىز ئوقۇش</strong>
+                  <div id="bookReadingHost" class="reading-editor"></div>
+                </section>
+              </details>
+            </div>
+          </div>
         </div>
-      </section>
-
-      <section class="admin-book-section" data-book-section="price-stock">
-        <h3 class="admin-book-section-title">باھا ۋە ئامبار</h3>
-        <div class="admin-book-section-grid">
-      <label><span>باھاسى (₺)</span><input id="bookPrice" type="number" min="0" step="0.01">
-        <span class="admin-original-price-row" data-book-col="original_price" data-pending-hide="1">
-          <span id="bookOriginalPriceStatus" class="admin-help">ئەسلى باھا تېخى ساقلانمىغان</span>
-          <button type="button" class="admin-secondary" id="bookOriginalPriceCorrectBtn" hidden>ئەسلى باھانى بەلگىلەش</button>
-          <button type="button" class="admin-secondary" id="bookOriginalPriceResetBtn" hidden>ئەسلى باھاغا قايتۇرۇش</button>
-        </span>
-        <span class="admin-original-price-row" data-pending-hide="1">
-          <button type="button" class="admin-secondary" id="bookPriceHistoryBtn" hidden>باھا تارىخى</button>
-        </span>
-        <span id="bookOriginalPriceNote" class="admin-help" hidden></span>
-      </label>
-      <label data-book-col="stock"><span>ئامبار سانى</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off">
-        <span id="bookStockDerivedStatus" class="admin-help">ئامبار ھالىتى: تەڭشەلمىگەن</span>
-        <span class="admin-help">0 = تۈگەپ كەتتى.</span>
-      </label>
-      <label data-book-col="stock_status"><span>سېتىش ھالىتى</span>
-        <select id="bookStockStatus">
-          <option value="">ئاپتوماتىك</option>
-          <option value="in_stock">ئامباردا بار</option>
-          <option value="low_stock">ئاز قالدى</option>
-          <option value="out_of_stock">تۈگەپ كەتتى</option>
-        </select>
-        <span class="admin-help">ئاپتوماتىك بولسا ئامبار سانىغا قاراپ كۆرۈنىدۇ. سانى 0 بولسا ھەمىشە تۈگەپ كەتتى.</span>
-      </label>
-      <label data-pending-hide="1"><span>سېتىلىش سانى</span><input id="bookSalesCount" type="number" min="0" step="1" value="0"></label>
-        </div>
-      </section>
-
-      <section class="admin-book-section" data-book-section="publish">
-        <h3 class="admin-book-section-title">نەشر ئۇچۇرلىرى</h3>
-        <div class="admin-book-section-grid">
-      <label data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
-      <label data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="number" min="1000" max="2100" step="1" inputmode="numeric"><span class="admin-help">مىلادىيە يىلى.</span></label>
-      <label data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="number" min="1" step="1"></label>
-      <label data-book-col="cover_type"><span>مۇقاۋا تۈرى</span>
-        <select id="bookCoverType">
-          <option value="">تاللانمىغان</option>
-          <option value="hardcover">قاتتىق مۇقاۋىلىق</option>
-          <option value="paperback">يۇمشاق مۇقاۋىلىق</option>
-          <option value="other">باشقا</option>
-        </select>
-      </label>
-      <label data-book-col="book_size"><span>كىتاب ئۆلچىمى</span>
-        <select id="bookSize">
-          <option value="">تاللانمىغان</option>
-          <option value="A4">A4</option>
-          <option value="A5">A5</option>
-          <option value="B5">B5</option>
-          <option value="other">باشقا</option>
-        </select>
-      </label>
-      <label data-book-col="language" data-pending-hide="1"><span>تىلى</span><input id="bookLanguage" placeholder="ئۇيغۇرچە"></label>
-      <label data-book-col="publish_date" data-pending-hide="1"><span>نەشر ۋاقتى</span><input id="bookPublishDate" placeholder="2026-يىل 8-ئاي"></label>
-      <label data-pending-only="1"><span>ئەسلى باھا</span><input id="pendingOriginalPrice" type="number" min="0" step="0.01" dir="ltr" inputmode="decimal"></label>
-      <label data-pending-only="1"><span>ئۆلچەم</span><input id="pendingDimensions" dir="ltr" maxlength="120"></label>
-      <label class="admin-check" data-pending-only="1"><input id="pendingColorPrint" type="checkbox"><span>رەڭلىك بېسىش</span></label>
-      <label data-book-col="interior_print_type" hidden><span>ئىچكى بېسىلىشى <small class="admin-optional">(ئىختىيارىي)</small></span>
-        <select id="bookInteriorPrintType">
-          <option value="">تاللانمىغان</option>
-          <option value="color">رەڭلىك</option>
-          <option value="bw">رەڭسىز</option>
-        </select>
-      </label>
-        </div>
-      </section>
-
-      <section class="admin-book-section" data-book-section="images">
-        <h3 class="admin-book-section-title">رەسىملەر</h3>
-        <div class="admin-book-section-grid">
-      <div class="admin-book-span admin-gallery-picker admin-cover-picker">
-        <span class="admin-gallery-picker-label" id="bookCoverPickerLabel">مۇقاۋا</span>
-        <input id="bookCover" class="admin-gallery-file-input" type="file" accept="image/*" aria-labelledby="bookCoverPickerLabel" aria-describedby="bookCoverPickStatus bookCoverText">
-        <button type="button" class="admin-secondary" id="bookCoverPickBtn" aria-controls="bookCover">مۇقاۋا رەسىمى تاللاش</button>
-        <span id="bookCoverPickStatus" class="admin-help">مۇقاۋا رەسىمى تاللانمىدى</span>
-        <span class="admin-help">تاللانمىسا ھازىرقى رەسىم ساقلىنىدۇ.</span>
-      </div>
-      <div class="admin-book-span admin-cover-preview"><img id="bookCoverPreview" alt="مۇقاۋا"><span id="bookCoverText" class="admin-help">يېڭى ھۆججەت تاللانمىسا ھازىرقى مۇقاۋا ساقلىنىدۇ</span>
-        <button type="button" class="admin-secondary" id="clearCoverPick">يېڭى رەسىم تاللاشنى بىكار قىلىش</button>
-      </div>
-
-      <div class="admin-book-span admin-gallery-section" data-book-col="gallery_images" hidden>
-        <div class="admin-gallery-head">
-          <strong id="bookGalleryHeading">قوشۇمچە / ئىچكى بەت رەسىملىرى</strong>
-          <span class="admin-help">ئەڭ كۆپ 4 پارچە.</span>
-        </div>
-        <div class="admin-gallery-picker">
-          <span class="admin-gallery-picker-label">قوشۇمچە رەسىم يۈكلەش</span>
-          <input id="bookGallery" class="admin-gallery-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple aria-describedby="bookGalleryPickStatus">
-          <button type="button" class="admin-secondary" id="bookGalleryPickBtn">رەسىم تاللاش</button>
-          <span id="bookGalleryPickStatus" class="admin-help">رەسىم تاللانمىدى</span>
-        </div>
-        <div id="bookGalleryStatus" class="admin-help">ھازىرچە قوشۇمچە رەسىم يوق.</div>
-        <div id="bookGalleryList" class="admin-gallery-list"></div>
-      </div>
-        </div>
-      </section>
-
-      <section class="admin-book-section" data-book-section="reading" id="bookReadingSection" hidden>
-        <h3 class="admin-book-section-title">ھەقسىز ئوقۇش</h3>
-        <div id="bookReadingHost" class="reading-editor"></div>
-      </section>
-
-      <section class="admin-book-section" data-book-section="visibility">
-        <h3 class="admin-book-section-title">كۆرۈنۈش تەڭشەكلىرى</h3>
-        <div class="admin-book-section-grid admin-book-visibility-grid">
-      <label class="admin-check" data-pending-hide="1"><input id="bookIsActive" type="checkbox" checked><span>تور بەتتە كۆرۈنسۇن</span></label>
-      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsNew" type="checkbox"><span>🆕 يېڭى قوشۇلغان (قولدا)</span></label>
-      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsRecommended" type="checkbox"><span>تەۋسىيە قىلىنغان</span></label>
-      <label class="admin-check admin-flag-check" data-pending-hide="1"><input id="bookIsGift" type="checkbox"><span>ھەدىيەلىك كىتاب</span></label>
-      <p id="bookGiftStatus" class="admin-help admin-wide" data-pending-hide="1" hidden></p>
-        </div>
-      </section>
       </div>
 
-      <div class="admin-book-form-footer">
-      <div id="createDuplicateWarning" class="admin-status warn admin-wide" hidden>
-        <strong id="createDuplicateMessage">بۇ نام ۋە ئاپتور بىلەن ئوخشاش كىتاب بار.</strong>
-        <div id="createDuplicateMatches" class="admin-dup-list"></div>
-        <label class="admin-check"><input id="createDuplicateConfirm" type="checkbox"><span>بۇ يېڭى كىتاب، داۋاملاشتۇرۇشنى جەزملەشتۈرىمەن</span></label>
-      </div>
-
-      <p id="bookSaveStatus" class="admin-help admin-wide" hidden></p>
-      <div class="admin-toolbar-group admin-book-form-actions">
-        <button class="admin-primary" id="bookSaveBtn" type="submit">ساقلاش</button>
-        <button class="admin-secondary" id="cancelBookEdit" type="button">بىكار قىلىش</button>
-      </div>
-      <p id="bookSaveDiag" class="admin-help admin-wide" hidden></p>
+      <div class="admin-book-form-footer kn-save">
+        <div id="createDuplicateWarning" class="kn-dup" hidden>
+          <strong id="createDuplicateMessage">بۇ نام ۋە ئاپتور بىلەن ئوخشاش كىتاب بار.</strong>
+          <div id="createDuplicateMatches" class="admin-dup-list"></div>
+          <label class="kn-switch"><span>بۇ يېڭى كىتاب، داۋاملاشتۇرىمەن</span><input id="createDuplicateConfirm" type="checkbox"></label>
+        </div>
+        <p id="bookSaveStatus" class="kn-hint" hidden></p>
+        <p id="bookSaveDiag" class="kn-hint" hidden></p>
+        <div class="kn-save-actions">
+          <button class="kn-btn" id="cancelBookEdit" type="button">ۋاز كېچىش</button>
+          <button class="kn-btn kn-btn-primary" id="bookSaveBtn" type="submit">ساقلاش</button>
+        </div>
       </div>
     </form>
   </div>
@@ -1112,44 +1099,6 @@
       <button class="admin-primary" id="priceRollbackSaveBtn" type="button">بۇ باھاغا قايتۇرۇش</button>
       <button class="admin-secondary" id="priceRollbackCancelBtn" type="button">بىكار قىلىش</button>
     </div>
-  </div>
-</div>
-
-<div id="quickEditModal" class="admin-modal admin-sheet" hidden>
-  <div class="admin-modal-card admin-quick-edit-card" role="dialog" aria-modal="true" aria-labelledby="quickEditTitle">
-    <div class="admin-modal-head">
-      <h2 id="quickEditTitle">تېز تەھرىر</h2>
-      <button id="closeQuickEdit" type="button" aria-label="تاقاش"></button>
-    </div>
-    <form id="quickEditForm" class="admin-form">
-      <input id="quickEditId" type="hidden">
-      <p id="quickEditProtected" class="admin-help">id، legacy_id، sales_count ۋە created_at بۇ يەردە ئۆزگەرمەيدۇ.</p>
-      <label><span>كىتاب ئىسمى *</span><input id="quickTitle" required></label>
-      <label><span>ئاپتورى</span><input id="quickAuthor"></label>
-      <label><span>باھاسى (₺)</span><input id="quickPrice" type="number" min="0" step="0.01"></label>
-      <label><span>كىتاب تۈرى *</span><select id="quickSource" required></select></label>
-      <label data-book-col="stock"><span>ئامبار سانى</span><input id="quickStock" type="text" inputmode="numeric" autocomplete="off">
-        <span id="quickStockDerivedStatus" class="admin-help">ئامبار ھالىتى: تەڭشەلمىگەن</span>
-      </label>
-      <label data-book-col="stock_status"><span>سېتىش ھالىتى</span>
-        <select id="quickStockStatus">
-          <option value="">ئاپتوماتىك</option>
-          <option value="in_stock">ئامباردا بار</option>
-          <option value="low_stock">ئاز قالدى</option>
-          <option value="out_of_stock">تۈگەپ كەتتى</option>
-        </select>
-      </label>
-      <label><span>مۇقاۋا URL</span><input id="quickCoverUrl" dir="ltr" inputmode="url" autocomplete="off"></label>
-      <label class="admin-check"><input id="quickIsActive" type="checkbox"><span>تور بەتتە كۆرۈنسۇن</span></label>
-      <label class="admin-check"><input id="quickIsRecommended" type="checkbox"><span>تەۋسىيە قىلىنغان</span></label>
-      <label class="admin-check"><input id="quickIsNew" type="checkbox"><span>🆕 يېڭى بەلگىسى</span></label>
-      <p id="quickEditStatus" class="admin-help" role="status" aria-live="polite"></p>
-      <p id="quickEditError" class="admin-status error" hidden></p>
-      <div class="admin-wide admin-toolbar-group admin-quick-edit-actions">
-        <button class="admin-primary" id="quickEditSave" type="submit">ساقلاش</button>
-        <button class="admin-secondary" id="quickEditCancel" type="button">بىكار قىلىش</button>
-      </div>
-    </form>
   </div>
 </div>
 

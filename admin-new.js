@@ -112,8 +112,17 @@ function confirmLabelFor(message){
   return null;
 }
 
+// The owner already agreed in one of this page's own boxes: let the next old-code question through once.
+let approveOnce=0;
+function approveNext(){approveOnce=Date.now()+8000}
+
 window.confirm=function(message){
   const text=String(message==null?"":message);
+  if(approveOnce&&Date.now()<approveOnce){
+    approveOnce=0;
+    return true;
+  }
+  approveOnce=0;
   if(approved&&approved.text===text&&Date.now()<approved.until){
     approved=null;
     return true;
@@ -146,8 +155,44 @@ window.confirm=function(message){
 window.KutadguAdminNew={
   openDialog,
   showMessage,
+  approveNext,
   addConfirmLabel(rule){if(rule&&typeof rule.match==="function")confirmLabels.push(rule)}
 };
+
+/* ---------- No emojis and no stars anywhere on this page ---------- */
+
+const PICTURE_MARKS=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2B06}\u{2B07}\u{FE0F}\u{200D}]\s?/gu;
+function cleanText(node){
+  if(node.nodeType===3){
+    const v=node.nodeValue;
+    if(v&&PICTURE_MARKS.test(v)){PICTURE_MARKS.lastIndex=0;node.nodeValue=v.replace(PICTURE_MARKS,"")}
+    PICTURE_MARKS.lastIndex=0;
+    return;
+  }
+  if(node.nodeType!==1||/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(node.tagName))return;
+  const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  let n;
+  while((n=w.nextNode()))cleanText(n);
+}
+function watchPictureMarks(){
+  cleanText(document.body);
+  new MutationObserver(list=>{
+    for(const m of list){
+      if(m.type==="characterData")cleanText(m.target);
+      else m.addedNodes.forEach(cleanText);
+    }
+  }).observe(document.body,{childList:true,subtree:true,characterData:true});
+}
+
+// The old code relabels the cover button each time the editor opens. Here it always says the same plain thing.
+function keepCoverButtonLabel(){
+  const btn=$("#bookCoverPickBtn");
+  if(!btn)return;
+  const LABEL="مۇقاۋىنى ئالماشتۇرۇش";
+  const fix=()=>{if(btn.textContent!==LABEL)btn.textContent=LABEL};
+  fix();
+  new MutationObserver(fix).observe(btn,{childList:true,characterData:true,subtree:true});
+}
 
 /* ---------- Sections and tabs ---------- */
 
@@ -270,6 +315,8 @@ function coverHtml(book){
   return `<div class="kn-cover kn-cover-empty" aria-hidden="true"></div>`;
 }
 
+function dotsIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>'}
+
 function renderBookRows(){
   const host=$("#knBookList");
   if(!host)return;
@@ -282,9 +329,12 @@ function renderBookRows(){
       const stock=stockText(b);
       const meta=[esc(b.author||""),hidden?"يوشۇرۇلغان":""].filter(Boolean).join(" · ");
       return `<div class="kn-row${hidden?" is-hidden":""}" data-kn-book="${esc(b.id)}">
-        ${coverHtml(b)}
-        <div class="kn-row-text"><b>${esc(b.title||"")}</b><small>${meta}</small></div>
-        <div class="kn-row-num"><b>${esc(money(b.price))}</b>${stock.text?`<small class="${stock.out?"is-out":""}">${esc(stock.text)}</small>`:""}</div>
+        <button type="button" class="kn-row-tap" data-kn-edit="${esc(b.id)}" aria-label="${esc(b.title||"")}">
+          ${coverHtml(b)}
+          <span class="kn-row-text"><b>${esc(b.title||"")}</b><small>${meta}</small></span>
+          <span class="kn-row-num"><b>${esc(money(b.price))}</b>${stock.text?`<small class="${stock.out?"is-out":""}">${esc(stock.text)}</small>`:""}</span>
+        </button>
+        <button type="button" class="kn-row-more" data-kn-more="${esc(b.id)}" aria-label="تېخىمۇ كۆپ">${dotsIcon()}</button>
       </div>`;
     }).join("");
     host.querySelectorAll("img.kn-cover").forEach(img=>{
@@ -308,6 +358,60 @@ function renderBookRows(){
   if(summary)summary.textContent=`جەمئىي ${Number(bookState.total||0).toLocaleString("tr-TR")} كىتاب`;
 }
 
+function legacyBookButton(kind,id){
+  const list=$("#adminBookList");
+  if(!list)return null;
+  return Array.from(list.querySelectorAll(`[data-${kind}]`)).find(el=>el.getAttribute(`data-${kind}`)===String(id))||null;
+}
+
+function findBook(id){
+  return bookState.books.find(b=>String(b.id)===String(id))||null;
+}
+
+function openEditor(id){
+  const btn=legacyBookButton("edit",id);
+  if(btn)btn.click();
+}
+
+async function deleteFlow(book){
+  const name=book.title||"";
+  const hidden=book.is_active===false;
+  const actions=[];
+  if(!hidden)actions.push({label:"يوشۇرۇش",value:"hide"});
+  actions.push({label:"ئۆچۈرۈش",value:"delete",kind:"danger"});
+  actions.push({label:"ۋاز كېچىش",value:"cancel"});
+  const pick=await openDialog({
+    title:`«${name}» نى ئۆچۈرەمسىز؟`,
+    text:"بۇ كىتاب تور بەتتىن ۋە ساندىن پۈتۈنلەي ئۆچىدۇ. قايتۇرغىلى بولمايدۇ."+(hidden?"":" پەقەت كۆرۈنمەس قىلماقچى بولسىڭىز «يوشۇرۇش» نى تاللاڭ."),
+    actions,
+    cancelValue:"cancel"
+  });
+  if(pick==="hide"){const b=legacyBookButton("hide",book.id);if(b)b.click()}
+  if(pick==="delete"){
+    const b=legacyBookButton("delete",book.id);
+    if(b){approveNext();b.click()}
+  }
+}
+
+async function moreFlow(id){
+  const book=findBook(id);
+  if(!book)return;
+  const hidden=book.is_active===false;
+  const pick=await openDialog({
+    title:book.title||"",
+    actions:[
+      {label:"تەھرىرلەش",value:"edit",kind:"primary"},
+      {label:hidden?"قايتا كۆرسىتىش":"يوشۇرۇش",value:"toggle"},
+      {label:"ئۆچۈرۈش",value:"delete",kind:"danger"},
+      {label:"ۋاز كېچىش",value:"cancel"}
+    ],
+    cancelValue:"cancel"
+  });
+  if(pick==="edit")openEditor(id);
+  if(pick==="toggle"){const b=legacyBookButton("hide",id);if(b)b.click()}
+  if(pick==="delete")deleteFlow(book);
+}
+
 function bindBooks(){
   document.addEventListener("kutadgu:admin-books-rendered",e=>{
     const d=e.detail||{};
@@ -320,6 +424,15 @@ function bindBooks(){
     };
     renderBookRows();
   });
+  const list=$("#knBookList");
+  if(list)list.addEventListener("click",e=>{
+    const more=e.target.closest("[data-kn-more]");
+    if(more){moreFlow(more.getAttribute("data-kn-more"));return}
+    const edit=e.target.closest("[data-kn-edit]");
+    if(edit)openEditor(edit.getAttribute("data-kn-edit"));
+  });
+  const add=$("#knNewBook");
+  if(add)add.addEventListener("click",()=>{const b=$("#newBookBtn");if(b)b.click()});
   const search=$("#knBookSearch");
   const legacySearch=$("#adminSearch");
   if(search&&legacySearch){
@@ -356,6 +469,8 @@ function bindBadges(){
 }
 
 function init(){
+  keepCoverButtonLabel();
+  watchPictureMarks();
   bindBadges();
   bindNavigation();
   bindBooks();
