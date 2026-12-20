@@ -426,18 +426,43 @@
     return { covers: realCovers, meta: realMeta };
   }
 
+  /* Books the Worker wrote into the page: id and price are read back from the markup. */
+  function readServed(stage) {
+    var rows = [];
+    Array.prototype.forEach.call(stage.querySelectorAll(".kt-meta-item"), function (li) {
+      var a = li.querySelector("a");
+      var m = a && /\/book\/(\d+)/.exec(a.getAttribute("href") || "");
+      var p = li.querySelector(".kt-meta-price");
+      if (m) rows.push({ id: m[1], price: p ? p.getAttribute("data-price") : null });
+    });
+    return rows.length ? rows : null;
+  }
+
   /* Placeholders stand in for the books at once; the real row replaces them in place. */
   function loadShelf(shelf) {
     var root = document.getElementById(shelf.id);
     if (!root || !window.KutadguSkeleton) return;
     var stage = $(".kt-stage", root);
-    var copy = readShelfCopy(shelf.id);
+    var served = stage.getAttribute("data-ssr") === "1" ? readServed(stage) : null;
+    var copy = served || readShelfCopy(shelf.id);
     var skel = KutadguSkeleton.row({ coversClass: "kt-covers", metaClass: "kt-meta", count: 8 });
     var covers = skel.covers;
     var meta = skel.meta;
     var plank = skel.plank;
-    stage.textContent = "";
-    if (copy) {
+    if (served) {
+      /* The Worker already wrote this shelf into the page: keep it, then check prices quietly. */
+      covers = $("[data-covers]", stage);
+      meta = $("[data-meta]", stage);
+      Array.prototype.forEach.call(stage.querySelectorAll("img[data-full]"), function (img) {
+        var full = img.getAttribute("data-full");
+        var swap = function () { if (!img.dataset.coverFull) { img.dataset.coverFull = "1"; img.src = full; } };
+        if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) swap();
+        else img.addEventListener("error", swap, { once: true });
+      });
+    } else stage.textContent = "";
+    if (served) {
+      /* nothing to draw */
+    } else if (copy) {
       var first = buildRows(shelf, copy, false);
       covers = first.covers;
       meta = first.meta;
