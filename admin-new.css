@@ -439,3 +439,9 @@ body.kn .kn-upload-text{margin:0 0 8px;font-size:14px;line-height:1.6;color:var(
 body.kn .kn-upload-bar{height:8px;border-radius:99px;background:var(--kn-line);overflow:hidden}
 body.kn .kn-upload-bar i{display:block;height:100%;width:0;background:var(--kn-brand);transition:width .2s}
 body.kn .kn-upload .kn-btn{margin-top:8px;width:100%;min-height:44px;font-size:15px}
+
+/* isbn scan */
+body.kn .kn-isbn-tools{margin:-4px 0 12px}
+body.kn .kn-isbn-scan{width:100%;min-height:48px;font-size:15px;border-color:var(--kn-brand);color:var(--kn-brand)}
+body.kn .kn-isbn-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;border:1px solid var(--kn-line);background:var(--kn-card);color:var(--kn-text)}
+body.kn .kn-isbn-note[data-kind="warn"]{border-color:var(--kn-brand)}
