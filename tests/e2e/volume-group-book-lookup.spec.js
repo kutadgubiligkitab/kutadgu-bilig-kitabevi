@@ -31,7 +31,7 @@ async function openLookupEditor(page) {
     window.__kutadguSuggestionRows = [{ id: 156, author: "ئابدۇرېھىم ئۆتكۈر" }];
     window.__kutadguAdminPreviewBooks = [];
   });
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.evaluate((rows) => {
     window.__lookupBooks = rows;

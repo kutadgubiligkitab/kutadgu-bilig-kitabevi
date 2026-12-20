@@ -130,7 +130,7 @@ test.describe("public info clean URLs", () => {
 
   test("deferred transactional/auth pages stay on .html", async ({ request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
-    for (const path of ["/cart.html", "/favorites.html", "/account.html", "/reset-password.html", "/admin.html", "/my-books.html"]) {
+    for (const path of ["/cart.html", "/favorites.html", "/account.html", "/reset-password.html", "/admin-classic", "/my-books.html"]) {
       const res = await request.get(`${origin}${path}`, { maxRedirects: 0 });
       expect(res.status(), path).toBe(200);
       expect(res.headers().location || "", path).toBe("");

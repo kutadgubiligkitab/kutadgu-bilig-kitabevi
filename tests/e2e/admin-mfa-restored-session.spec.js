@@ -183,7 +183,7 @@ async function installRestoredAdmin(page, opts = {}) {
 test.describe("Admin MFA restored-session reliability", () => {
   test("restored AAL1 session reaches MFA without password login and valid code opens dashboard", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "restored", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#loginPanel")).toBeHidden();
@@ -202,7 +202,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("expired restored session returns to login without wrong-code copy", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "expired", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -215,7 +215,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("explicit password login still reaches MFA then dashboard", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "none", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible();
     await page.locator("#adminEmail").fill("admin@example.com");
     await page.locator("#adminPassword").fill("not-a-production-secret");
@@ -231,7 +231,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("invalid OTP keeps the invalid-code message on the gate", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "fresh", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.locator("#mfaGateOtp").fill(BAD_OTP);
     await page.locator("#mfaGateForm").evaluate((form) => form.requestSubmit());
@@ -244,7 +244,7 @@ test.describe("Admin MFA restored-session reliability", () => {
   test("session error during MFA returns to login without blaming the OTP", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "fresh", currentLevel: "aal1" });
     await page.addInitScript(() => { window.__kutadguChallengeMode = "session"; });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.evaluate(() => { window.__kutadguChallengeMode = "session"; });
     await page.locator("#mfaGateOtp").fill(MOCK_OTP);
@@ -257,7 +257,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("network error during MFA stays on the gate with a retry message", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "fresh", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.evaluate(() => { window.__kutadguChallengeMode = "network"; });
     await page.locator("#mfaGateOtp").fill(MOCK_OTP);
@@ -270,7 +270,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("successful challenge without AAL2 keeps the dashboard blocked", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "fresh", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.evaluate(() => { window.__kutadguChallengeMode = "noaal2"; });
     await page.locator("#mfaGateOtp").fill(MOCK_OTP);
@@ -284,7 +284,7 @@ test.describe("Admin MFA restored-session reliability", () => {
 
   test("INITIAL_SESSION plus TOKEN_REFRESHED does not open dashboard before AAL2", async ({ page }) => {
     await installRestoredAdmin(page, { mode: "restored", currentLevel: "aal1" });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.evaluate(async () => {
       (window.__kutadguAuthCbs || []).forEach((cb) => cb("TOKEN_REFRESHED", window.__kutadguMockSession));
@@ -305,7 +305,7 @@ test.describe("Admin MFA restored-session reliability", () => {
     test(`restored MFA gate usable at ${viewport.name} ${viewport.width}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await installRestoredAdmin(page, { mode: "fresh", currentLevel: "aal1" });
-      await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+      await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
       await expect(page.locator("#mfaGatePanel")).toBeVisible();
       await expect(page.locator("#mfaGateOtp")).toBeVisible();
       await expect(page.locator("#mfaGateSubmit")).toBeVisible();

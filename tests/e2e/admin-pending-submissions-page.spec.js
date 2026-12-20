@@ -62,7 +62,7 @@ async function openPending(page, rows, { review = false } = {}) {
       };
     }
   }, { rows, review });
-  await page.goto("/admin.html#submissions", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic#submissions", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator('[data-admin-section="submissions"]').click();
   await expect(page.locator("#submissionsCard")).toBeVisible();

@@ -2,7 +2,7 @@ const { test, expect } = require("./playwright-test");
 // This file installs network routes. Playwright disables HTTP caching when a route is set, so the assertions here are cold routed loads. The unrouted cache check is ukij-font-cache.spec.js.
 const H = require("./helpers");
 
-const PAGES = ["/", "/romanlar.html", "/book-shell.html", "/cart.html", "/account.html", "/admin.html", "/book-staff.html"];
+const PAGES = ["/", "/romanlar.html", "/book-shell.html", "/cart.html", "/account.html", "/admin-classic", "/book-staff.html"];
 
 function fontKind(url) {
   const path = new URL(url).pathname;

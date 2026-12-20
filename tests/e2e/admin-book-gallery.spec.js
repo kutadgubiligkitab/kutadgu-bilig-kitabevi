@@ -55,7 +55,7 @@ async function openAdminBooks(page) {
       return { error: null, data: [{ id }] };
     };
   }, FIXTURES);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
 }

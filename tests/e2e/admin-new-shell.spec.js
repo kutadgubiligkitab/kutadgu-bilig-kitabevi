@@ -292,12 +292,24 @@ test.describe("new admin page: in-page boxes", () => {
 });
 
 test.describe("new admin page: the old admin is untouched", () => {
-  test("admin.html still opens and does not load the new page's files", async ({ page, request }) => {
-    const res = await request.get("/admin.html");
+  test("the previous admin still opens and does not load the new page's files", async ({ page, request }) => {
+    const res = await request.get("/admin-classic");
     expect(res.ok()).toBeTruthy();
     const html = await res.text();
     expect(html).not.toContain("admin-new");
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
+  });
+});
+
+test.describe("switch-over: addresses", () => {
+  test("/admin opens the new page, /admin-classic the previous one, and Settings links to it", async ({ page, request }) => {
+    const fresh = await (await request.get("/admin")).text();
+    expect(fresh).toContain("admin-new.js");
+    const old = await (await request.get("/admin-classic")).text();
+    expect(old).not.toContain("admin-new");
+    expect(old).toContain('id="loginPanel"');
+    const link = await (await request.get("/admin-new.html")).text();
+    expect(link).toContain('href="/admin-classic"');
   });
 });

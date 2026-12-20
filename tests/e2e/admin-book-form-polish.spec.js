@@ -41,7 +41,7 @@ async function openCreateModal(page) {
       return { error: null, data: [{ id: id || 99 }] };
     };
   }, FIXTURES);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await page.locator("#newBookBtn").click();
   await expect(page.locator("#bookModal")).toBeVisible();

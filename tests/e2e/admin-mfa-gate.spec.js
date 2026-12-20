@@ -50,7 +50,7 @@ async function installGateMock(page, opts = {}) {
 
 test.describe("stage 2C Admin AAL2 MFA gate", () => {
   test("unauthenticated user sees login, not dashboard or MFA gate", async ({ page }) => {
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -59,7 +59,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("Admin with no verified MFA factor remains usable", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: [] });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
     await expect(page.locator("#booksCard")).toBeVisible();
@@ -70,7 +70,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("AAL1 + verified TOTP shows MFA gate and hides dashboard", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED });
-    await page.goto("/admin.html#books", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic#books", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#booksCard")).toBeHidden();
@@ -80,7 +80,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("valid 6-digit verification reaches AAL2 and shows dashboard", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.locator("#mfaGateOtp").fill("123456");
     await page.locator("#mfaGateForm").evaluate((form) => form.requestSubmit());
@@ -103,7 +103,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("invalid OTP keeps gate visible and does not sign out or unenroll", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#mfaGateOtp").fill("000000");
     await page.locator("#mfaGateForm").evaluate((form) => form.requestSubmit());
     await expect(page.locator("#mfaGateStatus")).toContainText("كود توغرا ئەمەس");
@@ -118,7 +118,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("aal1 factor inspection failure stays retryable and closed", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED, inspectionFailed: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#loginPanel")).toBeHidden();
@@ -129,7 +129,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("malformed factor payload does not open the dashboard", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", payload: { unexpected: true } });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await expect(page.locator("#mfaGateSubmit")).toHaveText("قايتا سىناش");
@@ -137,14 +137,14 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("aal2 keeps the dashboard when factor inspection fails", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal2", factors: VERIFIED, inspectionFailed: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
   });
 
   test("AAL2 session reload goes directly to dashboard", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal2", factors: VERIFIED });
-    await page.goto("/admin.html#system", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic#system", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
     await expect(page.locator("#mfaCard")).toBeVisible();
@@ -153,7 +153,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
 
   test("gate logout returns to login", async ({ page }) => {
     await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await page.locator("#mfaGateLogout").click();
     await expect(page.locator("#loginPanel")).toBeVisible();
@@ -169,7 +169,7 @@ test.describe("stage 2C Admin AAL2 MFA gate", () => {
     test(`MFA gate usable at ${viewport.name} ${viewport.width}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await installGateMock(page, { currentLevel: "aal1", factors: VERIFIED });
-      await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+      await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
       await expect(page.locator("#mfaGatePanel")).toBeVisible();
       await expect(page.locator("#mfaGateOtp")).toBeVisible();
       await expect(page.locator("#mfaGateSubmit")).toBeVisible();

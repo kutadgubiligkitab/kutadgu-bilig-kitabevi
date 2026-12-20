@@ -255,7 +255,7 @@ async function installAdmin(page) {
 }
 
 async function openMembers(page) {
-  await page.goto("/admin.html#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#memberManagement")).toBeVisible();
   await page.locator("#reloadMembers").click();
   await expect(page.locator("#cartShareStatus")).toContainText("ئومۇمىي ئىجازەت تاقاق");

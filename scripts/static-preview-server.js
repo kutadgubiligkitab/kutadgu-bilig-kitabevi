@@ -94,6 +94,12 @@ const EXACT_REDIRECTS = new Map(
     .map((rule) => [rule.source, rule.destination])
 );
 
+const ADMIN_PAGES = new Map([
+  ["/admin", "admin-new.html"],
+  ["/admin.html", "admin-new.html"],
+  ["/admin-classic", "admin.html"]
+]);
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
   if (url.pathname === "/index.html") {
@@ -200,6 +206,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   let rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
+  // Same as vercel.json and the Worker: /admin opens the new admin page, /admin-classic the previous one.
+  if (ADMIN_PAGES.has(url.pathname)) rel = ADMIN_PAGES.get(url.pathname);
   if (hubSlug && !url.pathname.endsWith(".html")) rel = `${hubSlug}.html`;
   rel = path.normalize(rel).replace(/^(\.\.[/\\])+/, "");
   const abs = path.join(root, rel);

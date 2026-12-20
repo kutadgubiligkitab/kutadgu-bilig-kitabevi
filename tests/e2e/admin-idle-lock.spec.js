@@ -166,14 +166,14 @@ async function installIdleAdmin(page, opts = {}) {
 test.describe("stage 2C Admin idle lock", () => {
   test("active Admin before timeout sees dashboard", async ({ page }) => {
     await installIdleAdmin(page, { locked: false });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator("#idleLockPanel")).toBeHidden();
   });
 
   test("timeout hides dashboard and shows lock", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#idleLockPanel")).toContainText("باشقۇرغۇچى قۇلۇپلانغان");
@@ -181,7 +181,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("aal2 cannot bypass an active idle lock", async ({ page }) => {
     await installIdleAdmin(page, { currentLevel: "aal2", locked: true });
-    await page.goto("/admin.html#books", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic#books", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -189,7 +189,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("reload after timeout remains locked", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
@@ -198,7 +198,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("valid TOTP unlocks dashboard; bad OTP stays locked and does not unenroll", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#idleLockOtp").fill("000000");
     await page.locator("#idleLockSubmit").click();
     await expect(page.locator("#idleLockPanel")).toBeVisible();
@@ -214,7 +214,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("trusted pointerdown resets timer so tick does not lock", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(() => { window.__kutadguIdleClock += 20; });
     await page.locator("#dashboardPanel").click({ position: { x: 24, y: 24 } });
@@ -228,7 +228,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("untrusted synthetic pointerdown does not reset the idle timer", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.locator("#dashboardPanel").dispatchEvent("pointerdown");
     await page.locator("#dashboardPanel").dispatchEvent("keydown");
@@ -242,7 +242,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("inactivity then tickAdminIdle locks without signOut", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(() => {
       window.__kutadguIdleClock += 50;
@@ -254,7 +254,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("token refresh routeSession does not unlock", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await page.evaluate(async () => {
       await window.__kutadguAdminTest.openAuthorizedDashboard();
@@ -265,7 +265,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("mousemove and scroll do not reset the idle timer", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.mouse.move(20, 20);
     await page.mouse.move(80, 80);
@@ -280,7 +280,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("trusted keydown resets the idle timer", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(() => { window.__kutadguIdleClock += 20; });
     await page.locator("#adminSearch").click();
@@ -295,7 +295,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("token refresh does not reset lastActivity", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50_000, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     const times = await page.evaluate(async () => {
       const before = JSON.parse(localStorage.getItem("kutadgu-admin-idle-v1") || "{}").lastActivity;
@@ -310,7 +310,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("OTP is not written to localStorage or sessionStorage", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#idleLockOtp").fill("123456");
     const blob = await page.evaluate(() => {
       const dump = (store) => {
@@ -332,7 +332,7 @@ test.describe("stage 2C Admin idle lock", () => {
     await page.addInitScript(() => {
       try { localStorage.setItem("kutadgu-admin-auth-v1", JSON.stringify({ access_token: "keep" })); } catch (e) {}
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     const kept = await page.evaluate(() => localStorage.getItem("kutadgu-admin-auth-v1"));
     expect(kept).toContain("keep");
@@ -340,7 +340,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("idle lock logout uses explicit logout and shows login", async ({ page }) => {
     await installIdleAdmin(page, { locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await page.locator("#idleLockLogout").click();
     await expect(page.locator("#loginPanel")).toBeVisible();
     await expect(page.locator("#idleLockPanel")).toBeHidden();
@@ -351,7 +351,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("aal1 verified factor still uses MFA gate when idle lock is not active", async ({ page }) => {
     await installIdleAdmin(page, { currentLevel: "aal1", locked: false });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#mfaGatePanel")).toBeVisible();
     await expect(page.locator("#idleLockPanel")).toBeHidden();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
@@ -359,7 +359,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("pointerdown after 31 minutes locks before the timer tick", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     const before = await page.evaluate(() => {
       window.__kutadguIdleClock += 80;
@@ -377,7 +377,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("visibility restore after several hours locks without a tick", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(() => {
       window.__kutadguIdleClock += 6 * 60 * 60 * 1000;
@@ -390,7 +390,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("reload with a stale unlocked timestamp and aal2 stays locked", async ({ page }) => {
     await installIdleAdmin(page, { currentLevel: "aal2", locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 - 80 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -400,7 +400,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("concurrent restore guard ignores a trusted click on an overdue timer", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     const before = await page.evaluate(() => {
       window.__kutadguIdleClock += 80;
@@ -415,7 +415,7 @@ test.describe("stage 2C Admin idle lock", () => {
 
   test("idle lock takes precedence over aal1 MFA gate", async ({ page }) => {
     await installIdleAdmin(page, { currentLevel: "aal1", locked: true });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
@@ -427,7 +427,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1280, 800]]) {
     test.use({ viewport: { width, height } });
     test(`lock controls usable at ${width}`, async ({ page }) => {
       await installIdleAdmin(page, { locked: true });
-      await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+      await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
       await expect(page.locator("#idleLockOtp")).toBeVisible();
       await expect(page.locator("#idleLockSubmit")).toBeVisible();
       const box = await page.locator("#idleLockSubmit").boundingBox();
@@ -442,11 +442,11 @@ test.describe("idle lock shared Admin tabs", () => {
   test("new Admin tab stays locked after shared timeout", async ({ context }) => {
     const page1 = await context.newPage();
     await installIdleAdmin(page1, { locked: true });
-    await page1.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page1.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page1.locator("#idleLockPanel")).toBeVisible();
     const page2 = await context.newPage();
     await installIdleAdmin(page2, { locked: true });
-    await page2.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page2.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page2.locator("#idleLockPanel")).toBeVisible();
     await expect(page2.locator("#dashboardPanel")).toBeHidden();
     await page2.close();
@@ -455,11 +455,11 @@ test.describe("idle lock shared Admin tabs", () => {
   test("activity in one Admin tab keeps the other Admin tab active", async ({ context }) => {
     const page1 = await context.newPage();
     await installIdleAdmin(page1, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page1.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page1.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page1.locator("#dashboardPanel")).toBeVisible();
     const page2 = await context.newPage();
     await installIdleAdmin(page2, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page2.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page2.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page2.locator("#dashboardPanel")).toBeVisible();
     await page1.evaluate(() => { window.__kutadguIdleClock += 20; });
     await page1.locator("#dashboardPanel").click({ position: { x: 24, y: 24 } });
@@ -480,7 +480,7 @@ test.describe("restored aal2 idle storage failures", () => {
     await page.addInitScript(() => {
       try { localStorage.removeItem("kutadgu-admin-idle-v1"); } catch (e) {}
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     const signOuts = await page.evaluate(() => window.__kutadguSignOutCalls || 0);
@@ -492,7 +492,7 @@ test.describe("restored aal2 idle storage failures", () => {
     await page.addInitScript(() => {
       try { localStorage.setItem("kutadgu-admin-idle-v1", "{"); } catch (e) {}
     });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     const raw = await page.evaluate(() => localStorage.getItem("kutadgu-admin-idle-v1"));
@@ -504,7 +504,7 @@ test.describe("exact Preview persisted lock reproduction", () => {
   test("localStorage locked true on live aal2 boot keeps dashboard hidden", async ({ page }) => {
     await preloadExactIdleLock(page);
     await installLiveAal2Admin(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#mfaGatePanel")).toBeHidden();
@@ -531,7 +531,7 @@ test.describe("exact Preview persisted lock reproduction", () => {
   test("activity cannot unlock persisted lock; TOTP unlock can", async ({ page }) => {
     await preloadExactIdleLock(page);
     await installLiveAal2Admin(page);
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#idleLockPanel")).toBeVisible();
     await page.mouse.click(40, 40);
     await page.keyboard.press("a");
@@ -553,7 +553,7 @@ test.describe("exact Preview persisted lock reproduction", () => {
 
   test("QuotaExceededError while persisting the lock still hides the dashboard", async ({ page }) => {
     await installIdleAdmin(page, { locked: false, idleMs: 50, clock: 1_000_000, lastActivity: 1_000_000 });
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await page.evaluate(() => {
       const key = "kutadgu-admin-idle-v1";

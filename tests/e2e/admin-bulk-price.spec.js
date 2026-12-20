@@ -66,7 +66,7 @@ async function openAdminBooks(page, books = BASE) {
       ).books;
     };
   }, books);
-  await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#dashboardPanel")).toBeVisible();
   await expect(page.locator("#booksCard")).toBeVisible();
 }
@@ -361,7 +361,7 @@ test.describe("admin bulk price change", () => {
   });
 
   test("login gate still hides bulk price without skip-auth", async ({ page }) => {
-    await page.goto("/admin.html", { waitUntil: "domcontentloaded" });
+    await page.goto("/admin-classic", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#dashboardPanel")).toBeHidden();
     await expect(page.locator("#bulkPriceModal")).toBeHidden();

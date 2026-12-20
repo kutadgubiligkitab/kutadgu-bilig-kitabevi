@@ -101,7 +101,7 @@ async function install(page) {
 }
 
 async function openDirectory(page) {
-  await page.goto("/admin.html#customers", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin-classic#customers", { waitUntil: "domcontentloaded" });
   await page.locator("#reloadMembers").click();
   await expect(page.locator(".admin-member-row")).toHaveCount(3);
 }

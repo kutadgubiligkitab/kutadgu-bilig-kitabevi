@@ -118,6 +118,18 @@ const categoryRoutes = vercel.rewrites
     });
   }
 
+  // 3b. The admin address opens the new admin page; the previous admin lives at a hidden address.
+  for (const [route, file] of [["/admin", "/admin-new.html"], ["/admin.html", "/admin-new.html"], ["/admin-classic", "/admin.html"], ["/admin-new.html", "/admin-new.html"]]) {
+    await check(route, `200 ${file}`, async () => {
+      const requested = [];
+      const res = await get(route, {}, requested);
+      assert.equal(res.status, 200, `status ${res.status}`);
+      assert.deepEqual(requested, [file], "served file");
+      assert.match(res.headers.get("cache-control") || "", /no-store/, "admin pages are never cached");
+      return `200 ${file}`;
+    });
+  }
+
   // 4. Sitemaps are built by the Worker, from current data.
   for (const p of ["/sitemap-pages.xml", "/sitemap.xml", "/sitemap-books.xml", "/sitemap-books-2.xml"]) {
     await check(p, "200 application/xml", async () => {
