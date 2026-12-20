@@ -54,7 +54,7 @@ async function editAndSave(page, which) {
   await page.locator("#bookPrice").fill("25.5");
   await page.locator("#bookStock").fill("9");
   await page.locator("#bookDescription").fill("يېڭى چۈشەندۈرۈش");
-  await page.locator("#bookIsbn").fill("9784444444444");
+  await page.locator("#bookIsbn").fill("9787546970042");
   await page.locator("#bookIsRecommended").check();
   await page.locator("#bookIsNew").check();
   await page.locator("#bookForm button[type='submit']").click();
