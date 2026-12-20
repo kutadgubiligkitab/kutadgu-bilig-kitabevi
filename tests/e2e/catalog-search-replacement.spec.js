@@ -65,7 +65,7 @@ test.describe("catalog search failure stays distinct from an empty result", () =
     const list = page.locator("#catList");
     await expect(list.locator(".kt-cat-state[role='alert']")).toBeVisible({ timeout: 15_000 });
     await expect(list.locator(".kt-cat-retry")).toBeVisible();
-    await expect(list).not.toContainText("ئىزدەشكە ماس كىتاب تاپالمىدۇق");
+    await expect(list).not.toContainText("بۇ كىتاب تور بېتىمىزدە يوق");
     await expect(page.locator("#ktSearch")).toHaveValue(FAIL_QUERY);
   });
 
@@ -87,7 +87,7 @@ test.describe("catalog search failure stays distinct from an empty result", () =
     await page.goto(`/books.html?q=${encodeURIComponent(ZERO_QUERY)}`, { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);
     const list = page.locator("#catList");
-    await expect(list.locator(".kt-cat-state")).toContainText("ئىزدەشكە ماس كىتاب تاپالمىدۇق", { timeout: 15_000 });
+    await expect(list.locator(".kt-cat-state")).toContainText("بۇ كىتاب تور بېتىمىزدە يوق", { timeout: 15_000 });
     await expect(list.locator(".kt-cat-state[role='alert']")).toHaveCount(0);
   });
 });

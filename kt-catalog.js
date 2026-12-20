@@ -810,11 +810,15 @@
       : "باشقا تۈرلەردىن كىتاب كۆرەلەيسىز.";
     var clearHref = hrefFor(assign(s, { q: "", source: "", name: null, page: 1, sortSet: false }));
     els.list.textContent = "";
-    els.list.appendChild(el("div", { class: "kt-cat-state" }, [
+    var rank = window.KutadguSearchRank;
+    var ask = s.q && rank && typeof rank.askBookHtml === "function";
+    var box = el("div", { class: "kt-cat-state" }, ask ? [] : [
       el("strong", null, [message]),
-      el("p", null, [hint]),
-      el("a", { href: clearHref }, ["سۈزگۈچنى تازىلاش"])
-    ]));
+      el("p", null, [hint])
+    ]);
+    if (ask) box.innerHTML = rank.askBookHtml(s.q);
+    box.appendChild(el("a", { href: clearHref }, ["سۈزگۈچنى تازىلاش"]));
+    els.list.appendChild(box);
   }
 
   function renderError() {

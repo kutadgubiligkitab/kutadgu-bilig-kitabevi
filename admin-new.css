@@ -445,3 +445,10 @@ body.kn .kn-isbn-tools{margin:-4px 0 12px}
 body.kn .kn-isbn-scan{width:100%;min-height:48px;font-size:15px;border-color:var(--kn-brand);color:var(--kn-brand)}
 body.kn .kn-isbn-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;border:1px solid var(--kn-line);background:var(--kn-card);color:var(--kn-text)}
 body.kn .kn-isbn-note[data-kind="warn"]{border-color:var(--kn-brand)}
+
+/* searched books we do not have */
+body.kn .kn-miss-list{list-style:none;margin:8px 0;padding:0}
+body.kn .kn-miss-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--kn-line-soft);min-height:44px}
+body.kn .kn-miss-word{min-width:0;overflow-wrap:anywhere;font-weight:600}
+body.kn .kn-miss-n{flex:none;min-width:30px;text-align:center;border:1px solid var(--kn-line);border-radius:999px;padding:0 10px}
+body.kn .kn-missing .kn-tabs{margin:8px 0}

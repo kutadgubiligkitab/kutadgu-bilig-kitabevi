@@ -403,13 +403,10 @@
   }
 
   function emptyActionMarkup(query){
-    const phone=String(window.KUTADGU_CONTACT_CONFIG?.whatsapp||window.KUTADGU_WHATSAPP_NUMBER||"").replace(/\D/g,"");
-    const text=`ئەسسالامۇ ئەلەيكۇم، «${query||"ئىزدەۋاتقان كىتاب"}» توغرىسىدا سورىماقچى ئىدىم.`;
-    const whatsapp=phone?`https://wa.me/${phone}?text=${encodeURIComponent(text)}`:"#contact";
     const cats=[...new Set(catalog().map(book=>book.category).filter(Boolean))].slice(0,4);
     return `<div class="smart-empty-actions">
       <p>سۈزگۈچنى تازىلاپ قايتا سىناڭ ياكى يېقىن تۈرلەرنى كۆرۈڭ.</p>
-      <div><button type="button" data-empty-reset>↺ سۈزگۈچنى تازىلاش</button>${cats.map(cat=>`<button type="button" data-empty-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join("")}<a href="${whatsapp}" target="_blank" rel="noopener noreferrer">WhatsApp ئارقىلىق سوراش</a></div>
+      <div><button type="button" data-empty-reset>↺ سۈزگۈچنى تازىلاش</button>${cats.map(cat=>`<button type="button" data-empty-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join("")}</div>
       <h3>كۆپ تاللىنىدىغان كىتابلار</h3>
       <div class="premium-book-grid premium-empty-books">${recommended(4).map(compactCard).join("")}</div>
     </div>`;
@@ -422,7 +419,7 @@
       if(results.dataset.searchState!=="empty")return;
       const empty=results.querySelector(".search-empty");if(!empty||empty.querySelector(".smart-empty-actions"))return;
       const query=document.querySelector("#searchInput")?.value.trim()||"";
-      empty.innerHTML=`<h2>ئىزدەش نەتىجىسى تېپىلمىدى</h2>${emptyActionMarkup(query)}`;
+      empty.innerHTML=`${(window.KutadguSearchRank&&window.KutadguSearchRank.askBookHtml)?window.KutadguSearchRank.askBookHtml(query):""}${emptyActionMarkup(query)}`;
       bindCards(empty);
       empty.querySelector("[data-empty-reset]")?.addEventListener("click",()=>document.querySelector("#searchReset")?.click());
       empty.querySelectorAll("[data-empty-category]").forEach(button=>button.onclick=()=>{
