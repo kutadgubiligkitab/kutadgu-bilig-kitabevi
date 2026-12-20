@@ -1,0 +1,366 @@
+/*
+  admin-new.js: the new, simple admin page (admin-new.html).
+
+  The page keeps the previous admin's controls in a hidden area and drives them, so login,
+  two-step login, the idle lock and every read and save run through admin.js exactly as on
+  admin.html. This file only draws the new screens: the six-section menu, the books list and
+  the in-page Uyghur confirmation box that replaces browser pop-ups.
+*/
+(function(){
+"use strict";
+
+const $=s=>document.querySelector(s);
+const $$=s=>Array.from(document.querySelectorAll(s));
+
+function esc(v){return String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
+function money(n){
+  if(n===null||n===undefined||n==="")return "";
+  const num=Number(n);
+  if(!Number.isFinite(num))return "";
+  return num.toLocaleString("tr-TR")+" ₺";
+}
+
+/* ---------- In-page dialog (replaces alert and confirm) ---------- */
+
+const dialogQueue=[];
+let dialogOpen=null;
+
+function openDialog(opts){
+  return new Promise(resolve=>{
+    dialogQueue.push({opts:opts||{},resolve});
+    if(!dialogOpen)nextDialog();
+  });
+}
+
+function nextDialog(){
+  const item=dialogQueue.shift();
+  const host=$("#knDialog");
+  if(!item||!host){dialogOpen=null;return}
+  dialogOpen=item;
+  const o=item.opts;
+  $("#knDialogTitle").textContent=o.title||"";
+  $("#knDialogTitle").hidden=!o.title;
+  $("#knDialogText").textContent=o.text||"";
+  $("#knDialogText").hidden=!o.text;
+  const actions=$("#knDialogActions");
+  actions.innerHTML="";
+  const list=o.actions&&o.actions.length?o.actions:[{label:"بولدى",value:true,kind:"primary"}];
+  list.forEach((a,i)=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="kn-btn kn-btn-block"+(a.kind==="primary"?" kn-btn-primary":a.kind==="danger"?" kn-btn-danger":"");
+    b.textContent=a.label;
+    b.dataset.knDialogValue=String(i);
+    b.addEventListener("click",()=>closeDialog(a.value));
+    actions.appendChild(b);
+  });
+  host.hidden=false;
+  item.cancelValue=Object.prototype.hasOwnProperty.call(o,"cancelValue")?o.cancelValue:false;
+  const first=actions.querySelector(".kn-btn-primary,.kn-btn-danger")||actions.querySelector("button");
+  if(first)setTimeout(()=>{try{first.focus()}catch(e){}},0);
+}
+
+function closeDialog(value){
+  const item=dialogOpen;
+  const host=$("#knDialog");
+  if(host)host.hidden=true;
+  dialogOpen=null;
+  if(item)item.resolve(value);
+  nextDialog();
+}
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&dialogOpen){
+    e.preventDefault();
+    e.stopPropagation();
+    closeDialog(dialogOpen.cancelValue);
+  }
+},true);
+
+// Informational messages from admin.js become an in-page box.
+function showMessage(text){
+  return openDialog({text:String(text==null?"":text),actions:[{label:"بولدى",value:true,kind:"primary"}],cancelValue:true});
+}
+window.alert=function(text){showMessage(text)};
+
+/*
+  confirm(): admin.js asks synchronously before it changes anything. On this page the first call
+  answers "no" and opens the in-page box instead; when the owner agrees, the same button or form
+  is pressed again and that repeated call is answered "yes". The approval only matches the same
+  question, and it expires after a few seconds.
+*/
+let lastTrigger=null;
+let approved=null;
+document.addEventListener("click",e=>{
+  const t=e.target&&e.target.closest?e.target.closest("button,a,input,[role='button']"):null;
+  if(t&&!t.closest("#knDialog"))lastTrigger={el:t,kind:"click"};
+},true);
+document.addEventListener("submit",e=>{
+  if(e.target&&e.target.tagName==="FORM")lastTrigger={el:e.target,kind:"submit",submitter:e.submitter||null};
+},true);
+
+function confirmTextParts(message){
+  const lines=String(message==null?"":message).split("\n").map(s=>s.trim()).filter(Boolean);
+  return {title:lines[0]||"جەزملەمسىز؟",text:lines.slice(1).join("\n")};
+}
+
+const confirmLabels=[];
+function confirmLabelFor(message){
+  for(const rule of confirmLabels){
+    if(rule.match(message))return rule;
+  }
+  return null;
+}
+
+window.confirm=function(message){
+  const text=String(message==null?"":message);
+  if(approved&&approved.text===text&&Date.now()<approved.until){
+    approved=null;
+    return true;
+  }
+  approved=null;
+  const trigger=lastTrigger;
+  const parts=confirmTextParts(text);
+  const rule=confirmLabelFor(text)||{};
+  openDialog({
+    title:rule.title||parts.title,
+    text:rule.text!=null?rule.text:parts.text,
+    actions:[
+      {label:rule.yes||"ھەئە",value:true,kind:rule.danger?"danger":"primary"},
+      {label:"ۋاز كېچىش",value:false}
+    ],
+    cancelValue:false
+  }).then(ok=>{
+    if(!ok||!trigger||!trigger.el||!trigger.el.isConnected)return;
+    approved={text,until:Date.now()+8000};
+    if(trigger.kind==="submit"&&typeof trigger.el.requestSubmit==="function"){
+      if(trigger.submitter&&trigger.submitter.isConnected)trigger.el.requestSubmit(trigger.submitter);
+      else trigger.el.requestSubmit();
+    }else{
+      trigger.el.click();
+    }
+  });
+  return false;
+};
+
+window.KutadguAdminNew={
+  openDialog,
+  showMessage,
+  addConfirmLabel(rule){if(rule&&typeof rule.match==="function")confirmLabels.push(rule)}
+};
+
+/* ---------- Sections and tabs ---------- */
+
+const SECTIONS={
+  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions"]},
+  orders:{title:"زاكازلار",tabs:["orders"]},
+  members:{title:"ئەزالار",tabs:["customers","reviews","feedback"]},
+  site:{title:"تور بەت مەزمۇنى",tabs:["storefront"]},
+  stats:{title:"ستاتىستىكا",tabs:["insights"]},
+  settings:{title:"تەڭشەكلەر",tabs:["system"]}
+};
+// Old admin sections that no longer have their own place open the books list.
+const RETIRED={overview:"books","import-covers":"books",reading:"books"};
+
+function sectionOf(oldId){
+  for(const [key,s] of Object.entries(SECTIONS)){
+    if(s.tabs.includes(oldId))return key;
+  }
+  return "books";
+}
+
+function bridge(){return window.__kutadguAdminTest||{}}
+
+function currentOldSection(){
+  const b=bridge();
+  const raw=String(location.hash||"").replace(/^#/,"").trim().toLowerCase();
+  if(RETIRED[raw])return RETIRED[raw];
+  if(typeof b.parseAdminSectionHash==="function")return b.parseAdminSectionHash(raw);
+  return raw||"books";
+}
+
+function paintSection(oldId){
+  const key=sectionOf(oldId);
+  const section=SECTIONS[key];
+  $$("[data-kn-screen]").forEach(el=>{el.hidden=el.getAttribute("data-kn-screen")!==key});
+  $$("[data-kn-nav]").forEach(btn=>{
+    const on=btn.getAttribute("data-kn-nav")===key;
+    btn.classList.toggle("is-on",on);
+    if(on)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current");
+  });
+  const screen=document.querySelector(`[data-kn-screen="${key}"]`);
+  if(screen){
+    screen.querySelectorAll("[data-kn-tab]").forEach(tab=>{
+      const on=tab.getAttribute("data-kn-tab")===oldId;
+      tab.classList.toggle("is-on",on);
+      tab.setAttribute("aria-selected",on?"true":"false");
+    });
+    screen.querySelectorAll("[data-kn-pane]").forEach(p=>{p.hidden=p.getAttribute("data-kn-pane")!==oldId});
+  }
+  const title=$("#knTitle");
+  if(title)title.textContent=section.title;
+  document.body.setAttribute("data-kn-section",key);
+}
+
+function goTo(oldId){
+  const b=bridge();
+  if(typeof b.showAdminSection==="function"&&(typeof b.dashboardAuthorized!=="function"||b.dashboardAuthorized())){
+    b.showAdminSection(oldId);
+  }
+  paintSection(oldId);
+  const main=$("#knMain");
+  if(main&&typeof main.scrollTo==="function")main.scrollTo(0,0);
+  window.scrollTo(0,0);
+}
+
+function bindNavigation(){
+  $$("[data-kn-nav]").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      const key=btn.getAttribute("data-kn-nav");
+      const section=SECTIONS[key];
+      if(section)goTo(section.tabs[0]);
+    });
+  });
+  $$("[data-kn-tab]").forEach(tab=>{
+    tab.addEventListener("click",()=>goTo(tab.getAttribute("data-kn-tab")));
+  });
+  window.addEventListener("hashchange",()=>{
+    const raw=String(location.hash||"").replace(/^#/,"").trim().toLowerCase();
+    if(RETIRED[raw]){goTo(RETIRED[raw]);return}
+    paintSection(currentOldSection());
+  });
+}
+
+function watchDashboard(){
+  const panel=$("#dashboardPanel");
+  if(!panel)return;
+  let wasOpen=!panel.hidden;
+  const onOpen=()=>{
+    const raw=String(location.hash||"").replace(/^#/,"").trim().toLowerCase();
+    if(RETIRED[raw])goTo(RETIRED[raw]);
+    else paintSection(currentOldSection());
+  };
+  new MutationObserver(()=>{
+    const open=!panel.hidden;
+    document.body.classList.toggle("kn-in",open);
+    if(open&&!wasOpen)onOpen();
+    wasOpen=open;
+  }).observe(panel,{attributes:true,attributeFilter:["hidden"]});
+  document.body.classList.toggle("kn-in",wasOpen);
+  if(wasOpen)onOpen();
+}
+
+/* ---------- Books list (read only) ---------- */
+
+let bookState={books:[],total:0,page:0,pageSize:40,stockColumn:false};
+
+function stockText(book){
+  if(!bookState.stockColumn)return {text:"",out:false};
+  const raw=book&&book.stock;
+  if(raw===null||raw===undefined||raw==="")return {text:"",out:false};
+  const qty=Number(raw);
+  if(!Number.isFinite(qty))return {text:"",out:false};
+  if(qty<=0)return {text:"تۈگەپ كەتتى",out:true};
+  return {text:qty+" دانە",out:false};
+}
+
+function coverHtml(book){
+  const safe=window.KutadguSafeUrl&&typeof window.KutadguSafeUrl.isSafeCoverUrl==="function"?window.KutadguSafeUrl.isSafeCoverUrl(book.image_url):false;
+  if(safe)return `<img class="kn-cover" src="${esc(book.image_url)}" alt="" loading="lazy" decoding="async">`;
+  return `<div class="kn-cover kn-cover-empty" aria-hidden="true"></div>`;
+}
+
+function renderBookRows(){
+  const host=$("#knBookList");
+  if(!host)return;
+  const rows=bookState.books;
+  if(!rows.length){
+    host.innerHTML=`<div class="kn-empty">${$("#knBookSearch")&&$("#knBookSearch").value.trim()?"بۇ ئىزدەشكە ماس كىتاب تېپىلمىدى.":"كىتاب يوق."}</div>`;
+  }else{
+    host.innerHTML=rows.map(b=>{
+      const hidden=b.is_active===false;
+      const stock=stockText(b);
+      const meta=[esc(b.author||""),hidden?"يوشۇرۇلغان":""].filter(Boolean).join(" · ");
+      return `<div class="kn-row${hidden?" is-hidden":""}" data-kn-book="${esc(b.id)}">
+        ${coverHtml(b)}
+        <div class="kn-row-text"><b>${esc(b.title||"")}</b><small>${meta}</small></div>
+        <div class="kn-row-num"><b>${esc(money(b.price))}</b>${stock.text?`<small class="${stock.out?"is-out":""}">${esc(stock.text)}</small>`:""}</div>
+      </div>`;
+    }).join("");
+    host.querySelectorAll("img.kn-cover").forEach(img=>{
+      const fail=()=>{img.replaceWith(Object.assign(document.createElement("div"),{className:"kn-cover kn-cover-empty"}))};
+      img.addEventListener("error",fail,{once:true});
+      if(img.complete&&!img.naturalWidth)fail();
+    });
+  }
+  const pages=Math.max(1,Math.ceil((bookState.total||0)/(bookState.pageSize||40)));
+  const pager=$("#knBookPager");
+  if(pager){
+    pager.hidden=pages<=1;
+    const prev=pager.querySelector('[data-kn-page="prev"]');
+    const next=pager.querySelector('[data-kn-page="next"]');
+    if(prev)prev.disabled=bookState.page<=0;
+    if(next)next.disabled=bookState.page>=pages-1;
+    const text=$("#knBookPageText");
+    if(text)text.textContent=`${bookState.page+1} / ${pages}`;
+  }
+  const summary=$("#knBookSummary");
+  if(summary)summary.textContent=`جەمئىي ${Number(bookState.total||0).toLocaleString("tr-TR")} كىتاب`;
+}
+
+function bindBooks(){
+  document.addEventListener("kutadgu:admin-books-rendered",e=>{
+    const d=e.detail||{};
+    bookState={
+      books:Array.isArray(d.books)?d.books:[],
+      total:Number(d.total)||0,
+      page:Number(d.page)||0,
+      pageSize:Number(d.pageSize)||40,
+      stockColumn:!!d.stockColumn
+    };
+    renderBookRows();
+  });
+  const search=$("#knBookSearch");
+  const legacySearch=$("#adminSearch");
+  if(search&&legacySearch){
+    search.addEventListener("input",()=>{
+      legacySearch.value=search.value;
+      legacySearch.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+  }
+  $$("[data-kn-page]").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      const dir=btn.getAttribute("data-kn-page");
+      const legacy=document.querySelector(`#adminPager [data-page="${dir}"]`);
+      if(legacy&&!legacy.disabled)legacy.click();
+    });
+  });
+}
+
+/* ---------- Waiting items: small numbers on the menu (they replace the old bell) ---------- */
+
+function setBadge(name,count){
+  $$(`[data-kn-badge="${name}"]`).forEach(el=>{
+    const n=Number(count)||0;
+    el.hidden=n<=0;
+    el.textContent=n>99?"99+":String(n);
+  });
+}
+function bindBadges(){
+  document.addEventListener("kutadgu:admin-approval-counts",e=>{
+    const d=e.detail;
+    setBadge("submissions",d?d.submissions:0);
+    setBadge("books",d?d.submissions:0);
+    setBadge("members",d?(Number(d.reviews)||0)+(Number(d.replies)||0):0);
+  });
+}
+
+function init(){
+  bindBadges();
+  bindNavigation();
+  bindBooks();
+  watchDashboard();
+}
+
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
