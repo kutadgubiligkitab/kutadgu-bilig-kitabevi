@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (d90b50f)'
+        description: 'Type the first 7 characters of the commit to deploy (01c8dd1)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: d90b50f8c3937b310c3d92773d5051d98570e330
+  EXPECTED_SHA: 01c8dd1f98d0d3d01851ebc3968f8d4e6beac51f
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: d90b50f8c3937b310c3d92773d5051d98570e330
+          ref: 01c8dd1f98d0d3d01851ebc3968f8d4e6beac51f
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Estimated prices in visitor currency: PR #470 (d90b50f)"
+            --message "Currency switch and order estimate: PR #472 (01c8dd1)"
 
       - name: Record the new production version
         env:
