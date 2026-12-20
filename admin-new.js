@@ -288,6 +288,7 @@ function watchDashboard(){
   new MutationObserver(()=>{
     const open=!panel.hidden;
     document.body.classList.toggle("kn-in",open);
+    if(!open&&wasOpen)wipePrivateScreens();
     if(open&&!wasOpen)onOpen();
     wasOpen=open;
   }).observe(panel,{attributes:true,attributeFilter:["hidden"]});
@@ -641,6 +642,286 @@ function adoptPanels(){
   });
 }
 
+/* ---------- Orders ---------- */
+
+function dateText(v){
+  if(!v)return "";
+  const d=new Date(v);
+  if(Number.isNaN(d.getTime()))return "";
+  return d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+function dayText(v){
+  if(!v)return "";
+  const d=new Date(v);
+  if(Number.isNaN(d.getTime()))return "";
+  return d.toLocaleDateString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric"});
+}
+
+function adoptInto(hostSel,nodeSel){
+  const host=$(hostSel),node=$(nodeSel);
+  if(host&&node&&node.parentNode!==host)host.appendChild(node);
+}
+
+let orderState={orders:[],total:0,page:0,pageSize:40,detailId:"",note:""};
+let orderDetailOpen=false;
+
+function paintOrderViews(){
+  const list=$("#knOrderListView"),detail=$("#knOrderDetailView");
+  if(list)list.hidden=orderDetailOpen;
+  if(detail)detail.hidden=!orderDetailOpen;
+}
+
+function renderOrderRows(){
+  const host=$("#knOrderList");
+  if(!host)return;
+  const rows=orderState.orders;
+  if(!rows.length){
+    host.innerHTML=`<div class="kn-empty">${esc(orderState.note||"ماس زاكاز تېپىلمىدى.")}</div>`;
+  }else{
+    host.innerHTML=rows.map(o=>`<button type="button" class="kn-row kn-row-btn" data-kn-order="${esc(o.id)}">
+      <span class="kn-row-text"><b>${esc(o.customer_name||"—")}</b><small>${esc([o.order_no,o.customer_city].filter(Boolean).join(" · "))}</small><small>${esc(dateText(o.created_at))}</small></span>
+      <span class="kn-row-num"><b>${esc(money(o.total))}</b><span class="kn-chip is-${esc(o.status_key)}">${esc(o.status_label)}</span></span>
+    </button>`).join("");
+  }
+  const pages=Math.max(1,Math.ceil((orderState.total||0)/(orderState.pageSize||40)));
+  const pager=$("#knOrderPager");
+  if(pager){
+    pager.hidden=pages<=1;
+    const prev=pager.querySelector('[data-kn-order-page="prev"]'),next=pager.querySelector('[data-kn-order-page="next"]');
+    if(prev)prev.disabled=orderState.page<=0;
+    if(next)next.disabled=orderState.page>=pages-1;
+    const t=$("#knOrderPageText");if(t)t.textContent=`${orderState.page+1} / ${pages}`;
+  }
+  const sum=$("#knOrderSummary");
+  if(sum)sum.textContent=rows.length||orderState.total?`جەمئىي ${Number(orderState.total||0).toLocaleString("tr-TR")} زاكاز`:"";
+}
+
+function bindOrders(){
+  adoptInto("#knOrderFilters","#adminOrderFilters");
+  const ofilters=$("#knOrderFilters");
+  if(ofilters){
+    const refresh=document.createElement("button");
+    refresh.type="button";refresh.className="kn-btn kn-btn-block";refresh.id="knOrderRefresh";refresh.textContent="يېڭىلاش";
+    refresh.addEventListener("click",()=>{const r=$("#reloadAdminOrders");if(r)r.click()});
+    ofilters.appendChild(refresh);
+  }
+  adoptInto("#knOrderDetailHost","#adminOrderDetail");
+  document.addEventListener("kutadgu:admin-orders-rendered",e=>{
+    const d=e.detail||{};
+    orderState={orders:Array.isArray(d.orders)?d.orders:[],total:Number(d.total)||0,page:Number(d.page)||0,pageSize:Number(d.pageSize)||40,detailId:String(d.detailId||""),note:String(d.note||"")};
+    if(orderDetailOpen&&!orderState.detailId)orderDetailOpen=false;
+    renderOrderRows();
+    paintOrderViews();
+  });
+  const list=$("#knOrderList");
+  if(list)list.addEventListener("click",e=>{
+    const row=e.target.closest("[data-kn-order]");
+    if(!row)return;
+    orderDetailOpen=true;
+    const legacy=document.querySelector(`#adminOrderList [data-open-order="${CSS.escape(row.getAttribute("data-kn-order"))}"]`);
+    if(legacy)legacy.click();
+    paintOrderViews();
+    window.scrollTo(0,0);
+  });
+  const back=$("#knOrderBack");
+  if(back)back.addEventListener("click",()=>{orderDetailOpen=false;paintOrderViews();window.scrollTo(0,0)});
+  $$("[data-kn-order-page]").forEach(btn=>btn.addEventListener("click",()=>{
+    const dir=btn.getAttribute("data-kn-order-page");
+    const legacy=document.querySelector(`#adminOrderPager [data-order-page="${dir}"]`);
+    if(legacy&&!legacy.disabled)legacy.click();
+  }));
+  paintOrderViews();
+}
+
+/* ---------- Members (no countries are shown) ---------- */
+
+let memberState={members:[],total:0,page:0,pageSize:20,share:{loaded:false,error:false,globalEnabled:false,pendingKey:"",grants:[]}};
+let openMemberId="";
+
+function memberByid(id){return memberState.members.find(m=>String(m.id)===String(id))||null}
+function legacyMemberButton(kind,id){
+  const host=$("#adminMemberList");
+  if(!host)return null;
+  return Array.from(host.querySelectorAll(`[data-${kind}]`)).find(el=>el.getAttribute(`data-${kind}`)===String(id))||null;
+}
+
+function paintMemberViews(){
+  const list=$("#knMemberListView"),detail=$("#knMemberDetailView");
+  if(list)list.hidden=!!openMemberId;
+  if(detail)detail.hidden=!openMemberId;
+}
+
+function renderMemberRows(){
+  const host=$("#knMemberList");
+  if(!host)return;
+  const rows=memberState.members;
+  if(!rows.length){
+    const legacy=$("#adminMemberList .admin-empty");
+    const text=legacy?legacy.textContent:"ماس ئەزا تېپىلمىدى.";
+    const retry=$("#memberDirectoryRetry");
+    host.innerHTML=`<div class="kn-empty">${esc(text)}</div>${retry?'<div class="kn-pad"><button type="button" class="kn-btn kn-btn-block" id="knMemberRetry">قايتا سىناش</button></div>':""}`;
+  }else{
+    host.innerHTML=rows.map(m=>{
+      const susp=m.status==="suspended";
+      return `<button type="button" class="kn-row kn-row-btn${susp?" is-hidden":""}" data-kn-member="${esc(m.id)}">
+        <span class="kn-row-text"><b>${esc(m.full_name||"ئىسمى كىرگۈزۈلمىگەن")}</b><small>${esc(m.email||"")}</small><small>${esc(m.phone||"")}</small></span>
+        <span class="kn-row-num">${susp?'<span class="kn-chip is-cancelled">توختىتىلغان</span>':""}<small>${Number(m.order_count)||0} زاكاز</small></span>
+      </button>`;
+    }).join("");
+  }
+  const pages=Math.max(1,Math.ceil((memberState.total||0)/(memberState.pageSize||20)));
+  const pager=$("#knMemberPager");
+  if(pager){
+    pager.hidden=pages<=1;
+    const prev=pager.querySelector('[data-kn-member-page="prev"]'),next=pager.querySelector('[data-kn-member-page="next"]');
+    if(prev)prev.disabled=memberState.page<=0;
+    if(next)next.disabled=memberState.page>=pages-1;
+    const t=$("#knMemberPageText");if(t)t.textContent=`${memberState.page+1} / ${pages}`;
+  }
+  const sum=$("#knMemberSummary");
+  if(sum)sum.textContent=rows.length?`جەمئىي ${Number(memberState.total||0).toLocaleString("tr-TR")} ئەزا`:"";
+}
+
+function shareBlock(m){
+  const sh=memberState.share;
+  if(sh.error)return `<p class="kn-hint">سېۋەت ئۇلانمىسى ئىجازىتىنى ئوقۇيالمىدۇق. بەتنى يېڭىلاپ قايتا سىناڭ.</p>`;
+  if(!sh.loaded)return `<p class="kn-hint">يۈكلىنىۋاتىدۇ...</p>`;
+  const granted=sh.grants.includes(String(m.id));
+  if(sh.globalEnabled){
+    return `<p class="kn-hint">ئومۇمىي ئىجازەت ئوچۇق، بارلىق نورمال ئەزالار سېۋەت ئۇلانمىسى ياسىيالايدۇ. بۇ ئەزانىڭ ئايرىم ئىجازىتى: ${granted?"ئوچۇق":"تاقاق"}.</p>`;
+  }
+  const busy=!!sh.pendingKey;
+  return `<label class="kn-switch"><span>بۇ ئەزا سېۋەت ئۇلانمىسى ياسىيالايدۇ</span><input type="checkbox" id="knShareSwitch" ${granted?"checked":""} ${busy?"disabled":""}></label>
+    <p class="kn-hint">${busy?"ساقلاۋاتىدۇ...":"ئۇلانما ئارقىلىق باشقىلار بۇ ئەزانىڭ سېۋىتىنى كۆرەلەيدۇ."}</p>`;
+}
+
+function renderMemberDetail(){
+  const host=$("#knMemberDetailHost");
+  if(!host)return;
+  const m=memberByid(openMemberId);
+  if(!m){host.innerHTML="";return}
+  const susp=m.status==="suspended";
+  const info=[["تېلېفون",m.phone],["شەھەر",m.city],["تىزىملاتقان ۋاقتى",dayText(m.created_at)],["ئاخىرقى كىرىش",dateText(m.last_login_at)],["ئاخىرقى زىيارەت",dateText(m.last_seen_at)],["زىيارەت سانى",String(Number(m.visit_count)||0)],["زاكاز سانى",String(Number(m.order_count)||0)],["زاكاز سوممىسى",money(m.order_total)||"0 ₺"]].filter(r=>r[1]);
+  host.innerHTML=`<div class="kn-card">
+      <h2>${esc(m.full_name||"ئىسمى كىرگۈزۈلمىگەن")}</h2>
+      <p class="kn-hint">${esc(m.email||"")}</p>
+      ${susp?'<p class="kn-warnbox">بۇ ئەزانىڭ ھېسابى توختىتىلغان.</p>':""}
+      <dl class="kn-facts">${info.map(r=>`<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join("")}</dl>
+    </div>
+    <div class="kn-card kn-switches">${shareBlock(m)}</div>
+    <div class="kn-card"><button type="button" class="kn-btn kn-btn-block${susp?"":" kn-btn-danger"}" id="knMemberStatusBtn">${susp?"ھېسابنى قايتا ئېچىش":"ھېسابنى توختىتىش"}</button></div>`;
+  const sw=$("#knShareSwitch");
+  if(sw)sw.addEventListener("change",()=>{
+    const legacy=legacyMemberButton("cart-share",m.id);
+    if(legacy&&!legacy.disabled)legacy.click();
+    else sw.checked=!sw.checked;
+  });
+  const st=$("#knMemberStatusBtn");
+  if(st)st.addEventListener("click",()=>{
+    const legacy=legacyMemberButton("member-status",m.id);
+    if(legacy)legacy.click();
+  });
+}
+
+function openMember(id){
+  openMemberId=String(id);
+  const panel=$("#memberCartPanel");
+  const cartHost=$("#knMemberCartHost");
+  if(panel&&cartHost&&panel.parentNode!==cartHost)cartHost.appendChild(panel);
+  renderMemberDetail();
+  paintMemberViews();
+  const cart=legacyMemberButton("member-cart",id);
+  if(cart)cart.click();
+  window.scrollTo(0,0);
+}
+function closeMember(){
+  openMemberId="";
+  const close=$("#closeMemberCart");
+  if(close&&$("#memberCartPanel")&&!$("#memberCartPanel").hidden)close.click();
+  const host=$("#knMemberDetailHost");if(host)host.innerHTML="";
+  paintMemberViews();
+}
+
+function moveMemberFilters(){
+  const host=$("#knMemberFilters");
+  if(!host)return;
+  const search=$("#memberSearch");
+  if(search){
+    search.classList.remove("admin-search");
+    search.placeholder="ئىسىم، ئېلخەت ياكى تېلېفون";
+    search.setAttribute("aria-label","ئەزا ئىزدەش");
+    const wrap=document.createElement("div");wrap.className="kn-search";wrap.appendChild(search);host.appendChild(wrap);
+  }
+  const refresh=document.createElement("button");
+  refresh.type="button";refresh.className="kn-btn kn-btn-block";refresh.id="knMemberRefresh";refresh.textContent="يېڭىلاش";
+  refresh.addEventListener("click",()=>{const r=$("#reloadMembers");if(r)r.click()});
+  [["memberStatusFilter","ھېساب ھالىتى"],["memberCartFilter","سېۋەت"]].forEach(([id,label])=>{
+    const el=document.getElementById(id);
+    if(!el)return;
+    const w=document.createElement("label");w.className="kn-field";
+    const sp=document.createElement("span");sp.textContent=label;
+    w.appendChild(sp);w.appendChild(el);host.appendChild(w);
+  });
+  host.appendChild(refresh);
+}
+
+function bindMembers(){
+  moveMemberFilters();
+  document.addEventListener("kutadgu:admin-members-rendered",e=>{
+    const d=e.detail||{};
+    memberState={
+      members:Array.isArray(d.members)?d.members:[],
+      total:Number(d.total)||0,page:Number(d.page)||0,pageSize:Number(d.pageSize)||20,
+      share:Object.assign({loaded:false,error:false,globalEnabled:false,pendingKey:"",grants:[]},d.share||{})
+    };
+    if(openMemberId&&!memberByid(openMemberId))closeMember();
+    renderMemberRows();
+    if(openMemberId)renderMemberDetail();
+  });
+  const list=$("#knMemberList");
+  if(list)list.addEventListener("click",e=>{
+    if(e.target.closest("#knMemberRetry")){const r=$("#memberDirectoryRetry");if(r)r.click();return}
+    const row=e.target.closest("[data-kn-member]");
+    if(row)openMember(row.getAttribute("data-kn-member"));
+  });
+  const back=$("#knMemberBack");
+  if(back)back.addEventListener("click",closeMember);
+  $$("[data-kn-member-page]").forEach(btn=>btn.addEventListener("click",()=>{
+    const dir=btn.getAttribute("data-kn-member-page");
+    const legacy=document.querySelector(`#adminMemberPager [data-member-page="${dir}"]`);
+    if(legacy&&!legacy.disabled)legacy.click();
+  }));
+  const notice=$("#adminMemberNotice");
+  if(notice){
+    const mirror=()=>{
+      const t=$("#knMemberNotice");
+      if(!t)return;
+      const text=notice.hidden?"":notice.textContent.trim();
+      t.hidden=!text;t.textContent=text;
+    };
+    new MutationObserver(mirror).observe(notice,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+  }
+  // the reviews, reports and feedback screens are the same working panels as before
+  adoptInto('[data-kn-pane="reviews"]',"#bookReviewsCard");
+  adoptInto('[data-kn-pane="reviews"]',"#contentReportsCard");
+  adoptInto('[data-kn-pane="feedback"]',"#websiteFeedbackCard");
+  paintMemberViews();
+}
+
+// When the page locks or signs out, nothing private stays drawn.
+function wipePrivateScreens(){
+  orderState={orders:[],total:0,page:0,pageSize:40,detailId:"",note:""};
+  orderDetailOpen=false;
+  memberState.members=[];
+  openMemberId="";
+  const o=$("#knOrderList");if(o)o.innerHTML="";
+  const m=$("#knMemberList");if(m)m.innerHTML="";
+  const md=$("#knMemberDetailHost");if(md)md.innerHTML="";
+  const b=$("#knBookList");if(b)b.innerHTML="";
+  bookState.books=[];picked.clear();
+  paintOrderViews();paintMemberViews();
+}
+
 /* ---------- Waiting items: small numbers on the menu (they replace the old bell) ---------- */
 
 function setBadge(name,count){
@@ -666,6 +947,8 @@ function init(){
   bindNavigation();
   bindBooks();
   bindBookTools();
+  bindOrders();
+  bindMembers();
   adoptPanels();
   watchDashboard();
 }
