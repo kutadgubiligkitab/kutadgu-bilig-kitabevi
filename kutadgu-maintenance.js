@@ -23,7 +23,7 @@
 
   function isAdminSurface() {
     var n = pageName();
-    return n === "admin.html" || n === "book-staff.html";
+    return n === "admin.html" || n === "admin" || n === "admin-classic" || n === "admin-new.html" || n === "book-staff.html";
   }
 
   function isAuthRecoverySurface() {

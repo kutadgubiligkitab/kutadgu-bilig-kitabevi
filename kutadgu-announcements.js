@@ -42,7 +42,7 @@
 
   function isSkippedSurface() {
     var n = pageName();
-    return n === "admin.html" || n === "reset-password.html" || n === "book-staff.html";
+    return n === "admin.html" || n === "admin" || n === "admin-classic" || n === "admin-new.html" || n === "reset-password.html" || n === "book-staff.html";
   }
 
   function clampInterval(value) {

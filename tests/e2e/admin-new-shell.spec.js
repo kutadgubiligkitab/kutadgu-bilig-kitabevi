@@ -313,3 +313,15 @@ test.describe("switch-over: addresses", () => {
     expect(link).toContain('href="/admin-classic"');
   });
 });
+
+test.describe("switch-over: public page helpers stay off every admin address", () => {
+  for (const address of ["/admin", "/admin-classic", "/admin-new.html"]) {
+    test(`${address} loads no maintenance or announcement script`, async ({ page }) => {
+      await page.goto(address, { waitUntil: "domcontentloaded" });
+      await expect(page.locator("#loginPanel")).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(800);
+      expect(await page.locator('script[data-kutadgu-maintenance], script[data-kutadgu-announcements]').count()).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.classList.contains("kutadgu-maint-pending"))).toBe(false);
+    });
+  }
+});
