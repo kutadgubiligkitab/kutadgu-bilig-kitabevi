@@ -512,6 +512,78 @@
     });
   }
 
+  /* ---------- Browser copy of the last list ----------
+     The last 24 books of the default /books listing are kept on this phone (public data only: title, author, price,
+     cover address, link) together with the visit order they came from. A repeat visit draws them at once, then the
+     normal query runs quietly: prices are corrected in place and nothing moves. If the session already has another
+     order, or the copy is older than 14 days, nothing is drawn from it and the page loads as before. */
+  var LAST_KEY = "kutadgu-books-last-v1";
+  var LAST_TTL_MS = 14 * 24 * 3600 * 1000;
+  var cachedPaint = null;
+
+  function readLast() {
+    try {
+      var v = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      if (!v || v.v !== 1 || !v.seed || !Array.isArray(v.ids) || !Array.isArray(v.cards) || !v.cards.length) return null;
+      if (!(Date.now() - Number(v.at) < LAST_TTL_MS)) return null;
+      return v;
+    } catch (e) { return null; }
+  }
+  function saveLast(cards) {
+    try {
+      var api = window.KutadguVisitOrder;
+      var storage = visitStorage();
+      if (!api || !storage) return;
+      var visit = api.visitStore(storage).load();
+      if (!visit || !visit.seed || !Array.isArray(visit.ids)) return;
+      var keep = cards.slice(0, 24).map(function (c) {
+        return { title: c.title, sub: c.sub, image: c.image, price: c.price, href: c.href, set: c.set || null };
+      });
+      localStorage.setItem(LAST_KEY, JSON.stringify({ v: 1, at: Date.now(), seed: visit.seed, ids: visit.ids, cards: keep }));
+    } catch (e) { /* storage full or blocked: the page just loads normally */ }
+  }
+  function sameList(a, b) {
+    if (!a || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i += 1) if (a[i].href !== b[i].href) return false;
+    return true;
+  }
+  /* Draw the saved list before any request. Returns true when something was drawn. */
+  function drawLast(s) {
+    if (!isDiscovery(s) || s.page !== 1) return false;
+    var last = readLast();
+    if (!last) return false;
+    var api = window.KutadguVisitOrder;
+    var storage = visitStorage();
+    if (!storage) return false;
+    var store = api.visitStore(storage);
+    var visit = store.load();
+    if (visit && visit.seed !== last.seed) return false;
+    if (!visit) store.save({ seed: last.seed, ids: last.ids, cursor: 0 });
+    cachedPaint = last.cards;
+    lastCards = last.cards;
+    lastCols = columnCount();
+    els.list.textContent = "";
+    for (var i = 0; i < last.cards.length; i += lastCols) els.list.appendChild(shelfRow(last.cards.slice(i, i + lastCols), i === 0));
+    els.list.setAttribute("aria-busy", "false");
+    return true;
+  }
+  /* The fresh answer has the same books: correct the prices where they changed and leave everything else alone. */
+  function patchPrices(cards) {
+    var metas = els.list.querySelectorAll(".kt-meta-price");
+    cards.forEach(function (c, i) {
+      var node = metas[i];
+      if (!node) return;
+      var want = formatPrice(c.price);
+      var had = node.getAttribute("data-price");
+      if (had === null) had = String(cachedPaint[i] && cachedPaint[i].price);
+      if (String(c.price) !== had) {
+        node.textContent = want;
+      }
+      node.setAttribute("data-price", String(c.price));
+    });
+    lastCards = cards;
+  }
+
   /* ---------- Visit discovery order: the default /books listing when no sort is chosen ----------
      Same rules as the old catalog (kutadgu-visit-order.js): one shuffled snapshot of the active ids per tab
      session, kept in sessionStorage, so paging and returning keep one order, and a new tab gets a new order.
@@ -770,7 +842,7 @@
   function metaItem(card) {
     var children = [el("span", { class: "kt-meta-title" }, [card.title])];
     if (card.sub) children.push(el("span", { class: "kt-meta-author" }, [card.sub]));
-    children.push(el("span", { class: "kt-meta-price" }, [formatPrice(card.price)]));
+    children.push(el("span", { class: "kt-meta-price", "data-price": String(card.price) }, [formatPrice(card.price)]));
     var li = el("li", { class: "kt-meta-item" }, [el("a", { class: "kt-meta-link", href: card.href }, children)]);
     markSet(li, card);
     return li;
@@ -984,7 +1056,8 @@
       timedOut = true;
       if (controller) controller.abort();
     }, LOAD_TIMEOUT_MS);
-    showSkeleton();
+    if (cachedPaint && !(isDiscovery(s) && s.page === 1)) cachedPaint = null;
+    if (!cachedPaint) showSkeleton();
 
     Promise.all([fetchPage(s, signal), identityFor(s.credit, signal)])
       .then(function (out) {
@@ -994,8 +1067,11 @@
         els.list.setAttribute("aria-busy", "false");
         lastPaint = { s: s, res: res, identity: out[1] };
         paintHeading(s, res, out[1]);
-        if (res.items.length) renderCards(res.items);
+        if (cachedPaint && sameList(cachedPaint, res.items)) patchPrices(res.items);
+        else if (res.items.length) renderCards(res.items);
         else renderEmpty(s);
+        cachedPaint = null;
+        if (isDiscovery(s) && s.page === 1 && res.items.length) saveLast(res.items);
         renderPager(s, res);
         if (s.q) { recordSearch(s.q, res.total, submitMark); submitMark = false; }
         if (els.status) {
@@ -1011,6 +1087,7 @@
         clearTimeout(timer);
         if (seq !== loadSeq) return;
         if (err && err.name === "AbortError" && !timedOut) return;
+        if (cachedPaint) { cachedPaint = null; return; } /* the saved list stays on screen when the network fails */
         renderError();
       });
   }
@@ -1085,6 +1162,7 @@
         paintHeading(lastPaint.s, lastPaint.res, lastPaint.identity);
       }
     });
+    drawLast(state);
     load(state, false);
   }
 

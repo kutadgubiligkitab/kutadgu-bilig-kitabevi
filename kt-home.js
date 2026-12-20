@@ -383,20 +383,73 @@
     });
   }
 
+  /* Browser copy: the last 12 books of each shelf are kept on this phone (public data only). A repeat visit draws them at
+     once; the query then corrects prices in place, and swaps the row (with a soft fade) only when the books differ. */
+  var SHELF_COPY_KEY = "kutadgu-home-shelves-v1";
+  var SHELF_COPY_TTL_MS = 14 * 24 * 3600 * 1000;
+
+  function readShelfCopy(id) {
+    try {
+      var v = JSON.parse(localStorage.getItem(SHELF_COPY_KEY) || "null");
+      if (!v || v.v !== 1 || !(Date.now() - Number(v.at) < SHELF_COPY_TTL_MS)) return null;
+      var rows = v.shelves && v.shelves[id];
+      return Array.isArray(rows) && rows.length ? rows : null;
+    } catch (e) { return null; }
+  }
+  function saveShelfCopy(id, rows) {
+    try {
+      var v = JSON.parse(localStorage.getItem(SHELF_COPY_KEY) || "null");
+      if (!v || v.v !== 1) v = { v: 1, shelves: {} };
+      v.at = Date.now();
+      v.shelves[id] = rows.slice(0, 12).map(function (b) {
+        return { id: b.id, title: b.title, author: b.author, price: b.price, image_url: b.image_url };
+      });
+      localStorage.setItem(SHELF_COPY_KEY, JSON.stringify(v));
+    } catch (e) { /* storage full or blocked */ }
+  }
+  function sameBooks(a, b) {
+    if (!a || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i += 1) if (String(a[i].id) !== String(b[i].id)) return false;
+    return true;
+  }
+  function buildRows(shelf, rows, fade) {
+    var realCovers = document.createElement("ul");
+    realCovers.className = "kt-covers" + (fade ? " kt-fade-in" : "");
+    realCovers.setAttribute("data-covers", "");
+    var realMeta = document.createElement("ul");
+    realMeta.className = "kt-meta" + (fade ? " kt-fade-in" : "");
+    realMeta.setAttribute("data-meta", "");
+    rows.forEach(function (book, i) {
+      realCovers.appendChild(coverItem(book, shelf.id === SHELVES[0].id && i < 4));
+      realMeta.appendChild(metaItem(book));
+    });
+    return { covers: realCovers, meta: realMeta };
+  }
+
   /* Placeholders stand in for the books at once; the real row replaces them in place. */
   function loadShelf(shelf) {
     var root = document.getElementById(shelf.id);
     if (!root || !window.KutadguSkeleton) return;
     var stage = $(".kt-stage", root);
+    var copy = readShelfCopy(shelf.id);
     var skel = KutadguSkeleton.row({ coversClass: "kt-covers", metaClass: "kt-meta", count: 8 });
     var covers = skel.covers;
     var meta = skel.meta;
     var plank = skel.plank;
     stage.textContent = "";
-    stage.appendChild(covers);
-    stage.appendChild(plank);
-    stage.appendChild(meta);
-    KutadguSkeleton.busy(root, true);
+    if (copy) {
+      var first = buildRows(shelf, copy, false);
+      covers = first.covers;
+      meta = first.meta;
+      stage.appendChild(covers);
+      stage.appendChild(plank);
+      stage.appendChild(meta);
+    } else {
+      stage.appendChild(covers);
+      stage.appendChild(plank);
+      stage.appendChild(meta);
+      KutadguSkeleton.busy(root, true);
+    }
 
     var path = "books?select=id,title,author,price,image_url&is_active=eq.true" +
       (shelf.query ? "&" + shelf.query : "") + "&order=" + shelf.order + "&limit=12";
@@ -410,22 +463,22 @@
           root.hidden = true;
           return;
         }
-        var realCovers = document.createElement("ul");
-        realCovers.className = "kt-covers kt-fade-in";
-        realCovers.setAttribute("data-covers", "");
-        var realMeta = document.createElement("ul");
-        realMeta.className = "kt-meta kt-fade-in";
-        realMeta.setAttribute("data-meta", "");
-        rows.forEach(function (book, i) {
-          realCovers.appendChild(coverItem(book, shelf.id === SHELVES[0].id && i < 4));
-          realMeta.appendChild(metaItem(book));
-        });
-        stage.replaceChild(realCovers, covers);
-        stage.replaceChild(realMeta, meta);
+        saveShelfCopy(shelf.id, rows);
+        if (copy && sameBooks(copy, rows)) {
+          /* Same books: only a changed price is corrected, nothing moves. */
+          var prices = meta.querySelectorAll(".kt-meta-price");
+          rows.forEach(function (book, i) {
+            if (prices[i] && String(book.price) !== String(copy[i].price)) prices[i].textContent = formatPrice(book.price);
+          });
+          return;
+        }
+        var built = buildRows(shelf, rows, true);
+        stage.replaceChild(built.covers, covers);
+        stage.replaceChild(built.meta, meta);
       })
       .catch(function () {
         KutadguSkeleton.busy(root, false);
-        root.hidden = true;
+        if (!copy) root.hidden = true; /* with a saved row, it stays on screen when the network fails */
       });
   }
 
