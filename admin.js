@@ -6120,6 +6120,7 @@ async function saveBook(e){
     modal(false);
     releaseSaveUi();
     if(attempt!==saveAttempt)return;
+    document.dispatchEvent(new CustomEvent("kutadgu:admin-book-saved",{detail:{id:savedId?String(savedId):"",mode:isEdit?"edit":"create"}}));
     if(isEdit&&savedId){
       const savedDetail={id:String(savedId),title:payload.title,author:payload.author,price:payload.price,image_url:payload.image_url,is_active:payload.is_active};
       if(Object.prototype.hasOwnProperty.call(payload,"pages"))savedDetail.pages=payload.pages;

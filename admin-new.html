@@ -978,13 +978,15 @@
               </div>
             </div>
             <div class="kn-card">
-              <label class="kn-field"><span>كىتاب نامى</span><input id="bookTitle" required autocomplete="off"><div id="bookTitleSimilarWarning" class="kutadgu-title-warn" hidden></div></label>
-              <label class="kn-field"><span>ئاپتور</span><input id="bookAuthor" required autocomplete="off"></label>
+              <label class="kn-field"><span>كىتاب نامى</span><input id="bookTitle" required autocomplete="off" enterkeyhint="next"><div id="bookTitleSimilarWarning" class="kutadgu-title-warn" hidden></div></label>
+              <label class="kn-field"><span>ئاپتور</span><input id="bookAuthor" required autocomplete="off" enterkeyhint="next"></label>
               <p class="kn-hint" id="bookEntrySuggestHint">بۇرۇنقى ئۇچۇرلاردىن تاللىسىڭىز بولىدۇ.</p>
+              <label class="kn-field" data-book-col="isbn"><span>ISBN</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="next" placeholder="978..."></label>
+              <label class="kn-field" data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher" enterkeyhint="next"></label>
               <label class="kn-field"><span>تۈرى</span><select id="bookSource" required></select></label>
               <div class="kn-g2 kn-short">
-                <label class="kn-field"><span>باھاسى (₺)</span><input id="bookPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
-                <label class="kn-field" data-book-col="stock"><span>ئامباردا (دانە)</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off"></label>
+                <label class="kn-field"><span>باھاسى (₺)</span><input id="bookPrice" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" dir="ltr"></label>
+                <label class="kn-field" data-book-col="stock"><span>ئامباردا (دانە)</span><input id="bookStock" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" dir="ltr"></label>
               </div>
               <p id="bookStockDerivedStatus" class="kn-hint" data-book-col="stock">ئامبار ھالىتى: تەڭشەلمىگەن</p>
               <p class="kn-hint" data-book-col="stock">0 بولسا «تۈگەپ كەتتى» دەپ كۆرۈنىدۇ.</p>
@@ -1000,12 +1002,10 @@
               <details class="kn-more" id="knMoreInfo">
                 <summary>تېخىمۇ كۆپ ئۇچۇر</summary>
                 <label class="kn-field"><span id="bookDescriptionLabel">كىتاب ھەققىدە</span><textarea id="bookDescription" rows="4"></textarea><span id="bookDescriptionHelp" class="kn-hint">قىسقىچە چۈشەندۈرۈش. ئەڭ كۆپ 5,000 ھەرپ.</span><span id="bookDescriptionCount" class="kn-hint" aria-live="polite">0 / 5,000</span></label>
-                <label class="kn-field" data-book-col="isbn"><span>ISBN</span><input id="bookIsbn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="978..."></label>
-                <label class="kn-field" data-book-col="publisher"><span>نەشرىيات</span><input id="bookPublisher"></label>
 
                 <div class="kn-g2 kn-short">
-                  <label class="kn-field" data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="number" min="1000" max="2100" step="1" inputmode="numeric"></label>
-                  <label class="kn-field" data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="number" min="1" step="1" inputmode="numeric"></label>
+                  <label class="kn-field" data-book-col="publish_year"><span>نەشر يىلى</span><input id="bookPublishYear" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next" dir="ltr" maxlength="4"></label>
+                  <label class="kn-field" data-book-col="pages"><span>بەت سانى</span><input id="bookPages" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next" dir="ltr" maxlength="5"></label>
                 </div>
                 <div class="kn-g2 kn-selects">
                   <label class="kn-field" data-book-col="book_size"><span>ئۆلچىمى</span>
@@ -1436,6 +1436,7 @@
 <script defer src="admin-hero.js?v=8"></script>
 <script defer src="kutadgu-book-entry-suggest.js?v=2"></script>
 <script defer src="admin-new-suggest.js?v=1"></script>
+<script defer src="admin-new-add.js?v=1"></script>
 <script defer src="admin-price-batch-core.js?v=2"></script>
 <script defer src="admin-new-price.js?v=2"></script>
 <script defer src="admin-save-guard.js?v=1"></script>
@@ -1451,7 +1452,7 @@
 <script defer src="kutadgu-search-rank.js?v=1"></script>
 <script defer src="admin-reading-flow.js?v=10"></script>
 <script defer src="admin-reading.js?v=5"></script>
-<script defer src="admin.js?v=137"></script>
+<script defer src="admin.js?v=138"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>
