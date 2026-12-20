@@ -3947,6 +3947,11 @@ async function fetchGiftOffer(bookId){
 function beginGiftOfferLoad(bookId){
   const seq=++giftOfferSeq;
   const id=String(bookId);
+  // The new admin page has no gift checkbox: do not read or write any gift offer from there.
+  if(!$("#bookIsGift")){
+    giftOfferState={status:"absent",enabled:null,updatedAt:null,bookId:id,seq,present:false};
+    return;
+  }
   giftOfferState={status:"loading",enabled:null,updatedAt:null,bookId:id,seq,present:false};
   const box=$("#bookIsGift");
   if(box){box.checked=false;box.indeterminate=true;box.disabled=true}

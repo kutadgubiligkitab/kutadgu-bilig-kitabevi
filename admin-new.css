@@ -145,3 +145,68 @@ body.kn .kn-dialog-actions{display:grid;gap:10px}
   body.kn .kn-dialog{align-items:center;justify-content:center}
   body.kn .kn-dialog-card{max-width:460px;border-radius:18px;padding:22px 20px}
 }
+
+/* ---------- Forms ---------- */
+body.kn .kn-field{display:block;margin-bottom:12px;font-size:14px;color:var(--kn-muted)}
+body.kn .kn-field>span:first-child{display:block;margin-bottom:6px}
+body.kn .kn-field input:not([type=checkbox]):not([type=file]),body.kn .kn-field select,body.kn .kn-field textarea{display:block;width:100%;min-height:50px;margin:0;border:1px solid var(--kn-line);border-radius:12px;padding:10px 14px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
+body.kn .kn-field textarea{min-height:110px;line-height:1.7;resize:vertical}
+body.kn .kn-hint{display:block;margin:4px 0 10px;color:var(--kn-muted);font-size:13.5px;line-height:1.7}
+body.kn .kn-pad{padding:0 14px}
+body.kn .kn-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+body.kn .kn-block{margin:6px 0 12px}
+body.kn .kn-block>strong{display:block;margin-bottom:4px}
+body.kn .kn-file-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+body.kn .kn-btn-quiet{background:none;border-color:transparent;color:var(--kn-muted);font-weight:400;min-height:44px;padding:0 4px}
+body.kn .kn-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--kn-line-soft);font-size:16px;color:var(--kn-text);cursor:pointer}
+body.kn .kn-switch:last-child{border-bottom:0}
+body.kn .kn-switches{padding-top:4px;padding-bottom:4px}
+body.kn .kn-switch input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:999px;background:var(--kn-line);position:relative;transition:background .15s;cursor:pointer}
+body.kn .kn-switch input[type=checkbox]::after{content:"";position:absolute;top:3px;inset-inline-end:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:inset .15s}
+body.kn .kn-switch input[type=checkbox]:checked{background:#4f7a45}
+body.kn .kn-switch input[type=checkbox]:checked::after{inset-inline-end:auto;inset-inline-start:3px}
+body.kn .kn-more>summary{display:flex;align-items:center;min-height:50px;font-weight:700;cursor:pointer;list-style:none}
+body.kn .kn-more>summary::-webkit-details-marker{display:none}
+body.kn .kn-more>summary::after{content:"";margin-inline-start:auto;width:10px;height:10px;border-inline-end:2px solid var(--kn-muted);border-bottom:2px solid var(--kn-muted);transform:rotate(45deg);transition:transform .15s}
+body.kn .kn-more[open]>summary::after{transform:rotate(-135deg)}
+body.kn .kn-more-card{padding-top:4px;padding-bottom:4px}
+body.kn .kn-dup{margin-bottom:10px;padding:12px;border-radius:12px;background:var(--kn-warn-soft);color:var(--kn-warn)}
+
+/* ---------- Book editor (a full screen above the menu) ---------- */
+body.kn .kn-editor{position:fixed;inset:0;z-index:30;display:block;padding:0;background:var(--kn-bg);overflow:auto;-webkit-overflow-scrolling:touch}
+body.kn .kn-editor-card{min-height:100%;display:flex;flex-direction:column;max-width:1000px;margin:0 auto}
+body.kn .kn-editor .kn-top{position:sticky;top:0}
+body.kn .kn-editor .kn-top h2{flex:1;margin:0;font-size:19px}
+body.kn .kn-form{flex:1;display:flex;flex-direction:column}
+body.kn .kn-editor-body{flex:1;padding:14px 14px 16px;overflow:visible;max-height:none}
+body.kn .kn-coverbox{display:flex;gap:14px;align-items:flex-start}
+body.kn .kn-cover-lg{width:92px;height:130px;flex:none;border-radius:6px;object-fit:cover;background:var(--kn-soft)}
+body.kn .kn-coverside{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1}
+body.kn .kn-coverside .kn-btn{width:100%}
+body.kn .kn-coverside .kn-btn-quiet{width:auto}
+body.kn .kn-save{position:sticky;bottom:0;z-index:5;padding:12px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--kn-bg) 24%);margin:0}
+body.kn .kn-save-actions{display:flex;gap:10px}
+body.kn .kn-save-actions .kn-btn{flex:1}
+@media (min-width:900px){
+  body.kn .kn-two{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}
+  body.kn .kn-editor-body{padding:24px 28px}
+  body.kn .kn-save{padding-inline:28px}
+}
+
+/* ---------- Older pop-up sheets opened from the editor ---------- */
+body.kn .admin-modal:not(.kn-editor){z-index:40000;background:rgba(40,28,20,.5)}
+body.kn .admin-modal:not(.kn-editor) .admin-modal-card{background:var(--kn-surface);color:var(--kn-text);border-radius:18px 18px 0 0;padding:18px 16px calc(22px + env(safe-area-inset-bottom))}
+body.kn .admin-modal:not(.kn-editor) .admin-modal-head button:empty::before{content:"\00d7";font-size:24px;line-height:1}
+body.kn .admin-modal:not(.kn-editor) input,body.kn .admin-modal:not(.kn-editor) select,body.kn .admin-modal:not(.kn-editor) textarea{min-height:48px;border:1px solid var(--kn-line);border-radius:12px;padding:8px 12px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
+body.kn .admin-modal:not(.kn-editor) .admin-primary{background:var(--kn-brand);color:var(--kn-brand-text);border:1px solid var(--kn-brand);min-height:48px;border-radius:12px}
+body.kn .admin-modal:not(.kn-editor) .admin-secondary{background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line);min-height:48px;border-radius:12px}
+body.kn .admin-modal:not(.kn-editor) .admin-danger{min-height:48px;border-radius:12px}
+body.kn .admin-modal:not(.kn-editor) .admin-help{color:var(--kn-muted)}
+@media (min-width:900px){body.kn .admin-modal:not(.kn-editor){align-items:center;justify-content:center}body.kn .admin-modal:not(.kn-editor) .admin-modal-card{border-radius:18px;max-width:560px}}
+body.kn .kn-dialog{z-index:90000}
+
+/* ---------- Book rows: tap to edit, three dots for more ---------- */
+body.kn .kn-row-tap{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:60px;padding:0;border:0;background:none;text-align:start;color:inherit;cursor:pointer}
+body.kn .kn-row-more{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--kn-muted)}
+body.kn .kn-row-more svg{width:22px;height:22px;fill:currentColor}
+body.kn .kn-add{margin-bottom:12px}
