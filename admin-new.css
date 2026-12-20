@@ -442,7 +442,10 @@ body.kn .kn-upload .kn-btn{margin-top:8px;width:100%;min-height:44px;font-size:1
 
 /* isbn scan */
 body.kn .kn-isbn-tools{margin:-4px 0 12px}
-body.kn .kn-isbn-scan{width:100%;min-height:48px;font-size:15px;border-color:var(--kn-brand);color:var(--kn-brand)}
+body.kn .kn-isbn-wrap{position:relative;display:block}
+body.kn .kn-isbn-wrap input#bookIsbn{width:100%;padding-right:56px}
+body.kn .kn-isbn-cam{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:48px;height:48px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:transparent;color:var(--kn-brand);cursor:pointer;padding:0}
+body.kn .kn-isbn-cam:active{background:var(--kn-line)}
 body.kn .kn-isbn-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;border:1px solid var(--kn-line);background:var(--kn-card);color:var(--kn-text)}
 body.kn .kn-isbn-note[data-kind="warn"]{border-color:var(--kn-brand)}
 

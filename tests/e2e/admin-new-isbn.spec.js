@@ -154,3 +154,105 @@ for (const theme of ["light", "night"]) {
     if (process.env.CROP_SHOTS) await page.screenshot({ path: path.join(process.env.CROP_SHOTS, "isbn-" + theme + "-390.png") });
   });
 }
+
+// ---- live scanner from the camera icon inside the ISBN field ----
+async function fakeCamera(page, { deny } = {}) {
+  await page.addInitScript(({ L, G, R, P, deny }) => {
+    const cv = document.createElement("canvas");
+    cv.width = 1280; cv.height = 720;
+    const g = cv.getContext("2d");
+    function bits(d) {
+      let s = "101"; const p = P[+d[0]];
+      for (let i = 0; i < 6; i++) s += (p[i] === "L" ? L : G)[+d[i + 1]];
+      s += "01010";
+      for (let i = 7; i < 13; i++) s += R[+d[i]];
+      return s + "101";
+    }
+    function draw() {
+      g.fillStyle = "#e8e8e8"; g.fillRect(0, 0, 1280, 720);
+      if (window.__code) {
+        const b = bits(window.__code), unit = 5, w = b.length * unit, x0 = Math.round((1280 - w) / 2), y0 = 250;
+        g.fillStyle = "#fff"; g.fillRect(x0 - 70, y0 - 20, w + 140, 240);
+        g.fillStyle = "#000";
+        for (let i = 0; i < b.length; i++) if (b[i] === "1") g.fillRect(x0 + i * unit, y0, unit, 200);
+      }
+    }
+    setInterval(draw, 60); draw();
+    window.__tracks = [];
+    if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true });
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (deny) { const e = new Error("denied"); e.name = "NotAllowedError"; throw e; }
+      const s = cv.captureStream(20);
+      s.getTracks().forEach((t) => window.__tracks.push(t));
+      return s;
+    };
+  }, { L, G, R, P, deny: !!deny });
+}
+
+test("one camera icon sits inside the ISBN field, at least 44px, and no other scan button exists", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page);
+  const input = await page.locator("#bookIsbn").boundingBox();
+  const btn = await page.locator("#knIsbnScan").boundingBox();
+  expect(btn.width).toBeGreaterThanOrEqual(44);
+  expect(btn.height).toBeGreaterThanOrEqual(44);
+  expect(btn.x).toBeGreaterThanOrEqual(input.x);
+  expect(btn.x + btn.width).toBeLessThanOrEqual(input.x + input.width + 1);
+  expect(btn.y).toBeGreaterThanOrEqual(input.y - 1);
+  expect(btn.y + btn.height).toBeLessThanOrEqual(input.y + input.height + 1);
+  expect(await page.locator("#bookModal button", { hasText: "ISBN بارکودىنى سايىلەش" }).count()).toBe(0);
+  expect(await page.locator("#knIsbnScan").count()).toBe(1);
+  // typed text never runs under the icon
+  const pr = await page.locator("#bookIsbn").evaluate((e) => parseFloat(getComputedStyle(e).paddingRight));
+  expect(pr).toBeGreaterThanOrEqual(48);
+});
+
+test("the camera icon opens the live scanner and the read number fills the ISBN field", async ({ page }) => {
+  await fakeCamera(page);
+  await boot(page);
+  await page.locator("#knIsbnScan").click();
+  await expect(page.locator(".kbs")).toBeVisible();
+  const isbn = checked("978756312106");
+  await page.evaluate((c) => { window.__code = c; }, isbn);
+  await expect(page.locator("#bookIsbn")).toHaveValue(isbn, { timeout: 20000 });
+  await expect(page.locator(".kbs")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__tracks.every((t) => t.readyState === "ended"))).toBe(true);
+});
+
+test("the photo button inside the scanner opens the photo fallback", async ({ page }) => {
+  await fakeCamera(page);
+  await boot(page);
+  await page.locator("#knIsbnScan").click();
+  await expect(page.locator(".kbs")).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator(".kbs-photo").click();
+  await chooser;
+  await expect(page.locator(".kbs")).toHaveCount(0);
+});
+
+test("a refused camera explains it and the next tap opens the photo fallback", async ({ page }) => {
+  await fakeCamera(page, { deny: true });
+  await boot(page);
+  await page.locator("#knIsbnScan").click();
+  await expect(page.locator("#knIsbnNote")).toContainText("كامېرا", { timeout: 15000 });
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator("#knIsbnScan").click();
+  await chooser;
+});
+
+for (const theme of ["light", "night"]) {
+  test("camera icon and scanner screen at 390px in " + theme, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fakeCamera(page);
+    await boot(page);
+    if (theme === "night") await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
+    await page.locator("#bookIsbn").fill("9787563121069");
+    await page.locator("#bookIsbn").scrollIntoViewIfNeeded();
+    if (process.env.CROP_SHOTS) await page.screenshot({ path: path.join(process.env.CROP_SHOTS, "isbn-icon-" + theme + "-390.png") });
+    await page.locator("#knIsbnScan").click();
+    await expect(page.locator(".kbs-photo")).toBeVisible();
+    if (process.env.CROP_SHOTS) await page.screenshot({ path: path.join(process.env.CROP_SHOTS, "isbn-live-" + theme + "-390.png") });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+  });
+}
