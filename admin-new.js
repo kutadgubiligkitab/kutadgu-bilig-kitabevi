@@ -242,6 +242,8 @@ function paintSection(oldId){
     });
     screen.querySelectorAll("[data-kn-pane]").forEach(p=>{p.hidden=p.getAttribute("data-kn-pane")!==oldId});
   }
+  if(key==="stats")ensureStats();
+  if(key==="site")loadReadingNotice();
   const title=$("#knTitle");
   if(title)title.textContent=section.title;
   document.body.setAttribute("data-kn-section",key);
@@ -922,6 +924,125 @@ function wipePrivateScreens(){
   paintOrderViews();paintMemberViews();
 }
 
+/* ---------- Site content, statistics and settings (the same working panels, arranged for a phone) ---------- */
+
+function fold(title,node,open){
+  if(!node||node.closest("details.kn-fold"))return null;
+  const d=document.createElement("details");
+  d.className="kn-fold kn-card";
+  if(open)d.open=true;
+  const sum=document.createElement("summary");
+  sum.textContent=title;
+  d.appendChild(sum);
+  node.parentNode&&node.parentNode.removeChild(node);
+  d.appendChild(node);
+  return d;
+}
+
+let siteReady=false;
+function setupSite(){
+  const host=$("#knSiteHost");
+  if(!host)return;
+  const parts=[["ئېلان بالدىقى","#announcementCard",true],["باش بەت رەسىملىرى","#heroAdminCard",false],["بىز ھەققىدە","#aboutAdminCard",false],["دۇكان ۋاقتى","#shopHoursCard",false],["ھەقسىز ئوقۇش ئۇقتۇرۇشى","#readingCard",false]];
+  parts.forEach(([title,sel,open])=>{
+    const node=$(sel);
+    if(!node||node.closest("details.kn-fold"))return;
+    if(sel==="#readingCard"){
+      node.removeAttribute("data-admin-section-panel");
+      node.hidden=false;
+      node.classList.add("kn-notice-only");
+    }
+    const d=fold(title,node,open);
+    if(d)host.appendChild(d);
+  });
+  // the About card is added by the homepage-pictures code after it starts; keep it in order when it appears
+  if(!siteReady){
+    siteReady=true;
+    const legacyPanel=document.querySelector('[data-admin-section-panel="storefront"]');
+    if(legacyPanel)new MutationObserver(()=>setupSite()).observe(legacyPanel,{childList:true});
+    new MutationObserver(()=>{if($("#aboutAdminCard")&&!$("#aboutAdminCard").closest("details.kn-fold"))setupSite()}).observe(document.body,{childList:true,subtree:true});
+  }
+  const about=$("#aboutAdminCard");
+  if(about&&!about.closest("details.kn-fold")){
+    const d=fold("بىز ھەققىدە",about,false);
+    const hero=$("#heroAdminCard");
+    const heroFold=hero&&hero.closest("details.kn-fold");
+    if(d){if(heroFold&&heroFold.nextSibling)host.insertBefore(d,heroFold.nextSibling);else host.appendChild(d)}
+  }
+}
+function loadReadingNotice(){
+  const r=window.KutadguAdminReading;
+  if(r&&typeof r.load==="function"){try{r.load()}catch(e){}}
+}
+
+let statsStarted=false;
+let statsDays=30;
+const PRESET_OF={1:"today",7:"last_7",30:"last_30"};
+function applyPeriod(days){
+  statsDays=days;
+  $$("[data-kn-period]").forEach(b=>{
+    const on=Number(b.getAttribute("data-kn-period"))===days;
+    b.classList.toggle("is-on",on);
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+  const preset=$("#analyticsActivityPreset");
+  if(preset&&preset.value!==PRESET_OF[days])preset.value=PRESET_OF[days];
+  const sort=$("#analyticsActivitySort");
+  if(sort)sort.value="count_desc";
+  const range=$("#analyticsRange");
+  if(range){
+    range.value=String(days);
+    range.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+}
+function setupStats(){
+  const host=$("#knStatsHost");
+  const card=$("#analyticsManagement");
+  if(!host||!card)return;
+  if(card.parentNode!==host)host.appendChild(card);
+  const labels={analyticsVisitorsPeriod:"زىيارەت قېتىمى",analyticsBookViews:"كىتاب كۆرۈلدى",analyticsCartAdds:"سېۋەتكە قوشۇلدى",analyticsWhatsapp:"WhatsApp ئارقىلىق زاكاز"};
+  Object.entries(labels).forEach(([id,text])=>{
+    const el=document.getElementById(id);
+    const span=el&&el.nextElementSibling;
+    if(span)span.textContent=text;
+  });
+  const act=$("#analyticsActivity");
+  if(act&&!$("#knStatLists")){
+    const tabs=document.createElement("div");
+    tabs.id="knStatLists";
+    tabs.className="kn-tabs";
+    tabs.innerHTML='<button type="button" class="kn-tab is-on" data-kn-statlist="book_view">ئەڭ كۆپ كۆرۈلگەن كىتابلار</button><button type="button" class="kn-tab" data-kn-statlist="zero_search">تاپالمىغان ئىزدەشلەر</button>';
+    act.insertBefore(tabs,act.firstChild);
+    tabs.addEventListener("click",e=>{
+      const b=e.target.closest("[data-kn-statlist]");
+      if(!b)return;
+      tabs.querySelectorAll("[data-kn-statlist]").forEach(x=>x.classList.toggle("is-on",x===b));
+      const legacy=document.querySelector(`[data-activity-category="${b.getAttribute("data-kn-statlist")}"]`);
+      if(legacy)legacy.click();
+    });
+  }
+  $$("[data-kn-period]").forEach(b=>b.addEventListener("click",()=>applyPeriod(Number(b.getAttribute("data-kn-period")))));
+  const refresh=$("#knStatsRefresh");
+  if(refresh)refresh.addEventListener("click",()=>{const r=$("#reloadAnalytics");if(r)r.click()});
+}
+function ensureStats(){
+  if(statsStarted)return;
+  statsStarted=true;
+  applyPeriod(statsDays);
+}
+
+function setupSettings(){
+  const host=$("#knSettingsHost");
+  if(!host)return;
+  [["تور بەتنى ئاسراش","#maintenanceCard",true],["ئىككى باسقۇچلۇق كىرىش","#mfaCard",false],["كىتاب قوشۇش خادىملىرى","#bookStaffCard",false]].forEach(([t,sel,open])=>{
+    const node=$(sel);
+    const d=fold(t,node,open);
+    if(d)host.appendChild(d);
+  });
+  const share=$("#cartShareControls"),slot=$("#knShareHost");
+  if(share&&slot&&share.parentNode!==slot)slot.appendChild(share);
+}
+
 /* ---------- Waiting items: small numbers on the menu (they replace the old bell) ---------- */
 
 function setBadge(name,count){
@@ -946,6 +1067,9 @@ function init(){
   bindBadges();
   bindNavigation();
   bindBooks();
+  setupSite();
+  setupStats();
+  setupSettings();
   bindBookTools();
   bindOrders();
   bindMembers();

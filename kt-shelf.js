@@ -20,9 +20,8 @@
   var HEART_SVG =
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
 
-  /* Gift books (kt-gift-shelf.js) are free, so they get no cart button. */
-  var COVER_SELECTOR = "a.kt-cover[href]:not(.kt-gift-cover), a.favorite-cover[href]";
-  var META_SELECTOR = "li.kt-meta-item:not(.kt-gift-meta)";
+  var COVER_SELECTOR = "a.kt-cover[href], a.favorite-cover[href]";
+  var META_SELECTOR = "li.kt-meta-item";
   var CARD_INFO_SELECTOR = ".favorite-card-info";
   var pending = false;
 
