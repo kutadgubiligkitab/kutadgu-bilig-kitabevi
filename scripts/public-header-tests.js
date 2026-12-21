@@ -62,7 +62,7 @@ test("public pages load the shared header helper before shop/mobile", () => {
     if (shopAt >= 0) assert.ok(helper >= 0 && helper < shopAt);
   });
   assert.match(accountHtml, /public-header\.js\?v=6/);
-  assert.match(accountHtml, /theme\.js\?v=5/);
+  assert.match(accountHtml, /theme\.js\?v=6/);
   assert.match(accountHtml, /href="\/"/);
   assert.match(indexHtml, /href="\/cart\.html"/);
   assert.match(indexHtml, /href="\/favorites\.html"/);

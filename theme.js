@@ -45,12 +45,9 @@
 
     function init() {
         const saved = localStorage.getItem(STORAGE_KEY);
-        const prefersDark =
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches;
 
-        /* ساقلانغان تاللاش ئالدى بىلەن؛ بولمىسا كومپيۇتېرنىڭ ھالىتى */
-        const isDark = saved ? saved === "dark" : prefersDark;
+        /* ساقلانغان تاللاش بولمىسا ھەمىشە كۈندۈزلۈك (ئاق-سۈت رەڭ) ھالەت؛ ئۈسكۈنىنىڭ قاراڭغۇ ھالىتىگە ئەگەشمەيدۇ */
+        const isDark = saved === "dark";
         document.body.classList.toggle("dark-mode", isDark);
 
         createOrUseThemeButton();

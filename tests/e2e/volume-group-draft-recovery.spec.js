@@ -335,7 +335,11 @@ test.describe("volume editor draft recovery", () => {
     const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
     expect(outline).not.toBe("none");
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.evaluate(() => document.body.classList.add("dark-mode"));
+    /* Night is only used when picked (the device's dark setting is not followed any more), so pick it as a visitor would. */
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-theme", "night");
+      document.body.classList.add("dark-mode");
+    });
     const darkNote = await page.locator("#volumeGroupMemberNote").evaluate((element) => {
       const style = getComputedStyle(element);
       let node = element;

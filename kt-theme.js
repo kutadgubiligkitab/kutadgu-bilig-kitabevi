@@ -13,8 +13,6 @@
   var LABEL = { day: 'كېچىلىك ھالەت', night: 'كۈندۈزلۈك ھالەت' };
   var root = document.documentElement;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-  var hasChoice = false;
   var animTimer = null;
 
   function stored() {
@@ -65,7 +63,6 @@
     animate();
     paint(mode);
     if (save) {
-      hasChoice = true;
       try { localStorage.setItem(KEY, mode); } catch (e) { /* private mode */ }
     }
   }
@@ -87,14 +84,7 @@
     if (v) setMode(v, false);
   });
 
-  // Without a saved choice, follow the system setting as it changes.
-  if (dark && dark.addEventListener) {
-    dark.addEventListener('change', function (e) {
-      if (!hasChoice && !stored()) setMode(e.matches ? 'night' : 'day', false);
-    });
-  }
-
-  hasChoice = !!stored();
+  // The site always starts in day (light ivory). Night is used only when the visitor picks it; the device's dark setting is ignored.
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bind);
   } else {
