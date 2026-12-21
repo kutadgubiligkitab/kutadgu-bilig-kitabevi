@@ -67,6 +67,19 @@ test.describe("add-to-cart tote", () => {
     await expect(page.locator("[data-cart-count]").filter({ hasText: "1" }).first()).toBeAttached({ timeout: 10_000 });
 
     await expect(page.locator(".kt-tote-label")).toHaveText("قۇتادغۇبىلىك كىتابخانىسى", { timeout: 5_000 });
+    /* The name is thin gold text on one line, and stays inside the bag. */
+    const labelLook = await page.evaluate(() => {
+      const l = document.querySelector(".kt-tote-label");
+      const bag = document.querySelector(".kt-tote-front").getBoundingClientRect();
+      const r = l.getBoundingClientRect();
+      const cs = getComputedStyle(l);
+      return { color: cs.color, weight: cs.fontWeight, nowrap: cs.whiteSpace, fits: l.scrollWidth <= l.clientWidth + 1, inside: r.left >= bag.left && r.right <= bag.right && r.top >= bag.top && r.bottom <= bag.bottom };
+    });
+    expect(labelLook.color).toBe("rgb(176, 141, 60)");
+    expect(Number(labelLook.weight)).toBeLessThanOrEqual(300);
+    expect(labelLook.nowrap).toBe("nowrap");
+    expect(labelLook.fits).toBe(true);
+    expect(labelLook.inside).toBe(true);
     expect(await page.evaluate(() => window.__toteSeen)).toBeGreaterThan(0);
     expect(toteRequests.filter((u) => u.includes("cart-tote-back.webp"))).toHaveLength(1);
     expect(toteRequests.filter((u) => u.includes("cart-tote-front.webp"))).toHaveLength(1);
