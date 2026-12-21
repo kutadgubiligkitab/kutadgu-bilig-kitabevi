@@ -58,7 +58,7 @@ html[data-theme="night"] .kt-tote-body {
   height: 100%;
 }
 
-/* The store name on the front panel: real text, walnut, RTL, lower half of the panel. */
+/* The store name on the front panel: real text, thin gold, RTL, one line, lower half of the panel (as in the app). */
 .kt-tote-label {
   position: absolute;
   left: 16%;
@@ -71,14 +71,16 @@ html[data-theme="night"] .kt-tote-body {
   direction: rtl;
   text-align: center;
   font-family: "UKIJ CJK", system-ui, sans-serif;
-  font-size: 12px;
-  font-size: 11cqi;
+  font-size: 6px;
+  font-size: 5.6cqi;
+  font-weight: 300;
   line-height: 1.25;
-  color: #5A3E2B;
-  opacity: 0.78;
+  color: #B08D3C;
+  opacity: 1;
+  white-space: nowrap;
+  overflow: hidden;
   text-shadow: none;
   box-shadow: none;
-  overflow-wrap: anywhere;
 }
 
 /* A book in the bag. It sits between the two layers; the front layer hides it below the rim. */
