@@ -152,7 +152,7 @@
     setStyles(tote.back, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain", zIndex: "1" });
     setStyles(tote.front, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", zIndex: "3" });
     setStyles(tote.front.firstChild, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
-    setStyles(tote.label, { position: "absolute", left: "16%", right: "16%", top: "60%", height: "26%", textAlign: "center", direction: "rtl" });
+    setStyles(tote.label, { position: "absolute", left: "10%", right: "10%", top: "40%", height: "26%", textAlign: "center", direction: "rtl" });
   }
 
   /* The bag's box and centre, in viewport pixels, bottom centre. */

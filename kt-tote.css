@@ -58,12 +58,12 @@ html[data-theme="night"] .kt-tote-body {
   height: 100%;
 }
 
-/* The store name on the front panel: real text, thin gold, RTL, one line, lower half of the panel (as in the app). */
+/* The store name on the front panel: real text, lapis, bold-ish, RTL, one line, slightly above the middle of the panel like a printed logo (as in the app). */
 .kt-tote-label {
   position: absolute;
-  left: 16%;
-  right: 16%;
-  top: 60%;
+  left: 10%;
+  right: 10%;
+  top: 40%;
   height: 26%;
   display: flex;
   align-items: center;
@@ -71,11 +71,11 @@ html[data-theme="night"] .kt-tote-body {
   direction: rtl;
   text-align: center;
   font-family: "UKIJ CJK", system-ui, sans-serif;
-  font-size: 6px;
-  font-size: 5.6cqi;
-  font-weight: 300;
+  font-size: 7px;
+  font-size: 7.5cqi;
+  font-weight: 600;
   line-height: 1.25;
-  color: #B08D3C;
+  color: #1F3A5F;
   opacity: 1;
   white-space: nowrap;
   overflow: hidden;
