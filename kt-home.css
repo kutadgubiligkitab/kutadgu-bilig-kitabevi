@@ -659,9 +659,10 @@ html[data-theme="night"] {
   to { background-position: 100% 0; }
 }
 
-/* Real covers: transparent until the image has loaded, then a short fade. */
-.kt-cover img.kt-img-fade { opacity: 0; transition: opacity 200ms ease; }
-.kt-cover img.kt-img-fade.is-loaded { opacity: 1; }
+/* Real covers: transparent until the image has loaded, then a short fade. Only while the script that
+   reveals them is known to run (html.kt-js, set by kt-theme-boot.js); otherwise covers are plainly visible. */
+html.kt-js .kt-cover img.kt-img-fade { opacity: 0; transition: opacity 200ms ease; }
+html.kt-js .kt-cover img.kt-img-fade.is-loaded { opacity: 1; }
 
 /* Real rows replace the placeholders in place with a short fade. */
 @keyframes kt-rows-in { from { opacity: 0; } to { opacity: 1; } }
@@ -1084,7 +1085,7 @@ html.kc-reserve .kt-meta-price { min-height: 2.4em; }
   html { scroll-behavior: auto; }
   .kt-cover--skeleton,
   .kt-skel-bar { animation: none; }
-  .kt-cover img.kt-img-fade { transition: none; }
+  html.kt-js .kt-cover img.kt-img-fade { transition: none; }
   .kt-fade-in { animation: none; }
 }
 
