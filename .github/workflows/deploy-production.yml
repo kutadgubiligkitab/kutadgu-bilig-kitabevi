@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (13c5c13)'
+        description: 'Type the first 7 characters of the commit to deploy (52ef3de)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 13c5c13f2f007752900895edf8fdbd5891f953ee
+  EXPECTED_SHA: 52ef3def5de7fa1cf44eea343477a388c984ad06
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 13c5c13f2f007752900895edf8fdbd5891f953ee
+          ref: 52ef3def5de7fa1cf44eea343477a388c984ad06
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Tote bag shows the store name in thin gold: PR #496 (13c5c13)"
+            --message "Tote bag name in lapis, larger: PR #498 (52ef3de)"
 
       - name: Record the new production version
         env:
