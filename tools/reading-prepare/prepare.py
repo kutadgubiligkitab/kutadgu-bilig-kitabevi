@@ -208,101 +208,20 @@ def encode(img, gray, params, tone_ref=None):
     return data, "lossy", p, loss
 
 
-# ---------------------------------------------------------------------------------------------------------------------------
-# Watermark: «قۇتادغۇبىلىك كىتابخانىسى», baked into every page image (fit and zoom) so a saved image carries it.
-# The text is a pre-rendered transparent PNG (assets/watermark.png, UKIJ CJK, right-to-left, joined letters shaped by a browser), not
-# drawn here, so the result never depends on the runner having a shaping engine. Small, low opacity, in the bottom-right margin.
-# Page identity (fingerprint, blank, ink) is computed on the clean render BEFORE this, so the watermark never changes any of them.
-# ---------------------------------------------------------------------------------------------------------------------------
-WATERMARK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "watermark.png")
-WATERMARK_WIDTH = 0.20       # fraction of the page width
-WATERMARK_OPACITY = 0.30
-WATERMARK_MARGIN = 0.018     # fraction of the page width, from the right and bottom edges
-_wm_source = None
-
-
-def watermark_box(page_w, page_h, wm_w, wm_h):
-    """(x, y) of the watermark's top-left corner, and its (w, h), for a page of this size."""
-    w = max(1, int(round(page_w * WATERMARK_WIDTH)))
-    h = max(1, int(round(wm_h * w / wm_w)))
-    m = int(round(page_w * WATERMARK_MARGIN))
-    return page_w - m - w, page_h - m - h, w, h
-
-
-def add_corner(img):
-    """Returns a copy of `img` (RGB/L) with the corner mark composited in; the input is not modified."""
-    global _wm_source
-    if _wm_source is None:
-        with Image.open(WATERMARK_PATH) as src:
-            _wm_source = src.convert("RGBA")
-        _wm_source.load()
-    pw, ph = img.size
-    x, y, w, h = watermark_box(pw, ph, *_wm_source.size)
-    mark = _wm_source.resize((w, h), Image.LANCZOS)
-    alpha = mark.getchannel("A").point(lambda a: int(a * WATERMARK_OPACITY))
-    out = img.copy()
-    out.paste(mark.convert("L" if out.mode == "L" else "RGB"), (x, y), alpha)
-    return out
-
-
-# Diagonal stamps: three faint copies of the reading line across the text area of every PAGE image (the cover has none).
-# assets/stamp.png is rendered once by build_stamp.js in Chromium (shaped Uyghur, rotated 35 degrees, RGB 90 at full alpha) at a font
-# size of DIAGONAL_FONT_PX. Per page size it is scaled to DIAGONAL_HEIGHT of the page width and cached as an alpha mask.
-DIAGONAL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "stamp.png")
-DIAGONAL_FONT_PX = 200       # must match FONT_PX in build_stamp.js
-DIAGONAL_HEIGHT = 0.05       # font size as a fraction of the page width
-DIAGONAL_OPACITY = 0.08
-DIAGONAL_ROWS = (0.25, 0.55, 0.85)   # vertical centres, as fractions of the page height; each one is horizontally centred
-STAMP_GREY = 90
-_stamp_src = None
-_stamp_masks = {}
-
-
-def diagonal_mask(pw):
-    """(alpha mask, size) of one diagonal stamp for a page `pw` pixels wide, computed once per width."""
-    global _stamp_src
-    if pw not in _stamp_masks:
-        if _stamp_src is None:
-            with Image.open(DIAGONAL_PATH) as src:
-                _stamp_src = src.convert("RGBA")
-            _stamp_src.load()
-        scale = pw * DIAGONAL_HEIGHT / DIAGONAL_FONT_PX
-        size = (max(1, round(_stamp_src.size[0] * scale)), max(1, round(_stamp_src.size[1] * scale)))
-        alpha = _stamp_src.resize(size, Image.LANCZOS).getchannel("A").point(lambda a: int(a * DIAGONAL_OPACITY))
-        _stamp_masks[pw] = (alpha, size)
-    return _stamp_masks[pw]
-
-
-def add_diagonal(img):
-    """Paints the three diagonal stamps onto `img` (RGB/L). Returns the same image object."""
-    pw, ph = img.size
-    mask, (mw, mh) = diagonal_mask(pw)
-    solid = Image.new(img.mode, (mw, mh), STAMP_GREY if img.mode == "L" else (STAMP_GREY, STAMP_GREY, STAMP_GREY))
-    x = (pw - mw) // 2
-    for row in DIAGONAL_ROWS:
-        img.paste(solid, (x, int(round(ph * row - mh / 2))), mask)
-    return img
-
-
-def add_watermark(img):
-    """A page image as readers see it: the corner mark and the three diagonal stamps. The input is not modified."""
-    return add_diagonal(add_corner(img))
-
-
 def cover_source_bytes(pdf, n, info, params, tmp):
-    """The page-1 image the cover is made from: the corner mark only, never the diagonal stamps. Lossless PNG bytes."""
+    """The page image the cover is made from: the clean fit render, no watermark. Lossless PNG bytes."""
     pw, ph = info["sizes"][n]
     native = info["native"].get(n, 0)
     zoom_w = min(params["zoomWidth"], native) if native else params["zoomWidth"]
     fit_w = min(params["fitWidth"], zoom_w)
     fit = render(pdf, n, fit_w, tmp, (pw, ph))
     buf = io.BytesIO()
-    add_corner(fit).save(buf, "PNG")
+    fit.save(buf, "PNG")
     return buf.getvalue()
 
 
 def make_cover(fit_bytes):
-    """A small cover image from the fit image of a page (already watermarked). Returns (bytes, width, height)."""
+    """A small cover image from the fit image of a page (clean, no watermark). Returns (bytes, width, height)."""
     with Image.open(io.BytesIO(fit_bytes)) as im:
         im.load()
         src = im.convert("RGB")
@@ -348,8 +267,8 @@ def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     fit = big if big.size[0] == fit_w else render(pdf, n, fit_w, tmp, (pw, ph))
     entry = {"ord": n, "blank": blank, "fp": fp, "ink": round(ink, 6), "gray": gray, "_files": {}}
     for variant, im in (("fit", fit),) + ((("zoom", big),) if (zoom_w > fit_w * 1.15 and not blank) else ()):
-        # The lossless-or-lossy choice is made on the clean page (tones of the scan), not on the watermark's anti-aliasing.
-        data, mode, p, loss = encode(add_watermark(im), gray, params, tone_ref=im)
+        # Page images carry no watermark or overlay: what is encoded is exactly the render of the page.
+        data, mode, p, loss = encode(im, gray, params, tone_ref=im)
         entry[variant] = {"w": im.size[0], "h": im.size[1], "bytes": len(data), "mode": mode, "psnr": round(p, 2), "inkLoss": round(loss, 4)}
         entry["_files"][variant] = data
     return entry
@@ -417,7 +336,7 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 done += 1
                 if progress and (done % 25 == 0 or done == total):
                     progress(done, total)
-        # The cover (page 1, or the first non-blank page) is made from a corner-marked image without the diagonal stamps.
+        # The cover (page 1, or the first non-blank page) is made from the clean fit render (no watermark).
         source = next((e for e in entries if not e["blank"]), None)
         cover_png = cover_source_bytes(pdf, source["ord"], info, params, tmp) if source is not None else None
     finally:
