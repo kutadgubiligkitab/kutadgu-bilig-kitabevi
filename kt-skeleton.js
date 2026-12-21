@@ -87,6 +87,66 @@
     if (target && target.tagName === "IMG" && target.classList.contains("kt-img-fade")) markLoaded(target);
   }, true);
 
+  // A cover can finish loading before this script runs (server-written pages, cached images), so
+  // no load event is ever seen for it. Mark every finished cover now, on DOMContentLoaded and on
+  // window load, and every cover that is added later. Nothing may stay transparent.
+  var SEEN = typeof WeakSet === "function" ? new WeakSet() : null;
+
+  function failedCover(img) {
+    // Still broken three seconds after the error: show the book title where the cover should be.
+    setTimeout(function () {
+      if (!img.isConnected || (img.complete && img.naturalWidth > 0) || img.classList.contains("is-loaded")) return;
+      var link = img.closest ? img.closest("a.kt-cover") : null;
+      if (!link) { markLoaded(img); return; }
+      var title = link.getAttribute("aria-label") || img.getAttribute("alt") || "";
+      link.textContent = "";
+      link.classList.add("kt-cover--blank");
+      link.appendChild(document.createTextNode(title));
+    }, 3000);
+  }
+
+  document.addEventListener("error", function (event) {
+    var target = event.target;
+    if (target && target.tagName === "IMG" && target.classList.contains("kt-img-fade")) failedCover(target);
+  }, true);
+
+  function watch(img) {
+    if (SEEN) { if (SEEN.has(img)) return; SEEN.add(img); }
+    if (img.complete && img.naturalWidth > 0) { markLoaded(img); return; }
+    if (img.complete && img.getAttribute("src")) failedCover(img);
+    // Safety net: never stay invisible for more than four seconds.
+    setTimeout(function () { markLoaded(img); }, 4000);
+  }
+
+  function sweep(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.tagName === "IMG") { if (root.classList.contains("kt-img-fade")) watch(root); return; }
+    var list = root.querySelectorAll("img.kt-img-fade");
+    for (var i = 0; i < list.length; i++) watch(list[i]);
+  }
+
+  function sweepAll() {
+    var list = document.querySelectorAll("img.kt-img-fade:not(.is-loaded)");
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].complete && list[i].naturalWidth > 0) markLoaded(list[i]);
+      else watch(list[i]);
+    }
+  }
+
+  sweepAll();
+  document.addEventListener("DOMContentLoaded", sweepAll);
+  window.addEventListener("load", sweepAll);
+  window.addEventListener("pageshow", sweepAll);
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(function (records) {
+      for (var r = 0; r < records.length; r++) {
+        var added = records[r].addedNodes;
+        for (var n = 0; n < added.length; n++) sweep(added[n]);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  window.__ktSkeletonReady = true;
+
   // Same column breakpoints as kt-catalog.js, so a placeholder row matches the real one.
   function columnsForWidth() {
     var w = window.innerWidth || 0;
