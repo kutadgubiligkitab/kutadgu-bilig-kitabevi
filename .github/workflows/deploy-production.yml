@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (48a95bb)'
+        description: 'Type the first 7 characters of the commit to deploy (eed3369)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 48a95bbed5f650f3098bf966d8b80c04b9d02ef7
+  EXPECTED_SHA: eed3369157e3118aa2680054b4716a9be6556986
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 48a95bbed5f650f3098bf966d8b80c04b9d02ef7
+          ref: eed3369157e3118aa2680054b4716a9be6556986
           persist-credentials: false
           fetch-depth: 1
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Small covers on first redraw: PR #486 (48a95bb)"
+            --message "Remove old admin page: PR #488 (eed3369)"
 
       - name: Record the new production version
         env:
