@@ -58,11 +58,8 @@ class Base(unittest.TestCase):
         return Image.open(os.path.join(out, key)).convert("L")
 
     def img(self, out, key):
-        """The page as a reader sees it, with the watermark's own box whitened: these tests are about the page content."""
-        im = self.raw(out, key)
-        x, y, w, h = P.watermark_box(im.size[0], im.size[1], *Image.open(P.WATERMARK_PATH).size)
-        arr = np.asarray(im).copy(); arr[y:y + h, x:x + w] = 255
-        return Image.fromarray(arr)
+        """The page exactly as a reader sees it: no watermark, so nothing is masked out."""
+        return self.raw(out, key)
 
 
 class CropBox(Base):
@@ -177,58 +174,33 @@ class Readability(Base):
         self.assertLessEqual(res["report"]["maxInkLoss"], P.DEFAULTS["maxInkLoss"])
 
 
-class Watermark(Base):
-    def test_every_page_variant_carries_the_watermark_in_the_bottom_right_margin_and_nothing_else_changes(self):
-        res, out = self.prep("wm", [("bars", 5), "blank", ("color", 2)])
-        wm = Image.open(P.WATERMARK_PATH)
-        for page in res["pages"]:
-            for variant in ("fit", "zoom"):
-                if variant not in page:
-                    continue
-                im = self.raw(out, page[variant]["key"])
-                x, y, w, h = P.watermark_box(im.size[0], im.size[1], *wm.size)
-                self.assertLessEqual(x + w, im.size[0]); self.assertLessEqual(y + h, im.size[1])
-                self.assertGreater(x, im.size[0] * 0.5, "bottom-right corner")
-                self.assertGreater(y, im.size[1] * 0.85)
-                region = np.asarray(im)[y:y + h, x:x + w]
-                self.assertLess(region.min(), 250, "%s %s: ink in the watermark box" % (page["id"], variant))
-                self.assertGreater(region.min(), 90, "low opacity: never solid black")
-                self.assertLess(w, im.size[0] * 0.25, "small")
+class NoWatermark(Base):
+    def test_no_watermark_code_or_assets_remain(self):
+        for name in ("add_watermark", "add_corner", "add_diagonal", "watermark_box", "WATERMARK_PATH", "DIAGONAL_PATH"):
+            self.assertFalse(hasattr(P, name), "%s must be gone" % name)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(P.__file__), "assets")), "no watermark assets")
 
-    def test_watermark_is_corner_mark_plus_three_faint_diagonal_stamps_and_input_is_not_modified(self):
-        base = Image.new("RGB", (1000, 1400), (255, 255, 255))
-        marked = P.add_watermark(base)
-        self.assertEqual(base.getextrema(), ((255, 255), (255, 255), (255, 255)), "the input image is left alone")
-        self.assertEqual(marked.size, base.size, "page size unchanged")
-        self.assertEqual(marked.mode, "RGB", "format unchanged")
-        arr = np.asarray(marked.convert("L")).astype(int)
-        x, y, w, h = P.watermark_box(1000, 1400, *Image.open(P.WATERMARK_PATH).size)
-        corner = np.zeros(arr.shape, bool); corner[y:y + h, x:x + w] = True
-        for row in P.DIAGONAL_ROWS:                       # three stamps down the text area, 25%, 55%, 85% of the height
-            cy = int(1400 * row)
-            band = arr[cy - 60:cy + 60, 200:800]
-            self.assertLess(band.min(), 255, "a diagonal stamp at %.0f%% of the height" % (row * 100))
-            self.assertGreater(band.min(), 225, "faint: 8%% opacity, never solid (row %.2f)" % row)
-        text_area = np.zeros(arr.shape, bool); text_area[:1200, :] = True
-        self.assertTrue(((arr < 255) & ~corner & text_area).any())
-        self.assertTrue((arr[corner] < 255).any(), "the corner mark is still there")
+    def test_pages_are_the_clean_render_with_no_mark_in_the_corner_or_text_area(self):
+        res, out = self.prep("nwm", ["blank", ("bars", 5)])
+        blank = res["pages"][0]
+        for variant in ("fit", "zoom"):
+            if variant in blank:
+                arr = np.asarray(self.raw(out, blank[variant]["key"]))
+                self.assertTrue((arr == 255).all(), "a blank page stays pure white in %s: no corner mark, no diagonal stamps" % variant)
 
-    def test_cover_gets_the_corner_mark_only_never_the_diagonal_stamps(self):
+    def test_cover_of_a_blank_page_is_clean(self):
         pdf = os.path.join(self.d, "cov.pdf"); make_pdf(pdf, ["blank"])
         params = dict(FAST, fitWidth=400, zoomWidth=800)
         info = {"sizes": {1: (W, H)}, "native": {}}
         png = P.cover_source_bytes(pdf, 1, info, params, self.d)
-        im = Image.open(io.BytesIO(png)).convert("L"); arr = np.asarray(im).astype(int)
-        x, y, w, h = P.watermark_box(im.size[0], im.size[1], *Image.open(P.WATERMARK_PATH).size)
-        corner = np.zeros(arr.shape, bool); corner[y:y + h, x:x + w] = True
-        self.assertTrue((arr[corner] < 255).any(), "corner mark on the cover")
-        self.assertTrue((arr[~corner] == 255).all(), "a blank cover carries no diagonal stamp")
+        arr = np.asarray(Image.open(io.BytesIO(png)).convert("L"))
+        self.assertTrue((arr == 255).all(), "the cover source carries no watermark")
 
-    def test_watermark_does_not_change_page_identity_or_blank_detection(self):
+    def test_page_identity_and_blank_detection_are_unchanged(self):
         a, _ = self.prep("idA", [("bars", 7)])
-        self.assertFalse(a["pages"][0]["blank"]); self.assertTrue(self.prep("idC", ["blank"])[0]["pages"][0]["blank"], "a blank page is still blank with the watermark on it")
+        self.assertFalse(a["pages"][0]["blank"]); self.assertTrue(self.prep("idC", ["blank"])[0]["pages"][0]["blank"])
         b, _ = self.prep("idB", [("bars", 7)], previous=a["pages"], used_ids=[p["id"] for p in a["pages"]])
-        self.assertEqual(b["pages"][0]["id"], a["pages"][0]["id"], "identity is computed on the clean render")
+        self.assertEqual(b["pages"][0]["id"], a["pages"][0]["id"])
 
 
 class Failures(Base):
@@ -251,9 +223,7 @@ class Failures(Base):
         page = res["pages"][0]
         fit_path = os.path.join(self.d, "scan_out", page["fit"]["key"])
         fit = Image.open(fit_path).convert("L")
-        wx, wy, ww, wh = P.watermark_box(fit.size[0], fit.size[1], *Image.open(P.WATERMARK_PATH).size)
-        body = np.asarray(fit).copy(); body[wy:wy + wh, wx:wx + ww] = 255   # the watermark's own anti-aliasing is not the scan's tones
-        tones = P.tone_count(body)
+        tones = P.tone_count(np.asarray(fit))
         self.assertLessEqual(tones, P.TONE_LIMIT, "fit image of a bilevel scan has %d tones: it was resampled instead of rendered" % tones)
         self.assertEqual(res["report"]["encodeModes"].get("lossy", 0), 0, "a bilevel scan page must be encoded losslessly")
         zoom = Image.open(os.path.join(self.d, "scan_out", page["zoom"]["key"])).convert("L")
