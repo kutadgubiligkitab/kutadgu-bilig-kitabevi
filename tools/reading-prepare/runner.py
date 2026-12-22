@@ -117,8 +117,15 @@ def run_once(rpc, storage, workdir=None, log=print, source=None):
         if os.path.getsize(src) != int(job["sourceBytes"]):
             raise P.PrepareError("Downloaded size differs from the recorded size", retryable=True)
         out = os.path.join(work, "out")
+
+        def report(done, total):
+            log("prepared %d/%d" % (done, total))
+            try:
+                rpc.call("reading_runner_progress", {"p_job_id": job_id, "p_done": done, "p_total": total})
+            except Exception:  # noqa: BLE001 - only the owner's page counter depends on it
+                pass
         result = P.prepare(src, out, job.get("previous"), job.get("usedIds"), version_id, job.get("params") or None,
-                           progress=lambda d, t: log("prepared %d/%d" % (d, t)), key_namespace="a%d" % int(job["attempt"]))
+                           progress=report, key_namespace="a%d" % int(job["attempt"]))
         problems = list(result["report"]["problems"])
         # Uploads run in parallel (the bucket API is I/O bound). Every object is recorded before its upload starts, so a failed
         # preparation can always discard what it wrote.

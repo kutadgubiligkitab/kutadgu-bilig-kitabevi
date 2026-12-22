@@ -28,6 +28,12 @@ q -f "$ROOT/scripts/stage144-isolated-assertions.sql" 2>&1 | grep -E "PASS|resul
 q -f "$ROOT/STAGE145_READING_BOOKS_LIST.sql" >/dev/null
 if q -f "$ROOT/STAGE145_READING_BOOKS_LIST.sql" >/dev/null 2>&1; then echo "stage 145 re-apply should be refused" >&2; exit 1; fi
 q -f "$ROOT/scripts/stage145-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE145"
+# Stage 155 (page progress): applied, checked, rolled back, applied again, then removed before the older rollbacks.
+q -f "$ROOT/STAGE155_READING_PAGE_PROGRESS.sql" >/dev/null
+q -f "$ROOT/scripts/stage155-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE155"
+q -f "$ROOT/STAGE155_READING_PAGE_PROGRESS_ROLLBACK.sql" >/dev/null
+q -f "$ROOT/STAGE155_READING_PAGE_PROGRESS.sql" >/dev/null
+q -f "$ROOT/STAGE155_READING_PAGE_PROGRESS_ROLLBACK.sql" >/dev/null
 # Stage 154 (page selection): applied, checked, rolled back, applied again, then removed before the older rollbacks.
 q -f "$ROOT/STAGE154_READING_PAGE_SELECTION.sql" >/dev/null
 q -f "$ROOT/scripts/stage154-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE154"

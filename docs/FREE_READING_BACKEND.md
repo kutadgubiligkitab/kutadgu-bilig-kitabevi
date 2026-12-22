@@ -409,6 +409,14 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 - A digital-only edition is identified by title + author, so a corrected PDF becomes a new version of the same edition instead of a duplicate.
 - Replace/rollback/audience/retention remain backend operations, covered by `scripts/reading-e2e.js` (15 checks); the form/list flows by `scripts/reading-e2e-submit.js` (12).
 
+## Adding a book (owner steps)
+* In the admin page: کىتابلار → «ھەقسىز ئوقۇش». Four steps: choose the PDF, choose the pages, check title and author, send.
+* **Pages** (`admin-reading-pages.js`, pdf.js 4.10.38 in `vendor/pdfjs/`): thumbnails in the browser; the PDF is not changed. Left-out page numbers and the chosen cover page are stored with `reading_admin_set_prep_params` (Stage 154) while the version is still `uploading`; `prepare.py` skips them and numbers the book's pages 1..n.
+* **Hidden until published**: a new book is prepared for the `preview` audience; «ئېلان قىلىش» publishes it. For a book that is already public the publish intent is withdrawn before the upload, so the old version stays visible until the owner publishes the new one.
+* **Progress** (Stage 155): the runner reports pages done with `reading_runner_progress`; the admin reads them with `reading_admin_job_progress`.
+* **Buckets**: production currently binds both `READING` and `READING_SOURCE` to `kutadgu-reading-production` (`READING_SAME_BUCKET` = "true"). The two-bucket description in other sections is the design, not the current production setup.
+* **Starting preparation at once** needs the Worker secret `READING_WORKFLOW_TOKEN` (fine-grained GitHub token, this repository, Actions: read and write). Without it the scheduled workflow picks the job up, which can take hours.
+
 ## Signed page URLs (no watermark)
 * **Storage is Cloudflare R2, not Supabase Storage.** The `READING` bucket is private and only the Worker reads it; there is no Supabase bucket or bucket policy, so no Supabase migration is involved. The "signed URL" requirement is met in the Worker.
 * `cloudflare/reading-api.js`: manifests carry `?exp=<unix>&sig=<hex>` on every page URL (one HMAC-SHA256 over `editionId/version/exp`, 600 s, secret `READING_URL_SECRET`, at least 32 characters). `/asset/...` requires a valid, unexpired signature for that edition + version (403 `url_expired` otherwise) and still checks publication on every request. Signed manifests are `private, no-store`. **Without the secret the Worker serves unsigned URLs exactly as before**; set it with `wrangler secret put READING_URL_SECRET` (or the Cloudflare dashboard) on the preview Worker first, then production. Staff upload / preparation paths are unchanged (they write to R2 through the binding and the runner's S3 credentials).

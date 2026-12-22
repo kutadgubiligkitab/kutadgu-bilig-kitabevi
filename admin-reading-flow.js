@@ -24,6 +24,7 @@
     keepOpen:"يۈكلەنگۈچە بۇ بەتنى تاقىماڭ.",
     hidden:"كىتاب تەييار. خېرىدارلار تېخى كۆرەلمەيدۇ. «ئېلان قىلىش» نى باسقاندىلا كۆرۈنىدۇ.",
     hiddenNew:"يېڭى نۇسخا تەييار، تېخى ئېلان قىلىنمىدى. خېرىدارلار ھازىرچە كونا نۇسخىنى كۆرۈۋاتىدۇ.",
+    pagesDone:"بەت تەييار بولدى",saving:"بەتلەر تەييار، ساقلىنىۋاتىدۇ…",waiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",
     live:"كىتاب ئېلان قىلىندى. خېرىدارلار كۆرەلەيدۇ.",publishingNow:"ئېلان قىلىنىۋاتىدۇ…",
     held:"تەييارلىنىۋاتىدۇ… تۈگىگەندىن كېيىنمۇ خېرىدارلارغا كۆرۈنمەيدۇ. بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
@@ -193,7 +194,7 @@
       if(!r.error&&r.data&&r.data.edition){
         const p=await A.rpc("reading_admin_progress",{p_edition_id:r.data.edition.id});
         if(!p.error){S.existing=p.data;S.confirmedAlready=!!p.data.permissionConfirmed;
-          const d=Core.describe(p.data);setStatus(d.label,{tone:d.tone,keep:true})}
+          const d=Core.describe(p.data);setStatus(d.state==="published"&&p.data.audience==="preview"?TXT.chipHidden:d.label,{tone:d.tone,keep:true})}
       }
       refresh();
     }
@@ -218,6 +219,7 @@
     function startOver(){
       clearBook();S.file=null;S.queue=[];S.queueTotal=0;S.queueDone=0;q("file").value="";
       setStatus("");showPages();go(1);
+      if(opts&&opts.book)pick(opts.book);
     }
 
     // -- the single submit
@@ -244,7 +246,7 @@
       active.id=["working","publishing","failed"].includes(d.state)&&p.intent?S.editionId:null;
       const v=p.version,preview=p.audience==="preview";
       // prepared and hidden: a preview edition, or a new version of a public book whose old version is still the visible one
-      const heldNew=!preview&&d.state==="ready"&&p.published;
+      const heldNew=!preview&&!!v&&!v.isPublished&&v.status==="prepared"&&(p.published||(S.sent&&d.state==="hidden"));
       if(d.state==="published"||heldNew||(d.state==="ready"&&!p.intent&&S.sent)){
         S.busy=false;refresh();A.afterChange();
         if(d.state==="published"&&!preview){setStatus("✓ "+TXT.live,{tone:"ok",view:true,another:true})}
@@ -254,7 +256,17 @@
       }
       if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
       if(!p.intent&&!(S.hold&&d.state==="working")){S.busy=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();return}
-      setStatus(d.state==="publishing"?TXT.publishing:(S.hold||preview?TXT.held:TXT.preparing),{tone:"busy",cancel:true});
+      let text=S.hold||preview?TXT.held:(d.state==="publishing"?TXT.publishing:TXT.preparing),pct=null;
+      if(d.state==="working"){
+        const j=await A.rpc("reading_admin_job_progress",{p_edition_id:S.editionId});
+        const job=!j.error&&j.data?j.data:{};
+        if(job.status==="queued")text=TXT.waiting+" "+text;
+        else if(job.total){
+          pct=Math.round(100*job.done/job.total);
+          text=(job.done<job.total?job.done+" / "+job.total+" "+TXT.pagesDone:TXT.saving)+" — "+text;
+        }
+      }
+      setStatus(text,{tone:"busy",cancel:true,pct});
       if(d.state==="working"&&p.version&&p.version.status!=="uploading"&&Date.now()-S.lastKick>60000)kick();
       S.timer=setTimeout(poll,4000);
     }
@@ -327,7 +339,11 @@
       q("publish").disabled=true;setStatus(TXT.publishingNow,{tone:"busy"});
       let err="";
       if(preview)err=await callAdminOps("publish",id);
-      else{const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});if(res.error)err=res.error.message}
+      else{
+        let res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});
+        if(!res.error&&res.data&&res.data.version&&res.data.version.isPublished===false)res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});
+        if(res.error)err=res.error.message;
+      }
       A.afterChange();
       if(err&&err.charAt(0)!=="!")setStatus(err,{tone:"warn",publish:true,view:true,another:true});
       else setStatus("✓ "+TXT.live+(err?" "+err.slice(1):""),{tone:"ok",another:true});
@@ -362,7 +378,7 @@
         const good=files.filter(f=>!Core.validatePdfFile(f));
         const bad=files.map(f=>Core.validatePdfFile(f)).find(Boolean)||"";
         S.queue=good.slice(1);S.queueTotal=good.length;S.queueDone=good.length?1:0;
-        const keep=S.book,keepExisting=S.existing,keepConfirmed=S.confirmedAlready;
+        const keep=opts&&opts.book?S.book:null,keepExisting=S.existing,keepConfirmed=S.confirmedAlready;
         clearBook();
         if(keep){S.book=keep;S.existing=keepExisting;S.confirmedAlready=keepConfirmed;q("title").value=keep.title;q("author").value=keep.author||"";renderPicked()}
         if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}

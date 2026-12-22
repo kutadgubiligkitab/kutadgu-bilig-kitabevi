@@ -87,6 +87,21 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect(await called(page, "reading_admin_show")).toHaveLength(1);
   });
 
+  test("shows a page count while the book is being prepared", async ({ page }) => {
+    await start(page, {
+      reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
+      reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+      reading_admin_set_prep_params: {},
+      reading_admin_progress: progress("preview", { status: "draft", published: false, version: { id: VERSION, status: "preparing", filename: "My_New_Book.pdf" } }),
+      reading_admin_job_progress: { status: "running", done: 150, total: 300 }
+    });
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "text")).toContainText("150 / 300");
+    await expect(f(page, "bar")).toHaveJSProperty("value", 50);
+  });
+
   test("the list marks a prepared book as hidden from customers", async ({ page }) => {
     await start(page, {});
     const hidden = page.locator('#readingQueue .rf-item[data-edition="22222222-2222-4222-8222-222222222222"]');
