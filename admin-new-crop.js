@@ -48,9 +48,11 @@ function ensureRoot(){
     </div>
     <button type="button" class="kn-btn kn-btn-primary kn-btn-block" id="knCropGo">كېسىپ توغرىلاش</button>
     <button type="button" class="kn-btn kn-btn-quiet kn-btn-block" id="knCropPlain">كېسىشسىز ئىشلىتىش</button>
+    <button type="button" class="kn-btn kn-btn-block" id="knCropCancel">بىكار قىلىش</button>
   </div>`;
   document.body.appendChild(root);
   $("#knCropBack").addEventListener("click",()=>finish(null));
+  $("#knCropCancel").addEventListener("click",()=>finish(null));
   // the camera is opened from inside this tap, because the phone only allows that right after a touch
   $("#knCropRetake").addEventListener("click",()=>{if(state&&typeof state.onRetake==="function"){try{state.onRetake()}catch(e){}}finish({retake:true})});
   $("#knCropPlain").addEventListener("click",usePlain);

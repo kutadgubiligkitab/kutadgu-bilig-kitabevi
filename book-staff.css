@@ -191,3 +191,5 @@ body[data-book-staff-page="true"] .account-card{padding:28px 26px}
 .book-credit-extra{display:flex;gap:8px;align-items:center;min-width:0}
 .book-credit-extra input{flex:1;min-width:0}
 .book-credit-add{margin:0 0 12px}
+
+body[data-book-staff-page="true"] .staff-form #staffCancelBtn{min-height:48px;justify-self:start}

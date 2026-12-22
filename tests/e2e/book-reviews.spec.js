@@ -503,7 +503,7 @@ test("a rejected insert can be submitted again and a saved review is not inserte
   await page.locator(".book-reviews-form textarea").fill("قايتا يوللاش");
   await page.locator(".book-reviews-form").evaluate((form) => form.requestSubmit());
   await expect(page.locator(".book-reviews-form .book-reviews-note")).toHaveText("ئىنكاس يوللانمىدى. قايتا سىناڭ.");
-  await expect(page.locator(".book-reviews-form button")).toBeEnabled();
+  await expect(page.locator(".book-reviews-form button[type=submit]")).toBeEnabled();
   await page.evaluate(() => {
     const area = document.querySelector(".book-reviews-form textarea");
     if (area) area.blur();
@@ -835,7 +835,7 @@ test("a saved review for member A does not become pending after an account switc
   await page.locator(".book-reviews-form").evaluate((form) => form.requestSubmit());
   await expect.poll(() => page.evaluate(() => typeof window.__reviewControl.releaseInsert === "function")).toBe(true);
   await switchMember(page, MEMBER_B);
-  await expect(page.locator(".book-reviews-form button")).toBeDisabled();
+  await expect(page.locator(".book-reviews-form button[type=submit]")).toBeDisabled();
   await page.evaluate(() => window.__reviewControl.releaseInsert());
   await expect(page.locator(".book-reviews-invite button")).toHaveText("كىتاب ھەققىدە ئىنكاس يېزىڭ");
   await expect(page.locator(".book-reviews-pending")).toHaveCount(0);
@@ -855,7 +855,7 @@ test("a saved review for member A does not become pending after sign-out", async
   await page.locator(".book-reviews-form").evaluate((form) => form.requestSubmit());
   await expect.poll(() => page.evaluate(() => typeof window.__reviewControl.releaseInsert === "function")).toBe(true);
   await switchMember(page, "");
-  await expect(page.locator(".book-reviews-form button")).toBeDisabled();
+  await expect(page.locator(".book-reviews-form button[type=submit]")).toBeDisabled();
   await page.evaluate(() => window.__reviewControl.releaseInsert());
   await expect(page.locator(".book-reviews-invite a")).toHaveText("ئەزا بولغاندىن كېيىن كىتاب ھەققىدە ئىنكاس يېزىڭ");
   await expect(page.locator(".book-reviews-pending")).toHaveCount(0);

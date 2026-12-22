@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=3"></script>
   <link rel="stylesheet" href="admin.css?v=84">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=25">
+  <link rel="stylesheet" href="admin-new.css?v=26">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -323,7 +323,7 @@
         <p class="admin-help">خادىم ئاۋۋال شۇ ئېلخەت بىلەن نورمال تىزىملاتقان بولۇشى كېرەك. بۇ يەرگە قوشۇش پەقەت چەكلىك «كىتاب قوشۇش خادىمى» ھوقۇقى بېرىدۇ؛ تولۇق باشقۇرغۇچى قىلمايدۇ.</p>
         <form id="bookStaffAddForm" class="admin-form">
           <label class="admin-wide"><span>ئېلخەت</span><input id="bookStaffEmail" type="email" dir="ltr" autocomplete="off" inputmode="email" placeholder="staff@example.com"></label>
-          <div class="admin-wide"><button class="admin-primary" id="bookStaffAddBtn" type="submit">قوشۇش</button></div>
+          <div class="admin-wide admin-toolbar-group"><button class="admin-primary" id="bookStaffAddBtn" type="submit">قوشۇش</button><button class="admin-secondary" type="reset">بىكار قىلىش</button></div>
         </form>
         <div id="bookStaffStatus" class="admin-status">كىتاب قوشۇش خادىملىرى يۈكلىنىدۇ.</div>
         <div id="bookStaffList" class="admin-staff-list"></div>
@@ -368,7 +368,7 @@
           </label>
           <div class="admin-wide admin-toolbar-group">
             <button class="admin-primary" id="announceSaveBtn" type="submit">ئېلاننى ساقلاش</button>
-            <button class="admin-secondary" id="announceResetBtn" type="button">يېڭى ئېلان</button>
+            <button class="admin-secondary" id="announceResetBtn" type="button">بىكار قىلىش</button>
           </div>
         </form>
         <div id="announcementList" class="admin-announce-list"></div>
@@ -431,8 +431,9 @@
               <option value="15">15 سېكۇنت</option>
             </select>
           </label>
-          <div class="admin-wide">
+          <div class="admin-wide admin-toolbar-group">
             <button class="admin-primary" id="heroSave" type="submit">باش بەت رەسىملىرىنى ساقلاش</button>
+            <button class="admin-secondary" id="heroCancel" type="button">بىكار قىلىش</button>
           </div>
         </form>
       </section>
@@ -721,7 +722,7 @@
       <div data-admin-section-panel="import-covers" hidden>
       <section class="admin-card" id="coverRepairCard">
         <h2>مۇقاۋا رېمونت / قايتا باغلاش</h2>
-        <p class="admin-help">توپلام كىرگۈزۈشتە مۇقاۋا يۈكلەنمىگەن كىتابقا پەقەت رەسىم باغلايدۇ. باشقا مەيدانلار (نام، باھا، sales_count قاتارلىق) ئۆزگەرمەيدۇ. پەقەت كىتاب ID ياكى بىر ISBN؛ ئىسىم بىلەن پەرەز قىلىنمايدۇ. جەزملەشتۈرمىگۈچە يېزىلمايدۇ.</p>
+        <p class="admin-help">توپلام كىرگۈزۈشتە مۇقاۋا يۈكلەنمىگەن كىتابقا پەقەت رەسىم باغلايدۇ. باشقا مەيدانلار (نام، باھا، سېتىلىش سانى قاتارلىق) ئۆزگەرمەيدۇ. پەقەت كىتاب ID ياكى بىر ISBN؛ ئىسىم بىلەن پەرەز قىلىنمايدۇ. جەزملەشتۈرمىگۈچە يېزىلمايدۇ.</p>
         <div class="admin-form">
           <label class="admin-wide"><span>كىتاب ID ياكى ISBN</span><input id="coverRepairLookup" dir="ltr" autocomplete="off" placeholder="مەسىلەن 102 ياكى 978..."></label>
           <label class="admin-wide"><span>يېڭى مۇقاۋا رەسىمى</span><input id="coverRepairFile" type="file" accept="image/*"></label>
@@ -729,6 +730,7 @@
         <div class="admin-toolbar-group" style="margin-top:12px">
           <button class="admin-secondary" id="coverRepairPreviewBtn" type="button">كىتابنى تەكشۈرۈش</button>
           <button class="admin-primary" id="coverRepairConfirmBtn" type="button" disabled>مۇقاۋىنى جەزملەش</button>
+          <button class="admin-secondary" id="coverRepairCancelBtn" type="button">بىكار قىلىش</button>
         </div>
         <div id="coverRepairStatus" class="admin-status">ID ياكى ISBN كىرگۈزۈپ تەكشۈرۈڭ.</div>
         <div id="coverRepairPreview" class="admin-cover-repair-preview" hidden>
@@ -750,7 +752,7 @@
       <section class="admin-card" id="analyticsManagement">
         <div class="admin-toolbar">
           <div>
-            <span class="admin-section-kicker">Analytics</span>
+            <span class="admin-section-kicker">ستاتىستىكا</span>
             <h2 class="admin-section-title">تور بەت ئىشلىتىش سانلىق مەلۇماتى</h2>
           </div>
           <div class="admin-toolbar-group">
@@ -764,13 +766,13 @@
           </div>
         </div>
         <p class="admin-help">كىتاب كۆرۈش، سېۋەتكە قوشۇش ۋە WhatsApp چېكىش (مەقسەت، سېتىش ئەمەس) دومىلىما ۋاقىت دائىرىسىدە. ئىزدەش سۆزلىرى ۋە نەتىجىسىز ئىزدەش Europe/Istanbul كۈن چېگرىسىدە، بەت-بەت. زىيارەت قېتىمى 3 سائەت قائىدىسىدە؛ ئىزدەش بۇ قائىدىگە كىرمەيدۇ. شەخسىي خېرىدار ئۇچۇرى ۋە <code>sales_count</code> بۇ يەردە ئۆزگەرمەيدۇ.</p>
-        <p class="admin-help" id="analyticsMeta">Europe/Istanbul · يۈكلىنىۋاتىدۇ...</p>
+        <p class="admin-help" id="analyticsMeta">ئىستانبۇل ۋاقتى · يۈكلىنىۋاتىدۇ...</p>
         <div class="admin-stats admin-analytics-stats" id="analyticsVisitors">
           <div class="admin-stat"><strong id="analyticsVisitorsToday">—</strong><span>بۈگۈنكى زىيارەت قېتىمى</span></div>
           <div class="admin-stat"><strong id="analyticsVisitorsYesterday">—</strong><span>تۈنۈگۈنكى زىيارەت قېتىمى</span></div>
           <div class="admin-stat"><strong id="analyticsVisitorsPeriod">—</strong><span>تاللانغان دائىرىدىكى زىيارەت قېتىمى</span></div>
         </div>
-        <div class="admin-analytics-chart" id="analyticsVisitorChart" aria-label="زىيارەت قېتىمى، ئاخىرقى 7 كۈن، Europe/Istanbul"></div>
+        <div class="admin-analytics-chart" id="analyticsVisitorChart" aria-label="زىيارەت قېتىمى، ئاخىرقى 7 كۈن، ئىستانبۇل ۋاقتى"></div>
         <p class="admin-help" id="analyticsVisitorNote">دەلىللەنگەن زىيارەت قېتىمى تەكشۈرۈشتىن ئۆتكەن تور كۆرگۈچ زىيارىتى. بۇ دەلىللەنگەن ئادەم ياكى ماشىنا خالىغان زىيارەت ئەمەس. بىر كۆرگۈچ كىملىكى 3 سائەتتە بىر قېتىم سانىلىدۇ. يېڭىلاش، ئوخشاش كىملىكلىك قوش بەتكۈچ، قايتا يوللاش ۋە كېچە يېرىمى قوشۇلمايدۇ، بۇ 3 سائەتنىمۇ ئۇزارتمايدۇ. دەل 3 سائەتتىن كېيىن يەنە بىر قېتىم سانىلىدۇ. كۈن چېگرىسى Europe/Istanbul. سەپلىمە يوق ياكى دەلىللەش ئۈزۈلگەن ئارىلىق تولۇق قاپلاش دەپ كۆرۈنمەيدۇ. سانىش باشلانغاندىن بۇرۇن «—». قىسمەن ئارىلىقتا پەقەت خاتىرىلەنگەن قېتىم كۆرۈنىدۇ. نۆل پەقەت تولۇق قاپلانغان بوش ئارىلىق. كونا ئىستاتىستىكا ئايرىم ۋە قايتا ئاتالمايدۇ.</p>
         <p class="admin-help" id="analyticsLegacyVisits">كونا ئىستاتىستىكا: —</p>
         <div id="analyticsVisitCountries">
@@ -1089,7 +1091,7 @@
         <p id="bookSaveStatus" class="kn-hint" hidden></p>
         <p id="bookSaveDiag" class="kn-hint" hidden></p>
         <div class="kn-save-actions">
-          <button class="kn-btn" id="cancelBookEdit" type="button">ۋاز كېچىش</button>
+          <button class="kn-btn" id="cancelBookEdit" type="button">بىكار قىلىش</button>
           <button class="kn-btn kn-btn-primary" id="bookSaveBtn" type="submit">ساقلاش</button>
           <button class="kn-btn kn-next" id="knSaveNext" type="button">ساقلاپ كېيىنكىسىنى قوشۇش</button>
         </div>
@@ -1357,7 +1359,7 @@
       <div class="admin-table-scroll">
         <table class="admin-import-table">
           <thead>
-            <tr><th>قۇر</th><th>كىتاب</th><th>ئاپتور</th><th>ISBN</th><th>legacy_id</th><th>باھا</th><th>تۈر</th><th>مۇقاۋا</th><th>ھالەت</th></tr>
+            <tr><th>قۇر</th><th>كىتاب</th><th>ئاپتور</th><th>ISBN</th><th>كونا نومۇر</th><th>باھا</th><th>تۈر</th><th>مۇقاۋا</th><th>ھالەت</th></tr>
           </thead>
           <tbody id="importPreviewBody"></tbody>
         </table>
@@ -1405,7 +1407,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=2"></script>
-<script defer src="admin-new.js?v=9"></script>
+<script defer src="admin-new.js?v=10"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=1"></script>
@@ -1431,16 +1433,16 @@
 <script defer src="admin-idle.js?v=8"></script>
 <script defer src="kutadgu-shop-hours.js?v=1"></script>
 <script defer src="admin-shop-hours.js?v=1"></script>
-<script defer src="admin-hero.js?v=8"></script>
+<script defer src="admin-hero.js?v=9"></script>
 <script defer src="kutadgu-book-entry-suggest.js?v=2"></script>
 <script defer src="admin-new-suggest.js?v=1"></script>
 <script defer src="admin-new-add.js?v=4"></script>
 <script defer src="kutadgu-barcode-core.js?v=1"></script>
 <script defer src="kutadgu-barcode-scan.js?v=2"></script>
 <script defer src="admin-new-isbn.js?v=2"></script>
-<script defer src="admin-new-photo.js?v=3"></script>
+<script defer src="admin-new-photo.js?v=4"></script>
 <script defer src="admin-new-sets-core.js?v=2"></script>
-<script defer src="admin-new-sets.js?v=2"></script>
+<script defer src="admin-new-sets.js?v=3"></script>
 <script defer src="admin-price-batch-core.js?v=2"></script>
 <script defer src="admin-new-price.js?v=2"></script><script defer src="admin-new-missing.js?v=1"></script>
 <script defer src="admin-save-guard.js?v=1"></script>
@@ -1454,10 +1456,10 @@
 <script defer src="kutadgu-member-page-label.js?v=1"></script>
 <script defer src="kutadgu-reading-admin-core.js?v=9"></script>
 <script defer src="kutadgu-search-rank.js?v=4"></script>
-<script defer src="admin-reading-pages.js?v=4"></script>
-<script defer src="admin-reading-flow.js?v=20"></script>
+<script defer src="admin-reading-pages.js?v=5"></script>
+<script defer src="admin-reading-flow.js?v=21"></script>
 <script defer src="admin-reading.js?v=7"></script>
-<script defer src="admin.js?v=140"></script>
+<script defer src="admin.js?v=141"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

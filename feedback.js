@@ -387,6 +387,13 @@
     if (field) field.addEventListener("input", updateCount);
     var retry = node("feedbackRetry");
     if (retry) retry.addEventListener("click", submitFeedback);
+    // «بىكار قىلىش»: the unsent text is dropped (not while it is on its way)
+    var cancel = node("feedbackCancel");
+    if (cancel) cancel.addEventListener("click", function () {
+      if (sending) return;
+      clearDraft();
+      setStatus("بىكار قىلىندى. ھېچ نەرسە يوللانمىدى.");
+    });
     updateCount();
     setStatus(CHECKING_MESSAGE);
     doc.addEventListener("kutadgu-member-change", function (event) {

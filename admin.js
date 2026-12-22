@@ -341,6 +341,14 @@ function statusBadgesHtml(book){
 function configured(){
   return !!(String(cfg.url||"").trim() && String(cfg.anonKey||cfg.publishableKey||"").trim());
 }
+// The owner reads Uyghur: an English message from the server or the browser is not shown as it is.
+function uyError(error){
+  const msg=String(error&&error.message||error||"");
+  if(/[\u0600-\u06FF]/.test(msg))return msg;
+  if(msg)console.warn("admin:",msg);
+  if(/failed to fetch|network|load failed|timeout|abort/i.test(msg))return "تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ.";
+  return "نامەلۇم خاتالىق. بەتنى يېڭىلاپ قايتا سىناڭ.";
+}
 function status(el,msg,type=""){
   if(!el)return;
   el.textContent=msg;
@@ -823,7 +831,7 @@ function mapImportRow(raw){
   if(suppliedId)warnings.push("id ستونى ئىمپورت قىلىنمايدۇ؛ ساندان identity id ھاسىل قىلىدۇ");
   const legacy_id=String(headerAlias(raw,["legacy_id","legacyid","static_id"])).trim();
   if(legacy_id&&!presentBookCols.has("legacy_id")){
-    errors.push("legacy_id ستونى سانداندا يوق — STAGE45_LEGACY_ID_MIGRATION.sql نى ئىجرا قىلىڭ");
+    errors.push("كونا نومۇر ستونى سانداندا يوق — باشقۇرغۇچىغا ئېيتىڭ");
   }
   nonEmptyIgnoredValues(raw).forEach(col=>warnings.push(`${col} بۇ ساندان لايىھەسىدە يوق — كىرگۈزۈلمەيدۇ`));
   const mapped={
@@ -936,7 +944,7 @@ async function toggleMaintenanceMode(){
     if(error)throw error;
     await loadMaintenanceCard();
   }catch(err){
-    status(el,"ئاسراش ھالىتى يېزىلمىدى: "+(err.message||err),"error");
+    status(el,"ئاسراش ھالىتى يېزىلمىدى: "+uyError(err),"error");
     if(btn)btn.disabled=false;
   }
 }
@@ -1071,7 +1079,7 @@ async function loadAnnouncementCard(){
     status($("#announcementStatus"),"ئېلان سانى: "+announceRows.length+" · ئايلىنىش: "+interval+" سېكۇنت","ok");
   }catch(err){
     if(isMissingAnnounceTable(err))return renderAnnounceMissing();
-    status($("#announcementStatus"),"ئېلانلار ئوقۇلمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"ئېلانلار ئوقۇلمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1090,7 +1098,7 @@ async function saveAnnounceInterval(e){
     status($("#announcementStatus"),"ئايلىنىش ئارىلىقى "+seconds+" سېكۇنت قىلىپ ساقلاندى.","ok");
   }catch(err){
     if(isMissingAnnounceTable(err))return renderAnnounceMissing();
-    status($("#announcementStatus"),"ئارىلىق ساقلانمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"ئارىلىق ساقلانمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1125,7 +1133,7 @@ async function saveAnnounce(e){
     status($("#announcementStatus"),id?"ئېلان يېڭىلاندى.":"يېڭى ئېلان قوشۇلدى.","ok");
   }catch(err){
     if(isMissingAnnounceTable(err))return renderAnnounceMissing();
-    status($("#announcementStatus"),"ئېلان ساقلانمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"ئېلان ساقلانمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1140,7 +1148,7 @@ async function toggleAnnounceEnabled(row){
     if(error)throw error;
     await loadAnnouncementCard();
   }catch(err){
-    status($("#announcementStatus"),"ھالەت ئۆزگەرتىلمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"ھالەت ئۆزگەرتىلمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1154,7 +1162,7 @@ async function deleteAnnounce(row){
     await loadAnnouncementCard();
     status($("#announcementStatus"),"ئېلان ئۆچۈرۈلدى.","ok");
   }catch(err){
-    status($("#announcementStatus"),"ئېلان ئۆچۈرۈلمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"ئېلان ئۆچۈرۈلمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1174,7 +1182,7 @@ async function reorderAnnounce(idx,dir){
     if(u2.error)throw u2.error;
     await loadAnnouncementCard();
   }catch(err){
-    status($("#announcementStatus"),"تەرتىپ ئۆزگەرتىلمىدى: "+(err.message||err),"error");
+    status($("#announcementStatus"),"تەرتىپ ئۆزگەرتىلمىدى: "+uyError(err),"error");
   }
 }
 
@@ -1631,8 +1639,8 @@ async function loadBooks(opts){
   }
   if(req!==listRequest)return {ok:true};
   if(error){
-    status($("#adminStatus"),"سانداندىن كىتاب ئوقۇش مەغلۇپ بولدى: "+error.message,"error");
-    $("#adminBookList").innerHTML=`<div class="admin-empty">${esc(error.message)}</div>`;
+    status($("#adminStatus"),"سانداندىن كىتاب ئوقۇش مەغلۇپ بولدى: "+uyError(error),"error");
+    $("#adminBookList").innerHTML=`<div class="admin-empty">${esc(uyError(error))}</div>`;
     return {ok:false};
   }
   books=data||[];
@@ -1764,7 +1772,7 @@ function formatStaffSubmissionError(error){
   if(low.includes("failed to fetch")||low.includes("network")||low.includes("load failed")){
     return "تور ياكى ساندان ئۇلىنىشى مەغلۇپ بولدى.";
   }
-  return "مەشغۇلات مەغلۇپ بولدى: "+(error&&error.message||msg||"نامەلۇم خاتالىق");
+  return "مەشغۇلات مەغلۇپ بولدى: "+uyError(error);
 }
 function pendingGalleryUrls(b){
   const raw=b&&b.gallery_images;
@@ -2022,6 +2030,19 @@ function renderPendingSubmissionPager(){
     loadPendingSubmissions();
   };
 }
+// Who sent a waiting book: the staff member's name, also for one who has since been removed.
+const submitterNames=new Map();
+async function fillSubmitterNames(host){
+  const spots=Array.from(host.querySelectorAll("[data-submitter]"));
+  const ids=Array.from(new Set(spots.map(el=>el.getAttribute("data-submitter")).filter(id=>id&&!submitterNames.has(id))));
+  if(!ids.length||!db)return;
+  try{
+    const {data,error}=await db.from("profiles").select(BOOK_STAFF_PROFILE_SELECT).in("id",ids);
+    if(error)return;
+    (data||[]).forEach(p=>submitterNames.set(p.id,p.full_name||p.email||"—"));
+  }catch(e){return}
+  spots.forEach(el=>{const name=submitterNames.get(el.getAttribute("data-submitter"));if(name)el.textContent=name});
+}
 function renderPendingSubmissions(){
   const host=$("#pendingSubmissionList");
   const countEl=$("#pendingSubmissionCount");
@@ -2058,7 +2079,7 @@ function renderPendingSubmissions(){
         <div class="admin-submission-meta">باھا ${money(b.price)}${orig} · ئامبار ${b.stock==null?"—":esc(b.stock)} · ID ${esc(b.id)}</div>
         ${extra?`<div class="admin-submission-meta">${esc(extra)}</div>`:""}
         ${galleryBlock}
-        <div class="admin-submission-meta">يوللىغۇچى ${esc(b.submitted_by||"—")} · ${esc(dateText(b.submitted_at))}</div>
+        <div class="admin-submission-meta">يوللىغۇچى <span data-submitter="${esc(b.submitted_by||"")}">${esc(submitterNames.get(b.submitted_by)||"—")}</span> · ${esc(dateText(b.submitted_at))}</div>
         <div class="admin-submission-actions">
           <button type="button" class="admin-secondary" data-edit-submission="${esc(b.id)}">تەھرىرلەش</button>
           <button type="button" class="admin-primary" data-approve-submission="${esc(b.id)}">تەستىقلاش</button>
@@ -2067,6 +2088,7 @@ function renderPendingSubmissions(){
       </div>
     </article>`;
   }).join("");
+  fillSubmitterNames(host);
 }
 function applyPendingSubmissionPage(rows,context){
   const term=context?context.term:pendingSubmissionTerm();
@@ -2464,13 +2486,19 @@ function formatBookStaffError(error){
   if(code==="22023"||low.includes("valid email")){
     return "ئىناۋەتلىك ئېلخەت كىرگۈزۈڭ.";
   }
+  if(low.includes("book staff user was deleted")){
+    return "بۇ خادىم ئۆچۈرۈلگەن. ئۇنى قايتا خادىم قىلغىلى بولمايدۇ.";
+  }
+  if(low.includes("disable the book staff user first")){
+    return "ئاۋۋال خادىمنى توختىتىڭ، ئاندىن ئۆچۈرۈڭ.";
+  }
   if(code==="P0002"||low.includes("book staff user not found")){
     return "بۇ خادىم تېپىلمىدى ياكى ئاللىقاچان ئۆزگەرتىلگەن.";
   }
   if(low.includes("failed to fetch")||low.includes("network")||low.includes("load failed")){
     return "تور ياكى ساندان ئۇلىنىشى مەغلۇپ بولدى.";
   }
-  return "مەشغۇلات مەغلۇپ بولدى: "+(error&&error.message||msg||"نامەلۇم خاتالىق");
+  return "مەشغۇلات مەغلۇپ بولدى: "+uyError(error);
 }
 function renderBookStaffAccounts(){
   const host=$("#bookStaffList");
@@ -2487,10 +2515,11 @@ function renderBookStaffAccounts(){
       <div>
         <div class="admin-staff-title" dir="ltr">${esc(email)}</div>
         ${name?`<div class="admin-staff-meta">${esc(name)}</div>`:""}
-        <div><span class="admin-staff-status ${active?"is-active":"is-inactive"}">${active?"active":"inactive"}</span></div>
+        <div><span class="admin-staff-status ${active?"is-active":"is-inactive"}">${active?"ئىشلەۋاتىدۇ":"بىكار قىلىنغان"}</span></div>
         <div class="admin-staff-meta">قوشۇلغان ۋاقتى ${esc(dateText(row.created_at))} · ID ${esc(shortBookStaffUserId(row.user_id))}</div>
         <div class="admin-staff-actions">
           <button type="button" class="${active?"admin-secondary":"admin-primary"}" data-staff-toggle="${esc(row.user_id)}" data-staff-active="${active?"0":"1"}">${active?"توختىتىش":"قايتا قوزغىتىش"}</button>
+          ${active?"":`<button type="button" class="admin-danger" data-staff-delete="${esc(row.user_id)}">ئۆچۈرۈش</button>`}
         </div>
       </div>
     </article>`;
@@ -2508,7 +2537,7 @@ async function loadBookStaffAccounts(opts){
   if(!quiet)status(statusEl,"كىتاب قوشۇش خادىملىرى يۈكلىنىۋاتىدۇ...");
   try{
     const staffResult=await db.from("book_staff_users")
-      .select("user_id,active,created_at,created_by")
+      .select("*")
       .order("created_at",{ascending:false});
     if(staffResult.error){
       bookStaffAccounts=[];
@@ -2516,7 +2545,7 @@ async function loadBookStaffAccounts(opts){
       status(statusEl,formatBookStaffError(staffResult.error),"error");
       return false;
     }
-    const rows=staffResult.data||[];
+    const rows=(staffResult.data||[]).filter(r=>!r.deleted_at);
     const ids=rows.map(r=>r.user_id).filter(Boolean);
     let profiles=[];
     if(ids.length){
@@ -2611,6 +2640,30 @@ async function setBookStaffActive(userId,active){
     bookStaffBusy=false;
   }
 }
+async function deleteBookStaffAccount(userId){
+  const id=String(userId||"").trim();
+  if(!id||bookStaffBusy)return;
+  if(!db){
+    status($("#bookStaffStatus"),"ساندان تېخى ئۇلانمىدى.","error");
+    return;
+  }
+  if(!confirm("راستتىنلا ئۆچۈرەمسىز؟\nبۇ خادىم تىزىمدىن مەڭگۈلۈك ئۆچىدۇ، خادىم سۈپىتىدە قايتا كىرەلمەيدۇ. ئۇ قوشقان كىتابلاردا ئىسمى تارىخ سۈپىتىدە قالىدۇ."))return;
+  bookStaffBusy=true;
+  status($("#bookStaffStatus"),"ئۆچۈرۈلۈۋاتىدۇ...");
+  try{
+    const {error}=await db.rpc("delete_kutadgu_book_staff",{p_user_id:id});
+    if(error){
+      status($("#bookStaffStatus"),formatBookStaffError(error),"error");
+      return;
+    }
+    const refreshed=await loadBookStaffAccounts({quiet:true});
+    if(refreshed)status($("#bookStaffStatus"),"خادىم ئۆچۈرۈلدى.","ok");
+  }catch(err){
+    status($("#bookStaffStatus"),formatBookStaffError(err),"error");
+  }finally{
+    bookStaffBusy=false;
+  }
+}
 function bindBookStaffUi(){
   const form=$("#bookStaffAddForm");
   if(form&&form.dataset.bound!=="1"){
@@ -2619,11 +2672,14 @@ function bindBookStaffUi(){
       e.preventDefault();
       addBookStaffAccount();
     });
+    form.addEventListener("reset",()=>status($("#bookStaffStatus"),""));
   }
   const host=$("#bookStaffList");
   if(!host||host.dataset.bound==="1")return;
   host.dataset.bound="1";
   host.addEventListener("click",e=>{
+    const del=e.target.closest("[data-staff-delete]");
+    if(del){deleteBookStaffAccount(del.getAttribute("data-staff-delete"));return}
     const btn=e.target.closest("[data-staff-toggle]");
     if(!btn)return;
     setBookStaffActive(btn.getAttribute("data-staff-toggle"),btn.getAttribute("data-staff-active")==="1");
@@ -3287,7 +3343,7 @@ async function toggleMemberStatus(memberId,nextStatus){
   const label=nextStatus==="suspended"?"توختىتىش":"قايتا ئېچىش";
   if(!confirm(`${member.full_name||member.email||"بۇ خېرىدار"} ھېسابىنى ${label}نى جەزملەشتۈرەمسىز؟`))return;
   const {error}=await db.rpc("set_member_status",{member_id:memberId,new_status:nextStatus});
-  if(error){alert("ھېساب ھالىتىنى ئۆزگەرتىش مەغلۇپ بولدى:\n"+error.message);return}
+  if(error){alert("ھېساب ھالىتىنى ئۆزگەرتىش مەغلۇپ بولدى:\n"+uyError(error));return}
   const current=memberDirectoryCommitted;
   await loadMembers({context:current?{query:current.query,status:current.status,cart:current.cart,page:current.page}:memberDirectoryContext(0)});
 }
@@ -3341,7 +3397,7 @@ function formatOrderUpdateError(error){
   if(isAal2OrderUpdateError(error))return aal2RequiredOrderUpdateMessage();
   if(isInsufficientStockError(error))return insufficientStockOrderUpdateMessage();
   if(!error)return orderUpdateEmptyMessage();
-  return "زاكاز ھالىتىنى ئۆزگەرتىش مەغلۇپ بولدى"+(error.message?":\n"+error.message:".");
+  return "زاكاز ھالىتىنى ئۆزگەرتىش مەغلۇپ بولدى"+(error.message?":\n"+uyError(error):".");
 }
 function normalizeAdminAal(level){
   return String(level==null?"":level).trim().toLowerCase();
@@ -3496,7 +3552,7 @@ async function loadAdminOrders(opts){
   const {data,error,count}=await query;
   if(req!==adminOrdersRequest)return {ok:true,stale:true};
   if(error){
-    host.innerHTML=`<div class="admin-empty">زاكازلارنى ئوقۇش مەغلۇپ بولدى: ${esc(error.message)}</div>`;
+    host.innerHTML=`<div class="admin-empty">زاكازلارنى ئوقۇش مەغلۇپ بولدى: ${esc(uyError(error))}</div>`;
     announceOrders("زاكازلارنى ئوقۇش مەغلۇپ بولدى. قايتا سىناپ كۆرۈڭ.");
     if(pager)pager.hidden=true;
     return {ok:false,error};
@@ -3909,7 +3965,7 @@ async function finishContributorWrite(bookId,plan){
     }).eq("id",bookId)
   });
   if(outcome.status==="credit-failed"){
-    const failure=new Error("ئاپتور ئۇلانمىسى ساقلانمىدى. ئىلگىرىكى ئاپتور، تەرجىمان ۋە نەشرىيات ئۆزگەرمىدى.\n"+((outcome.error&&outcome.error.message)||outcome.error||""));
+    const failure=new Error("ئاپتور ئۇلانمىسى ساقلانمىدى. ئىلگىرىكى ئاپتور، تەرجىمان ۋە نەشرىيات ئۆزگەرمىدى.\n"+(outcome.error?uyError(outcome.error):""));
     failure.creditWriteFailed=true;
     throw failure;
   }
@@ -4109,7 +4165,7 @@ async function openEdit(id){
   abandonBookEditor();
   releaseCoverSelection();
   let b;
-  try{b=await fetchBook(id)}catch(err){alert(err.message||err);return}
+  try{b=await fetchBook(id)}catch(err){alertuyError(err);return}
   if(!b)return;
   editing=b;
   setSaveMode("edit");
@@ -4338,7 +4394,7 @@ async function saveOriginalPriceCorrection(){
     if(db)await Promise.all([loadBooks(),loadStats()]);
     else renderBooks();
   }catch(err){
-    setOriginalPriceCorrectError(err.message||String(err));
+    setOriginalPriceCorrectError(uyError(err));
     if(st)st.textContent="";
   }finally{
     originalCorrectInFlight=false;
@@ -4476,7 +4532,7 @@ async function saveSingleOriginalReset(){
     if(db)await Promise.all([loadBooks(),loadStats()]);
     else renderBooks();
   }catch(err){
-    setSingleOriginalResetError(err.message||String(err));
+    setSingleOriginalResetError(uyError(err));
     if(st)st.textContent="";
   }finally{
     originalResetInFlight=false;
@@ -4669,7 +4725,7 @@ async function loadPriceHistory({reset=false}={}){
     renderPriceHistoryList();
     if(st)st.textContent="";
   }catch(err){
-    setPriceHistoryError(err.message||String(err));
+    setPriceHistoryError(uyError(err));
     if(st)st.textContent="";
     if(!priceHistoryRows.length){
       const empty=$("#priceHistoryEmpty");
@@ -4819,7 +4875,7 @@ async function savePriceRollback(){
     if(db)await Promise.all([loadBooks(),loadStats()]);
     else renderBooks();
   }catch(err){
-    setPriceRollbackError(err.message||String(err));
+    setPriceRollbackError(uyError(err));
     if(st)st.textContent="";
   }finally{
     priceRollbackInFlight=false;
@@ -4850,7 +4906,7 @@ function closeQuickEdit(){
 async function openQuickEdit(id,trigger){
   let b=books.find(x=>String(x.id)===String(id));
   if(!b&&db){
-    try{b=await fetchBook(id)}catch(err){alert(err.message||err);return}
+    try{b=await fetchBook(id)}catch(err){alertuyError(err);return}
   }
   if(!b)return;
   quickEditReturnFocus=trigger||document.activeElement;
@@ -4930,7 +4986,7 @@ async function saveQuickEdit(e){
     if(st)st.textContent="ساقلاندى ✅";
     if(db)await Promise.all([loadBooks(),loadStats()]);
   }catch(err){
-    setQuickEditError("ساقلاش مەغلۇپ بولدى: "+(err.message||err));
+    setQuickEditError("ساقلاش مەغلۇپ بولدى: "+uyError(err));
     if(st)st.textContent="";
   }finally{
     quickSaveInFlight=false;
@@ -5371,7 +5427,7 @@ async function collectGalleryUrls(id){
           :await uploadOne();
         urls.push(url);
       }catch(err){
-        const why=SaveGuard.isSaveTimeout&&SaveGuard.isSaveTimeout(err)?"يوللاش ۋاقتى ئېشىپ كەتتى.":(err&&err.message||err);
+        const why=SaveGuard.isSaveTimeout&&SaveGuard.isSaveTimeout(err)?"يوللاش ۋاقتى ئېشىپ كەتتى.":uyError(err);
         const wrapped=new Error("قوشۇمچە رەسىم "+n+" / "+uploads.length+" يوللانمىدى. ساقلاش توختىتىلدى. "+why);
         wrapped.step="gallery";
         throw wrapped;
@@ -5778,7 +5834,7 @@ async function saveBook(e){
     descriptionPlan=await bookDescriptionSavePlan(descriptionText);
   }catch(err){
     if(bookDescriptionValidation===validationToken)releaseBookDescriptionValidation(validationToken);
-    alert("ساقلاش مەغلۇپ بولدى:\n"+(err&&err.message||err));
+    alert("ساقلاش مەغلۇپ بولدى:\n"+uyError(err));
     return;
   }
   if(bookDescriptionValidation!==validationToken||bookEditorEpoch!==editorEpoch)return;
@@ -6135,7 +6191,7 @@ async function saveBook(e){
     if(SaveGuard.isSaveTimeout&&SaveGuard.isSaveTimeout(err)&&err.step==="write"){
       alert(err.message||SaveGuard.WRITE_TIMEOUT_MESSAGE||"ساقلاش ۋاقتى ئېشىپ كەتتى. كىتاب تىزىملىكىنى تەكشۈرۈپ ئاندىن قايتا ساقلاڭ. مۇلازىمېتىر يېزىشنى تاماملىغان بولۇشى مۇمكىن.");
     }else{
-      alert("ساقلاش مەغلۇپ بولدى:\n"+(err.message||err));
+      alert("ساقلاش مەغلۇپ بولدى:\n"+uyError(err));
     }
   }finally{
     if(attempt===saveAttempt)releaseSaveUi();
@@ -6145,7 +6201,7 @@ async function toggleActive(id){
   const b=await fetchBook(id).catch(()=>null);if(!b)return;
   const next=b.is_active===false;
   const {error}=await db.from("books").update({is_active:next}).eq("id",id);
-  if(error){alert(error.message);return}
+  if(error){alert(uyError(error));return}
   await Promise.all([loadBooks(),loadStats()]);
 }
 async function deleteBook(id){
@@ -6155,7 +6211,7 @@ async function deleteBook(id){
   if(error){
     alert(isBookHasCommittedStockError(error)
       ?"بۇ كىتابنى ھازىر ئۆچۈرگىلى بولمايدۇ؛ ئۇنىڭ سانى جەزملەنگەن زاكازدا تۇتۇلغان."
-      :"ئۆچۈرۈش مەغلۇپ بولدى:\n"+error.message);
+      :"ئۆچۈرۈش مەغلۇپ بولدى:\n"+uyError(error));
     return;
   }
   selectedIds.delete(id);
@@ -6372,7 +6428,7 @@ async function runBulkPricePreview(){
   }catch(err){
     bulkPricePreview=null;
     renderBulkPricePreview();
-    setBulkPriceError("ئالدىن كۆرۈش مەغلۇپ بولدى: "+(err.message||err));
+    setBulkPriceError("ئالدىن كۆرۈش مەغلۇپ بولدى: "+uyError(err));
     if(st)st.textContent="";
   }
   syncBulkPriceConfirm();
@@ -6507,7 +6563,7 @@ async function applyBulkPriceChange(){
     closeBulkPriceHighRiskModal();
     closeBulkPriceModal();
   }catch(err){
-    setBulkPriceError("باھا ئۆزگەرتىش مەغلۇپ بولدى: "+(err.message||err));
+    setBulkPriceError("باھا ئۆزگەرتىش مەغلۇپ بولدى: "+uyError(err));
     if(st)st.textContent="";
   }finally{
     bulkPriceInFlight=false;
@@ -6676,7 +6732,7 @@ async function runBulkResetPreview(){
   }catch(err){
     bulkResetPreview=null;
     renderBulkResetPreview();
-    setBulkResetError("ئالدىن كۆرۈش مەغلۇپ بولدى: "+(err.message||err));
+    setBulkResetError("ئالدىن كۆرۈش مەغلۇپ بولدى: "+uyError(err));
     if(st)st.textContent="";
   }
   syncBulkResetConfirm();
@@ -6798,7 +6854,7 @@ async function applyBulkReset(){
     closeBulkResetHighRiskModal();
     closeBulkResetModal();
   }catch(err){
-    setBulkResetError("ئەسلى باھاغا قايتۇرۇش مەغلۇپ بولدى: "+(err.message||err));
+    setBulkResetError("ئەسلى باھاغا قايتۇرۇش مەغلۇپ بولدى: "+uyError(err));
     if(st)st.textContent="";
   }finally{
     bulkResetInFlight=false;
@@ -6897,8 +6953,8 @@ async function applyBulk(){
       alert(`${result.text}\n${detail}`);
     }
   }catch(err){
-    setBulkResult("توپلام يېڭىلاش مەغلۇپ بولدى: "+(err.message||err),"error");
-    alert("توپلام يېڭىلاش مەغلۇپ بولدى:\n"+(err.message||err));
+    setBulkResult("توپلام يېڭىلاش مەغلۇپ بولدى: "+uyError(err),"error");
+    alert("توپلام يېڭىلاش مەغلۇپ بولدى:\n"+uyError(err));
   }finally{
     bulkInFlight=false;
     if(btn){btn.disabled=false;btn.textContent="ئىجرا قىلىش"}
@@ -7208,7 +7264,7 @@ async function loadVisitCountryHistory(intent){
       return;
     }
     visitHistoryFailed={kind:intent.kind,days:intent.days,offset:intent.offset||0};
-    const notice=`زىيارەت خاتىرىسى ئوقۇلمىدى: ${error.message||""}. كۆرسىتىلگەن قۇر نۆلگە ئالماشتۇرۇلمىدى.`;
+    const notice=`زىيارەت خاتىرىسى ئوقۇلمىدى: ${uyError(error)}. كۆرسىتىلگەن قۇر نۆلگە ئالماشتۇرۇلمىدى.`;
     if(keep&&intent.kind!=="initial"){
       paintHistorySession(keep, notice);
     }else{
@@ -7349,7 +7405,7 @@ function renderAnalytics(described,opts){
   if(pending){
     if(meta){
       const retained=meta.dataset.shownDays?` كۆرسىتىلگەن سانلار يەنىلا ئاخىرقى ${meta.dataset.shownDays} كۈن.` : "";
-      meta.textContent=`Europe/Istanbul · يۈكلىنىۋاتىدۇ...${retained}`;
+      meta.textContent=`ئىستانبۇل ۋاقتى · يۈكلىنىۋاتىدۇ...${retained}`;
     }
     const chart=$("#analyticsVisitorChart");
     if(chart&&!chart.childElementCount)paintCountedVisits(described);
@@ -7376,11 +7432,11 @@ function renderAnalytics(described,opts){
   if(meta){
     let base;
     if(view.schema===2&&view.range){
-      base=`دائىرە: ${view.range.start} — ${view.range.end}${shownDayCount?` · ئاخىرقى ${shownDayCount} كۈن`:""} · Europe/Istanbul${stamp?` · يېڭىلانغان: ${stamp}`:""}`;
+      base=`دائىرە: ${view.range.start} — ${view.range.end}${shownDayCount?` · ئاخىرقى ${shownDayCount} كۈن`:""} · ئىستانبۇل ۋاقتى${stamp?` · يېڭىلانغان: ${stamp}`:""}`;
     }else if(shownDayCount){
-      base=`كۆرسىتىلگەن ۋەقە سانلىرى: ئاخىرقى ${shownDayCount} كۈن (كونا فۇنكسىيە، دومىلىما ئارىلىق). زىيارەت قېتىمى ئايرىم، Europe/Istanbul كۈن چېگرىسىدە، بەت كۆرۈشتىن ھېسابلانمايدۇ.${stamp?` يېڭىلانغان: ${stamp}.`:""}`;
+      base=`كۆرسىتىلگەن ۋەقە سانلىرى: ئاخىرقى ${shownDayCount} كۈن (كونا فۇنكسىيە، دومىلىما ئارىلىق). زىيارەت قېتىمى ئايرىم، ئىستانبۇل ۋاقتى كۈن چېگرىسىدە، بەت كۆرۈشتىن ھېسابلانمايدۇ.${stamp?` يېڭىلانغان: ${stamp}.`:""}`;
     }else{
-      base=`Europe/Istanbul${stamp?` · يېڭىلانغان: ${stamp}`:""}`;
+      base=`ئىستانبۇل ۋاقتى${stamp?` · يېڭىلانغان: ${stamp}`:""}`;
     }
     meta.textContent=opts&&opts.notice?`${base} ${opts.notice}`:base;
     if(shownDayCount)meta.dataset.shownDays=String(shownDayCount);
@@ -7563,7 +7619,7 @@ function paintActivityRangePrompt(filters){
   const host=$("#analyticsActivityResults");
   const status=$("#analyticsActivityStatus");
   const phrase=$("#analyticsActivityPhraseNote");
-  if(status)status.textContent="ئارىلىقنى تولۇق تاللاڭ. Europe/Istanbul كۈن چېگرىسى.";
+  if(status)status.textContent="ئارىلىقنى تولۇق تاللاڭ. ئىستانبۇل ۋاقتى كۈن چېگرىسى.";
   if(host)host.innerHTML='<div class="admin-empty">باشلىنىش ۋە ئاخىرلىشىش چېسلاسىنى تاللاڭ.</div>';
   if(phrase)phrase.hidden=filters.category!=="search"&&filters.category!=="zero_search";
   paintActivityPager(null);
@@ -7593,8 +7649,8 @@ async function loadAnalyticsActivity(){
     error=response&&response.error;
   }catch(err){
     if(!activityRequests.isCurrent(token))return;
-    if(retained)paintActivity(retained, `ئوقۇلمىدى: ${err&&err.message||""}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`);
-    else paintActivityUnmatched(`ئوقۇلمىدى: ${err&&err.message||""}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`);
+    if(retained)paintActivity(retained, `ئوقۇلمىدى: ${uyError(err)}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`);
+    else paintActivityUnmatched(`ئوقۇلمىدى: ${uyError(err)}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`);
     return;
   }
   if(!activityRequests.isCurrent(token))return;
@@ -7603,7 +7659,7 @@ async function loadAnalyticsActivity(){
       paintActivityUnsupported();
       return;
     }
-    const notice=`ئوقۇلمىدى: ${error.message||""}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`;
+    const notice=`ئوقۇلمىدى: ${uyError(error)}. كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى.`;
     if(retained)paintActivity(retained, notice);
     else paintActivityUnmatched(notice);
     return;
@@ -7717,7 +7773,7 @@ async function loadAnalytics(){
   }
   if(!analyticsRequests.isCurrent(token))return;
   if(error){
-    const notice=`${days} كۈنلۈك ستاتىستىكا ئوقۇلمىدى: ${error.message||""}. كۆرسىتىلگەن سانلار نۆلگە ئالماشتۇرۇلمىدى.`;
+    const notice=`${days} كۈنلۈك ستاتىستىكا ئوقۇلمىدى: ${uyError(error)}. كۆرسىتىلگەن سانلار نۆلگە ئالماشتۇرۇلمىدى.`;
     if(analyticsShown&&analyticsShown.described){
       renderAnalytics(analyticsShown.described,{
         shownDays:analyticsShown.days,
@@ -7790,7 +7846,7 @@ async function requestPasswordReset(){
   })("admin");
   const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
   if(error){
-    status($("#loginStatus"),"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+error.message,"error");
+    status($("#loginStatus"),"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+uyError(error),"error");
     return;
   }
   status($("#loginStatus"),"✅ پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى. ئېلخەتتىكى ئۇلانمىنى بېسىڭ.","ok");
@@ -7802,7 +7858,7 @@ async function login(e){
   const password=$("#adminPassword").value;
   status($("#loginStatus"),"كىرىۋاتىدۇ...");
   const {error}=await db.auth.signInWithPassword({email,password});
-  if(error){status($("#loginStatus"),"كىرىش مەغلۇپ بولدى: "+error.message,"error");return}
+  if(error){status($("#loginStatus"),"كىرىش مەغلۇپ بولدى: "+uyError(error),"error");return}
   const api=idleApi();
   if(api.beginAuthenticatedActivity&&!persistedIdleLocked())api.beginAuthenticatedActivity();
   await routeSession();
@@ -7970,6 +8026,13 @@ async function lookupCoverRepairBook(raw){
   return CoverRepair.resolveMatches(rows,lookup,normalizeIsbn);
 }
 
+// «بىكار قىلىش»: the chosen picture and the looked-up book are dropped
+function cancelCoverRepair(){
+  coverRepairLookupGen+=1;
+  if($("#coverRepairFile"))$("#coverRepairFile").value="";
+  if($("#coverRepairLookup"))$("#coverRepairLookup").value="";
+  resetCoverRepairPreview("بىكار قىلىندى. ID ياكى ISBN كىرگۈزۈپ تەكشۈرۈڭ.");
+}
 function renderCoverRepairPreview(book,file){
   const wrap=$("#coverRepairPreview");
   if(!wrap||!book)return;
@@ -8009,7 +8072,7 @@ async function previewCoverRepair(){
   }catch(err){
     coverRepairDraft=CoverRepair.invalidateRepairTarget?CoverRepair.invalidateRepairTarget({file:file}):{book:null,file:file};
     clearCoverRepairTargetDisplay();
-    status($("#coverRepairStatus"),"تەكشۈرۈش مەغلۇپ: "+(err.message||err),"error");
+    status($("#coverRepairStatus"),"تەكشۈرۈش مەغلۇپ: "+uyError(err),"error");
   }
 }
 
@@ -8048,7 +8111,7 @@ async function confirmCoverRepair(){
     if($("#coverRepairFile"))$("#coverRepairFile").value="";
     await Promise.all([loadBooks(),loadStats()]);
   }catch(err){
-    status($("#coverRepairStatus"),"مۇقاۋا يۈكلەنمىدى؛ كىتاب قۇرى ئۆزگەرتىلمىدى: "+(err.message||err),"error");
+    status($("#coverRepairStatus"),"مۇقاۋا يۈكلەنمىدى؛ كىتاب قۇرى ئۆزگەرتىلمىدى: "+uyError(err),"error");
     if(btn)btn.disabled=false;
   }
 }
@@ -8065,7 +8128,7 @@ async function buildImportPreview(file){
   try{
     objects=await parseImportFile(file);
   }catch(err){
-    status($("#importStatus"),"ھۆججەتنى ئوقۇش مەغلۇپ بولدى: "+(err.message||err),"error");
+    status($("#importStatus"),"ھۆججەتنى ئوقۇش مەغلۇپ بولدى: "+uyError(err),"error");
     importRows=[];
     return;
   }
@@ -8088,7 +8151,7 @@ async function buildImportPreview(file){
       else seenIsbn.set(row.isbnKey,row.row);
     }
     if(row.legacy_id){
-      if(seenLegacy.has(row.legacy_id))row.errors.push("ئەسلى ھۆججەت ئىچىدە ئوخشاش legacy_id تەكرار — قاپلىمايمىز");
+      if(seenLegacy.has(row.legacy_id))row.errors.push("ئەسلى ھۆججەت ئىچىدە ئوخشاش كونا نومۇر تەكرار — قاپلىمايمىز");
       else seenLegacy.set(row.legacy_id,row.row);
     }
   });
@@ -8097,7 +8160,7 @@ async function buildImportPreview(file){
     mapped.forEach(row=>{
       if(row.legacy_id&&existingLegacy.has(row.legacy_id)){
         const match=existingLegacy.get(row.legacy_id);
-        row.errors.push(`legacy_id مەۋجۇت كىتابقا تەكرار (${match.id}) — قاپلىمايمىز`);
+        row.errors.push(`كونا نومۇر مەۋجۇت كىتابقا تەكرار (${match.id}) — قاپلىمايمىز`);
       }
       if(row.isbnKey&&existingIsbn.has(row.isbnKey)){
         const matches=existingIsbn.get(row.isbnKey)||[];
@@ -8119,7 +8182,7 @@ async function buildImportPreview(file){
       }
     });
   }catch(err){
-    status($("#importStatus"),"مەۋجۇت كىتابلارنى تەكشۈرۈش مەغلۇپ بولدى: "+(err.message||err),"error");
+    status($("#importStatus"),"مەۋجۇت كىتابلارنى تەكشۈرۈش مەغلۇپ بولدى: "+uyError(err),"error");
     importRows=[];
     return;
   }
@@ -8311,7 +8374,7 @@ async function confirmImport(){
       }
       if(error){
         failed+=source.length;
-        failedRows.push({rows:source.map(c=>c.title),message:error.message});
+        failedRows.push({rows:source.map(c=>c.title),message:uyError(error)});
         done+=source.length;
         tick();
       }else{
@@ -8337,7 +8400,7 @@ async function confirmImport(){
     for(const row of updates){
       if(row.isbnMatchCount!==1||!row.dbMatch?.id){skipped++;done++;tick();continue}
       const {error}=await db.from("books").update(writeBookRow(rowToUpdate(row))).eq("id",row.dbMatch.id);
-      if(error){failed++;failedRows.push({rows:[row.title],message:error.message})}
+      if(error){failed++;failedRows.push({rows:[row.title],message:uyError(error)})}
       else{
         updated++;
         succeededRows.push(row);
@@ -8368,7 +8431,7 @@ async function confirmImport(){
           acceptedCoverJobs.push({id:job.id,file:job.file,title:job.title,hash:fp.hash,visual:fp.visual});
         }catch(err){
           coverFailed++;
-          failedRows.push({rows:[job&&job.title],message:"مۇقاۋا يۈكلەنمىدى (كىتاب ئۆچۈرۈلمىدى؛ رېمونت بۆلىكىدىن قايتا باغلاڭ): "+(err.message||err)});
+          failedRows.push({rows:[job&&job.title],message:"مۇقاۋا يۈكلەنمىدى (كىتاب ئۆچۈرۈلمىدى؛ رېمونت بۆلىكىدىن قايتا باغلاڭ): "+uyError(err)});
         }
       }
       const coverResults=await ImportCovers.mapPool(acceptedCoverJobs,ImportCovers.COVER_UPLOAD_CONCURRENCY,async job=>{
@@ -8391,7 +8454,7 @@ async function confirmImport(){
           if(job&&job.id!=null)coverOkByKey[String(job.id)]=true;
         }else{
           coverFailed++;
-          const msg=res&&res.error&&(res.error.message||res.error)||"نامەلۇم خاتالىق";
+          const msg=uyError(res&&res.error);
           failedRows.push({rows:[job&&job.title],message:"مۇقاۋا يۈكلەنمىدى (كىتاب ئۆچۈرۈلمىدى؛ رېمونت بۆلىكىدىن قايتا باغلاڭ): "+msg});
         }
       });
@@ -8411,7 +8474,7 @@ async function confirmImport(){
     const built=ImportIntake.buildMissingCoverQueue?ImportIntake.buildMissingCoverQueue(succeededRows,coverOkByKey):[];
     lastImportMissingQueue=ImportIntake.replaceLastImportQueue?ImportIntake.replaceLastImportQueue(lastImportMissingQueue,built):built;
     renderLastImportCoverQueue();
-    status($("#importStatus"),"كىرگۈزۈش توختىدى: "+(err.message||err),"error");
+    status($("#importStatus"),"كىرگۈزۈش توختىدى: "+uyError(err),"error");
   }finally{
     importRunning=false;
     $("#confirmImportBtn").disabled=false;
@@ -8704,6 +8767,7 @@ function init(){
   $("#importDupIsbn")&&$("#importDupIsbn").addEventListener("change",refreshImportPlanSummary);
   $("#coverRepairPreviewBtn")&&($("#coverRepairPreviewBtn").onclick=previewCoverRepair);
   $("#coverRepairConfirmBtn")&&($("#coverRepairConfirmBtn").onclick=confirmCoverRepair);
+  $("#coverRepairCancelBtn")&&($("#coverRepairCancelBtn").onclick=cancelCoverRepair);
   $("#coverRepairLookup")&&$("#coverRepairLookup").addEventListener("input",()=>{
     invalidateCoverRepairOnLookupChange();
   });

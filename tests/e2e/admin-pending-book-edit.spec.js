@@ -124,7 +124,7 @@ test.describe("Stage Admin 1J pending book edit", () => {
     await expect(page.locator("#bookModalTitle")).toHaveText("كىتاب ئۇچۇرلىرىنى تەكشۈرۈش");
     await expect(page.locator("#pendingEditHelp")).toBeVisible();
     await expect(page.locator("#bookSaveBtn")).toHaveText("ئۆزگەرتىشلەرنى ساقلاش");
-    await expect(page.locator("#cancelBookEdit")).toHaveText("ۋاز كېچىش");
+    await expect(page.locator("#cancelBookEdit")).toHaveText("بىكار قىلىش");
     await expect(page.locator("#bookTitle")).toHaveValue(PENDING_BOOK.title);
     await expect(page.locator("#bookAuthor")).toHaveValue(PENDING_BOOK.author);
     await expect(page.locator("#bookTranslator")).toHaveValue(PENDING_BOOK.translator);

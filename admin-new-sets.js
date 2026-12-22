@@ -101,7 +101,7 @@ function buildModal(){
         <p class="kn-set-total" id="knSetTotal"></p>
         <p class="kn-hint" id="knSetStatus" role="status" aria-live="polite" hidden></p>
         <div class="kn-save-actions">
-          <button class="kn-btn" id="knSetCancel" type="button">ۋاز كېچىش</button>
+          <button class="kn-btn" id="knSetCancel" type="button">بىكار قىلىش</button>
           <button class="kn-btn kn-btn-primary" id="knSetSave" type="submit">ساقلاش</button>
         </div>
       </div>
@@ -117,6 +117,13 @@ function buildModal(){
   return modal;
 }
 
+// an English message from the server or the browser is not shown to the owner as it is
+function plain(error){
+  const m=String(error&&error.message||error||"");
+  if(/[\u0600-\u06FF]/.test(m))return m;
+  console.warn("admin sets:",m);
+  return "نامەلۇم خاتالىق. بەتنى يېڭىلاپ قايتا سىناڭ.";
+}
 function setStatus(text){
   const el=$("#knSetStatus");
   if(!el)return;
@@ -552,7 +559,7 @@ function attachSheet(){
     <h3>بار كىتابنى تاللاش</h3>
     <label class="kn-field"><span>كىتاب نامى</span><input id="knSetPickQuery" type="search" autocomplete="off"></label>
     <div id="knSetPickList" class="kn-list"></div>
-    <div class="kn-dialog-actions"><button type="button" class="kn-btn" id="knSetPickClose">ياپماق</button></div></div>`;
+    <div class="kn-dialog-actions"><button type="button" class="kn-btn" id="knSetPickClose">بىكار قىلىش</button></div></div>`;
   document.body.appendChild(box);
   const close=()=>box.remove();
   box.addEventListener("click",e=>{if(e.target===box||e.target.id==="knSetPickClose")close()});
@@ -643,7 +650,7 @@ async function openSet(id){
   }catch(error){
     if(my!==openSeq)return;
     modal.hidden=true;
-    ui().showMessage("يۈرۈشلۈك ئېچىلمىدى: "+(error&&error.message||error));
+    ui().showMessage("يۈرۈشلۈك ئېچىلمىدى: "+plain(error));
   }
 }
 
@@ -727,7 +734,7 @@ async function save(){
       const twin=sets.find(s=>String(s.title||"").trim()===form.shared.title.trim());
       if(twin){
         const go=await ui().openDialog({title:"بۇ نامدا يۈرۈشلۈك بار",text:"«"+twin.title+"» ئاللىقاچان تىزىملىكتە بار. يەنە بىرنى قوشامسىز؟",
-          actions:[{label:"ھەئە، قوش",value:true,kind:"primary"},{label:"ۋاز كېچىش",value:false}],cancelValue:false});
+          actions:[{label:"ھەئە، قوش",value:true,kind:"primary"},{label:"بىكار قىلىش",value:false}],cancelValue:false});
         if(!go)return;
       }
       form.askedSameName=true;
@@ -744,7 +751,7 @@ async function save(){
     else if(Core.refused(error)){const text=Core.saveError(error);setStatus(text);focusProblem(text)}
     else if(String(error&&error.message)==="timeout"||/fetch|network|load failed|abort/i.test(String(error&&error.message||error))){
       setStatus("تور ئۈزۈلدى. «ساقلاش» نى قايتا بېسىڭ، ئىككى قېتىم قوشۇلۇپ قالمايدۇ.");
-    }else setStatus(String(error&&error.message||error));
+    }else setStatus(plain(error));
   }finally{lockForm(false)}
 }
 

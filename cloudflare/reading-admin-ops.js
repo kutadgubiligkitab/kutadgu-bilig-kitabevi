@@ -518,9 +518,17 @@ async function cleanupTombstone(deps, cleanupId, versionIds, editionId) {
 }
 
 /** Delete one PREVIEW edition. Idempotent: a repeat returns the existing tombstone. Public and protected editions are refused. */
-async function deletePreviewEdition(editionId, deps) {
+async function deletePreviewEdition(editionId, deps, options) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
   const st = await loadState(deps, editionId);
+  // The clean-up after a cancelled upload removes only a book that is still a draft with nothing published.
+  if (options && options.onlyDraft) {
+    if (st.error) return fail("unexpected_audience", "read");
+    if (st.state.edition.status !== "draft" || st.state.edition.publishedVersionId) {
+      logOutcome(deps, "delete", editionId, "refused", "not_draft");
+      return fail("unexpected_audience", "read");
+    }
+  }
   if (!st.error) {
     const e = st.state.edition;
     if (e.audience === "public" || PROTECTED_EDITION_KEYS.indexOf(e.editionKey) !== -1) {

@@ -181,7 +181,8 @@ async function handleAdmin(request, env, deps, parts, method) {
   } else if (parts[1] === "publish") {
     result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops, body.versionId);
   } else {
-    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops);
+    // onlyEmpty: the clean-up after a cancelled upload; it may only remove a book that was never published.
+    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops, { onlyDraft: !!(body && body.onlyEmpty === true) });
   }
   if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
   return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });

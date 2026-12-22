@@ -481,6 +481,27 @@ test("3 concurrency: a delete while a publish holds the lease is refused and wri
   assert.strictEqual(s.db.tombstones.length, 0);
 });
 
+test("cancelled upload clean-up: only a draft with nothing published can be removed", async () => {
+  for (const status of ["published", "hidden"]) {
+    const s = setup();
+    Object.assign(s.db.editions.get(EDITION), { audience: "preview", status: status });
+    const r = await ops.deletePreviewEdition(EDITION, s.deps, { onlyDraft: true });
+    assert.strictEqual(r.ok, false, status);
+    assert.ok(s.db.editions.has(EDITION), status + " edition is kept");
+    assert.strictEqual(s.db.tombstones.length, 0);
+  }
+  // published once and put back to draft is still a published book
+  const s = setup();
+  Object.assign(s.db.editions.get(EDITION), { audience: "preview", status: "draft" });
+  assert.strictEqual((await ops.deletePreviewEdition(EDITION, s.deps, { onlyDraft: true })).ok, false);
+  assert.ok(s.db.editions.has(EDITION));
+  const empty = setup();
+  Object.assign(empty.db.editions.get(EDITION), { audience: "preview", status: "draft", publishedVersionId: null });
+  const r = await ops.deletePreviewEdition(EDITION, empty.deps, { onlyDraft: true });
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.ok(!empty.db.editions.has(EDITION));
+});
+
 test("3 concurrency: revert with a lease that is not held is refused", async () => {
   const s = setup();
   const b = await s.db.rpc("reading_publish_begin", { p_edition_id: EDITION, p_expected_version_id: VERSION });

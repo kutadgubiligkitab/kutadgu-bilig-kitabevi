@@ -86,7 +86,9 @@ test("on a wide screen the editor fills the width and the long fields get their 
   expect(card.width).toBeGreaterThan(1200);
   const publisher = await page.locator("#bookPublisher").boundingBox();
   const year = await page.locator("#bookPublishYear").boundingBox();
-  expect(Math.abs(publisher.y - year.y)).toBeGreaterThan(20);
+  // the publisher has a row of its own across its column, the year shares its row with the page count
+  expect(publisher.width).toBeGreaterThan(500);
+  expect(year.width).toBeLessThan(publisher.width / 2 + 20);
   const desc = await page.locator("#bookDescription").boundingBox();
   expect(desc.height).toBeGreaterThan(150);
 });

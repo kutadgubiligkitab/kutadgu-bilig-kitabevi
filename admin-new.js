@@ -161,7 +161,7 @@ window.confirm=function(message){
     text:rule.text!=null?rule.text:parts.text,
     actions:[
       {label:rule.yes||"ھەئە",value:true,kind:rule.danger?"danger":"primary"},
-      {label:"ۋاز كېچىش",value:false}
+      {label:rule.no||"ۋاز كېچىش",value:false}
     ],
     cancelValue:false
   }).then(ok=>{
@@ -183,6 +183,9 @@ window.KutadguAdminNew={
   approveNext,
   addConfirmLabel(rule){if(rule&&typeof rule.match==="function")confirmLabels.push(rule)}
 };
+
+// Questions asked before something is added or uploaded answer «no» with «بىكار قىلىش».
+confirmLabels.push({match:m=>/كىرگۈزۈشتىن بۇرۇن|خادىمى قىلامسىز|مۇقاۋا باغلامسىز/.test(m),no:"بىكار قىلىش"});
 
 /* ---------- No emojis and no stars anywhere on this page ---------- */
 

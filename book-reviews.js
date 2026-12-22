@@ -301,7 +301,15 @@
     button.type = "submit";
     const note = el("p", "book-reviews-note", "");
     note.hidden = true;
-    form.append(area, counter, button, note);
+    const cancel = cancelButton(() => {
+      if (button.disabled) return;
+      area.value = "";
+      counter.textContent = remainingLabel(REPLY_MAX, "");
+      note.hidden = true;
+      form.hidden = true;
+      opener.hidden = false;
+    });
+    form.append(area, counter, button, cancel, note);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (button.disabled) return;
@@ -361,6 +369,13 @@
     host.appendChild(retry);
   }
 
+  function cancelButton(onCancel) {
+    const cancel = el("button", "book-reviews-cancel", "بىكار قىلىش");
+    cancel.type = "button";
+    cancel.addEventListener("click", onCancel);
+    return cancel;
+  }
+
   function openForm(host) {
     const form = host.querySelector(".book-reviews-form");
     if (!form) return;
@@ -391,7 +406,18 @@
     button.type = "submit";
     const note = el("p", "book-reviews-note", "");
     note.hidden = true;
-    form.append(area, counter, button, note);
+    // «بىكار قىلىش»: the unsent text is dropped and the form closes
+    const cancel = cancelButton(() => {
+      if (state.submitLock || button.disabled) return;
+      area.value = "";
+      counter.textContent = remainingLabel(MAX, "");
+      note.hidden = true;
+      form.hidden = true;
+      const host = form.parentNode;
+      if (!host) return;
+      host.querySelectorAll(".book-reviews-invite, .book-reviews-write").forEach((node) => { node.hidden = false; });
+    });
+    form.append(area, counter, button, cancel, note);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (state.submitLock || button.disabled) return;
@@ -1203,7 +1229,7 @@
     if (!doc || !doc.head || doc.querySelector("link[href*='book-reviews.css']")) return;
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = "/book-reviews.css?v=4";
+    link.href = "/book-reviews.css?v=8";
     doc.head.appendChild(link);
   }
 
