@@ -183,6 +183,8 @@
       const begun=await call("reading_admin_begin_version",{p_edition_id:editionId,p_filename:file.name,p_bytes:file.size,p_part_size:opts.partSize||PART_SIZE});
       session={uploadId:begun.uploadId,versionId:begun.versionId,partSize:begun.partSize,done:new Map()};
     }
+    // the version exists and is still uploading: the last moment its page choice can be stored
+    if(opts.onSession)await opts.onSession({versionId:session.versionId,uploadId:session.uploadId,call});
     const init=await deps.http.post("/api/reading/upload/"+session.uploadId+"/init");
     if(init.status!==200)throw Object.assign(new Error("init"),{fatal:true,userMessage:errorText(init.body&&init.body.error)});
     const total=Math.ceil(file.size/session.partSize);
