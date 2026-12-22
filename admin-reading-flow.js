@@ -33,6 +33,7 @@
     return '<form class="rf" novalidate>'+
       '<div class="rf-row"><label class="rf-file admin-secondary"><input type="file" accept="application/pdf,.pdf" multiple data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
       '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div>'+
+      '<div class="rp" data-rf="pages"></div>'+
       '<div class="rf-row rf-grid"><input data-rf="title" maxlength="300" placeholder="'+TXT.title+'" aria-label="'+TXT.title+'" autocomplete="off">'+
       '<input data-rf="author" maxlength="200" placeholder="'+TXT.author+'" aria-label="'+TXT.author+'" autocomplete="off"></div>'+
       '<div class="rf-matches" data-rf="matches" hidden><div class="rf-matches-title">'+TXT.matches+'</div><ul data-rf="matchlist"></ul></div>'+
@@ -49,7 +50,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -63,13 +64,30 @@
     }
     function refresh(){
       const hasText=S.book||q("title").value.trim();
-      const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy;
+      const pagesLeft=!S.pages||S.pages.excluded().length<S.pages.pageCount;
+      const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft;
+      q("pages").hidden=S.busy;
       q("go").disabled=!ok;
       q("confirmbox").hidden=S.confirmedAlready;
       q("coverbox").hidden=!!S.book;
       // Title and author stay editable after a store book is picked: the pick fills them in, the owner may still correct them.
       q("title").disabled=S.busy;q("author").disabled=S.busy;
       q("filename").textContent=S.file?S.file.name+" · "+fmtBytes(S.file.size):TXT.noFile;
+    }
+    // -- page thumbnails of the chosen PDF (admin-reading-pages.js). If they cannot be shown, the whole PDF can still be sent.
+    function showPages(){
+      const Pages=root.KutadguReadingPages,box=q("pages"),file=S.file,mine=++S.pagesSeq;
+      if(S.pages){S.pages.destroy();S.pages=null}
+      box.innerHTML="";
+      if(!Pages||!file)return;
+      const holder=document.createElement("div");box.appendChild(holder);
+      Pages.open(holder,{file,onChange:refresh}).then(chooser=>{
+        if(mine!==S.pagesSeq){chooser.destroy();return}
+        S.pages=chooser;refresh();
+      }).catch(()=>{});
+    }
+    function choice(){
+      return {exclude:S.pages?S.pages.excluded():[],cover:S.pages?S.pages.coverPage():null};
     }
     function renderPicked(){
       const p=q("picked");
@@ -132,6 +150,7 @@
       q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;
       renderPicked();renderMatches([]);
       setStatus(TXT.queueNext+" "+S.queueDone+" / "+S.queueTotal+" · "+S.file.name,{tone:"idle",keep:true});
+      showPages();
       refresh();
     }
 
@@ -178,18 +197,21 @@
         if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:sub.error.code==="55006"?Core.errorText("invalid_state"):sub.error.message});
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
         const v=p.version,same=v&&v.filename===S.file.name;
+        const chosen=choice(),picked=chosen.exclude.length>0||!!chosen.cover;
         if(v&&same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier: nothing to send again */}
-        else if(v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
+        else if(!picked&&v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
           const fin=await A.rpc("reading_admin_submit",{p_client_key:null,p_book_id:null,p_title:null,p_author:null,p_cover_url:null,p_confirm:!!q("confirm").checked||S.confirmedAlready||p.permissionConfirmed,p_publish_ready:true,p_edition_id:p.editionId});
           if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:fin.error.message});
         }
-        else if(v&&same&&v.status==="failed"){
+        else if(!picked&&v&&same&&v.status==="failed"){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:v.id});
           if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:rr.error.message});
           await kick();
         }
-        else if(!(v&&same&&v.isPublished)){
-          await Core.uploadPdf({editionId:p.editionId,file:S.file,signal:S.ctl.signal,deps:{rpc:A.rpc,http:A.http},onProgress:pr=>{
+        else if(picked||!(v&&same&&v.isPublished)){
+          await Core.uploadPdf({editionId:p.editionId,file:S.file,signal:S.ctl.signal,deps:{rpc:A.rpc,http:A.http},onSession:async s=>{
+            await s.call("reading_admin_set_prep_params",{p_version_id:s.versionId,p_exclude:chosen.exclude,p_cover_page:chosen.cover});
+          },onProgress:pr=>{
             const pct=Math.round(100*pr.sent/pr.total);setStatus(TXT.uploading+" "+pct+"% · "+fmtBytes(pr.sent)+" / "+fmtBytes(pr.total),{pct,cancel:true});
           }});
           const k=await kick();if(!k)setStatus(TXT.dispatchOff,{tone:"warn",cancel:true,keep:true});
@@ -235,6 +257,7 @@
         S.queue=good.slice(1);S.queueTotal=good.length;S.queueDone=good.length?1:0;
         if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}
         else{S.file=good[0];setStatus(bad,{tone:"warn"})}
+        showPages();
       }
       refresh();
     });
@@ -250,7 +273,7 @@
     form.addEventListener("submit",ev=>{ev.preventDefault();if(!q("go").disabled)run(false)});
     refresh();
     if(opts&&opts.book)pick(opts.book);
-    return {state:S,destroy:function(){stopPoll();clearTimeout(tmr)}};
+    return {state:S,destroy:function(){stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy()}};
   }
 
   // ------------------------------------------------------------------ the existing-books list (the only list)
