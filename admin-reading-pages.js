@@ -49,6 +49,51 @@
     return total>0&&dark/total<0.0008;
   }
 
+  // ------------------------------------------------------------------ title and author suggestions
+  const JUNK=/^(scan(ned)?( ?(image|copy|document))?|img|image|document|doc|untitled|new|book|file|kitap|kitab|microsoft( word)?|unknown|user|admin(istrator)?|owner|pc|hp|lenovo|asus|acer|windows|office|author)[\s\d()._-]*$/i;
+  // Returns "" for text that is not worth suggesting: empty, a placeholder, only digits/ids, or wrongly encoded.
+  function cleanText(value,max){
+    let t=String(value==null?"":value);
+    try{t=t.normalize("NFKC")}catch(e){}
+    t=t.replace(/[\u200e\u200f\u202a-\u202e]/g,"").replace(/\s+/g," ").trim();
+    if(t.length<2||t.length>(max||300))return "";
+    if(/[\u0000-\u001f\ufffd]|[\u00c2-\u00df][\u0080-\u00bf]|[\u00c0-\u00ff]{3}/.test(t))return "";
+    if(JUNK.test(t)||/^[\d\s._()-]+$/.test(t)||/^[0-9a-f-]{16,}$/i.test(t)||/\.(docx?|indd|pdf|pages|cdr)$/i.test(t))return "";
+    return t;
+  }
+  function titleFromFileName(name){
+    return cleanText(String(name||"").replace(/\.pdf$/i,"").replace(/_+/g," ").replace(/\s*\(\d+\)$/,"").replace(/(\S)-(?=\S)/g,"$1 "));
+  }
+  // The biggest line of text on the first pages. Arabic-script text often comes out of a PDF out of order, so it is not used.
+  async function headline(doc,pages){
+    for(const n of pages){
+      const page=await doc.getPage(n),content=await page.getTextContent();
+      const lines=new Map();
+      content.items.forEach(item=>{
+        if(!item.str||!item.str.trim())return;
+        const y=Math.round(item.transform[5]),size=Math.round(Math.abs(item.transform[3]));
+        const line=lines.get(y)||{size:0,text:""};
+        line.size=Math.max(line.size,size);line.text+=(line.text?" ":"")+item.str.trim();lines.set(y,line);
+      });
+      page.cleanup();
+      const best=Array.from(lines.values()).sort((a,b)=>b.size-a.size)[0];
+      const text=best?cleanText(best.text,120):"";
+      if(text&&text.length>=3&&!/[\u0600-\u06ff]/.test(text))return text;
+    }
+    return "";
+  }
+  /** {title, author} guessed from the file name, the PDF's own metadata and the first pages' text. Either may be "". */
+  async function suggest(doc,fileName){
+    let title=titleFromFileName(fileName),author="",meta={};
+    if(doc){
+      try{meta=(await doc.getMetadata()).info||{}}catch(e){}
+      author=cleanText(meta.Author,200);
+      if(!title)title=cleanText(meta.Title);
+      if(!title){try{title=await headline(doc,[1,2,3].filter(n=>n<=doc.numPages))}catch(e){}}
+    }
+    return {title,author};
+  }
+
   let libPromise=null;
   function loadLib(){
     if(!libPromise)libPromise=import(PDFJS+"pdf.min.mjs").then(lib=>{lib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.mjs";return lib});
@@ -204,5 +249,5 @@
       }
     };
   }
-  return {open,parseRange,isBlankPixels,TXT,MAX_PUBLISH_PAGES};
+  return {open,parseRange,isBlankPixels,cleanText,titleFromFileName,suggest,TXT,MAX_PUBLISH_PAGES};
 });

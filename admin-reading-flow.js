@@ -1,9 +1,10 @@
 (function(root){
   "use strict";
-  // Reading admin, owner workflow: PDF + title + author + one button («يوللاش»).
-  //   * Staff explicitly pick a matching store book (storefront search normalisation); nothing is linked silently.
-  //   * One submit = the intent to upload, prepare and publish once verified. The intent is stored on the server
-  //     (reading_admin_submit), so it survives closing the browser; the server publishes after a verified preparation.
+  // Reading admin, owner workflow in four steps: PDF, pages, details, send.
+  //   * Title and author are suggested from the file; staff explicitly pick a matching store book, nothing is linked silently.
+  //   * A prepared book stays hidden from customers until the owner presses «ئېلان قىلىش». A new reading book is prepared
+  //     for the preview audience; for a book that is already public the publish intent is withdrawn, so the old version
+  //     stays visible until the owner publishes the new one. The server keeps all of this, so closing the browser is safe.
   //   * The rights confirmation is one checkbox inside the form. No holder / basis / evidence is invented.
   const Core=root.KutadguReadingAdminCore;
   const TXT={
@@ -15,7 +16,17 @@
     queueNext:"كېيىنكى ھۆججەت:",queueDone:"ھەممە ھۆججەت يوللىنىپ بولدى.",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق."
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
+    steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",another:"يېڭى كىتاب قوشۇش",
+    pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
+    autoFilled:"نامى ۋە ئاپتورى ھۆججەتتىن ئاپتوماتىك تولدۇرۇلدى. تەكشۈرۈپ، خاتا بولسا تۈزىتىڭ.",
+    sendCount:"بەت يوللىنىدۇ",coverNow:"مۇقاۋا",bigFile:"ھۆججەت بەك چوڭ. يۈكلەش ئۇزۇن ۋاقىت ئالىدۇ؛ بۇ بەتنى ئوچۇق تۇتۇڭ.",
+    keepOpen:"يۈكلەنگۈچە بۇ بەتنى تاقىماڭ.",
+    hidden:"كىتاب تەييار. خېرىدارلار تېخى كۆرەلمەيدۇ. «ئېلان قىلىش» نى باسقاندىلا كۆرۈنىدۇ.",
+    hiddenNew:"يېڭى نۇسخا تەييار، تېخى ئېلان قىلىنمىدى. خېرىدارلار ھازىرچە كونا نۇسخىنى كۆرۈۋاتىدۇ.",
+    live:"كىتاب ئېلان قىلىندى. خېرىدارلار كۆرەلەيدۇ.",publishingNow:"ئېلان قىلىنىۋاتىدۇ…",
+    held:"تەييارلىنىۋاتىدۇ… تۈگىگەندىن كېيىنمۇ خېرىدارلارغا كۆرۈنمەيدۇ. بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",
+    chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
   };
   const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const fmtBytes=n=>{n=Number(n)||0;return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB"};
@@ -30,19 +41,30 @@
 
   // ------------------------------------------------------------------ the form
   function formHtml(){
-    return '<form class="rf" novalidate>'+
-      '<div class="rf-row"><label class="rf-file admin-secondary"><input type="file" accept="application/pdf,.pdf" multiple data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
-      '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div>'+
-      '<div class="rp" data-rf="pages"></div>'+
-      '<div class="rf-row rf-grid"><input data-rf="title" maxlength="300" placeholder="'+TXT.title+'" aria-label="'+TXT.title+'" autocomplete="off">'+
-      '<input data-rf="author" maxlength="200" placeholder="'+TXT.author+'" aria-label="'+TXT.author+'" autocomplete="off"></div>'+
+    return '<form class="rf rf-wizard" novalidate data-step="1">'+
+      '<ol class="rf-steps">'+TXT.steps.map((t,i)=>'<li data-rf-dot="'+(i+1)+'"><b>'+(i+1)+'</b><span>'+t+'</span></li>').join("")+'</ol>'+
+      '<section data-rf="step1"><p class="rf-help">'+TXT.pickHelp+'</p>'+
+      '<div class="rf-row"><label class="rf-file rf-drop"><input type="file" accept="application/pdf,.pdf" multiple data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
+      '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div></section>'+
+      '<section data-rf="step2" hidden><p class="rf-help" data-rf="bigfile" hidden>'+TXT.bigFile+'</p><div class="rp" data-rf="pages"></div>'+
+      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button></div></section>'+
+      '<section data-rf="step3" hidden>'+
+      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption>'+TXT.coverNow+'</figcaption></figure>'+
+      '<p class="rf-help" data-rf="autonote" hidden>'+TXT.autoFilled+'</p>'+
+      '<div class="rf-row rf-grid"><label><span>'+TXT.title+'</span><input data-rf="title" maxlength="300" autocomplete="off"></label>'+
+      '<label><span>'+TXT.author+'</span><input data-rf="author" maxlength="200" autocomplete="off"></label></div>'+
       '<div class="rf-matches" data-rf="matches" hidden><div class="rf-matches-title">'+TXT.matches+'</div><ul data-rf="matchlist"></ul></div>'+
       '<div class="rf-picked" data-rf="picked" hidden></div>'+
       '<div class="rf-cover" data-rf="coverbox"><input data-rf="cover" type="url" dir="ltr" placeholder="'+TXT.cover+' https://" aria-label="'+TXT.cover+'" maxlength="2000"></div>'+
       '<label class="rf-confirm" data-rf="confirmbox"><input type="checkbox" data-rf="confirm"><span>'+TXT.confirm+'</span></label>'+
-      '<div class="rf-actions"><button type="submit" class="admin-primary" data-rf="go" disabled>'+TXT.go+'</button><button type="button" class="admin-secondary" data-rf="cancel" hidden>'+TXT.cancel+'</button></div>'+
+      '<p class="rf-help" data-rf="summary"></p>'+
+      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="submit" class="admin-primary" data-rf="go" disabled>'+TXT.go+'</button></div></section>'+
       '<div class="rf-status" data-rf="status" role="status" aria-live="polite" hidden><progress data-rf="bar" max="100" value="0" hidden></progress><span data-rf="text"></span> '+
-      '<button type="button" class="admin-secondary" data-rf="retry" hidden>'+TXT.retry+'</button> <button type="button" class="admin-secondary" data-rf="view" hidden>'+TXT.view+'</button></div>'+
+      '<span class="rf-actions"><button type="button" class="admin-primary" data-rf="publish" hidden>'+OPS_TXT.publish+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="view" hidden>'+TXT.view+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="retry" hidden>'+TXT.retry+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="cancel" hidden>'+TXT.cancel+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="another" hidden>'+TXT.another+'</button></span></div>'+
       '</form>';
   }
 
@@ -50,7 +72,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -60,31 +82,67 @@
       box.dataset.tone=o.tone||"busy";
       const bar=q("bar");bar.hidden=o.pct==null;if(o.pct!=null)bar.value=o.pct;
       q("retry").hidden=!o.retry;q("view").hidden=!o.view;
-      q("cancel").hidden=!o.cancel;
+      q("cancel").hidden=!o.cancel;q("publish").hidden=!o.publish;q("publish").disabled=false;q("another").hidden=!o.another;
+    }
+    // Steps 1-3 are the owner's choices; step 4 is the sending and its result, shown in the status box.
+    function go(step){
+      S.step=step;form.dataset.step=String(step);
+      for(let i=1;i<=3;i++)q("step"+i).hidden=i!==step;
+      form.querySelectorAll("[data-rf-dot]").forEach(li=>{
+        const n=Number(li.getAttribute("data-rf-dot"));
+        li.classList.toggle("is-done",n<step);
+        if(n===step)li.setAttribute("aria-current","step");else li.removeAttribute("aria-current");
+      });
+      if(step===3)showDetails();
+      refresh();
+    }
+    async function showDetails(){
+      const fig=q("coverfig"),img=q("coverimg"),pages=S.pages;
+      const count=pages?pages.pageCount-pages.excluded().length:0;
+      q("summary").textContent=count?count+" "+TXT.sendCount:"";
+      if(S.book||!pages||!pages.shownCover()){fig.hidden=true;return}
+      try{const url=await pages.thumb(pages.shownCover());if(url&&S.pages===pages&&!S.book){img.src=url;fig.hidden=false}}catch(e){fig.hidden=true}
+    }
+    // Fill title and author from the file, without ever replacing what the owner typed.
+    function fill(name,value){
+      const input=q(name);
+      if(value&&(!input.value.trim()||input.value===S.auto[name])){input.value=value;S.auto[name]=value;return true}
+      return false;
+    }
+    async function autofill(doc){
+      const Pages=root.KutadguReadingPages,file=S.file;
+      if(!Pages||!file||S.book)return;
+      const found=await Pages.suggest(doc,file.name).catch(()=>null);
+      if(!found||S.file!==file||S.book)return;
+      const a=fill("title",found.title),b=fill("author",found.author);
+      if(a||b){q("autonote").hidden=false;scheduleSearch();refresh()}
     }
     function refresh(){
       const hasText=S.book||q("title").value.trim();
       const pagesLeft=!S.pages||S.pages.excluded().length<S.pages.pageCount;
       const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft;
-      q("pages").hidden=S.busy;
       q("go").disabled=!ok;
+      q("next").disabled=!pagesLeft;
       q("confirmbox").hidden=S.confirmedAlready;
       q("coverbox").hidden=!!S.book;
       // Title and author stay editable after a store book is picked: the pick fills them in, the owner may still correct them.
       q("title").disabled=S.busy;q("author").disabled=S.busy;
       q("filename").textContent=S.file?S.file.name+" · "+fmtBytes(S.file.size):TXT.noFile;
+      q("bigfile").hidden=!(S.file&&S.file.size>300*1048576);
     }
     // -- page thumbnails of the chosen PDF (admin-reading-pages.js). If they cannot be shown, the whole PDF can still be sent.
     function showPages(){
       const Pages=root.KutadguReadingPages,box=q("pages"),file=S.file,mine=++S.pagesSeq;
       if(S.pages){S.pages.destroy();S.pages=null}
       box.innerHTML="";
-      if(!Pages||!file)return;
+      if(!file)return;
+      if(!Pages){autofill(null);return}
       const holder=document.createElement("div");box.appendChild(holder);
       Pages.open(holder,{file,onChange:refresh}).then(chooser=>{
         if(mine!==S.pagesSeq){chooser.destroy();return}
-        S.pages=chooser;refresh();
-      }).catch(()=>{});
+        S.pages=chooser;refresh();autofill(chooser.doc);
+        if(S.step===3)showDetails();
+      }).catch(()=>{if(mine===S.pagesSeq)autofill(null)});
     }
     function choice(){
       return {exclude:S.pages?S.pages.excluded():[],cover:S.pages?S.pages.coverPage():null};
@@ -127,7 +185,7 @@
       renderMatches(rows.slice(0,5));
     }
     async function pick(row){
-      S.book=row;S.seq++;renderMatches([]);renderPicked();
+      S.book=row;S.seq++;renderMatches([]);renderPicked();q("coverfig").hidden=true;q("autonote").hidden=true;
       q("title").value=row.title;q("author").value=row.author||"";refresh();
       // an existing reading edition of this book: reuse its confirmation, and show where it stands
       S.existing=null;S.confirmedAlready=false;
@@ -140,18 +198,26 @@
       refresh();
     }
     function unpick(){
-      S.book=null;S.existing=null;S.confirmedAlready=false;renderPicked();setStatus("");refresh();q("title").focus();scheduleSearch();
+      S.book=null;S.existing=null;S.confirmedAlready=false;renderPicked();setStatus("");refresh();if(S.step===3){showDetails();q("title").focus()}scheduleSearch();
     }
     // The next PDF of a multi-file selection: the form is cleared for it, the owner picks or types its title and author.
+    function clearBook(){
+      stopPoll();
+      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.sent=false;S.hold=false;S.auto={title:"",author:""};
+      q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("autonote").hidden=true;q("coverfig").hidden=true;
+      renderPicked();renderMatches([]);
+    }
     function loadNextFromQueue(){
       if(!S.queue.length||S.busy)return;
+      clearBook();
       S.file=S.queue.shift();S.queueDone++;
-      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;
-      q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;
-      renderPicked();renderMatches([]);
       setStatus(TXT.queueNext+" "+S.queueDone+" / "+S.queueTotal+" · "+S.file.name,{tone:"idle",keep:true});
       showPages();
-      refresh();
+      go(2);
+    }
+    function startOver(){
+      clearBook();S.file=null;S.queue=[];S.queueTotal=0;S.queueDone=0;q("file").value="";
+      setStatus("");showPages();go(1);
     }
 
     // -- the single submit
@@ -176,20 +242,25 @@
       const p=r.data,d=Core.describe(p);
       S.versionId=p.version?p.version.id:null;
       active.id=["working","publishing","failed"].includes(d.state)&&p.intent?S.editionId:null;
-      if(d.state==="published"){
-        S.busy=false;
-        if(S.queue.length){setStatus("✓ "+TXT.done,{tone:"ok",view:true});refresh();A.afterChange();setTimeout(loadNextFromQueue,1500);return}
-        setStatus(S.queueTotal>1?"✓ "+TXT.queueDone:"✓ "+TXT.done,{tone:"ok",view:true});refresh();A.afterChange();return;
+      const v=p.version,preview=p.audience==="preview";
+      // prepared and hidden: a preview edition, or a new version of a public book whose old version is still the visible one
+      const heldNew=!preview&&d.state==="ready"&&p.published;
+      if(d.state==="published"||heldNew||(d.state==="ready"&&!p.intent&&S.sent)){
+        S.busy=false;refresh();A.afterChange();
+        if(d.state==="published"&&!preview){setStatus("✓ "+TXT.live,{tone:"ok",view:true,another:true})}
+        else setStatus("✓ "+(heldNew?TXT.hiddenNew:TXT.hidden),{tone:"ok",view:!!v,publish:true,another:true});
+        if(S.queue.length)setTimeout(loadNextFromQueue,2500);
+        return;
       }
-      if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true});refresh();A.afterChange();return}
-      if(!p.intent){S.busy=false;setStatus(d.state==="ready"?TXT.cancelled:TXT.cancelled,{tone:"idle"});refresh();A.afterChange();return}
-      setStatus(d.state==="publishing"?TXT.publishing:TXT.preparing,{tone:"busy",cancel:true});
+      if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
+      if(!p.intent&&!(S.hold&&d.state==="working")){S.busy=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();return}
+      setStatus(d.state==="publishing"?TXT.publishing:(S.hold||preview?TXT.held:TXT.preparing),{tone:"busy",cancel:true});
       if(d.state==="working"&&p.version&&p.version.status!=="uploading"&&Date.now()-S.lastKick>60000)kick();
       S.timer=setTimeout(poll,4000);
     }
     async function run(retryOnly){
       if(S.busy)return;
-      S.busy=true;refresh();setStatus(TXT.uploading,{pct:0,cancel:true});
+      S.busy=true;go(4);setStatus(TXT.uploading,{pct:0,cancel:true});
       S.ctl=new AbortController();
       try{
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
@@ -198,39 +269,75 @@
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
         const v=p.version,same=v&&v.filename===S.file.name;
         const chosen=choice(),picked=chosen.exclude.length>0||!!chosen.cover;
+        // An already public book must not switch to the new PDF by itself: withdraw the publish intent before anything is prepared.
+        S.hold=p.audience==="public";S.sent=true;
+        if(S.hold){
+          const off=await A.rpc("reading_admin_cancel_publish",{p_edition_id:p.editionId});
+          if(off.error)throw Object.assign(new Error(off.error.message),{userMessage:off.error.message});
+        }
         if(v&&same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier: nothing to send again */}
-        else if(!picked&&v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
+        else if(!picked&&!S.hold&&v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
           const fin=await A.rpc("reading_admin_submit",{p_client_key:null,p_book_id:null,p_title:null,p_author:null,p_cover_url:null,p_confirm:!!q("confirm").checked||S.confirmedAlready||p.permissionConfirmed,p_publish_ready:true,p_edition_id:p.editionId});
           if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:fin.error.message});
         }
+        else if(!picked&&S.hold&&v&&same&&v.status==="prepared"&&v.verified){/* prepared earlier: it only waits for «publish» */}
         else if(!picked&&v&&same&&v.status==="failed"){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:v.id});
           if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:rr.error.message});
           await kick();
         }
         else if(picked||!(v&&same&&v.isPublished)){
+          await keepAwake(true);
           await Core.uploadPdf({editionId:p.editionId,file:S.file,signal:S.ctl.signal,deps:{rpc:A.rpc,http:A.http},onSession:async s=>{
             await s.call("reading_admin_set_prep_params",{p_version_id:s.versionId,p_exclude:chosen.exclude,p_cover_page:chosen.cover});
           },onProgress:pr=>{
-            const pct=Math.round(100*pr.sent/pr.total);setStatus(TXT.uploading+" "+pct+"% · "+fmtBytes(pr.sent)+" / "+fmtBytes(pr.total),{pct,cancel:true});
+            const pct=Math.round(100*pr.sent/pr.total);setStatus(TXT.uploading+" "+pct+"% · "+fmtBytes(pr.sent)+" / "+fmtBytes(pr.total)+" — "+TXT.keepOpen,{pct,cancel:true});
           }});
+          await keepAwake(false);
           const k=await kick();if(!k)setStatus(TXT.dispatchOff,{tone:"warn",cancel:true,keep:true});
         }
         S.ctl=null;
         await poll();
       }catch(err){
-        S.busy=false;S.ctl=null;
-        if(err&&err.aborted){setStatus(TXT.cancelled,{tone:"idle"})}
-        else setStatus((err&&err.userMessage)||Core.errorText("network")+" "+TXT.retry+"؟",{tone:"warn",retry:true});
+        S.busy=false;S.ctl=null;await keepAwake(false);
+        if(err&&err.aborted){setStatus(TXT.cancelled,{tone:"idle",another:true})}
+        else setStatus((err&&err.userMessage)||Core.errorText("network")+" "+TXT.retry+"؟",{tone:"warn",retry:true,another:true});
         refresh();
       }
+    }
+    // While the PDF is uploading: keep the phone's screen on, and ask before the page is closed.
+    const warnLeave=ev=>{ev.preventDefault();ev.returnValue=""};
+    async function keepAwake(on){
+      S.uploading=on;
+      if(on){
+        root.addEventListener("beforeunload",warnLeave);
+        try{if(root.navigator.wakeLock)S.wake=await root.navigator.wakeLock.request("screen")}catch(e){}
+      }else{
+        root.removeEventListener("beforeunload",warnLeave);
+        try{if(S.wake)await S.wake.release()}catch(e){}
+        S.wake=null;
+      }
+    }
+    async function publishNow(){
+      const id=S.editionId;if(!id)return;
+      const r=await A.rpc("reading_admin_progress",{p_edition_id:id});
+      if(r.error){setStatus(Core.errorText("network"),{tone:"warn",publish:true,another:true});return}
+      const p=r.data,preview=p.audience==="preview";
+      if(preview&&!root.confirm(OPS_TXT.publishConfirm))return;
+      q("publish").disabled=true;setStatus(TXT.publishingNow,{tone:"busy"});
+      let err="";
+      if(preview)err=await callAdminOps("publish",id);
+      else{const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});if(res.error)err=res.error.message}
+      A.afterChange();
+      if(err&&err.charAt(0)!=="!")setStatus(err,{tone:"warn",publish:true,view:true,another:true});
+      else setStatus("✓ "+TXT.live+(err?" "+err.slice(1):""),{tone:"ok",another:true});
     }
     async function cancel(){
       if(S.ctl)S.ctl.abort();
       stopPoll();
       S.queue=[];S.queueTotal=0;S.queueDone=0;
       if(S.editionId){await A.rpc("reading_admin_cancel_publish",{p_edition_id:S.editionId})}
-      active.id=null;S.busy=false;setStatus(TXT.cancelled,{tone:"idle"});refresh();A.afterChange();
+      active.id=null;S.busy=false;S.sent=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();
     }
     async function retry(){
       stopPoll();
@@ -255,9 +362,13 @@
         const good=files.filter(f=>!Core.validatePdfFile(f));
         const bad=files.map(f=>Core.validatePdfFile(f)).find(Boolean)||"";
         S.queue=good.slice(1);S.queueTotal=good.length;S.queueDone=good.length?1:0;
+        const keep=S.book,keepExisting=S.existing,keepConfirmed=S.confirmedAlready;
+        clearBook();
+        if(keep){S.book=keep;S.existing=keepExisting;S.confirmedAlready=keepConfirmed;q("title").value=keep.title;q("author").value=keep.author||"";renderPicked()}
         if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}
         else{S.file=good[0];setStatus(bad,{tone:"warn"})}
         showPages();
+        if(S.file){go(2);return}
       }
       refresh();
     });
@@ -269,11 +380,15 @@
       else if(act==="cancel")cancel();
       else if(act==="retry")retry();
       else if(act==="view"&&S.versionId)A.preview(S.versionId);
+      else if(act==="next")go(3);
+      else if(act==="back")go(S.step-1);
+      else if(act==="publish")publishNow();
+      else if(act==="another")startOver();
     });
-    form.addEventListener("submit",ev=>{ev.preventDefault();if(!q("go").disabled)run(false)});
-    refresh();
+    form.addEventListener("submit",ev=>{ev.preventDefault();if(S.step===3&&!q("go").disabled)run(false)});
+    go(1);
     if(opts&&opts.book)pick(opts.book);
-    return {state:S,destroy:function(){stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy()}};
+    return {state:S,destroy:function(){stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy();keepAwake(false)}};
   }
 
   // ------------------------------------------------------------------ the existing-books list (the only list)
@@ -332,17 +447,20 @@
     if(body&&body.rolledBack)return (OPS_TXT.codes[code]||OPS_TXT.failed);
     return OPS_TXT.codes[code]||OPS_TXT.failed;
   }
-  var AUDIENCE_LABELS={preview:"سىناق (پەقەت سىناق مۇلازىمېتىرىدا)",public:"ئوچۇق (خېرىدارلار كۆرەلەيدۇ)"};
+  var AUDIENCE_LABELS={preview:"خېرىدارلار كۆرەلمەيدۇ",public:"ئوچۇق (خېرىدارلار كۆرەلەيدۇ)"};
   function rowHtml(p){
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
+    const hiddenReady=audience==="preview"&&d.state==="published";
+    const newWaiting=audience==="public"&&p.published&&d.state==="ready";
+    const chip=hiddenReady?TXT.chipHidden:(newWaiting?TXT.chipNew:d.label);
     if(p.audience==="preview"&&p.status==="published"&&d.state==="published")acts.push('<button type="button" class="admin-primary" data-row="publish">'+OPS_TXT.publish+'</button>');
     if(p.audience==="preview")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
-    if(d.canHide)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
+    if(d.canHide&&!hiddenReady)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     if(d.canShow){
       if(!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
-      acts.push('<button type="button" class="admin-primary" data-row="show"'+(p.permissionConfirmed?"":" disabled")+'>'+TXT.show+'</button>');
+      acts.push('<button type="button" class="admin-primary" data-row="show"'+(p.permissionConfirmed?"":" disabled")+'>'+(newWaiting?OPS_TXT.publish:TXT.show)+'</button>');
     }
     const isLocked=p.locked===true;
     acts.push('<input type="text" maxlength="200" data-row="lock-note" class="rf-lock-note" placeholder="'+TXT.lockNote+'" value="'+esc(p.lockedNote||"")+'">');
@@ -350,7 +468,7 @@
     if(d.canRetry&&active.id!==p.editionId)acts.push('<button type="button" class="admin-secondary" data-row="retry" data-v="'+esc(v.id)+'">'+TXT.retry+'</button>');
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small></span>'+
-      '<span class="rf-chip" data-tone="'+d.tone+'">'+esc(d.label)+'</span>'+
+      '<span class="rf-chip" data-tone="'+(hiddenReady||newWaiting?"busy":d.tone)+'">'+esc(chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
       (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[audience])+'</span>':'')+

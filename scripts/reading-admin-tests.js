@@ -216,6 +216,16 @@ const noSleep = { sleep: async () => {} };
     await core.uploadPdf({ editionId: "E", file, deps: { rpc, http }, onSession: async (s) => { await s.call("reading_admin_set_prep_params", { p_version_id: s.versionId }); } });
     assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_set_prep_params", "init", "part", "complete"]);
   });
+  await test("title and author suggestions: file name first, junk and broken text ignored", async () => {
+    const pages = require("../admin-reading-pages.js");
+    assert.strictEqual(pages.titleFromFileName("Ana_Yurt (2).pdf"), "Ana Yurt");
+    assert.strictEqual(pages.titleFromFileName("ئانا-يۇرت.pdf"), "ئانا يۇرت");
+    for (const junk of ["scan0001.pdf", "Document1.pdf", "20240101.pdf", "IMG_2231.pdf"]) assert.strictEqual(pages.titleFromFileName(junk), "", junk);
+    for (const junk of ["Administrator", "Microsoft Word - x.doc", "Ã©tude", "a\ufffdb", "", null]) assert.strictEqual(pages.cleanText(junk), "", String(junk));
+    const doc = { numPages: 1, getMetadata: async () => ({ info: { Title: "Meta Title", Author: "Zordun Sabir" } }) };
+    assert.deepStrictEqual(await pages.suggest(doc, "scan.pdf"), { title: "Meta Title", author: "Zordun Sabir" });
+    assert.deepStrictEqual(await pages.suggest(doc, "Real Name.pdf"), { title: "Real Name", author: "Zordun Sabir" });
+  });
   await test("wiring: nav item, section panel, book-editor panel, scripts and hooks exist; reading is not in public pages", () => {
     const html = read("admin-new.html"), js = read("admin.js");
     assert.match(html, /data-admin-section="reading"/); assert.match(html, /id="readingCard"[^>]*data-admin-section-panel="reading"/);

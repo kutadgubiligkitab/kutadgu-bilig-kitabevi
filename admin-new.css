@@ -487,3 +487,24 @@ body.kn .rp-zoom{position:fixed;inset:0;z-index:1200;background:rgba(20,16,10,.9
 body.kn .rp-zoom .rp-btn{background:#F6F2E9}
 body.kn .rp-zoom div{flex:1;min-height:0;width:100%;overflow:auto;text-align:center}
 body.kn .rp-zoom img{max-width:100%;background:#fff}
+
+/* Free reading: the four steps. */
+body.kn .rf-wizard{color:#1E1B18}
+body.kn .rf-wizard section{display:flex;flex-direction:column;gap:12px}
+body.kn .rf-wizard section[hidden],body.kn .rf-wizard [hidden]{display:none}
+body.kn .rf-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 14px;padding:0 0 8px;list-style:none;border-bottom:3px double #B08D3C}
+body.kn .rf-steps li{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#6f675b;text-align:center}
+body.kn .rf-steps b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid #cdbf9b;background:#F6F2E9;font-size:13px}
+body.kn .rf-steps li.is-done b{border-color:#1F3A5F;color:#1F3A5F}
+body.kn .rf-steps li[aria-current]{color:#1F3A5F;font-weight:700}
+body.kn .rf-steps li[aria-current] b{background:#1F3A5F;border-color:#1F3A5F;color:#F6F2E9}
+body.kn .rf-help{margin:0;font-size:13px;line-height:1.8}
+body.kn .rf-drop{display:flex;align-items:center;justify-content:center;width:100%;min-height:96px;border:1.5px dashed #B08D3C;border-radius:8px;background:#F6F2E9;color:#1F3A5F;font-weight:700;cursor:pointer}
+body.kn .rf-wizard .rf-grid label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+body.kn .rf-wizard input:not([type=checkbox]):not([type=file]){font-size:16px}
+body.kn .rf-coverpreview{margin:0 auto;width:130px;text-align:center;font-size:12px}
+body.kn .rf-coverpreview img{display:block;width:100%;border-radius:2px;box-shadow:0 4px 12px rgba(40,30,10,.22);background:#fff}
+body.kn .rf-wizard .rf-actions{display:flex;flex-wrap:wrap;gap:8px}
+body.kn .rf-wizard[data-step="4"] .rf-status{display:flex;flex-direction:column;gap:12px;padding:14px;background:#F6F2E9;border:1px solid #d9cdae;border-radius:8px;line-height:1.9}
+body.kn .rf-wizard[data-step="4"] .rf-status[hidden]{display:none}
+body.kn .rf-wizard .rf-status progress{width:100%;accent-color:#1F3A5F}
