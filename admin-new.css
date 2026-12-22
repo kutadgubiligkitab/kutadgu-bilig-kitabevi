@@ -305,7 +305,6 @@ body.kn .kn-fold>.admin-card>h2:first-child{display:none}
 body.kn #knSiteHost .admin-card,body.kn #knSettingsHost .admin-card,body.kn #knShareCard{background:var(--kn-card);color:var(--kn-text);padding:14px;max-width:none}
 body.kn #knShareCard{border:1px solid var(--kn-line);border-radius:14px;margin:0 0 12px}
 body.kn #knShareCard h2{font-size:17px;margin:0 0 8px}
-body.kn .kn-notice-only #readingFlow,body.kn .kn-notice-only h2,body.kn .kn-notice-only .rf-queue,body.kn .kn-notice-only #readingQueue>h3,body.kn .kn-notice-only #readingQueue>p{display:none}
 body.kn #knSiteHost .admin-form,body.kn #knSettingsHost .admin-form{display:grid;grid-template-columns:1fr;gap:10px}
 body.kn #knSiteHost input:not([type=checkbox]):not([type=radio]):not([type=file]),body.kn #knSiteHost select,body.kn #knSiteHost textarea,body.kn #knSettingsHost input:not([type=checkbox]),body.kn #knSettingsHost select,body.kn #knSettingsHost textarea{width:100%;min-height:48px;border:1px solid var(--kn-line);border-radius:12px;padding:8px 12px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
 body.kn #knSiteHost textarea,body.kn #knSettingsHost textarea{min-height:96px}

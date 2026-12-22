@@ -49,12 +49,12 @@ const NO_PICTURES = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}]/u;
 test.describe("new admin: site content", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("announcement, pictures, shop hours and the reading notice are folded cards", async ({ page }) => {
+  test("announcement, pictures and shop hours are folded cards", async ({ page }) => {
     await install(page);
     await page.goto("/admin-new.html#storefront", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     const titles = await page.locator("#knSiteHost > details > summary").allInnerTexts();
-    expect(titles).toEqual(expect.arrayContaining(["ئېلان بالدىقى", "باش بەت رەسىملىرى", "دۇكان ۋاقتى", "ھەقسىز ئوقۇش ئۇقتۇرۇشى"]));
+    expect(titles).toEqual(expect.arrayContaining(["ئېلان بالدىقى", "باش بەت رەسىملىرى", "دۇكان ۋاقتى"]));
     await expect(page.locator("#announcementCard")).toBeVisible();
     await expect(page.locator("#announceMessage")).toBeVisible();
     await expect(page.locator("#heroAdminCard")).toBeHidden();

@@ -222,7 +222,7 @@ function keepCoverButtonLabel(){
 /* ---------- Sections and tabs ---------- */
 
 const SECTIONS={
-  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions"]},
+  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions","reading"]},
   orders:{title:"زاكازلار",tabs:["orders"]},
   members:{title:"ئەزالار",tabs:["customers","reviews","feedback"]},
   site:{title:"تور بەت مەزمۇنى",tabs:["storefront"]},
@@ -230,7 +230,7 @@ const SECTIONS={
   settings:{title:"تەڭشەكلەر",tabs:["system"]}
 };
 // Old admin sections that no longer have their own place open the books list.
-const RETIRED={overview:"books","import-covers":"books",reading:"books"};
+const RETIRED={overview:"books","import-covers":"books"};
 
 function sectionOf(oldId){
   for(const [key,s] of Object.entries(SECTIONS)){
@@ -264,11 +264,13 @@ function paintSection(oldId){
       const on=tab.getAttribute("data-kn-tab")===oldId;
       tab.classList.toggle("is-on",on);
       tab.setAttribute("aria-selected",on?"true":"false");
+      // keep the open tab fully visible in the sideways tab strip on a phone
+      if(on&&tab.parentNode.scrollWidth>tab.parentNode.clientWidth)tab.scrollIntoView({block:"nearest",inline:"nearest"});
     });
     screen.querySelectorAll("[data-kn-pane]").forEach(p=>{p.hidden=p.getAttribute("data-kn-pane")!==oldId});
   }
   if(key==="stats")ensureStats();
-  if(key==="site")loadReadingNotice();
+  if(oldId==="reading"){setupReading();loadReading()}
   const title=$("#knTitle");
   if(title)title.textContent=section.title;
   document.body.setAttribute("data-kn-section",key);
@@ -968,15 +970,10 @@ let siteReady=false;
 function setupSite(){
   const host=$("#knSiteHost");
   if(!host)return;
-  const parts=[["ئېلان بالدىقى","#announcementCard",true],["باش بەت رەسىملىرى","#heroAdminCard",false],["بىز ھەققىدە","#aboutAdminCard",false],["دۇكان ۋاقتى","#shopHoursCard",false],["ھەقسىز ئوقۇش ئۇقتۇرۇشى","#readingCard",false]];
+  const parts=[["ئېلان بالدىقى","#announcementCard",true],["باش بەت رەسىملىرى","#heroAdminCard",false],["بىز ھەققىدە","#aboutAdminCard",false],["دۇكان ۋاقتى","#shopHoursCard",false]];
   parts.forEach(([title,sel,open])=>{
     const node=$(sel);
     if(!node||node.closest("details.kn-fold"))return;
-    if(sel==="#readingCard"){
-      node.removeAttribute("data-admin-section-panel");
-      node.hidden=false;
-      node.classList.add("kn-notice-only");
-    }
     const d=fold(title,node,open);
     if(d)host.appendChild(d);
   });
@@ -995,7 +992,15 @@ function setupSite(){
     if(d){if(heroFold&&heroFold.nextSibling)host.insertBefore(d,heroFold.nextSibling);else host.appendChild(d)}
   }
 }
-function loadReadingNotice(){
+// The free-reading card (upload form, book list and the reading notice) lives under the books screen.
+function setupReading(){
+  const host=$("#knReadingHost"),card=$("#readingCard");
+  if(!host||!card||card.parentNode===host)return;
+  card.removeAttribute("data-admin-section-panel");
+  card.hidden=false;
+  host.appendChild(card);
+}
+function loadReading(){
   const r=window.KutadguAdminReading;
   if(r&&typeof r.load==="function"){try{r.load()}catch(e){}}
 }
@@ -1093,6 +1098,7 @@ function init(){
   bindNavigation();
   bindBooks();
   setupSite();
+  setupReading();
   setupStats();
   setupSettings();
   bindBookTools();

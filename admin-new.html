@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=3"></script>
   <link rel="stylesheet" href="admin.css?v=83">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=19">
+  <link rel="stylesheet" href="admin-new.css?v=20">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -79,6 +79,7 @@
             <button type="button" class="kn-tab" data-kn-tab="categories" role="tab">تۈرلەر</button>
             <button type="button" class="kn-tab" data-kn-tab="volume-groups" role="tab">يۈرۈشلۈك</button>
             <button type="button" class="kn-tab" data-kn-tab="submissions" role="tab">تەستىق<b class="kn-badge" data-kn-badge="submissions" hidden></b></button>
+            <button type="button" class="kn-tab" data-kn-tab="reading" role="tab">ھەقسىز ئوقۇش</button>
           </div>
           <div class="kn-pane" data-kn-pane="books">
             <button type="button" class="kn-btn kn-btn-primary kn-btn-block kn-add" id="knNewBook">يېڭى كىتاب قوشۇش</button>
@@ -103,6 +104,7 @@
           <div class="kn-pane" data-kn-pane="categories" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
           <div class="kn-pane" data-kn-pane="volume-groups" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
           <div class="kn-pane" data-kn-pane="submissions" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
+          <div class="kn-pane" data-kn-pane="reading" hidden><div id="knReadingHost"></div></div>
         </section>
         <section class="kn-screen" data-kn-screen="orders" hidden>
           <div class="kn-pane" data-kn-pane="orders">
@@ -1403,7 +1405,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=2"></script>
-<script defer src="admin-new.js?v=6"></script>
+<script defer src="admin-new.js?v=8"></script>
 <script defer src="supabase-config.js?v=22"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=1"></script>
