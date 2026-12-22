@@ -330,10 +330,12 @@ class Cover(Base):
         self.assertTrue(res["pages"][0]["blank"])
         self.assertTrue(res["report"]["verified"], res["report"]["problems"])
 
-    def test_all_blank_document_has_no_generated_cover(self):
-        res, _ = self.prep("c3", ["blank", "blank"])
-        self.assertIsNone(res["cover"])
-        self.assertEqual(res["report"]["coverBytes"], 0)
+    def test_all_blank_document_still_gets_a_cover(self):
+        # without one the book could not be published, after its PDF was already deleted
+        res, out = self.prep("c3", ["blank", "blank"])
+        self.assertIsNotNone(res["cover"])
+        self.assertEqual(res["report"]["coverBytes"], res["cover"]["bytes"])
+        self.assertTrue(os.path.exists(os.path.join(out, res["cover"]["key"])))
         self.assertTrue(res["report"]["verified"], res["report"]["problems"])
 
     def test_a_damaged_cover_is_detected(self):

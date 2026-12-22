@@ -117,6 +117,7 @@
   /**
    * Shows the grid in `host`. opts: file, onChange(). Resolves to the chooser:
    *   pageCount, excluded(), coverPage() (the owner's pick or null), shownCover() (page that will be the cover),
+   *   resolveCover() -> Promise<page|null> (the same, after looking at as many pages as it takes to know it),
    *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
    */
   async function open(host,opts){
@@ -217,9 +218,11 @@
     const q=name=>host.querySelector('[data-rp="'+name+'"]');
     const note=text=>{q("note").textContent=text||""};
 
+    // the first kept page that is not blank; a book whose kept pages are all blank uses its first kept page
     function firstKept(){
-      for(let n=1;n<=total;n++)if(!gone.has(n)&&blank.get(n)!==true)return n;
-      return null;
+      let any=null;
+      for(let n=1;n<=total;n++)if(!gone.has(n)){if(blank.get(n)!==true)return n;if(!any)any=n}
+      return any;
     }
     function shownCover(){return coverPick||firstKept()}
     function paint(){
@@ -247,6 +250,12 @@
           if(!(await look(n))){if(!dead){paint();onChange()}break}
         }
       }catch(e){}finally{seeking=false}
+    }
+    // The page that will be sent as the cover, so the customer sees exactly the page shown here.
+    async function resolveCover(){
+      if(coverPick)return coverPick;
+      for(let n=1;n<=total&&!dead;n++)if(!gone.has(n)&&!(await look(n)))return n;
+      return firstKept();
     }
     function changed(){
       if(coverPick&&gone.has(coverPick)){coverPick=null;note(TXT.coverGone)}
@@ -325,6 +334,7 @@
       excluded:()=>Array.from(gone).sort((a,b)=>a-b),
       coverPage:()=>coverPick,
       shownCover,
+      resolveCover,
       busy:()=>scanning,
       release,
       destroy(){

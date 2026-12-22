@@ -53,7 +53,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await f(page, "go").click();
     await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
-    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], null]);
+    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], 2]);
     expect(bound.p_file_id).toMatch(/^s1-\d+-[0-9a-f]{64}$/);
     expect(await called(page, "reading_admin_cancel_publish")).toEqual([]);
     expect(http.some((p) => p.includes("/admin/publish/"))).toBe(false);
@@ -72,7 +72,7 @@ test.describe("new admin: adding a reading book step by step", () => {
   });
 
   test("a new PDF of a public book never goes live by itself", async ({ page }) => {
-    await start(page, {
+    const http = await start(page, {
       reading_admin_submit: { editionId: EDITION, audience: "public", permissionConfirmed: true, version: null },
       reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
       reading_admin_bind_upload: {},
@@ -89,13 +89,14 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(page.locator("#knDialog")).toBeVisible();
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
     await expect(f(page, "text")).toContainText("كىتاب ئېلان قىلىندى");
-    // exactly the previewed version, in one call
+    // its files were checked first, then exactly the previewed version was published, in one call
+    expect(http).toContain("/api/reading/admin/check/" + EDITION);
     expect(await called(page, "reading_admin_publish")).toEqual([{ p_edition_id: EDITION, p_version_id: VERSION }]);
     expect(await called(page, "reading_admin_show")).toEqual([]);
   });
 
   const fileIdOf = (buffer) => core.fileIdentity({ size: buffer.length, slice: (a, b) => ({ arrayBuffer: async () => Uint8Array.from(buffer.subarray(a, b)).buffer }) });
-  const unfinished = (over) => Object.assign({ uploadId: "u0", versionId: "v0", status: "open", partSize: 8388608, excludePages: [1], coverPage: null, parts: [{ partNumber: 1, bytes: 1 }] }, over);
+  const unfinished = (over) => Object.assign({ uploadId: "u0", versionId: "v0", status: "open", partSize: 8388608, excludePages: [1], coverPage: 2, parts: [{ partNumber: 1, bytes: 1 }] }, over);
   const answersFor = (open) => ({
     reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
     reading_admin_open_upload: open,
@@ -119,7 +120,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect(http).toContain("/api/reading/upload/u0/abort");
     expect(http).toContain("/api/reading/upload/u1/complete");
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
-    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], null]);
+    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], 2]);
     expect(bound.p_file_id).toBe(await fileIdOf(pdf));
   });
 
@@ -135,6 +136,82 @@ test.describe("new admin: adding a reading book step by step", () => {
     await f(page, "cancel").click();
     await expect(f(page, "text")).toContainText("ۋاز كېچىلدى");
     expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
+  });
+
+  test("after a reload the same file can continue with the page choice stored with the upload", async ({ page }) => {
+    const pdf = makePdf(4);
+    const http = await start(page, answersFor(unfinished({ declaredBytes: pdf.length, fileId: await fileIdOf(pdf), excludePages: [3], parts: [] , coverPage: 4 })));
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "text")).toContainText("ئالدىنقى تاللاشنى ئىشلىتىدۇ (1 بەت");
+    await f(page, "resume").click();
+    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual(["v0", [3], 4]);
+    expect(http).toContain("/api/reading/upload/u0/complete");
+    expect(await called(page, "reading_admin_begin_version")).toEqual([]);
+  });
+
+  test("a missing page image stops a replacement from being published", async ({ page }) => {
+    await start(page, {
+      reading_admin_submit: { editionId: EDITION, audience: "public", permissionConfirmed: true, version: null },
+      reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+      reading_admin_bind_upload: {},
+      reading_admin_progress: progress("public", { intent: false, version: { id: VERSION, status: "prepared", verified: true, isPublished: false, filename: "My_New_Book.pdf" } })
+    });
+    await page.route("**/api/reading/admin/check/*", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "source_incomplete" }) }));
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await f(page, "publish").click();
+    await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
+    await expect(f(page, "text")).toContainText("بەت رەسىملىرى تولۇق ئەمەس");
+    expect(await called(page, "reading_admin_publish")).toEqual([]);
+  });
+
+  test("the shop picture wins over the PDF page unless the owner ticks the box", async ({ page }) => {
+    await installAdmin(page, {
+      catalog: [{ id: 7, title: "My New Book", author: "ئاپتور", image_url: "/favicon.ico" }],
+      answers: {
+        reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
+        reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+        reading_admin_bind_upload: {},
+        reading_admin_progress: progress("preview")
+      }
+    });
+    await page.route("**/api/reading/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
+    await toDetails(page);
+    await expect(f(page, "owncoverbox")).toBeHidden();
+    await page.locator('#readingFlow [data-rf="pick"]').first().click();
+    await expect(f(page, "covercap")).toContainText("دۇكاندىكى كىتاب رەسىمى");
+    await f(page, "owncover").check();
+    await expect(f(page, "covercap")).toContainText("PDF نىڭ تاللانغان بېتى");
+    await expect(f(page, "coverimg")).toHaveAttribute("src", /^blob:/);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_cover_page, bound.p_own_cover]).toEqual([2, true]);
+  });
+
+  test("a permanent failure offers new page choices or a new PDF, never the same retry", async ({ page }) => {
+    await start(page, {
+      reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
+      reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+      reading_admin_bind_upload: {},
+      reading_admin_progress: progress("preview", { status: "draft", published: false, version: { id: VERSION, status: "failed", retryable: false, sourceKept: true, error: "Every page was left out of the book", filename: "My_New_Book.pdf" } })
+    });
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "text")).toContainText("ھەممە بەت ئۆچۈرۈلگەن");
+    await expect(f(page, "retry")).toBeHidden();
+    await expect(f(page, "newpdf")).toBeVisible();
+    await f(page, "editpages").click();
+    await expect(f(page, "step2")).toBeVisible();
+    await expect(page.locator("#readingFlow .rp-tile.is-off")).toHaveCount(1);
   });
 
   test("cancel stops a running upload and discards it", async ({ page }) => {
@@ -178,6 +255,8 @@ test.describe("new admin: adding a reading book step by step", () => {
     const OLD = "aaaaaaaa-5555-4555-8555-555555555555";
     const books = [{ editionId: EDITION, title: "سىناق", author: "", cover: null, status: "hidden", audience: "public", published: false, intent: false, permissionConfirmed: true, publishedVersionId: OLD, version: { id: VERSION, status: "prepared", verified: true, isPublished: false, pageCount: 3 } }];
     await installAdmin(page, { books, answers: { reading_admin_publish: {}, reading_admin_show: {} } });
+    // the Worker's file check before a replacement is published
+    await page.route("**/api/reading/admin/check/*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
     const row = page.locator("#readingQueue .rf-item");
     await expect(row).toContainText("يېڭى نۇسخا تېخى ئېلان قىلىنمىدى");

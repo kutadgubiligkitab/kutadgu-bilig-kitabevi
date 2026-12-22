@@ -1,6 +1,7 @@
 -- Stage 155: page-count progress while a reading book is being prepared.
 -- Two nullable columns on reading_jobs and two NEW functions; no existing function changes.
--- Apply in ONE transaction (this file is BEGIN ... COMMIT). Rollback: STAGE155_READING_PAGE_PROGRESS_ROLLBACK.sql.
+-- Apply in ONE transaction (this file is BEGIN ... COMMIT). Rollback: STAGE155_READING_PAGE_PROGRESS_ROLLBACK.sql (it drops the
+-- two live page counters, which only matter while a book is being prepared). Safe to run again.
 --
 -- reading_runner_progress is called by the preparation runner (same token check as its other calls) and also renews the
 -- job lease. reading_admin_job_progress shows the newest job of an edition's newest version to an admin.
@@ -8,9 +9,9 @@
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 
-ALTER TABLE public.reading_jobs ADD COLUMN pages_done integer, ADD COLUMN pages_total integer;
+ALTER TABLE public.reading_jobs ADD COLUMN IF NOT EXISTS pages_done integer, ADD COLUMN IF NOT EXISTS pages_total integer;
 
-CREATE FUNCTION public.reading_runner_progress(p_token text, p_job_id uuid, p_done integer, p_total integer)
+CREATE OR REPLACE FUNCTION public.reading_runner_progress(p_token text, p_job_id uuid, p_done integer, p_total integer)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
 BEGIN
@@ -23,7 +24,7 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION public.reading_admin_job_progress(p_edition_id uuid)
+CREATE OR REPLACE FUNCTION public.reading_admin_job_progress(p_edition_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
 BEGIN

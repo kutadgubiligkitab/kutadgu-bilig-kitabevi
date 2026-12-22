@@ -20,6 +20,8 @@ env:
   SUPABASE_URL: https://fxlojnqwyojqjskfggmh.supabase.co
   SUPABASE_PUBLISHABLE_KEY: sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE
   R2_ACCOUNT_ID: 2659a7f49b682681c1c87ba7204a0905
+  # this runner prepares only PDFs that were uploaded to production storage
+  READING_STORAGE: production
 jobs:
   prepare:
     # Preview preparation is reading-prepare-preview.yml; this workflow prepares production (main) and runs only when configured.
@@ -44,7 +46,7 @@ jobs:
         env:
           READING_RUNNER_TOKEN: ${{ secrets.READING_RUNNER_TOKEN }}
         run: |
-          n="$(printf '{"p_token":"%s"}' "$READING_RUNNER_TOKEN" | curl -sS --fail --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/reading_runner_pending" \
+          n="$(printf '{"p_token":"%s","p_storage":"%s"}' "$READING_RUNNER_TOKEN" "$READING_STORAGE" | curl -sS --fail --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/reading_runner_pending" \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" --data @-)"
           case "$n" in ''|*[!0-9]*) echo "Unexpected answer from the pending check"; exit 1;; esac
           if [ "$n" -gt 0 ]; then echo "work=true" >> "$GITHUB_OUTPUT"; echo "$n job(s) waiting."; else echo "work=false" >> "$GITHUB_OUTPUT"; echo "No job waiting."; fi

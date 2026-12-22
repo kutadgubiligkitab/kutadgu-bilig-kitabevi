@@ -1,5 +1,6 @@
 """Job-loop tests with in-memory RPC and storage. Run: python3 -m unittest -v test_runner"""
-import os, shutil, tempfile, unittest
+import io, os, shutil, tempfile, unittest
+from unittest import mock
 import prepare as P, runner
 from test_prepare import make_pdf
 
@@ -68,7 +69,7 @@ class Runner(unittest.TestCase):
     def test_success_uploads_everything_then_completes(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(self.job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "done")
-        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_complete"])
+        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_complete", "reading_runner_source_deleted"])
         self.assertEqual(rpc.calls[1][1], {"p_job_id": "J", "p_done": 4, "p_total": 4})
         res = rpc.calls[2][1]["p_result"]
         self.assertTrue(res["report"]["verified"]); self.assertEqual(res["sourcePages"], 4)
@@ -83,6 +84,43 @@ class Runner(unittest.TestCase):
         self.assertIn(res["cover"]["key"], st.o, "the cover is uploaded")
         self.assertEqual(len(st.o[res["cover"]["key"]]), res["cover"]["bytes"])
         self.assertTrue(res["cover"]["key"].startswith("reading-pages/VER/"))
+
+    def test_a_runner_claims_only_jobs_of_its_own_storage(self):
+        rpc = FakeRpc(None)
+        runner.drain(rpc, FakeStorage({}), log=lambda *_: None, serves="production")
+        self.assertEqual(rpc.calls[0][1]["p_storage"], "production")
+        rpc = FakeRpc(None)
+        runner.run_once(rpc, FakeStorage({}), log=lambda *_: None)
+        self.assertNotIn("p_storage", rpc.calls[0][1])
+
+    def test_a_pdf_that_could_not_be_deleted_is_not_recorded_as_deleted(self):
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(self.job)
+
+        def refuse(key):
+            raise RuntimeError("storage is down")
+        source = FakeStorage({self.job["sourceKey"]: self.data})
+        source.delete = refuse
+        self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None, source=source), "done")
+        self.assertNotIn("reading_runner_source_deleted", rpc.names())
+
+    def test_the_page_counter_has_a_short_timeout(self):
+        seen = []
+
+        class Reply(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(req, timeout=None):
+            seen.append(timeout)
+            return Reply(b"null")
+        with mock.patch.object(runner.urllib.request, "urlopen", opener):
+            rpc = runner.Rpc("http://x", "k", "t")
+            rpc.call("reading_runner_progress", {})
+            rpc.call("reading_runner_complete", {})
+        self.assertEqual(seen, [8, 60])
 
     def test_upload_failure_reports_and_leaves_no_partial_pages(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}, fail_after=2); rpc = FakeRpc(self.job)

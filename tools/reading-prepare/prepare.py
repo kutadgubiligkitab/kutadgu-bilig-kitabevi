@@ -354,9 +354,10 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 done += 1
                 if progress and (done % 25 == 0 or done == total):
                     progress(done, total)
-        # The cover (the chosen page, else the first non-blank kept page) is made from the clean fit render (no watermark).
-        source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), None)
-        cover_png = cover_source_bytes(pdf, source["src"], info, params, tmp) if source is not None else None
+        # The cover (the chosen page, else the first non-blank kept page, else the first kept page) is made from the clean fit render
+        # (no watermark). Every prepared book has one: a book without a cover cannot be published, and its PDF is already deleted by then.
+        source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), entries[0])
+        cover_png = cover_source_bytes(pdf, source["src"], info, params, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ids, matched = assign_ids(entries, previous or [], used_ids or [], params["matchDistance"])
@@ -376,16 +377,13 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 page[variant] = {"key": key, "w": e[variant]["w"], "h": e[variant]["h"], "bytes": e[variant]["bytes"], "mode": e[variant]["mode"],
                                  "psnr": e[variant]["psnr"], "inkLoss": e[variant]["inkLoss"]}
         pages.append(page)
-    # The cover is made from the chosen page or the first page that is not blank. No readable page means no generated cover.
-    cover = None
-    if source is not None:
-        data, cw, ch = make_cover(cover_png)
-        cover_key = prefix + "cover.webp"
-        local = os.path.join(out_dir, cover_key)
-        os.makedirs(os.path.dirname(local), exist_ok=True)
-        with open(local, "wb") as f:
-            f.write(data)
-        cover = {"key": cover_key, "w": cw, "h": ch, "bytes": len(data)}
+    data, cw, ch = make_cover(cover_png)
+    cover_key = prefix + "cover.webp"
+    local = os.path.join(out_dir, cover_key)
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    with open(local, "wb") as f:
+        f.write(data)
+    cover = {"key": cover_key, "w": cw, "h": ch, "bytes": len(data)}
     problems = verify(out_dir, pages, cover)
     modes = {}
     for p in pages:

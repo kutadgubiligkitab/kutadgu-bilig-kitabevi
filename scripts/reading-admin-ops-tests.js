@@ -1282,6 +1282,42 @@ test("11 publish limit, two buckets: exactly the limit is accepted by the plan, 
   assert.strictEqual(over.target.puts, 0, "nothing was copied");
 });
 
+// 7. Replacement of a public book: every file of the new version is checked before the database switches to it.
+function filesDeps(stored, editionId) {
+  const target = bucket(stored);
+  return { target: target, rpc: async (name) => {
+    assert.strictEqual(name, "reading_admin_version_files");
+    return { ok: true, status: 200, body: { editionId: editionId || EDITION, versionId: VERSION, keys: PAGE_KEYS.concat([COVER]) } };
+  } };
+}
+
+test("7 replacement check: all files present passes, a missing cover or page is refused, nothing is written", async () => {
+  const good = filesDeps(files());
+  const r = await ops.checkVersionFiles(EDITION, good, VERSION);
+  assert.deepStrictEqual([r.ok, r.files], [true, 4]);
+  for (const gone of [COVER, PAGE_KEYS[0]]) {
+    const stored = files();
+    delete stored[gone];
+    const deps = filesDeps(stored);
+    assert.strictEqual((await ops.checkVersionFiles(EDITION, deps, VERSION)).code, "source_incomplete", gone);
+    assert.strictEqual(deps.target.writes, 0);
+  }
+  assert.strictEqual((await ops.checkVersionFiles(EDITION, filesDeps(files(), PROTECTED_ID), VERSION)).code, "state_changed", "another edition's version");
+  assert.strictEqual((await ops.checkVersionFiles(EDITION, filesDeps(files()), undefined)).code, "version_required");
+});
+
+test("7 replacement check route: an admin needs no confirmation for this read; the preview Worker refuses it", async () => {
+  const env = { KUTADGU_HOST_MODE: "production", READING: bucket(files()), READING_SOURCE: bucket(), SUPABASE_SECRET_KEY: "test-service-value", READING_SAME_BUCKET: "true" };
+  const fetchImpl = async (url) => ({ ok: true, status: 200, json: async () => (String(url).endsWith("reading_admin_version_files") ? { editionId: EDITION, versionId: VERSION, keys: PAGE_KEYS.concat([COVER]) } : []) });
+  const ask = () => new Request("https://www.example.test/api/reading/admin/check/" + EDITION, {
+    method: "POST", headers: { Authorization: "Bearer user-token", "Content-Type": "application/json" }, body: JSON.stringify({ versionId: VERSION })
+  });
+  let r = await api.handleReading(ask(), env, { fetchImpl: fetchImpl });
+  assert.strictEqual(r.status, 200);
+  r = await api.handleReading(ask(), Object.assign({}, env, { KUTADGU_HOST_MODE: "preview" }), { fetchImpl: fetchImpl });
+  assert.strictEqual(r.status, 503, "a version uploaded to preview storage must not be published from the preview site");
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {
