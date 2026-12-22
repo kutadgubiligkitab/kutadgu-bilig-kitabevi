@@ -20,7 +20,10 @@
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROTECTED_EDITION_KEYS = ["dg-e52331f985"];
+// Two buckets: every file is read and written in one request, so the number is limited. One bucket: publish only lists the
+// files (1000 per call), so the longest book preparation accepts (5000 pages, two images each, plus the cover) can be published.
 const MAX_FILES = 1500;
+const MAX_FILES_ONE_BUCKET = 10001;
 const DELETE_BATCH = 500;
 
 const CODE_STATUS = {
@@ -133,13 +136,14 @@ async function buildPlan(deps, edition, job) {
   const versionLabel = typeof m.body.version === "string" ? m.body.version : "";
   if (!versionLabel) return { error: fail("source_incomplete", "manifest") };
   const pageKeys = Array.isArray(m.body.pageKeys) ? m.body.pageKeys : [];
-  const keys = [];
+  const unique = new Set();
   for (const k of pageKeys.concat([m.body.coverKey])) {
     if (typeof k !== "string" || k.indexOf(prefix) !== 0) return { error: fail("source_incomplete", "manifest") };
-    if (keys.indexOf(k) === -1) keys.push(k);
+    unique.add(k);
   }
-  if (keys.length > MAX_FILES) return { error: fail("too_many_files", "manifest", { files: keys.length }) };
+  const keys = Array.from(unique);
   const distinct = isDistinct(deps);
+  if (keys.length > (distinct ? MAX_FILES : MAX_FILES_ONE_BUCKET)) return { error: fail("too_many_files", "manifest", { files: keys.length }) };
   const sourceSizes = sizeMap(await listAll(deps.source, prefix));
   const inventoryReady = !!job && Array.isArray(job.inventory) && ["verified", "public", "cleanup_pending"].indexOf(job.state) !== -1;
   let inventory = null;
@@ -551,5 +555,6 @@ module.exports = {
   bucketsDistinct: bucketsDistinct,
   isDistinct: isDistinct,
   PROTECTED_EDITION_KEYS: PROTECTED_EDITION_KEYS,
-  MAX_FILES: MAX_FILES
+  MAX_FILES: MAX_FILES,
+  MAX_FILES_ONE_BUCKET: MAX_FILES_ONE_BUCKET
 };

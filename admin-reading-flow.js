@@ -130,7 +130,7 @@
     }
     function refresh(){
       const hasText=S.book||q("title").value.trim();
-      const pagesLeft=!S.pages||S.pages.excluded().length<S.pages.pageCount;
+      const pagesLeft=!S.pages||(S.pages.excluded().length<S.pages.pageCount&&!S.pages.tooLong());
       // nothing moves on while the pages are being searched for blanks
       const scanning=!!(S.pages&&S.pages.busy());
       const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft&&!scanning;
@@ -319,7 +319,7 @@
         setStatus(TXT.uploading,{pct:0,cancel:true});
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
           p_cover_url:S.book?null:(q("cover").value.trim()||null),p_confirm:!!q("confirm").checked||S.confirmedAlready,p_publish_ready:false,p_edition_id:null});
-        if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:sub.error.code==="55006"?Core.errorText("invalid_state"):sub.error.message});
+        if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:Core.dbErrorText(sub.error)});
         if(mine!==S.runSeq)return;
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
         const v=p.version;
@@ -330,12 +330,12 @@
         if(same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier */}
         else if(same&&!S.hold&&v.status==="prepared"&&v.verified&&!v.isPublished){
           const fin=await A.rpc("reading_admin_submit",{p_client_key:null,p_book_id:null,p_title:null,p_author:null,p_cover_url:null,p_confirm:!!q("confirm").checked||S.confirmedAlready||p.permissionConfirmed,p_publish_ready:true,p_edition_id:p.editionId});
-          if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:fin.error.message});
+          if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:Core.dbErrorText(fin.error)});
         }
         else if(same&&v.status==="prepared"&&v.verified){/* prepared earlier: it waits for «publish», or is already live */}
         else if(same&&v.status==="failed"&&!/does not match the chosen file/i.test(v.error||"")){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:v.id});
-          if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:rr.error.message});
+          if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:Core.dbErrorText(rr.error)});
           await kick();
         }
         else{
@@ -404,7 +404,7 @@
       else if(S.retryMode==="prepare"&&S.versionId&&S.editionId){
         S.busy=true;refresh();setStatus(TXT.preparing,{tone:"busy",cancel:true});
         const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:S.versionId});
-        if(rr.error){S.busy=false;setStatus(rr.error.message,{tone:"warn",retry:true});refresh();return}
+        if(rr.error){S.busy=false;setStatus(Core.dbErrorText(rr.error),{tone:"warn",retry:true});refresh();return}
         await kick();await poll();
       }else if(S.file)run();
     }
@@ -463,36 +463,45 @@
     publishConfirm:"بۇ ئەسەرنى ئېلان قىلامسىز؟ خېرىدارلار سىز كۆرگەن نۇسخىنى كۆرەلەيدۇ.",
     publishNewConfirm:"يېڭى نۇسخىنى ئېلان قىلامسىز؟ خېرىدارلار كونا نۇسخىنىڭ ئورنىغا مۇشۇ نۇسخىنى كۆرىدۇ.",
     deleteConfirm:"\"TITLE\" ناملىق سىناق ئەسەرنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
-    failed:"مەشغۇلات مەغلۇب بولدى. قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ.",
+    failed:"مەشغۇلات مەغلۇپ بولدى. بەتنى يېڭىلاپ، قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. تورنى تەكشۈرۈپ، قايتا سىناڭ.",
     codes:{
-      forbidden:"ھوقۇق يوق ياكى كىرىش تەكشۈرۈشى تاماملانمىدى.",
-      reading_disabled:"ھەقسىز ئوقۇش ۋاقتىنچە تاقالغان.",
-      reading_admin_unconfigured:"ئېلان قىلىش مۇلازىمېتىرى تەڭشەلمىگەن.",
-      public_edition_protected:"ئوچۇق ئەسەرنى ئۆچۈرگىلى بولمايدۇ.",
-      copy_failed:"سەھىپىلەرنى كۆچۈرگەندە خاتالىق يۈز بەردى. ئەسەر ئوچۇق قىلىنمىدى، ئالدىنقى نۇسخا ساقلاندى.",
-      copy_verify_failed:"كۆچۈرۈلگەن سەھىپىلەر تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئوچۇق قىلىنمىدى، ئالدىنقى نۇسخا ساقلاندى.",
-      mark_public_failed:"ئەسەرنى ئوچۇق قىلالمىدى. ئالدىنقى نۇسخا ساقلاندى.",
-      public_verify_failed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئالدىنقى ھالەتكە قايتۇرۇلدى.",
-      revert_unconfirmed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى، ئەمما ئالدىنقى ھالەتكە قايتۇرۇش جەزملەنمىدى. قولدا تەكشۈرۈڭ.",
-      publish_busy:"بۇ ئەسەر ھازىر ئېلان قىلىنىۋاتىدۇ ياكى ئۆچۈرۈلۈۋاتىدۇ. بىر ئازدىن كېيىن قايتا سىناڭ.",
-      inventory_mismatch:"ئېلان قىلىش خاتىرىسى سەھىپىلەر بىلەن ماس كەلمىدى. ئەسەر ئوچۇق قىلىنمىدى.",
-      checksum_mismatch:"سەھىپىنىڭ مەزمۇنى ئۆزگەرگەن. ئەسەر ئوچۇق قىلىنمىدى.",
-      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سەھىپىلەرنىڭ بىر قىسمى ئۆچۈرۈلمىدى. قايتا ئۆچۈرۈڭ.",
+      forbidden:"ھوقۇق يوق ياكى كىرىش تەكشۈرۈشى تاماملانمىدى. بەتنى يېڭىلاپ، ئىككى باسقۇچلۇق كود بىلەن قايتا كىرىڭ.",
+      unauthorized:"كىرىش ۋاقتى توشتى. بەتنى يېڭىلاپ، قايتا كىرىڭ.",
+      reading_disabled:"ھەقسىز ئوقۇش ۋاقتىنچە تاقالغان. كېيىن قايتا سىناڭ.",
+      reading_admin_unconfigured:"ئېلان قىلىش مۇلازىمېتىرى تەڭشەلمىگەن. مۇلازىمېتىر تەڭشىكىنى تەكشۈرۈش كېرەك.",
+      reading_storage_unconfigured:"ئوقۇش ئامبىرى تەڭشەلمىگەن. مۇلازىمېتىر تەڭشىكىنى تەكشۈرۈش كېرەك.",
+      reading_admin_service_key_missing:"مۇلازىمېتىردا مەخپىي ئاچقۇچ تەڭشەلمىگەن (SUPABASE_SECRET_KEY). ھېچنېمە ئۆزگەرمىدى.",
+      public_edition_protected:"بۇ ئەسەرنى ئۆزگەرتكىلى ياكى ئۆچۈرگىلى بولمايدۇ. ئۇنىڭ ئورنىغا «يوشۇرۇش» نى ئىشلىتىڭ.",
+      copy_failed:"سەھىپىلەرنى كۆچۈرگەندە خاتالىق يۈز بەردى. ئەسەر ئوچۇق قىلىنمىدى. قايتا بېسىڭ.",
+      copy_verify_failed:"كۆچۈرۈلگەن سەھىپىلەر تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئوچۇق قىلىنمىدى. قايتا بېسىڭ.",
+      mark_public_failed:"ئەسەرنى ئوچۇق قىلالمىدى. ئالدىنقى ھالەت ساقلاندى. بىر ئازدىن كېيىن قايتا بېسىڭ.",
+      public_verify_failed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى. ئەسەر ئالدىنقى ھالەتكە قايتۇرۇلدى. قايتا بېسىڭ.",
+      public_listing_missing:"ئەسەر ئوچۇق تىزىملىكتە كۆرۈنمىدى. بەتنى يېڭىلاپ، ھالىتىنى تەكشۈرۈڭ.",
+      revert_unconfirmed:"ئوچۇق مۇلازىمەت تەكشۈرۈشتىن ئۆتمىدى، ئالدىنقى ھالەتكە قايتقانلىقى جەزملەنمىدى. تىزىملىكتىن تەكشۈرۈپ، كېرەك بولسا «يوشۇرۇش» نى بېسىڭ.",
+      publish_busy:"بۇ ئەسەر ھازىر ئېلان قىلىنىۋاتىدۇ ياكى ئۆچۈرۈلۈۋاتىدۇ. بىر نەچچە مىنۇتتىن كېيىن قايتا سىناڭ.",
+      inventory_mismatch:"ئېلان قىلىش خاتىرىسى سەھىپىلەر بىلەن ماس كەلمىدى. ئەسەر ئوچۇق قىلىنمىدى. PDF نى قايتا يۈكلەڭ.",
+      inventory_missing:"ئېلان قىلىش خاتىرىسى يوق. ئەسەرنى يوشۇرۇپ، PDF نى قايتا يۈكلەڭ.",
+      checksum_mismatch:"سەھىپىنىڭ مەزمۇنى ئۆزگەرگەن. ئەسەر ئوچۇق قىلىنمىدى. PDF نى قايتا يۈكلەڭ.",
+      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى. «ئۆچۈرۈش» نى قايتا بېسىڭ.",
       lease_lost:"ئېلان قىلىش ۋاقتى توشۇپ، ئىش توختاپ قالدى. قايتا بېسىڭ، قالغان يېرىدىن داۋاملىشىدۇ.",
       stale_job:"بۇ كىتابنىڭ نۇسخىسى ئۆزگىرىپتۇ. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+      state_changed:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ، قايتا سىناڭ.",
       version_required:"قايسى نۇسخىنى ئېلان قىلىش ئېنىق ئەمەس. بەتنى يېڭىلاپ، قايتا سىناڭ.",
-      source_incomplete:"ئالدىنقى سەھىپىلەر تولۇق ئەمەس (مۇقاۋا ياكى بەت يوق). ئەسەر ئوچۇق قىلىنمىدى.",
-      state_changed:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ قايتا سىناڭ.",
-      already_public_but_copy_incomplete:"ئەسەر ئوچۇق، ئەمما ئوچۇق ساقلاشتىكى سەھىپىلەر تولۇق ئەمەس. سىناق نۇسخىسى ساقلاندى.",
-      too_many_files:"سەھىپە سانى چەكتىن ئاشتى. بۇ ئەسەرنى بۇ يەردە ئېلان قىلغىلى بولمايدۇ.",
-      not_published:"ئەسەر ئېلان قىلىنمىغان. ئاۋال ئېلان قىلىڭ.",
-      no_published_version:"ئەسەرنىڭ ئېلان قىلىنغان نۇسخىسى يوق.",
-      no_source_pages:"سىناق سەھىپىلىرى تېپىلمىدى.",
-      confirmation_required:"جەزملەش تەلەپ قىلىنىدۇ.",
-      public_edition_protected:"بۇ ئەسەرنى ئۆزگەرتكىلى ياكى ئۆچۈرگىلى بولمايدۇ.",
-      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سىناق ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى.",
-      reading_admin_service_key_missing:"ئۆچۈرۈش مۇلازىمېتىرىدا مەخپىي ئاچقۇچ تەڭشەلمىگەن (SUPABASE_SECRET_KEY). ئەسەر ئۆچۈرۈلمىدى.",
-      delete_failed:"ئۆچۈرگەندە خاتالىق يۈز بەردى."
+      version_in_use:"بۇ نۇسخىنى باشقا ئەسەر ئىشلىتىۋاتىدۇ، شۇڭا ئۆچۈرۈلمىدى. «يوشۇرۇش» نى ئىشلىتىڭ.",
+      unexpected_audience:"ئەسەرنىڭ ھالىتى كۈتكەندەك ئەمەس. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+      source_incomplete:"بەت رەسىملىرى تولۇق ئەمەس (مۇقاۋا ياكى بەت يوق). ئەسەر ئوچۇق قىلىنمىدى. PDF نى قايتا يۈكلەڭ.",
+      already_public_but_copy_incomplete:"ئەسەر ئوچۇق، ئەمما بەت رەسىملىرى تولۇق ئەمەس. «يوشۇرۇش» نى بېسىپ، PDF نى قايتا يۈكلەڭ.",
+      too_many_files:"سەھىپە سانى چەكتىن ئاشتى. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ.",
+      not_published:"ئەسەر ئېلان قىلىنمىغان. ئاۋال «ئېلان قىلىش» نى بېسىڭ.",
+      no_published_version:"ئەسەرنىڭ ئېلان قىلىنغان نۇسخىسى يوق. ئاۋال «ئېلان قىلىش» نى بېسىڭ.",
+      no_source_pages:"بەت رەسىملىرى تېپىلمىدى. PDF نى قايتا يۈكلەڭ.",
+      confirmation_required:"ئاۋال جەزملەش كاتەكچىسىنى بەلگىلەڭ.",
+      not_found:"بۇ ئەسەر تېپىلمىدى. بەتنى يېڭىلاڭ.",
+      invalid_request:"تەلەپ توغرا ئەمەس. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+      invalid_state:"ھازىرقى ھالەتتە بۇ مەشغۇلاتنى قىلغىلى بولمايدۇ. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+      backend_error:"مۇلازىمېتىردا خاتالىق چىقتى. بىر ئازدىن كېيىن قايتا سىناڭ.",
+      internal_error:"مۇلازىمېتىردا خاتالىق چىقتى. بىر ئازدىن كېيىن قايتا سىناڭ.",
+      delete_failed:"ئۆچۈرگەندە خاتالىق يۈز بەردى. قايتا بېسىڭ."
     }
   };
   const OPS_WARN={preview_cleanup_incomplete:"ئوچۇق قىلىندى. ئەمما سىناق ھۆججەتلىرىنى تازىلاش تامام بولمىدى؛ قايتا ئېلان قىلىپ تازىلاڭ.",job_not_recorded:"ئوچۇق قىلىندى، ئەمما خاتىرىگە ئېلىنمىدى."};
@@ -502,12 +511,12 @@
     const A=api();
     if(!permissionConfirmed){
       const c=await A.rpc("reading_admin_publish_confirmed",{p_edition_id:id,p_version_id:versionId,p_confirm:true});
-      if(c.error)return c.error.message;
+      if(c.error)return Core.dbErrorText(c.error);
       if(!preview)return "";
     }
     if(preview)return callAdminOps("publish",id,versionId);
     const r=await A.rpc("reading_admin_publish",{p_edition_id:id,p_version_id:versionId});
-    return r.error?r.error.message:"";
+    return r.error?Core.dbErrorText(r.error):"";
   }
   async function callAdminOps(kind,id,versionId){
     const A=api();
@@ -595,7 +604,7 @@
       clearTimeout(timer);
       if(!host.isConnected)return;
       const r=opts&&opts.editionId?await A.rpc("reading_admin_progress",{p_edition_id:opts.editionId}):await A.rpc("reading_admin_books",{p_limit:200});
-      if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.errorText(r.error.code==="42501"?"forbidden":""))+'</p>';return}
+      if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       rows=opts&&opts.editionId?[r.data]:(r.data||[]);
       await fillMissingCovers(rows);
       await signAdminCovers(rows);
@@ -637,21 +646,21 @@
         if(act==="lock"){
           const note=li.querySelector('[data-row="lock-note"]');
           const res=await A.rpc("reading_admin_lock",{p_edition_id:id,p_locked:b.getAttribute("data-locked")==="1",p_note:note?note.value:null});
-          if(res.error)err=res.error.message;
+          if(res.error)err=Core.dbErrorText(res.error);
         }else if(act==="show"){
           // restore only: the button is enabled after the rights tick when that record is still missing
           const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:true});
-          if(res.error)err=res.error.message;
+          if(res.error)err=Core.dbErrorText(res.error);
         }else if(act==="hide"){
           const res=await A.rpc("reading_admin_hide",{p_edition_id:id});
-          if(res.error)err=res.error.message;
+          if(res.error)err=Core.dbErrorText(res.error);
         }else if(act==="publish"){
           err=(await publishVersion(id,b.getAttribute("data-v"),p.audience==="preview",p.permissionConfirmed))||null;
         }else if(act==="delete-preview"){
           err=(await callAdminOps("delete",id))||null;
         }else if(act==="retry"){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:b.getAttribute("data-v")});
-          if(rr.error)err=rr.error.message;else{try{await A.http.post("/api/reading/prepare")}catch(e){/* the queue is durable */}}
+          if(rr.error)err=Core.dbErrorText(rr.error);else{try{await A.http.post("/api/reading/prepare")}catch(e){/* the queue is durable */}}
         }
       }finally{await load();if(err){const c=host.querySelector('li[data-edition="'+id+'"] .rf-chip');if(c){c.textContent=String(err).replace(/^!/,"");c.dataset.tone="warn"}}}
     });

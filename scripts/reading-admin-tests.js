@@ -95,6 +95,21 @@ const noSleep = { sleep: async () => {} };
     const f = { size: 3, slice: (a, b) => ({ arrayBuffer: async () => Uint8Array.from(bytes.subarray(a, b)).buffer }) };
     assert.strictEqual(await core.fileIdentity(f), "s1-3-4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358");
   });
+  await test("every error the owner can meet is in Uyghur and says what to do next", async () => {
+    const english = /[A-Za-z]{4,}/;
+    const cases = [{ code: "55006", message: "This edition already has an unfinished version" }, { code: "55006", message: "Only a hidden book can be restored" },
+      { code: "55P03", message: "Another publish or delete is running for this edition" }, { code: "42501", message: "AAL2 required" }, { code: "22023", message: "A title is required" },
+      { code: "55006", message: "Permission must be confirmed before publishing" }, { code: "P0002", message: "Version not found" }, { code: "XX000", message: "some internal failure" },
+      { code: "", message: "TypeError: Failed to fetch" }, { code: "55006", message: "something new" }];
+    for (const c of cases) {
+      const text = core.dbErrorText(c);
+      assert.ok(!english.test(text.replace(/PDF|GB/g, "")), c.message + " -> " + text);
+      assert.ok(/[\u0600-\u06ff]/.test(text) && /(سىناڭ|يېڭىلاڭ|تاللاڭ|يېزىپ|كىرىڭ|داۋاملاشتۇرۇڭ|بەلگىلەپ|يوللاڭ|يۈكلەڭ)/.test(text), "no next step: " + text);
+    }
+    const { deps: d } = deps();
+    d.rpc = async () => ({ data: null, error: { code: "55006", message: "This edition already has an unfinished version" } });
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: file(10), deps: d, ...noSleep }), (e) => !english.test(e.userMessage.replace("PDF", "")));
+  });
   await test("answering «cancel» keeps the unfinished upload and sends nothing", async () => {
     const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f);
     await assert.rejects(core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async () => "cancel", ...noSleep }), (e) => e.aborted === true);

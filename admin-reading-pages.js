@@ -11,7 +11,7 @@
   // screen are drawn and only a bounded number are kept, the blank scan keeps no images, and the PDF worker is let go
   // before the upload starts (it reopens by itself if the owner comes back to the pages).
   const PDFJS="/vendor/pdfjs/";
-  const THUMB_WIDTH=200,BIG_WIDTH=900,MAX_PUBLISH_PAGES=740;
+  const THUMB_WIDTH=200,BIG_WIDTH=900,MAX_PAGES=5000;
   const CACHE_LIMIT=48,MAX_CANVAS_PIXELS=2000000,RECYCLE_EVERY=100;
   const TXT={
     opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن. باشقا PDF تاللاڭ.",
@@ -23,7 +23,7 @@
     range:"بەت نومۇرى (مەسىلەن 1-3, 8)",rangeBtn:"ئۆچۈرۈش",rangeBad:"بەت نومۇرى توغرا ئەمەس.",restoreAll:"ھەممىنى ئەسلىگە قايتۇرۇش",
     del:"ئۆچۈرۈش",undo:"ئەسلىگە",cover:"مۇقاۋا",setCover:"مۇقاۋا قىلىش",removed:"ئۆچۈرۈلىدۇ",page:"-بەت",close:"تاقاش",
     kept:"بەت قالىدۇ",gone:"بەت ئۆچۈرۈلىدۇ",none:"ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.",
-    tooLong:"بەت سانى بەك كۆپ: 740 بەتتىن ئۇزۇن كىتابنى ئېلان قىلالماسلىقىڭىز مۇمكىن."
+    tooLong:"بەت سانى بەك كۆپ: ئەڭ كۆپ 5000 بەت. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ."
   };
 
   // "1-3, 8" -> [1,2,3,8] within 1..max; null when the text is not a page list. Arabic-Indic digits and ، are accepted.
@@ -234,7 +234,7 @@
       host.querySelector(".rp-grid").classList.toggle("is-review",suspects.size>0);
       q("review").hidden=!suspects.size;
       const kept=total-gone.size;
-      q("count").textContent=(kept?kept+" "+TXT.kept+" · "+gone.size+" "+TXT.gone:TXT.none)+(kept>MAX_PUBLISH_PAGES?" — "+TXT.tooLong:"");
+      q("count").textContent=(kept?kept+" "+TXT.kept+" · "+gone.size+" "+TXT.gone:TXT.none)+(kept>MAX_PAGES?" — "+TXT.tooLong:"");
     }
     // the default cover is the first kept page that is not blank: look until it is known
     let seeking=false;
@@ -321,6 +321,7 @@
 
     return {
       pageCount:total,doc:pdf,thumb:n=>thumb(n),
+      tooLong:()=>total>MAX_PAGES,
       excluded:()=>Array.from(gone).sort((a,b)=>a-b),
       coverPage:()=>coverPick,
       shownCover,
@@ -334,5 +335,5 @@
       }
     };
   }
-  return {open,parseRange,isBlankPixels,cleanText,titleFromFileName,suggest,TXT,MAX_PUBLISH_PAGES};
+  return {open,parseRange,isBlankPixels,cleanText,titleFromFileName,suggest,TXT,MAX_PAGES};
 });
