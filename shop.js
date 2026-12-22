@@ -2385,19 +2385,22 @@ function isSetOnlyGroup(groupId){
   const want=String(groupId||"");
   return setOnlyRows.some(row=>String(row.group_id)===want);
 }
-/* The one quiet line, with the set page as the link. */
+/* The one quiet line in plain text, with a button to the set page under it. */
 function setOnlyNote(info){
+  const box=document.createElement("div");
+  box.className="set-only-box";
   const note=document.createElement("p");
   note.className="set-only-note";
-  note.append("بۇ قىسىم ئايرىم سېتىلمايدۇ، ");
+  note.textContent="بۇ قىسىم ئايرىم سېتىلمايدۇ، پۈتۈن يۈرۈش بىلەن سېتىلىدۇ";
+  box.append(note);
   if(info&&info.slug){
     const link=document.createElement("a");
+    link.className="kt-btn kt-btn--outline set-only-go";
     link.href="/series/"+info.slug;
-    link.textContent="پۈتۈن يۈرۈش";
-    note.append(link);
-  }else note.append("پۈتۈن يۈرۈش");
-  note.append(" بىلەن سېتىلىدۇ");
-  return note;
+    link.textContent="پۈتۈن يۈرۈشنى كۆرۈش";
+    box.append(link);
+  }
+  return box;
 }
 function paintSetOnlyButtons(){
   document.querySelectorAll("[data-cart-id]").forEach(btn=>{

@@ -98,7 +98,7 @@ html { background: var(--ivory); }
 .kt-book-body .volume-group-purchase-panel.is-set-only .volume-member-option { grid-template-columns: 48px minmax(0, 1fr) auto; cursor: default; }
 .kt-book-body .volume-group-purchase-panel.is-set-only .volume-group-actions { margin-top: 12px; }
 .set-only-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
-.set-only-note a { color: var(--lapis); text-decoration: underline; }
+.set-only-box .set-only-go { margin-top: 12px; }
 
 /* The announcement bar is hidden on book pages only. The header itself is the shared
    kt-home.css header, with no book-page overrides. */
@@ -474,6 +474,10 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 
   .kt-book-actions .kt-btn {
     flex: 1 1 100%;
+  }
+
+  .set-only-box .set-only-go {
+    display: flex;
   }
 
   .kt-book-main .dynamic-book-description {
