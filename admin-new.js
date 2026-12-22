@@ -264,6 +264,8 @@ function paintSection(oldId){
       const on=tab.getAttribute("data-kn-tab")===oldId;
       tab.classList.toggle("is-on",on);
       tab.setAttribute("aria-selected",on?"true":"false");
+      // keep the open tab fully visible in the sideways tab strip on a phone
+      if(on&&tab.parentNode.scrollWidth>tab.parentNode.clientWidth)tab.scrollIntoView({block:"nearest",inline:"nearest"});
     });
     screen.querySelectorAll("[data-kn-pane]").forEach(p=>{p.hidden=p.getAttribute("data-kn-pane")!==oldId});
   }
