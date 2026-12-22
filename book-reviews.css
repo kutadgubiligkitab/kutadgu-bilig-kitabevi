@@ -102,6 +102,17 @@
   opacity:.65;
   cursor:progress;
 }
+/* send and cancel sit side by side; cancel is the quiet, outlined one */
+.book-reviews-form,
+.book-reviews-reply-form{grid-template-columns:auto 1fr;justify-items:start}
+.book-reviews-form > *,
+.book-reviews-reply-form > *{grid-column:1 / -1}
+.book-reviews-form textarea,
+.book-reviews-reply-form textarea{justify-self:stretch}
+.book-reviews-form > button,
+.book-reviews-reply-form > button{grid-column:auto}
+form.book-reviews-form button.book-reviews-cancel,
+form.book-reviews-reply-form button.book-reviews-cancel{border:1px solid var(--site-border,#e8dccb);background:var(--site-card,#fffdf9);color:var(--site-text,#44352d)}
 .book-reviews-replies{
   display:grid;
   gap:6px;
@@ -129,6 +140,7 @@
   display:grid;
   gap:6px;
 }
+.book-reviews-reply-form[hidden]{display:none}
 .book-reviews-reply-form textarea{
   width:100%;
   min-height:72px;

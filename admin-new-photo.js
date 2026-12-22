@@ -22,7 +22,7 @@ function loadScript(src){
 function loadCrop(){
   if(window.KnCrop)return Promise.resolve(window.KnCrop);
   if(!loading){
-    loading=loadScript("admin-new-crop-core.js?v=1").then(()=>loadScript("admin-new-crop.js?v=1")).then(()=>window.KnCrop).catch(e=>{loading=null;throw e});
+    loading=loadScript("admin-new-crop-core.js?v=1").then(()=>loadScript("admin-new-crop.js?v=2")).then(()=>window.KnCrop).catch(e=>{loading=null;throw e});
   }
   return loading;
 }

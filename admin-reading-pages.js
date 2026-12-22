@@ -5,19 +5,21 @@
   else root.KutadguReadingPages=api;
 })(typeof self!=="undefined"?self:this,function(root){
   "use strict";
-  // Page thumbnails of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
+  // Page choice of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
-  // Memory (iPhone Safari): the file is read in pieces (never whole), one page is drawn at a time, only thumbnails near the
-  // screen are drawn and only a bounded number are kept, the blank scan keeps no images, and the PDF worker is let go
-  // before the upload starts (it reopens by itself if the owner comes back to the pages).
+  // The upload page shows one summary line and a button. The button opens a full-screen picker.
+  // Memory (iPhone Safari): the file is read in pieces (never whole), one page is drawn at a time, the picker adds pages
+  // in batches as the owner scrolls, only thumbnails near the screen are drawn, far ones are freed, the blank scan keeps
+  // no images, and the PDF worker is let go before the upload starts (it reopens by itself if needed again).
   const PDFJS="/vendor/pdfjs/";
   const THUMB_WIDTH=200,BIG_WIDTH=900,MAX_PAGES=5000;
-  const CACHE_LIMIT=48,MAX_CANVAS_PIXELS=2000000,RECYCLE_EVERY=100;
+  const CACHE_LIMIT=48,MAX_CANVAS_PIXELS=2000000,RECYCLE_EVERY=100,BATCH=20;
   const TXT={
     opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن. باشقا PDF تاللاڭ.",
     hint:"كېرەكسىز بەتنىڭ ئاستىدىكى «ئۆچۈرۈش» نى بېسىڭ. ئەسلى ھۆججىتىڭىز ئۆزگەرمەيدۇ. رەسىمنى بېسىپ چوڭايتىپ كۆرەلەيسىز.",
-    blankBtn:"بوش بەتلەرنى ئىزدەش",blankWork:"بوش بەتلەر ئىزدىلىۋاتىدۇ، تۈگىگۈچە كۈتۈڭ",blankNone:"بوش بەت تېپىلمىدى.",
-    blankFound:"بەت بوش بولۇشى مۇمكىن. ھېچقايسىسى تېخى ئۆچۈرۈلمىدى: كۆرۈپ چىقىپ قارار قىلىڭ.",blankFailed:"بوش بەتلەرنى ئىزدەش توختاپ قالدى. قايتا بېسىڭ.",
+    choose:"بەتلەرنى تاللاش",done:"تامام",cancel:"بىكار قىلىش",pages:"بەت",leftOut:"بەت چىقىرىۋېتىلدى",
+    blankWork:"بوش بەتلەر ئىزدىلىۋاتىدۇ…",blankNone:"بوش بەت تېپىلمىدى.",blankFailed:"بوش بەتلەرنى ئىزدەش توختاپ قالدى.",again:"قايتا سىناش",
+    suspects:"بوش بولۇشى مۇمكىن",suspectHelp:"ھېچقايسىسى تېخى ئۆچۈرۈلمىدى: كۆرۈپ چىقىپ قارار قىلىڭ.",
     suspect:"بوش بولۇشى مۇمكىن",removeAll:"ھەممىسىنى ئۆچۈرۈش",reviewDone:"تەكشۈرۈپ بولدۇم",
     coverGone:"مۇقاۋا قىلىنغان بەت ئۆچۈرۈلدى. مۇقاۋا قالغان بىرىنچى بەتكە يۆتكەلدى؛ خالىسىڭىز باشقا بەتنى تاللاڭ.",
     range:"بەت نومۇرى (مەسىلەن 1-3, 8)",rangeBtn:"ئۆچۈرۈش",rangeBad:"بەت نومۇرى توغرا ئەمەس.",restoreAll:"ھەممىنى ئەسلىگە قايتۇرۇش",
@@ -115,7 +117,7 @@
   }
 
   /**
-   * Shows the grid in `host`. opts: file, onChange(). Resolves to the chooser:
+   * Shows the summary line and the picker button in `host`. opts: file, onChange(). Resolves to the chooser:
    *   pageCount, excluded(), coverPage() (the owner's pick or null), shownCover() (page that will be the cover),
    *   resolveCover() -> Promise<page|null> (the same, after looking at as many pages as it takes to know it),
    *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
@@ -125,8 +127,8 @@
     host.innerHTML='<p class="rp-wait" role="status">'+TXT.opening+'</p>';
     let pdf;
     try{pdf=await openDocument(file)}catch(e){host.innerHTML='<p class="rp-wait" role="alert">'+TXT.openFailed+'</p>';throw e}
-    const total=pdf.numPages,gone=new Set(),cache=new Map(),blank=new Map(),visible=new Set(),suspects=new Set();
-    let coverPick=null,dead=false,chain=Promise.resolve(),observer=null,scanning=false;
+    const total=pdf.numPages,gone=new Set(),cache=new Map(),blank=new Map(),near=new Map(),suspects=new Set(),reviewed=new Set();
+    let coverPick=null,dead=false,chain=Promise.resolve(),observers=[],scanning=false,shown=false,added=0,scrollAt=0,saved=null;
 
     // one drawing at a time: parallel renders of large scans run a phone out of memory
     function queued(job){const next=chain.then(()=>dead?null:job());chain=next.catch(()=>{});return next}
@@ -152,11 +154,16 @@
       }
     }
     const picture=(n,width)=>render(n,width,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)));
-    const imgOf=n=>host.querySelector('[data-rp-page="'+n+'"] img');
+    // a page can be on screen twice: in the blank-page group at the top and in the full list
+    const tilesOf=n=>host.querySelectorAll('.rp-tile[data-rp-page="'+n+'"]');
+    const isNear=n=>(near.get(n)||0)>0;
+    function show(n,url){
+      tilesOf(n).forEach(tile=>{const img=tile.querySelector("img");if(url){img.src=url;img.hidden=false}else{img.removeAttribute("src");img.hidden=true}});
+    }
     function forget(n){
       const entry=cache.get(n);if(!entry)return;
       cache.delete(n);
-      const img=imgOf(n);if(img){img.removeAttribute("src");img.hidden=true}
+      show(n,null);
       if(entry.url)URL.revokeObjectURL(entry.url);
     }
     // keep a bounded number of thumbnails: the oldest ones that are not on the screen go first (never the cover)
@@ -164,21 +171,20 @@
       const cover=shownCover();
       for(const [n,entry] of cache){
         if(cache.size<=CACHE_LIMIT)break;
-        if(entry.url&&!visible.has(n)&&n!==cover)forget(n);
+        if(entry.url&&!isNear(n)&&n!==cover)forget(n);
       }
     }
-    // The thumbnail of page n. With `ifVisible`, a page that has been scrolled past before its turn is not drawn.
-    function thumb(n,ifVisible){
+    // The thumbnail of page n. With `ifNear`, a page that has been scrolled past before its turn is not drawn.
+    function thumb(n,ifNear){
       const have=cache.get(n);
-      if(have){cache.delete(n);cache.set(n,have);return have.promise}
+      if(have){cache.delete(n);cache.set(n,have);if(have.url)show(n,have.url);return have.promise}
       const entry={url:null,promise:null};
       cache.set(n,entry);
-      entry.promise=queued(()=>ifVisible&&!visible.has(n)?null:picture(n,THUMB_WIDTH)).then(url=>{
+      entry.promise=queued(()=>ifNear&&!isNear(n)?null:picture(n,THUMB_WIDTH)).then(url=>{
         if(!url){if(cache.get(n)===entry)cache.delete(n);return null}
         if(cache.get(n)!==entry){URL.revokeObjectURL(url);return null}
         entry.url=url;
-        const img=imgOf(n);
-        if(img){img.src=url;img.hidden=false}
+        show(n,url);
         trim();
         return url;
       });
@@ -199,22 +205,28 @@
       }).catch(()=>{});
     }
 
-    const tiles=[];
-    for(let n=1;n<=total;n++)tiles.push('<div class="rp-tile" data-rp-page="'+n+'">'+
+    const tile=n=>'<div class="rp-tile" data-rp-page="'+n+'">'+
       '<button type="button" class="rp-pic" data-rp="zoom" aria-label="'+n+TXT.page+'"><img alt="" hidden></button>'+
       '<span class="rp-mark"></span><span class="rp-n">'+n+TXT.page+'</span>'+
       '<button type="button" class="rp-act" data-rp="toggle">'+TXT.del+'</button>'+
-      '<button type="button" class="rp-cov" data-rp="cover">'+TXT.setCover+'</button></div>');
-    host.innerHTML='<p class="rp-hint">'+TXT.hint+'</p>'+
-      '<div class="rp-tools"><button type="button" class="rp-btn" data-rp="blank">'+TXT.blankBtn+'</button>'+
-      '<span class="rp-range"><input data-rp="rangetext" inputmode="text" dir="ltr" placeholder="1-3, 8" aria-label="'+TXT.range+'">'+
+      '<button type="button" class="rp-cov" data-rp="cover">'+TXT.setCover+'</button></div>';
+    host.innerHTML='<div class="rp-summary"><p class="rp-line" data-rp="summary" aria-live="polite"></p>'+
+      '<button type="button" class="rp-btn" data-rp="pick">'+TXT.choose+'</button></div>'+
+      '<div class="rp-screen" data-rp="screen" role="dialog" aria-modal="true" aria-label="'+TXT.choose+'" hidden>'+
+      '<div class="rp-head"><button type="button" class="rp-btn" data-rp="pcancel">'+TXT.cancel+'</button><h3>'+TXT.choose+'</h3>'+
+      '<button type="button" class="rp-btn rp-main" data-rp="pdone">'+TXT.done+'</button></div>'+
+      '<div class="rp-body" data-rp="body"><p class="rp-hint">'+TXT.hint+'</p>'+
+      '<p class="rp-scan"><span data-rp="scan" role="status"></span> <button type="button" class="rp-btn" data-rp="rescan" hidden>'+TXT.again+'</button></p>'+
+      '<section class="rp-suspects" data-rp="suspects" hidden><h4 data-rp="suspecthead"></h4><p class="rp-hint">'+TXT.suspectHelp+'</p>'+
+      '<div class="rp-grid" data-rp="sgrid"></div>'+
+      '<div class="rp-tools"><button type="button" class="rp-btn" data-rp="review-remove">'+TXT.removeAll+'</button>'+
+      '<button type="button" class="rp-btn" data-rp="review-done">'+TXT.reviewDone+'</button></div></section>'+
+      '<div class="rp-tools"><span class="rp-range"><input data-rp="rangetext" inputmode="text" dir="ltr" placeholder="1-3, 8" aria-label="'+TXT.range+'">'+
       '<button type="button" class="rp-btn" data-rp="range">'+TXT.rangeBtn+'</button></span>'+
       '<button type="button" class="rp-btn" data-rp="restore">'+TXT.restoreAll+'</button></div>'+
       '<p class="rp-note" data-rp="note" role="status"></p>'+
-      '<div class="rp-tools rp-review" data-rp="review" hidden><button type="button" class="rp-btn" data-rp="review-remove">'+TXT.removeAll+'</button>'+
-      '<button type="button" class="rp-btn" data-rp="review-done">'+TXT.reviewDone+'</button></div>'+
-      '<div class="rp-grid">'+tiles.join("")+'</div>'+
-      '<p class="rp-count" data-rp="count" aria-live="polite"></p>';
+      '<div class="rp-grid rp-all" data-rp="grid"></div><div class="rp-more" data-rp="more"></div></div>'+
+      '<p class="rp-count" data-rp="count" aria-live="polite"></p></div>';
     const q=name=>host.querySelector('[data-rp="'+name+'"]');
     const note=text=>{q("note").textContent=text||""};
 
@@ -225,20 +237,79 @@
       return any;
     }
     function shownCover(){return coverPick||firstKept()}
+    function paintTile(el,cover){
+      const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
+      el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-suspect",maybe);
+      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
+      const act=el.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
+      el.querySelector(".rp-cov").hidden=off||isCover;
+    }
     function paint(){
-      const cover=shownCover();
-      host.querySelectorAll(".rp-tile").forEach(tile=>{
-        const n=Number(tile.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
-        tile.classList.toggle("is-off",off);tile.classList.toggle("is-cover",isCover);tile.classList.toggle("is-suspect",maybe);
-        tile.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
-        const act=tile.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
-        tile.querySelector(".rp-cov").hidden=off||isCover;
-      });
-      host.querySelector(".rp-grid").classList.toggle("is-review",suspects.size>0);
-      q("review").hidden=!suspects.size;
-      const kept=total-gone.size;
+      const cover=shownCover(),kept=total-gone.size;
+      host.querySelectorAll(".rp-tile").forEach(el=>paintTile(el,cover));
+      q("suspects").hidden=!suspects.size;
+      q("suspecthead").textContent=TXT.suspects+": "+suspects.size+" "+TXT.pages;
+      const trouble=(kept?"":" — "+TXT.none)+(kept>MAX_PAGES?" — "+TXT.tooLong:"");
+      q("summary").textContent=total+" "+TXT.pages+"، "+gone.size+" "+TXT.leftOut+trouble;
       q("count").textContent=(kept?kept+" "+TXT.kept+" · "+gone.size+" "+TXT.gone:TXT.none)+(kept>MAX_PAGES?" — "+TXT.tooLong:"");
     }
+
+    // -- thumbnails only for tiles near the screen; far ones are freed
+    const nearTiles=new Set();
+    function setNear(el,on){
+      if(on===nearTiles.has(el))return;
+      const n=Number(el.getAttribute("data-rp-page"));
+      if(on)nearTiles.add(el);else nearTiles.delete(el);
+      near.set(n,(near.get(n)||0)+(on?1:-1));
+    }
+    function watch(el){
+      if(!observers.length){thumb(Number(el.getAttribute("data-rp-page")));return}
+      observers.forEach(o=>o.observe(el));
+    }
+    function startObservers(){
+      if(!("IntersectionObserver" in root))return;
+      const scroller=q("body");
+      const draw=new IntersectionObserver(entries=>entries.forEach(e=>{
+        setNear(e.target,e.isIntersecting);
+        if(e.isIntersecting)thumb(Number(e.target.getAttribute("data-rp-page")),true);
+      }),{root:scroller,rootMargin:"600px 0px"});
+      const free=new IntersectionObserver(entries=>entries.forEach(e=>{
+        const n=Number(e.target.getAttribute("data-rp-page"));
+        if(!e.isIntersecting&&!isNear(n)&&n!==shownCover())forget(n);
+      }),{root:scroller,rootMargin:"2400px 0px"});
+      const more=new IntersectionObserver(entries=>{
+        if(!entries.some(e=>e.isIntersecting)||added>=total)return;
+        addBatch();
+        // ask again: the end of the list may still be on the screen
+        more.unobserve(q("more"));more.observe(q("more"));
+      },{root:scroller,rootMargin:"600px 0px"});
+      observers=[draw,free,more];
+      host.querySelectorAll(".rp-tile").forEach(el=>{draw.observe(el);free.observe(el)});
+      more.observe(q("more"));
+    }
+    function stopObservers(){
+      observers.forEach(o=>o.disconnect());observers=[];
+      nearTiles.clear();near.clear();
+    }
+    function append(grid,n){
+      grid.insertAdjacentHTML("beforeend",tile(n));
+      const el=grid.lastElementChild;
+      paintTile(el,shownCover());
+      const have=cache.get(n);
+      if(have&&have.url){const img=el.querySelector("img");img.src=have.url;img.hidden=false}
+      if(observers.length){observers[0].observe(el);observers[1].observe(el)}else if(!("IntersectionObserver" in root))watch(el);
+    }
+    function addBatch(){
+      const grid=q("grid"),to=Math.min(total,added+BATCH);
+      while(added<to)append(grid,++added);
+    }
+    function removeSuspectTiles(){
+      q("sgrid").querySelectorAll(".rp-tile").forEach(el=>{setNear(el,false);observers.forEach(o=>o.unobserve(el))});
+      q("sgrid").innerHTML="";
+      suspects.clear();
+    }
+    function settleSuspects(){suspects.forEach(n=>reviewed.add(n));removeSuspectTiles()}
+
     // the default cover is the first kept page that is not blank: look until it is known
     let seeking=false;
     async function findCover(){
@@ -262,35 +333,62 @@
       paint();onChange();findCover();
     }
 
-    // Suspected blank pages are only shown for review: the owner decides what is left out.
+    // Runs while the picker is open. Suspected blank pages are only shown for review: the owner decides what is left out.
     async function scanBlanks(){
       if(scanning)return;
-      scanning=true;
-      const button=q("blank");button.disabled=true;suspects.clear();paint();onChange();
-      let failed=false;
+      scanning=true;q("rescan").hidden=true;onChange();
+      let failed=false,looked=0;
       try{
-        let looked=0;
-        for(let n=1;n<=total&&!dead;n++){
+        for(let n=1;n<=total&&!dead&&shown;n++){
           if(!blank.has(n)){
-            note(TXT.blankWork+" "+n+" / "+total);
+            q("scan").textContent=TXT.blankWork+" "+n+" / "+total;
             await look(n);
             // a long book: start the PDF afresh now and then, so the worker's memory does not keep growing
             if(++looked%RECYCLE_EVERY===0)await queued(drop);
           }
-          if(blank.get(n)===true&&!gone.has(n))suspects.add(n);
+          if(!dead&&blank.get(n)===true&&!gone.has(n)&&!reviewed.has(n)&&!suspects.has(n)){suspects.add(n);append(q("sgrid"),n);paint()}
         }
       }catch(e){failed=true}
       scanning=false;
       if(dead)return;
-      button.disabled=false;
-      note(failed?TXT.blankFailed:(suspects.size?suspects.size+" "+TXT.blankFound:TXT.blankNone));
+      // closed before the end: it goes on when the picker is opened again
+      q("scan").textContent=failed?TXT.blankFailed:(!shown||suspects.size||reviewed.size?"":TXT.blankNone);
+      q("rescan").hidden=!failed;
       paint();onChange();findCover();
+    }
+
+    function openScreen(){
+      if(shown||dead)return;
+      shown=true;saved={gone:new Set(gone),reviewed:new Set(reviewed),coverPick};
+      q("screen").hidden=false;note("");
+      if(!added)addBatch();
+      startObservers();
+      if(!observers.length)host.querySelectorAll(".rp-tile").forEach(watch);
+      q("body").scrollTop=scrollAt;
+      paint();scanBlanks();
+    }
+    function closeScreen(keep){
+      if(!shown)return;
+      shown=false;
+      if(!keep&&saved){
+        gone.clear();saved.gone.forEach(n=>gone.add(n));
+        reviewed.clear();saved.reviewed.forEach(n=>reviewed.add(n));
+        coverPick=saved.coverPick;removeSuspectTiles();
+      }
+      saved=null;scrollAt=q("body").scrollTop;
+      stopObservers();
+      const zoomed=host.querySelector(".rp-zoom");if(zoomed)zoomed.querySelector('[data-rp="zclose"]').click();
+      q("screen").hidden=true;
+      paint();
+      const cover=shownCover();
+      Array.from(cache.keys()).forEach(n=>{if(n!==cover)forget(n)});
+      onChange();findCover();
     }
     async function zoom(n){
       const overlay=document.createElement("div");
       overlay.className="rp-zoom";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");
       overlay.innerHTML='<button type="button" class="rp-btn" data-rp="zclose">'+TXT.close+'</button><span>'+n+TXT.page+'</span><div><img alt=""></div>';
-      host.appendChild(overlay);
+      q("screen").appendChild(overlay);
       let url=null,closed=false;
       overlay.addEventListener("click",ev=>{if(ev.target===overlay||ev.target.getAttribute("data-rp")==="zclose"){closed=true;if(url)URL.revokeObjectURL(url);overlay.remove()}});
       url=await queued(()=>closed?null:picture(n,BIG_WIDTH));
@@ -300,31 +398,27 @@
     host.onclick=ev=>{
       const b=ev.target.closest&&ev.target.closest("button[data-rp]");if(!b)return;
       const act=b.getAttribute("data-rp");
-      const tile=b.closest(".rp-tile"),n=tile?Number(tile.getAttribute("data-rp-page")):0;
-      if(act==="toggle"){if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
+      const el=b.closest(".rp-tile"),n=el?Number(el.getAttribute("data-rp-page")):0;
+      if(act==="pick")openScreen();
+      else if(act==="pdone")closeScreen(true);
+      else if(act==="pcancel")closeScreen(false);
+      else if(act==="toggle"){if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
       else if(act==="cover"){coverPick=n;changed()}
       else if(act==="zoom")zoom(n);
-      else if(act==="blank")scanBlanks();
-      else if(act==="review-remove"){suspects.forEach(p=>gone.add(p));suspects.clear();note("");changed()}
-      else if(act==="review-done"){suspects.clear();note("");changed()}
-      else if(act==="restore"){gone.clear();suspects.clear();note("");changed()}
+      else if(act==="rescan")scanBlanks();
+      else if(act==="review-remove"){suspects.forEach(p=>gone.add(p));settleSuspects();note("");changed()}
+      else if(act==="review-done"){settleSuspects();note("");changed()}
+      else if(act==="restore"){gone.clear();note("");changed()}
       else if(act==="range"){
         const pages=parseRange(q("rangetext").value,total);
         if(!pages){note(TXT.rangeBad);return}
         pages.forEach(p=>gone.add(p));q("rangetext").value="";note("");changed();
       }
     };
-    host.onkeydown=ev=>{if(ev.key==="Enter"&&ev.target.getAttribute("data-rp")==="rangetext"){ev.preventDefault();q("range").click()}};
-
-    if("IntersectionObserver" in root){
-      observer=new IntersectionObserver(entries=>{
-        entries.forEach(e=>{
-          const n=Number(e.target.getAttribute("data-rp-page"));
-          if(e.isIntersecting){visible.add(n);thumb(n,true)}else visible.delete(n);
-        });
-      },{rootMargin:"600px 0px"});
-      host.querySelectorAll(".rp-tile").forEach(t=>observer.observe(t));
-    }else for(let n=1;n<=Math.min(total,CACHE_LIMIT);n++)thumb(n);
+    host.onkeydown=ev=>{
+      if(ev.key==="Enter"&&ev.target.getAttribute("data-rp")==="rangetext"){ev.preventDefault();q("range").click()}
+      else if(ev.key==="Escape"&&shown){ev.preventDefault();const zoomed=host.querySelector(".rp-zoom");if(zoomed)zoomed.querySelector('[data-rp="zclose"]').click();else closeScreen(false)}
+    };
     paint();
     findCover();
 
@@ -338,7 +432,7 @@
       busy:()=>scanning,
       release,
       destroy(){
-        dead=true;if(observer)observer.disconnect();
+        dead=true;shown=false;stopObservers();
         Array.from(cache.keys()).forEach(forget);
         host.onclick=null;host.onkeydown=null;host.innerHTML="";
         drop();

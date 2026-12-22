@@ -328,7 +328,7 @@ test("admin rendering keeps the RPC, the period count, and the failure copy", ()
   assert.ok(!admin.includes("STAGE8_STORE_ANALYTICS.sql"));
   assert.ok(html.includes("analyticsVisitorsToday"));
   assert.ok(html.includes("analyticsVisitorChart"));
-  assert.ok(html.includes("Europe/Istanbul"));
+  assert.ok(html.includes("ئىستانبۇل ۋاقتى"));
   assert.ok(html.includes("جەمئىي ۋەقە نىسبىتى") === false);
   assert.ok(html.includes("WhatsApp زاكاز چېكىش"));
   assert.ok(html.includes('id="analyticsVisitorsToday">—'));

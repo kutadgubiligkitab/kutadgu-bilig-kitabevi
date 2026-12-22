@@ -560,7 +560,7 @@ test.describe("pending submission query builder", () => {
     await expect(page.locator(".admin-submission-row")).toHaveCount(0);
     await expect(page.locator("#pendingSubmissionList")).not.toContainText(EMPTY_QUEUE);
     await expect(page.locator("#pendingSubmissionList")).not.toContainText(SEARCH_MISS);
-    await expect(page.locator("#pendingSubmissionStatus")).toContainText("pending read failed");
+    await expect(page.locator("#pendingSubmissionStatus")).toContainText("نامەلۇم خاتالىق");
     await expect(page.locator("#pendingSubmissionRetry")).toHaveText("قايتا سىناش");
     await expectNoOverflow(page);
     await page.evaluate((rows) => { window.__pendingRows = rows; window.__pendingMode = "ok"; }, books(10));
@@ -572,7 +572,7 @@ test.describe("pending submission query builder", () => {
     await expect(page.locator(".admin-submission-row")).toHaveCount(10);
     await expect(page.locator("#pendingSubmissionCount")).toHaveText("تەستىق ساقلاۋاتقان: 10");
     await expect(page.locator("#pendingSubmissionPager span")).toHaveText(pageLabel(1, 1, 10));
-    await expect(page.locator("#pendingSubmissionStatus")).toContainText("pending rejected");
+    await expect(page.locator("#pendingSubmissionStatus")).toContainText("نامەلۇم خاتالىق");
     await expect(page.locator("#pendingSubmissionList")).not.toContainText(EMPTY_QUEUE);
     await page.evaluate(() => { window.__pendingMode = "ok"; });
     await page.locator("#pendingSubmissionRetry").click();

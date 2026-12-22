@@ -9,9 +9,9 @@
   //   * The rights confirmation is one checkbox inside the form. No holder / basis / evidence is invented.
   const Core=root.KutadguReadingAdminCore;
   const TXT={
-    pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"ۋاز كېچىش",retry:"قايتا سىناش",view:"كۆرۈش",
+    pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"بىكار قىلىش",stopAsk:"راستتىنلا توختىتامسىز؟",stopYes:"ھەئە، توختىتىلسۇن",stopNo:"ياق، داۋاملاشسۇن",stopping:"توختىتىلىۋاتىدۇ…",cancelledClean:"بىكار قىلىندى. تىزىمدا قۇرۇق قۇر قالمىدى.",cancelledKept:"بىكار قىلىندى. تىزىمدىكى ئېلان قىلىنمىغان قۇرنى «ئۆچۈرۈش» بىلەن ئۆچۈرەلەيسىز.",retry:"قايتا سىناش",view:"كۆرۈش",
     matches:"دۇكاندا بار كىتابلار",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
-    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"ۋاز كېچىلدى — ئېلان قىلىنمايدۇ.",
+    confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",done:"ئوقۇشقا قوشۇلدى",cancelled:"بىكار قىلىندى — ئېلان قىلىنمايدۇ.",
     uploading:"يۈكلىنىۋاتىدۇ",preparing:"تەييارلىنىۋاتىدۇ… بۇ بىر نەچچە مىنۇت ئالىدۇ، بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",publishing:"ئېلان قىلىنىۋاتىدۇ…",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
     queueNext:"كېيىنكى ھۆججەت:",queueDone:"ھەممە ھۆججەت يوللىنىپ بولدى.",
@@ -56,9 +56,10 @@
       '<ol class="rf-steps">'+TXT.steps.map((t,i)=>'<li data-rf-dot="'+(i+1)+'"><b>'+(i+1)+'</b><span>'+t+'</span></li>').join("")+'</ol>'+
       '<section data-rf="step1"><p class="rf-help">'+TXT.pickHelp+'</p>'+
       '<div class="rf-row"><label class="rf-file rf-drop"><input type="file" accept="application/pdf,.pdf" multiple data-rf="file" hidden><span>'+TXT.pdf+'</span></label>'+
-      '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div></section>'+
+      '<span class="rf-filename" data-rf="filename">'+TXT.noFile+'</span></div>'+
+      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="leave">'+TXT.cancel+'</button></div></section>'+
       '<section data-rf="step2" hidden><p class="rf-help" data-rf="bigfile" hidden>'+TXT.bigFile+'</p><div class="rp" data-rf="pages"></div>'+
-      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button></div></section>'+
+      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button><button type="button" class="admin-secondary" data-rf="leave">'+TXT.cancel+'</button></div></section>'+
       '<section data-rf="step3" hidden>'+
       '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption></figure>'+
       '<label class="rf-confirm" data-rf="owncoverbox" hidden><input type="checkbox" data-rf="owncover"><span>'+TXT.useOwnCover+'</span></label>'+
@@ -70,7 +71,7 @@
       '<div class="rf-cover" data-rf="coverbox"><input data-rf="cover" type="url" dir="ltr" placeholder="'+TXT.cover+' https://" aria-label="'+TXT.cover+'" maxlength="2000"></div>'+
       '<label class="rf-confirm" data-rf="confirmbox"><input type="checkbox" data-rf="confirm"><span>'+TXT.confirm+'</span></label>'+
       '<p class="rf-help" data-rf="summary"></p>'+
-      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="submit" class="admin-primary" data-rf="go" disabled>'+TXT.go+'</button></div></section>'+
+      '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="submit" class="admin-primary" data-rf="go" disabled>'+TXT.go+'</button><button type="button" class="admin-secondary" data-rf="leave">'+TXT.cancel+'</button></div></section>'+
       '<div class="rf-status" data-rf="status" role="status" aria-live="polite" hidden><progress data-rf="bar" max="100" value="0" hidden></progress><span data-rf="text"></span> '+
       '<span class="rf-actions"><button type="button" class="admin-primary" data-rf="publish" hidden>'+OPS_TXT.publish+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="view" hidden>'+TXT.view+'</button>'+
@@ -88,7 +89,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,retryMode:"send",hash:null,coverSeq:0,reupload:false,resumeWith:"resume"};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,retryMode:"send",hash:null,coverSeq:0,reupload:false,resumeWith:"resume",running:null,orphan:null,stopping:false};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -354,7 +355,7 @@
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
           p_cover_url:S.book?null:(q("cover").value.trim()||null),p_confirm:!!q("confirm").checked||S.confirmedAlready,p_publish_ready:false,p_edition_id:null});
         if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:Core.dbErrorText(sub.error)});
-        if(mine!==S.runSeq)return;
+        if(mine!==S.runSeq){S.orphan=sub.data.editionId;return}
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
         const v=p.version;
         // the same file with the same pages, already on the server: nothing has to be sent again
@@ -391,7 +392,7 @@
         S.busy=false;S.ctl=null;S.answer=null;await keepAwake(false);
         if(err&&err.aborted){setStatus(TXT.cancelled,{tone:"idle",another:true})}
         else if(/unfinished version/i.test(err&&err.message||""))setStatus(TXT.busyPreparing,{tone:"warn",retry:true,another:true});
-        else setStatus((err&&err.userMessage)||Core.errorText("network"),{tone:"warn",retry:true,another:true});
+        else setStatus((err&&err.userMessage)||Core.errorText("network"),{tone:"warn",retry:true,cancel:true,another:true});
         refresh();
       }
     }
@@ -425,19 +426,74 @@
       if(err&&err.charAt(0)!=="!")setStatus(err,{tone:"warn",publish:true,view:true,another:true});
       else setStatus("✓ "+TXT.live+(err?" "+err.slice(1):""),{tone:"ok",another:true});
     }
+    // «بىكار قىلىش» before anything is sent: the chosen PDF is dropped and nothing is saved.
+    function leave(){
+      S.seq++;clearTimeout(tmr);S.hash=null;
+      startOver();
+      if(host.scrollIntoView)host.scrollIntoView({block:"start"});
+    }
+    function askStop(){
+      const ui=root.KutadguAdminNew;
+      if(ui&&ui.openDialog)return ui.openDialog({title:TXT.stopAsk,actions:[{label:TXT.stopYes,value:true,kind:"danger"},{label:TXT.stopNo,value:false,kind:"primary"}],cancelValue:false});
+      return Promise.resolve(root.confirm(TXT.stopAsk));
+    }
+    // A cancelled upload leaves no empty line behind: a book that was never published and holds no finished upload is
+    // deleted (the same delete as the button in the list). Anything else stays, with its «ئۆچۈرۈش» button.
+    // Returns "removed", "kept" (an unpublished line stays) or "live" (the book customers see is unchanged).
+    async function discardLeftover(editionId,keepUpload){
+      try{
+        if(!keepUpload){
+          const o=await A.rpc("reading_admin_open_upload",{p_edition_id:editionId});
+          if(o.data&&o.data.status==="open"){
+            const r=await A.http.post("/api/reading/upload/"+o.data.uploadId+"/abort");
+            if(r.status!==200)await A.rpc("reading_admin_abort_upload",{p_upload_id:o.data.uploadId});
+          }
+        }
+        const r=await A.rpc("reading_admin_progress",{p_edition_id:editionId});
+        const p=r.data;
+        if(r.error||!p)return "kept";
+        if(p.publishedVersionId||p.audience==="public")return "live";
+        const empty=!p.version&&p.status==="draft"&&p.audience==="preview"&&!p.locked&&!p.totalReaders;
+        if(!empty)return "kept";
+        const failed=await callAdminOps("delete",editionId,null,{onlyEmpty:true});
+        // a "!" reply means the line is gone and only its files are still being cleared
+        return failed&&failed.charAt(0)!=="!"?"kept":"removed";
+      }catch(e){return "kept"}
+    }
     // Cancel stops the work in hand: running requests are cut, and an upload in progress is discarded on the server.
+    // While something is being sent or prepared, it asks first.
     async function cancel(){
-      const uploadId=S.uploading?S.uploadId:null,asked=!!S.answer;
+      if(S.stopping)return;
+      const run0=S.runSeq;
+      if(S.busy&&!S.answer){
+        S.stopping=true;
+        const yes=await askStop();
+        S.stopping=false;
+        if(!yes||run0!==S.runSeq)return;
+      }
+      const uploadId=S.uploading?S.uploadId:null,asked=!!S.answer,running=S.running;
+      let editionId=S.editionId;
       S.runSeq++;
       if(S.ctl)S.ctl.abort();
       S.ctl=null;answer("cancel");
       stopPoll();
-      S.queue=[];S.queueTotal=0;S.queueDone=0;S.uploadId=null;
+      S.queue=[];S.queueTotal=0;S.queueDone=0;S.uploadId=null;S.busy=true;refresh();
+      go(4);setStatus(TXT.stopping,{tone:"busy"});
       await keepAwake(false);
       // an unfinished upload that was only asked about stays where it is, so it can still be resumed later
       if(uploadId&&!asked){try{await A.http.post("/api/reading/upload/"+uploadId+"/abort")}catch(e){}}
-      if(S.editionId){await A.rpc("reading_admin_cancel_publish",{p_edition_id:S.editionId})}
-      active.id=null;S.busy=false;S.sent=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();
+      // the requests in flight end first, so nothing is created after the clean-up
+      try{await running}catch(e){}
+      editionId=S.orphan||editionId;S.orphan=null;
+      let left=null;
+      if(editionId){
+        try{await A.rpc("reading_admin_cancel_publish",{p_edition_id:editionId})}catch(e){}
+        left=await discardLeftover(editionId,asked);
+      }
+      if(left==="removed")S.editionId=null;
+      active.id=null;S.busy=false;S.sent=false;
+      setStatus(left==="removed"?TXT.cancelledClean:(left==="kept"?TXT.cancelledKept:TXT.cancelled),{tone:"idle",another:true});
+      refresh();A.afterChange();
     }
     async function retry(){
       stopPoll();
@@ -447,7 +503,7 @@
         const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:S.versionId});
         if(rr.error){S.busy=false;setStatus(Core.dbErrorText(rr.error),{tone:"warn",retry:true});refresh();return}
         await kick();await poll();
-      }else if(S.file)run();
+      }else if(S.file)S.running=run();
     }
 
     form.addEventListener("input",ev=>{
@@ -482,6 +538,7 @@
       if(act==="pick"){const rows=q("matchlist").__rows||[];const row=rows.find(r=>String(r.id)===b.getAttribute("data-id"));if(row)pick(row)}
       else if(act==="unpick")unpick();
       else if(act==="cancel")cancel();
+      else if(act==="leave")leave();
       else if(act==="retry")retry();
       else if(act==="resume")answer(S.resumeWith);
       else if(act==="editpages"){setStatus("");go(2)}
@@ -493,7 +550,7 @@
       else if(act==="publish")publishNow();
       else if(act==="another")startOver();
     });
-    form.addEventListener("submit",ev=>{ev.preventDefault();if(S.step===3&&!q("go").disabled)run()});
+    form.addEventListener("submit",ev=>{ev.preventDefault();if(S.step===3&&!q("go").disabled)S.running=run()});
     go(1);
     if(opts&&opts.book)pick(opts.book);
     return {state:S,destroy:function(){S.runSeq++;if(S.ctl)S.ctl.abort();stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy();keepAwake(false)}};
@@ -567,14 +624,14 @@
     const r=await A.rpc("reading_admin_publish",{p_edition_id:id,p_version_id:versionId});
     return r.error?Core.dbErrorText(r.error):"";
   }
-  async function callAdminOps(kind,id,versionId){
+  async function callAdminOps(kind,id,versionId,extra){
     const A=api();
     let token="";
     try{const s=await A.db.auth.getSession();token=s&&s.data&&s.data.session?s.data.session.access_token:""}catch(e){}
     if(!token)return OPS_TXT.failed;
     let res;
     try{
-      res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(versionId?{confirm:true,versionId}:{confirm:true})});
+      res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(Object.assign({confirm:true},versionId?{versionId}:{},extra||{}))});
     }catch(e){return OPS_TXT.network}
     let body=null;try{body=await res.json()}catch(e){}
     if(res.ok)return body&&body.warning?"!"+(OPS_WARN[body.warning]||body.warning):"";

@@ -27,8 +27,14 @@ const called = (page, name) => page.evaluate((n) => window.__calls.filter((c) =>
 
 async function toDetails(page) {
   await f(page, "file").setInputFiles({ name: "My_New_Book.pdf", mimeType: "application/pdf", buffer: makePdf(4) });
-  await expect(page.locator("#readingFlow .rp-tile")).toHaveCount(4);
-  await page.locator("#readingFlow .rp-tile").nth(0).locator('[data-rp="toggle"]').click();
+  // the upload page shows one line; the pages are in their own screen
+  await expect(page.locator('#readingFlow [data-rp="summary"]')).toContainText("4 بەت");
+  await page.locator('#readingFlow [data-rp="pick"]').click();
+  const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
+  await expect(tiles).toHaveCount(4);
+  await tiles.nth(0).locator('[data-rp="toggle"]').click();
+  await page.locator('#readingFlow [data-rp="pdone"]').click();
+  await expect(page.locator('#readingFlow [data-rp="summary"]')).toContainText("1 بەت چىقىرىۋېتىلدى");
   await f(page, "next").click();
 }
 
@@ -134,7 +140,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(f(page, "resume")).toBeHidden();
     await expect(f(page, "text")).toContainText("باشقا ھۆججەتكە");
     await f(page, "cancel").click();
-    await expect(f(page, "text")).toContainText("ۋاز كېچىلدى");
+    await expect(f(page, "text")).toContainText("بىكار قىلىندى");
     expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
   });
 
@@ -211,21 +217,70 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(f(page, "newpdf")).toBeVisible();
     await f(page, "editpages").click();
     await expect(f(page, "step2")).toBeVisible();
-    await expect(page.locator("#readingFlow .rp-tile.is-off")).toHaveCount(1);
+    await expect(page.locator('#readingFlow [data-rp="summary"]')).toContainText("1 بەت چىقىرىۋېتىلدى");
   });
 
-  test("cancel stops a running upload and discards it", async ({ page }) => {
-    const http = await start(page, answersFor(null));
+  const DELETE = "/api/reading/admin/delete/" + EDITION;
+  const emptyLine = { editionId: EDITION, status: "draft", audience: "preview", published: false, locked: false, totalReaders: 0, version: null };
+  // an upload that hangs on its first part, so it can be cancelled
+  async function uploading(page, answers) {
+    const http = await start(page, answers);
     await page.route("**/api/reading/upload/u1/part/*", () => { /* a connection that never answers */ });
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
     await expect(f(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
     await expect.poll(() => http.includes("/api/reading/upload/u1/init")).toBe(true);
+    return http;
+  }
+  const answer = (page, text) => page.locator("#knDialogActions button", { hasText: text }).click();
+
+  test("cancel asks first, stops a running upload, discards it and leaves no empty line", async ({ page }) => {
+    const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: emptyLine }));
     await f(page, "cancel").click();
-    await expect(f(page, "text")).toContainText("ۋاز كېچىلدى");
-    await expect.poll(() => http.includes("/api/reading/upload/u1/abort")).toBe(true);
+    await expect(page.locator("#knDialog")).toContainText("راستتىنلا توختىتامسىز؟");
+    expect(http).not.toContain("/api/reading/upload/u1/abort");
+    await answer(page, "ھەئە");
+    await expect(f(page, "text")).toContainText("تىزىمدا قۇرۇق قۇر قالمىدى");
+    expect(http).toContain("/api/reading/upload/u1/abort");
     expect(http).not.toContain("/api/reading/upload/u1/complete");
+    expect(JSON.parse(http.bodies[DELETE])).toEqual({ confirm: true, onlyEmpty: true });
+  });
+
+  test("answering no keeps the upload running", async ({ page }) => {
+    const http = await uploading(page, answersFor(null));
+    await f(page, "cancel").click();
+    await answer(page, "ياق");
+    await expect(f(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
+    expect(http).not.toContain("/api/reading/upload/u1/abort");
+    expect(await called(page, "reading_admin_cancel_publish")).toEqual([]);
+  });
+
+  test("cancel never removes a published book, or a line that still holds a finished upload", async ({ page }) => {
+    for (const line of [Object.assign({}, emptyLine, { status: "published", publishedVersionId: VERSION }), Object.assign({}, emptyLine, { version: { id: VERSION, status: "prepared" } })]) {
+      const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: line }));
+      await f(page, "cancel").click();
+      await answer(page, "ھەئە");
+      await expect(f(page, "text")).toContainText("بىكار قىلىندى");
+      expect(http).not.toContain(DELETE);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("before anything is sent, cancel drops the PDF and saves nothing", async ({ page }) => {
+    const http = await start(page, {});
+    await expect(page.locator('#readingFlow [data-rf="leave"]:visible')).toHaveCount(1);
+    await f(page, "file").setInputFiles({ name: "My_New_Book.pdf", mimeType: "application/pdf", buffer: makePdf(4) });
+    await expect(page.locator('#readingFlow [data-rp="pick"]')).toBeVisible();
+    await page.locator('#readingFlow [data-rf="leave"]:visible').click();
+    await expect(f(page, "step1")).toBeVisible();
+    await expect(page.locator('#readingFlow [data-rp="pick"]')).toHaveCount(0);
+    await toDetails(page);
+    await page.locator('#readingFlow [data-rf="leave"]:visible').click();
+    await expect(f(page, "step1")).toBeVisible();
+    await expect(f(page, "title")).toHaveValue("");
+    expect(await called(page, "reading_admin_submit")).toEqual([]);
+    expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
   });
 
   test("shows a page count while the book is being prepared", async ({ page }) => {

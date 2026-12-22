@@ -168,7 +168,9 @@
     if (isAal2Error(error)) {
       return "بۇ مەشغۇلات ئۈچۈن 2-باسقۇچلۇق دەلىللەش (AAL2) كېرەك. قايتا كىرىپ قايتا سىناڭ.";
     }
-    return "باش بەت رەسىملىرى يېزىلمىدى: " + String((error && (error.message || error)) || "نامەلۇم خاتالىق");
+    var text = String((error && (error.message || error)) || "");
+    // the owner reads Uyghur: an English server message is not shown as it is
+    return "باش بەت رەسىملىرى يېزىلمىدى: " + (/[\u0600-\u06FF]/.test(text) ? text : "نامەلۇم خاتالىق. بەتنى يېڭىلاپ قايتا سىناڭ.");
   }
 
   function heroMutationRow(res) {
@@ -793,6 +795,7 @@
       saveAll: saveAll,
       setPendingFile: setPendingFile,
       stageRestore: stageRestore,
+      discardPending: function () { state.slots.forEach(clearSlotPending); },
       effectiveSlotSrc: effectiveSlotSrc,
       slotHasPendingChange: slotHasPendingChange,
       safeRemoveObject: safeRemoveObject,
@@ -971,6 +974,21 @@
         }
         statusFn(el("heroAdminStatus"), "باش بەت رەسىملىرى ساقلاندى.", "ok");
       });
+    }
+
+    // «بىكار قىلىش»: chosen pictures and unsaved settings are dropped, the saved ones are shown again
+    if (el("heroCancel")) {
+      el("heroCancel").onclick = async function () {
+        note();
+        ctl.discardPending();
+        HERO_SLOTS.forEach(function (meta) {
+          var input = el("heroSlot" + meta.slot + "File");
+          if (input) input.value = "";
+        });
+        paint();
+        await reloadAll();
+        statusFn(el("heroAdminStatus"), "بىكار قىلىندى. ھېچ نەرسە ساقلانمىدى.", "ok");
+      };
     }
 
     writeSettingsForm(settingsFormFromRow(null));

@@ -434,6 +434,16 @@ function resetStaffForm(){
   const bookForm=$("#staffBookForm");if(bookForm)bookForm.hidden=false;
   setStatus($("#staffSubmitStatus"),"", "");
 }
+// «بىكار قىلىش»: everything typed and chosen is dropped, after one question if there is anything to lose
+function cancelStaffForm(){
+  const btn=$("#staffSubmitBtn");
+  if(btn&&btn.disabled)return;   // the book is on its way
+  const typed=Array.from(document.querySelectorAll("#staffBookForm input:not([type=hidden]):not([type=checkbox]),#staffBookForm textarea")).some(el=>String(el.value||"").trim())||galleryDraft.length>0;
+  if(typed&&!window.confirm("يازغانلىرىڭىز ۋە تاللىغان رەسىملەر ئۆچۈرۈلىدۇ. بىكار قىلامسىز؟"))return;
+  resetStaffForm();
+  setStatus($("#staffSubmitStatus"),"بىكار قىلىندى. ھېچ نەرسە يوللانمىدى.","");
+  window.scrollTo(0,0);
+}
 function coverFileLabel(file){
   const raw=String(file&&file.name||"").replace(/\\/g,"/").split("/").pop();
   return raw.replace(/[<>\u0000-\u001f]/g,"");
@@ -963,6 +973,7 @@ async function init(){
   if(description)description.addEventListener("input",syncStaffDescriptionCount);
   syncStaffDescriptionCount();
   const another=$("#staffAddAnother");if(another)another.onclick=()=>resetStaffForm();
+  const cancelBtn=$("#staffCancelBtn");if(cancelBtn)cancelBtn.addEventListener("click",cancelStaffForm);
   const retryBtn=$("#staffCreditRetryBtn");if(retryBtn)retryBtn.addEventListener("click",()=>{retryStaffCredits().catch(err=>setStatus($("#staffSubmitStatus"),staffFriendlyMessage(err),"error"));});
   const source=$("#staffSource");
   if(source)source.addEventListener("change",()=>{

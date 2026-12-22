@@ -920,7 +920,7 @@ test("hero admin does not write Supabase Storage", () => {
   assert.doesNotMatch(heroJs, /storage\.from\(/);
   assert.match(heroJs, /\/api\/r2-cover-upload/);
   assert.match(heroJs, /\/api\/r2-hero-delete/);
-  assert.match(adminHtml, /admin-hero\.js\?v=8/);
+  assert.match(adminHtml, /admin-hero\.js\?v=9/);
 });
 
 Promise.all(asyncTests.filter(Boolean)).then(() => {

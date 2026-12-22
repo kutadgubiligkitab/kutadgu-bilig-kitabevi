@@ -103,7 +103,12 @@ test("activate/deactivate calls set_kutadgu_book_staff_active RPC only", () => {
   assert.doesNotMatch(fn, /admin_users/);
   assert.match(render, /توختىتىش/);
   assert.match(render, /قايتا قوزغىتىش/);
-  assert.doesNotMatch(render, /ئۆچۈرۈش|data-delete/);
+  // delete is offered only for a disabled member, and only through its own function
+  assert.match(render, /\$\{active\?"":`<button[^`]*data-staff-delete=/);
+  const del = sliceFn(adminJs, "deleteBookStaffAccount");
+  assert.match(del, /confirm\("راستتىنلا ئۆچۈرەمسىز؟/);
+  assert.match(del, /db\.rpc\("delete_kutadgu_book_staff",\{p_user_id:id\}\)/);
+  assert.doesNotMatch(del, /\.from\(/);
 });
 
 test("successful add, deactivate, and reactivate keep action success after refresh", () => {
@@ -126,7 +131,8 @@ test("successful add, deactivate, and reactivate keep action success after refre
 test("loader reads staff rows and only id,email,full_name from profiles", () => {
   const fn = sliceFn(adminJs, "loadBookStaffAccounts");
   assert.match(fn, /\.from\("book_staff_users"\)/);
-  assert.match(fn, /\.select\("user_id,active,created_at,created_by"\)/);
+  assert.match(fn, /\.from\("book_staff_users"\)\s*\.select\("\*"\)/);
+  assert.match(fn, /filter\(r=>!r\.deleted_at\)/);
   assert.match(adminJs, /const BOOK_STAFF_PROFILE_SELECT="id,email,full_name"/);
   assert.match(fn, /\.from\("profiles"\)\.select\(BOOK_STAFF_PROFILE_SELECT\)/);
   assert.doesNotMatch(fn, /phone|address|orders|customer_phone|customer_address/);
