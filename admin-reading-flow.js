@@ -131,9 +131,11 @@
     function refresh(){
       const hasText=S.book||q("title").value.trim();
       const pagesLeft=!S.pages||S.pages.excluded().length<S.pages.pageCount;
-      const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft;
+      // nothing moves on while the pages are being searched for blanks
+      const scanning=!!(S.pages&&S.pages.busy());
+      const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft&&!scanning;
       q("go").disabled=!ok;
-      q("next").disabled=!pagesLeft;
+      q("next").disabled=!pagesLeft||scanning;
       q("confirmbox").hidden=S.confirmedAlready;
       q("coverbox").hidden=!!S.book;
       // Title and author stay editable after a store book is picked: the pick fills them in, the owner may still correct them.
@@ -152,6 +154,7 @@
       Pages.open(holder,{file,onChange:refresh}).then(chooser=>{
         if(mine!==S.pagesSeq){chooser.destroy();return}
         S.pages=chooser;refresh();autofill(chooser.doc);
+        if(S.busy)chooser.release();
         if(S.step===3)showDetails();
       }).catch(()=>{if(mine===S.pagesSeq)autofill(null)});
     }
@@ -304,13 +307,14 @@
       if(resolve){if(choice!=="cancel")setStatus(TXT.uploading,{pct:0,cancel:true});resolve(choice)}
     }
     async function run(){
-      if(S.busy)return;
+      if(S.busy||(S.pages&&S.pages.busy()))return;
       const mine=++S.runSeq;
       S.busy=true;S.versionId=null;S.uploadId=null;S.retryMode="send";go(4);setStatus(TXT.checking,{pct:0,cancel:true});
       S.ctl=new AbortController();
       const signal=S.ctl.signal;
       try{
         const chosen=choice();
+        if(S.pages)await S.pages.release();   // the PDF worker's memory is not needed while uploading
         const fileId=await identity(signal);
         setStatus(TXT.uploading,{pct:0,cancel:true});
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
