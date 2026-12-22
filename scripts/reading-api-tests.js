@@ -159,6 +159,17 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(bucket.objects.get("reading-source/E/V.pdf").length, p1.length + 100);
+  // the reply was lost and the browser asks again: success, nothing assembled or queued a second time
+  const completions = () => b.calls.filter((c) => c.name === "reading_admin_complete_upload").length;
+  assert.strictEqual(completions(), 1);
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
+  j = await r.json();
+  assert.strictEqual(r.status, 200); assert.strictEqual(j.repeated, true); assert.strictEqual(completions(), 1);
+  // the file was assembled but recording it failed: the next call finds the object and records it
+  st.upload.status = "open";
+  bucket.resumeMultipartUpload = () => ({ complete: async () => { throw new Error("already completed"); } });
+  r = await api.handleReading(req("/api/reading/upload/" + UP + "/complete", { method: "POST", headers: staff }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
+  assert.strictEqual(r.status, 200); assert.strictEqual(completions(), 2);
 
   // not a PDF: object is deleted and the upload aborted
   st.upload = { status: "open", r2UploadId: "mp0", sourceKey: "reading-source/E/X.pdf", declaredBytes: 6, partSize: 5242880, parts: [{ partNumber: 1, etag: "etag1", bytes: 6 }] };

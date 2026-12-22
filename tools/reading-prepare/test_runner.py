@@ -103,6 +103,23 @@ class Runner(unittest.TestCase):
         self.assertFalse(rpc.calls[1][1]["p_retryable"])
         self.assertIn("not a PDF", rpc.calls[1][1]["p_error"])
 
+    def test_file_identity_matches_the_admin_page(self):
+        # the same vector as scripts/reading-admin-tests.js
+        path = os.path.join(self.d, "abc")
+        with open(path, "wb") as f:
+            f.write(b"abc")
+        self.assertEqual(runner.file_identity(path), "s1-3-4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358")
+
+    def test_the_file_the_owner_chose_is_the_file_that_is_prepared(self):
+        right = runner.file_identity(self.pdf)
+        st = FakeStorage({self.job["sourceKey"]: self.data})
+        self.assertEqual(runner.run_once(FakeRpc(dict(self.job, params={"workers": 2, "fileId": right})), st, log=lambda *_: None), "done")
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, params={"workers": 2, "fileId": right[:-1] + ("0" if right[-1] != "0" else "1")}))
+        self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
+        self.assertIn("does not match the chosen file", rpc.calls[1][1]["p_error"])
+        self.assertFalse(rpc.calls[1][1]["p_retryable"])
+        self.assertEqual(list(st.o), [self.job["sourceKey"]], "nothing was prepared")
+
     def test_wrong_download_size_is_retryable(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, sourceBytes=len(self.data) + 5))
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")

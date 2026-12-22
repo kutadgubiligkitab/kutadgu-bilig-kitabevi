@@ -11,6 +11,7 @@ Environment (all provisioned outside the repository; none are ever printed):
 Exit code 0 also when the queue is empty, so a scheduled workflow stays green.
 """
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -88,6 +89,23 @@ def page_keys(result):
         yield result["cover"]["key"], result["cover"]["bytes"]
 
 
+IDENTITY_BLOCK = 8 * 1024 * 1024
+
+
+def file_identity(path):
+    """The same value the admin page computes for the chosen file: SHA-256 over the SHA-256 of every 8 MiB block."""
+    digests = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(IDENTITY_BLOCK)
+            if not block:
+                break
+            size += len(block)
+            digests.update(hashlib.sha256(block).digest())
+    return "s1-%d-%s" % (size, digests.hexdigest())
+
+
 def run_once(rpc, storage, workdir=None, log=print, source=None):
     """Claims and prepares one job. `storage` is the output bucket; `source` (default: the same bucket) holds the uploaded PDF."""
     source = source or storage
@@ -116,6 +134,9 @@ def run_once(rpc, storage, workdir=None, log=print, source=None):
         source.download(job["sourceKey"], src)
         if os.path.getsize(src) != int(job["sourceBytes"]):
             raise P.PrepareError("Downloaded size differs from the recorded size", retryable=True)
+        expected = (job.get("params") or {}).get("fileId")
+        if expected and file_identity(src) != expected:
+            raise P.PrepareError("The uploaded file does not match the chosen file", retryable=False)
         out = os.path.join(work, "out")
 
         def report(done, total):

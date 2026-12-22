@@ -9,10 +9,11 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 let failed = 0;
 async function test(name, fn) { try { await fn(); console.log("PASS " + name); } catch (e) { failed++; console.error("FAIL " + name + "\n", e && e.stack || e); } }
 
-const file = (size, name = "book.pdf") => ({ name, size, type: "application/pdf", slice: (a, b) => ({ start: a, end: b, size: b - a }) });
+// `fill` makes two files of the same size differ; arrayBuffer is what the identity check reads.
+const file = (size, name = "book.pdf", fill = 1) => ({ name, size, type: "application/pdf", slice: (a, b) => ({ start: a, end: b, size: b - a, arrayBuffer: async () => new Uint8Array([fill, a % 251, (b - a) % 251]).buffer }) });
 const MiB = 1024 * 1024;
 function deps(over) {
-  const log = { rpc: [], http: [], parts: [] };
+  const log = { rpc: [], http: [], parts: [], bound: null };
   const state = { open: null, failPart: {} };
   return {
     log, state,
@@ -21,6 +22,7 @@ function deps(over) {
         log.rpc.push(name);
         if (name === "reading_admin_open_upload") return { data: state.open, error: null };
         if (name === "reading_admin_abort_upload") { state.open = null; return { data: {}, error: null }; }
+        if (name === "reading_admin_bind_upload") { log.bound = args; return { data: {}, error: null }; }
         if (name === "reading_admin_begin_version") return { data: { uploadId: "U", versionId: "V", partSize: args.p_part_size }, error: null };
         return { data: null, error: { message: "unexpected " + name } };
       },
@@ -57,18 +59,61 @@ const noSleep = { sleep: async () => {} };
     assert.ok(peak <= 4, "never more than four at a time");
     assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
   });
-  await test("resume: an open upload for the same file skips stored parts and sends only the rest", async () => {
-    const { deps: d, log, state } = deps();
-    state.open = { uploadId: "U0", versionId: "V0", status: "open", declaredBytes: 20 * MiB, partSize: 8 * MiB, parts: [{ partNumber: 1, bytes: 8 * MiB }, { partNumber: 2, bytes: 8 * MiB }] };
-    const res = await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep });
+  const openFor = async (f, over) => Object.assign({ uploadId: "U0", versionId: "V0", status: "open", declaredBytes: f.size, partSize: 8 * MiB,
+    fileId: await core.fileIdentity(f), excludePages: [], coverPage: null, parts: [{ partNumber: 1, bytes: 8 * MiB }, { partNumber: 2, bytes: 8 * MiB }] }, over || {});
+  await test("resume: the same file and page choice skips stored parts and sends only the rest, after asking", async () => {
+    const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f); const asked = [];
+    const res = await core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async (i) => { asked.push(i); return "resume"; }, ...noSleep });
+    assert.deepStrictEqual(asked, [{ canResume: true, sameFile: true, sent: 16 * MiB, total: 20 * MiB }]);
     assert.deepStrictEqual(log.parts, [3]); assert.strictEqual(res.resumed, true); assert.ok(!log.rpc.includes("reading_admin_begin_version"));
   });
-  await test("a different file than the one being uploaded discards the old upload and starts over", async () => {
-    const { deps: d, log, state } = deps();
-    state.open = { uploadId: "U0", status: "open", declaredBytes: 5 * MiB, partSize: 8 * MiB, parts: [{ partNumber: 1, bytes: 5 * MiB }] };
-    await core.uploadPdf({ editionId: "E", file: file(20 * MiB), deps: d, ...noSleep });
-    assert.ok(log.rpc.includes("reading_admin_abort_upload") && log.rpc.includes("reading_admin_begin_version"));
+  await test("start new: the old upload is discarded in storage and everything is sent again", async () => {
+    const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f);
+    await core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async () => "new", ...noSleep });
+    assert.ok(log.http.includes("POST /api/reading/upload/U0/abort"));
     assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3]);
+  });
+  await test("equal size, different file: never resumed, even if asked to", async () => {
+    const { deps: d, log, state } = deps(); state.open = await openFor(file(20 * MiB, "book.pdf", 1)); const other = file(20 * MiB, "book.pdf", 2);
+    assert.notStrictEqual(await core.fileIdentity(other), state.open.fileId);
+    const asked = [];
+    await core.uploadPdf({ editionId: "E", file: other, deps: d, decide: async (i) => { asked.push(i); return "resume"; }, ...noSleep });
+    assert.strictEqual(asked[0].canResume, false); assert.strictEqual(asked[0].sameFile, false);
+    assert.deepStrictEqual([...log.parts].sort((a, b) => a - b), [1, 2, 3]);
+    assert.strictEqual(log.bound.p_version_id, "V", "the new upload is bound to the new file");
+  });
+  await test("changed page selection on resume: not resumable; the new choice is bound to a new upload", async () => {
+    const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f, { excludePages: [2] });
+    const asked = [];
+    await core.uploadPdf({ editionId: "E", file: f, deps: d, selection: { exclude: [3], cover: 1 }, decide: async (i) => { asked.push(i); return "new"; }, ...noSleep });
+    assert.deepStrictEqual([asked[0].canResume, asked[0].sameFile], [false, true]);
+    assert.ok(log.rpc.includes("reading_admin_begin_version"));
+    assert.deepStrictEqual([log.bound.p_exclude, log.bound.p_cover_page], [[3], 1]);
+  });
+  await test("file identity: the value the preparation runner computes from the same bytes", async () => {
+    const bytes = Buffer.from("abc");
+    const f = { size: 3, slice: (a, b) => ({ arrayBuffer: async () => Uint8Array.from(bytes.subarray(a, b)).buffer }) };
+    assert.strictEqual(await core.fileIdentity(f), "s1-3-4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358");
+  });
+  await test("answering «cancel» keeps the unfinished upload and sends nothing", async () => {
+    const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f);
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async () => "cancel", ...noSleep }), (e) => e.aborted === true);
+    assert.deepStrictEqual([log.parts, log.http], [[], []]);
+    assert.ok(!log.rpc.includes("reading_admin_abort_upload"));
+  });
+  await test("lost completion response: the same request is sent again and the upload succeeds", async () => {
+    let calls = 0;
+    const { deps: d, log } = deps();
+    d.http.post = async (p) => { log.http.push("POST " + p); if (p.endsWith("/complete") && ++calls === 1) throw new Error("network"); return { status: 200, body: {} }; };
+    const res = await core.uploadPdf({ editionId: "E", file: file(10 * MiB), deps: d, ...noSleep });
+    assert.strictEqual(calls, 2); assert.strictEqual(res.versionId, "V");
+    assert.strictEqual(log.parts.length, 2, "no part is sent twice");
+  });
+  await test("cancel cuts the request in flight and is not retried", async () => {
+    const { deps: d, log } = deps(); const ctl = new AbortController(); let cut = 0;
+    d.http.putPart = (p, b, on, signal) => new Promise((resolve, reject) => { log.parts.push(Number(p.split("/").pop())); signal.addEventListener("abort", () => { cut++; reject(Object.assign(new Error("aborted"), { aborted: true })); }); if (log.parts.length === 2) setImmediate(() => ctl.abort()); });
+    await assert.rejects(core.uploadPdf({ editionId: "E", file: file(10 * MiB), deps: d, signal: ctl.signal, ...noSleep }), (e) => e.aborted === true);
+    assert.strictEqual(cut, 2); assert.strictEqual(log.parts.length, 2);
   });
   await test("transient part failures (network, 502) are retried; the upload still completes", async () => {
     const { deps: d, log, state } = deps(); state.failPart[2] = { times: 2, throws: true }; state.failPart[1] = { times: 1, status: 502, code: "storage_error" };
@@ -213,8 +258,8 @@ const noSleep = { sleep: async () => {} };
     const rpc = async (name) => { order.push(name); return name === "reading_admin_open_upload" ? { data: null, error: null } : { data: { uploadId: "U", versionId: "V", partSize: 5 * 1024 * 1024 }, error: null }; };
     const http = { post: async (p) => { order.push(p.split("/").pop()); return { status: 200, body: {} }; }, putPart: async () => { order.push("part"); return { status: 200, body: {} }; } };
     const file = { name: "a.pdf", size: 10, type: "application/pdf", slice: () => ({}) };
-    await core.uploadPdf({ editionId: "E", file, deps: { rpc, http }, onSession: async (s) => { await s.call("reading_admin_set_prep_params", { p_version_id: s.versionId }); } });
-    assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_set_prep_params", "init", "part", "complete"]);
+    await core.uploadPdf({ editionId: "E", file, fileId: "s1-10-x", deps: { rpc, http }, selection: { exclude: [2], cover: 1 } });
+    assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_bind_upload", "init", "part", "complete"]);
   });
   await test("title and author suggestions: file name first, junk and broken text ignored", async () => {
     const pages = require("../admin-reading-pages.js");
