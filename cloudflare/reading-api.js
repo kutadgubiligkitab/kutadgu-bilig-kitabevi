@@ -667,6 +667,12 @@ async function handleStaff(request, env, deps, parts, method) {
     const st = await uploadState(fetchImpl, uploadId, token);
     if (!st.ok) return rpcFailure(st);
     const u = st.body;
+    // Safe to repeat: the browser asks again when the reply to the first call was lost.
+    if (u.status === "completed") {
+      let again = false;
+      try { const d = await dispatchPrepare(env, fetchImpl, token); again = !!(d.body && d.body.dispatched); } catch (err) { /* the queue is durable */ }
+      return json(200, { versionId: u.versionId, status: u.versionStatus, repeated: true, dispatched: again });
+    }
     if (u.status !== "open" || !u.r2UploadId) return fail(409, "invalid_state");
     const total = Math.ceil(u.declaredBytes / u.partSize);
     if (!Array.isArray(u.parts) || u.parts.length !== total) return fail(409, "upload_incomplete");
@@ -675,7 +681,9 @@ async function handleStaff(request, env, deps, parts, method) {
     try {
       object = await mp.complete(u.parts.map(function (p) { return { partNumber: p.partNumber, etag: p.etag }; }));
     } catch (err) {
-      return fail(502, "storage_error");
+      // An earlier call may have assembled the file and then failed to record it: the object is there, so carry on.
+      try { object = typeof bucket.head === "function" ? await bucket.head(u.sourceKey) : null; } catch (e) { object = null; }
+      if (!object || object.size !== u.declaredBytes) return fail(502, "storage_error");
     }
     const head = await bucket.get(u.sourceKey, { range: { offset: 0, length: 5 } });
     const sig = head ? new TextDecoder().decode(await head.arrayBuffer()) : "";

@@ -29,6 +29,11 @@
     pagesDone:"بەت تەييار بولدى",saving:"بەتلەر تەييار، ساقلىنىۋاتىدۇ…",waiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",
     live:"كىتاب ئېلان قىلىندى. خېرىدارلار كۆرەلەيدۇ.",publishingNow:"ئېلان قىلىنىۋاتىدۇ…",
     held:"تەييارلىنىۋاتىدۇ… تۈگىگەندىن كېيىنمۇ خېرىدارلارغا كۆرۈنمەيدۇ. بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",
+    checking:"ھۆججەت تەكشۈرۈلۈۋاتىدۇ…",resume:"داۋاملاشتۇرۇش",fresh:"يېڭىدىن باشلاش",
+    resumeAsk:"بۇ كىتابنىڭ تاماملانمىغان بىر يۈكلىشى بار (PCT% يوللانغان). قالغان يېرىدىن داۋاملاشتۇرامسىز ياكى يېڭىدىن باشلامسىز؟",
+    resumeOtherFile:"تاماملانمىغان بىر يۈكلەش بار، ئەمما ئۇ باشقا ھۆججەتكە تەۋە. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
+    resumeOtherPages:"تاماملانمىغان بىر يۈكلەش بار، ئەمما بەت ياكى مۇقاۋا تاللىشى ئوخشىمايدۇ. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
+    busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
   };
   const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -65,6 +70,8 @@
       '<div class="rf-status" data-rf="status" role="status" aria-live="polite" hidden><progress data-rf="bar" max="100" value="0" hidden></progress><span data-rf="text"></span> '+
       '<span class="rf-actions"><button type="button" class="admin-primary" data-rf="publish" hidden>'+OPS_TXT.publish+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="view" hidden>'+TXT.view+'</button>'+
+      '<button type="button" class="admin-primary" data-rf="resume" hidden>'+TXT.resume+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="fresh" hidden>'+TXT.fresh+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="retry" hidden>'+TXT.retry+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="cancel" hidden>'+TXT.cancel+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="another" hidden>'+TXT.another+'</button></span></div>'+
@@ -75,7 +82,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,retryMode:"send",hash:null};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -85,6 +92,7 @@
       box.dataset.tone=o.tone||"busy";
       const bar=q("bar");bar.hidden=o.pct==null;if(o.pct!=null)bar.value=o.pct;
       q("retry").hidden=!o.retry;q("view").hidden=!o.view;
+      q("resume").hidden=!o.resume;q("fresh").hidden=!o.fresh;
       q("cancel").hidden=!o.cancel;q("publish").hidden=!o.publish;q("publish").disabled=false;q("another").hidden=!o.another;
     }
     // Steps 1-3 are the owner's choices; step 4 is the sending and its result, shown in the status box.
@@ -206,7 +214,7 @@
     // The next PDF of a multi-file selection: the form is cleared for it, the owner picks or types its title and author.
     function clearBook(){
       stopPoll();
-      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.ready=null;S.sent=false;S.hold=false;S.auto={title:"",author:""};
+      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.ready=null;S.sent=false;S.uploadId=null;S.hash=null;S.retryMode="send";S.hold=false;S.auto={title:"",author:""};
       q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("autonote").hidden=true;q("coverfig").hidden=true;
       renderPicked();renderMatches([]);
     }
@@ -242,7 +250,7 @@
       stopPoll();
       if(!host.isConnected||!S.editionId)return;
       const r=await A.rpc("reading_admin_progress",{p_edition_id:S.editionId});
-      if(r.error){setStatus(Core.errorText(r.error.code==="42501"?"forbidden":""),{tone:"warn",retry:true});return}
+      if(r.error){S.retryMode="poll";setStatus(Core.errorText(r.error.code==="42501"?"forbidden":"network"),{tone:"warn",retry:true});return}
       const p=r.data,d=Core.describe(p);
       S.versionId=p.version?p.version.id:null;
       active.id=["working","publishing","failed"].includes(d.state)&&p.intent?S.editionId:null;
@@ -258,7 +266,7 @@
         if(S.queue.length)setTimeout(loadNextFromQueue,2500);
         return;
       }
-      if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
+      if(d.state==="failed"){S.busy=false;S.retryMode=/does not match the chosen file/i.test(p.version&&p.version.error||"")?"send":"prepare";setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
       if(!p.intent&&!(S.hold&&d.state==="working")){S.busy=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();return}
       let text=S.hold||preview?TXT.held:(d.state==="publishing"?TXT.publishing:TXT.preparing),pct=null;
       if(d.state==="working"){
@@ -274,46 +282,78 @@
       if(d.state==="working"&&p.version&&p.version.status!=="uploading"&&Date.now()-S.lastKick>60000)kick();
       S.timer=setTimeout(poll,4000);
     }
-    async function run(retryOnly){
+    // The file's identity, computed once per chosen file: it decides what may be resumed or reused.
+    async function identity(signal){
+      if(S.hash&&S.hash.file===S.file)return S.hash.id;
+      const file=S.file;
+      const id=await Core.fileIdentity(file,{signal,onProgress:pct=>setStatus(TXT.checking+" "+pct+"%",{pct,cancel:true})});
+      S.hash={file,id};
+      return id;
+    }
+    // An unfinished upload exists: the owner decides. Resolves "resume", "new" or "cancel".
+    function askResume(info){
+      return new Promise(resolve=>{
+        S.answer=resolve;
+        const pct=info.total?Math.round(100*info.sent/info.total):0;
+        const text=info.canResume?TXT.resumeAsk.replace("PCT",pct):(info.sameFile?TXT.resumeOtherPages:TXT.resumeOtherFile);
+        setStatus(text,{tone:"warn",resume:info.canResume,fresh:true,cancel:true});
+      });
+    }
+    function answer(choice){
+      const resolve=S.answer;S.answer=null;
+      if(resolve){if(choice!=="cancel")setStatus(TXT.uploading,{pct:0,cancel:true});resolve(choice)}
+    }
+    async function run(){
       if(S.busy)return;
-      S.busy=true;go(4);setStatus(TXT.uploading,{pct:0,cancel:true});
+      const mine=++S.runSeq;
+      S.busy=true;S.versionId=null;S.uploadId=null;S.retryMode="send";go(4);setStatus(TXT.checking,{pct:0,cancel:true});
       S.ctl=new AbortController();
+      const signal=S.ctl.signal;
       try{
+        const chosen=choice();
+        const fileId=await identity(signal);
+        setStatus(TXT.uploading,{pct:0,cancel:true});
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
           p_cover_url:S.book?null:(q("cover").value.trim()||null),p_confirm:!!q("confirm").checked||S.confirmedAlready,p_publish_ready:false,p_edition_id:null});
         if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:sub.error.code==="55006"?Core.errorText("invalid_state"):sub.error.message});
+        if(mine!==S.runSeq)return;
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
-        const v=p.version,same=v&&v.filename===S.file.name;
-        const chosen=choice(),picked=chosen.exclude.length>0||!!chosen.cover;
+        const v=p.version;
+        // the same file with the same pages, already on the server: nothing has to be sent again
+        const same=Core.sameUpload(v,fileId,chosen);
         // A public book keeps its current version whatever is uploaded: the database never gives it a publish intent.
         S.hold=p.audience==="public";S.sent=true;S.ready=null;
-        if(v&&same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier: nothing to send again */}
-        else if(!picked&&!S.hold&&v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
+        if(same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier */}
+        else if(same&&!S.hold&&v.status==="prepared"&&v.verified&&!v.isPublished){
           const fin=await A.rpc("reading_admin_submit",{p_client_key:null,p_book_id:null,p_title:null,p_author:null,p_cover_url:null,p_confirm:!!q("confirm").checked||S.confirmedAlready||p.permissionConfirmed,p_publish_ready:true,p_edition_id:p.editionId});
           if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:fin.error.message});
         }
-        else if(!picked&&S.hold&&v&&same&&v.status==="prepared"&&v.verified){/* prepared earlier: it only waits for «publish» */}
-        else if(!picked&&v&&same&&v.status==="failed"){
+        else if(same&&v.status==="prepared"&&v.verified){/* prepared earlier: it waits for «publish», or is already live */}
+        else if(same&&v.status==="failed"&&!/does not match the chosen file/i.test(v.error||"")){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:v.id});
           if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:rr.error.message});
           await kick();
         }
-        else if(picked||!(v&&same&&v.isPublished)){
+        else{
           await keepAwake(true);
-          await Core.uploadPdf({editionId:p.editionId,file:S.file,signal:S.ctl.signal,deps:{rpc:A.rpc,http:A.http},onSession:async s=>{
-            await s.call("reading_admin_set_prep_params",{p_version_id:s.versionId,p_exclude:chosen.exclude,p_cover_page:chosen.cover});
-          },onProgress:pr=>{
-            const pct=Math.round(100*pr.sent/pr.total);setStatus(TXT.uploading+" "+pct+"% · "+fmtBytes(pr.sent)+" / "+fmtBytes(pr.total)+" — "+TXT.keepOpen,{pct,cancel:true});
-          }});
+          await Core.uploadPdf({editionId:p.editionId,file:S.file,fileId,selection:chosen,signal,decide:askResume,deps:{rpc:A.rpc,http:A.http},
+            onSession:s=>{S.uploadId=s.uploadId},
+            onProgress:pr=>{
+              const pct=Math.round(100*pr.sent/pr.total);setStatus(TXT.uploading+" "+pct+"% · "+fmtBytes(pr.sent)+" / "+fmtBytes(pr.total)+" — "+TXT.keepOpen,{pct,cancel:true});
+            }});
+          S.uploadId=null;
           await keepAwake(false);
           const k=await kick();if(!k)setStatus(TXT.dispatchOff,{tone:"warn",cancel:true,keep:true});
         }
+        if(signal.aborted||mine!==S.runSeq)return;
         S.ctl=null;
         await poll();
       }catch(err){
-        S.busy=false;S.ctl=null;await keepAwake(false);
+        if(mine!==S.runSeq)return;
+        S.busy=false;S.ctl=null;S.answer=null;await keepAwake(false);
         if(err&&err.aborted){setStatus(TXT.cancelled,{tone:"idle",another:true})}
-        else setStatus((err&&err.userMessage)||Core.errorText("network")+" "+TXT.retry+"؟",{tone:"warn",retry:true,another:true});
+        else if(/unfinished version/i.test(err&&err.message||""))setStatus(TXT.busyPreparing,{tone:"warn",retry:true,another:true});
+        else setStatus((err&&err.userMessage)||Core.errorText("network"),{tone:"warn",retry:true,another:true});
         refresh();
       }
     }
@@ -340,21 +380,29 @@
       if(err&&err.charAt(0)!=="!")setStatus(err,{tone:"warn",publish:true,view:true,another:true});
       else setStatus("✓ "+TXT.live+(err?" "+err.slice(1):""),{tone:"ok",another:true});
     }
+    // Cancel stops the work in hand: running requests are cut, and an upload in progress is discarded on the server.
     async function cancel(){
+      const uploadId=S.uploading?S.uploadId:null,asked=!!S.answer;
+      S.runSeq++;
       if(S.ctl)S.ctl.abort();
+      S.ctl=null;answer("cancel");
       stopPoll();
-      S.queue=[];S.queueTotal=0;S.queueDone=0;
+      S.queue=[];S.queueTotal=0;S.queueDone=0;S.uploadId=null;
+      await keepAwake(false);
+      // an unfinished upload that was only asked about stays where it is, so it can still be resumed later
+      if(uploadId&&!asked){try{await A.http.post("/api/reading/upload/"+uploadId+"/abort")}catch(e){}}
       if(S.editionId){await A.rpc("reading_admin_cancel_publish",{p_edition_id:S.editionId})}
       active.id=null;S.busy=false;S.sent=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();
     }
     async function retry(){
       stopPoll();
-      if(S.versionId&&S.editionId){
+      if(S.retryMode==="poll"&&S.editionId){setStatus(TXT.preparing,{tone:"busy",cancel:true});await poll()}
+      else if(S.retryMode==="prepare"&&S.versionId&&S.editionId){
         S.busy=true;refresh();setStatus(TXT.preparing,{tone:"busy",cancel:true});
         const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:S.versionId});
         if(rr.error){S.busy=false;setStatus(rr.error.message,{tone:"warn",retry:true});refresh();return}
         await kick();await poll();
-      }else if(S.file)run(true);
+      }else if(S.file)run();
     }
 
     form.addEventListener("input",ev=>{
@@ -387,16 +435,18 @@
       else if(act==="unpick")unpick();
       else if(act==="cancel")cancel();
       else if(act==="retry")retry();
+      else if(act==="resume")answer("resume");
+      else if(act==="fresh")answer("new");
       else if(act==="view"&&(S.ready||S.versionId))A.preview(S.ready?S.ready.versionId:S.versionId);
       else if(act==="next")go(3);
       else if(act==="back")go(S.step-1);
       else if(act==="publish")publishNow();
       else if(act==="another")startOver();
     });
-    form.addEventListener("submit",ev=>{ev.preventDefault();if(S.step===3&&!q("go").disabled)run(false)});
+    form.addEventListener("submit",ev=>{ev.preventDefault();if(S.step===3&&!q("go").disabled)run()});
     go(1);
     if(opts&&opts.book)pick(opts.book);
-    return {state:S,destroy:function(){stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy();keepAwake(false)}};
+    return {state:S,destroy:function(){S.runSeq++;if(S.ctl)S.ctl.abort();stopPoll();clearTimeout(tmr);S.pagesSeq++;if(S.pages)S.pages.destroy();keepAwake(false)}};
   }
 
   // ------------------------------------------------------------------ the existing-books list (the only list)

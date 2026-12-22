@@ -1,6 +1,7 @@
 const { test, expect } = require("./playwright-test");
 const { installAdmin } = require("./admin-reading-mock");
 const { makePdf } = require("./make-pdf");
+const core = require("../../kutadgu-reading-admin-core.js");
 
 const VERSION = "aaaaaaaa-3333-4333-8333-333333333333";
 const EDITION = "33333333-3333-4333-8333-333333333333";
@@ -38,7 +39,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     const http = await start(page, {
       reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
       reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
-      reading_admin_set_prep_params: {},
+      reading_admin_bind_upload: {},
       reading_admin_progress: progress("preview")
     });
     await expect(f(page, "step2")).toBeHidden();
@@ -51,7 +52,9 @@ test.describe("new admin: adding a reading book step by step", () => {
     await f(page, "confirm").check();
     await f(page, "go").click();
     await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
-    expect((await called(page, "reading_admin_set_prep_params"))[0]).toEqual({ p_version_id: VERSION, p_exclude: [1], p_cover_page: null });
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], null]);
+    expect(bound.p_file_id).toMatch(/^s1-\d+-[0-9a-f]{64}$/);
     expect(await called(page, "reading_admin_cancel_publish")).toEqual([]);
     expect(http.some((p) => p.includes("/admin/publish/"))).toBe(false);
     const o = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
@@ -72,7 +75,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await start(page, {
       reading_admin_submit: { editionId: EDITION, audience: "public", permissionConfirmed: true, version: null },
       reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
-      reading_admin_set_prep_params: {},
+      reading_admin_bind_upload: {},
       reading_admin_progress: progress("public", { intent: false, version: { id: VERSION, status: "prepared", verified: true, isPublished: false, filename: "My_New_Book.pdf" } }),
       reading_admin_publish: {}
     });
@@ -91,11 +94,68 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect(await called(page, "reading_admin_show")).toEqual([]);
   });
 
+  const fileIdOf = (buffer) => core.fileIdentity({ size: buffer.length, slice: (a, b) => ({ arrayBuffer: async () => Uint8Array.from(buffer.subarray(a, b)).buffer }) });
+  const unfinished = (over) => Object.assign({ uploadId: "u0", versionId: "v0", status: "open", partSize: 8388608, excludePages: [1], coverPage: null, parts: [{ partNumber: 1, bytes: 1 }] }, over);
+  const answersFor = (open) => ({
+    reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
+    reading_admin_open_upload: open,
+    reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+    reading_admin_bind_upload: {},
+    reading_admin_progress: progress("preview")
+  });
+
+  test("an unfinished upload of the same file: the owner chooses, and «start new» discards it", async ({ page }) => {
+    const pdf = makePdf(4);
+    const http = await start(page, answersFor(unfinished({ declaredBytes: pdf.length, fileId: await fileIdOf(pdf) })));
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "resume")).toBeVisible();
+    await expect(f(page, "fresh")).toBeVisible();
+    expect(await called(page, "reading_admin_begin_version")).toEqual([]);
+    expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
+    await f(page, "fresh").click();
+    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    expect(http).toContain("/api/reading/upload/u0/abort");
+    expect(http).toContain("/api/reading/upload/u1/complete");
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], null]);
+    expect(bound.p_file_id).toBe(await fileIdOf(pdf));
+  });
+
+  test("an unfinished upload of another file of the same size cannot be resumed", async ({ page }) => {
+    const pdf = makePdf(4);
+    const http = await start(page, answersFor(unfinished({ declaredBytes: pdf.length, fileId: "s1-" + pdf.length + "-" + "0".repeat(64) })));
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "fresh")).toBeVisible();
+    await expect(f(page, "resume")).toBeHidden();
+    await expect(f(page, "text")).toContainText("باشقا ھۆججەتكە");
+    await f(page, "cancel").click();
+    await expect(f(page, "text")).toContainText("ۋاز كېچىلدى");
+    expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
+  });
+
+  test("cancel stops a running upload and discards it", async ({ page }) => {
+    const http = await start(page, answersFor(null));
+    await page.route("**/api/reading/upload/u1/part/*", () => { /* a connection that never answers */ });
+    await toDetails(page);
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
+    await expect.poll(() => http.includes("/api/reading/upload/u1/init")).toBe(true);
+    await f(page, "cancel").click();
+    await expect(f(page, "text")).toContainText("ۋاز كېچىلدى");
+    await expect.poll(() => http.includes("/api/reading/upload/u1/abort")).toBe(true);
+    expect(http).not.toContain("/api/reading/upload/u1/complete");
+  });
+
   test("shows a page count while the book is being prepared", async ({ page }) => {
     await start(page, {
       reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
       reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
-      reading_admin_set_prep_params: {},
+      reading_admin_bind_upload: {},
       reading_admin_progress: progress("preview", { status: "draft", published: false, version: { id: VERSION, status: "preparing", filename: "My_New_Book.pdf" } }),
       reading_admin_job_progress: { status: "running", done: 150, total: 300 }
     });

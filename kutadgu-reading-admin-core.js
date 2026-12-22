@@ -45,6 +45,7 @@
     if(/not a PDF/i.test(t))return "بۇ ھۆججەت PDF ئەمەس.";
     if(/damaged|xref|trailer/i.test(t))return "PDF ھۆججىتى بۇزۇلغان ياكى تولۇق ئەمەس. ئەسلى ھۆججەتتىن قايتا چىقىرىپ يۈكلەڭ.";
     if(/encrypted/i.test(t))return "PDF مەخپىي نومۇرلۇق. مەخپىي نومۇرسىز نەشرىنى يۈكلەڭ.";
+    if(/does not match the chosen file/i.test(t))return "يوللانغان ھۆججەت تاللىغان ھۆججەت بىلەن ماس كەلمىدى. قايتا يۈكلەڭ.";
     if(/disk space/i.test(t))return "تەييارلاش ئۈسكۈنىسىدە بوشلۇق يېتىشمىدى. قايتا سىناڭ.";
     if(/unusable size|Page count/i.test(t))return "PDF بەت چوڭلۇقى ياكى بەت سانى توغرا ئەمەس.";
     if(/Verification failed|stored size/i.test(t))return "ساقلانغان بەتلەر تەكشۈرۈشتىن ئۆتمىدى. قايتا سىناڭ.";
@@ -148,44 +149,107 @@
     for(let attempt=1;attempt<=MAX_ATTEMPTS;attempt++){
       try{return await fn(attempt)}catch(err){
         last=err;
-        if(err&&err.fatal)throw err;
+        if(err&&(err.fatal||err.aborted))throw err;
         if(attempt<MAX_ATTEMPTS)await wait(Math.min(8000,500*Math.pow(2,attempt-1)));
       }
     }
     throw last;
   }
 
+  const aborted=()=>Object.assign(new Error("aborted"),{fatal:true,aborted:true,userMessage:"يۈكلەش توختىتىلدى."});
+  const stopIfAborted=signal=>{if(signal&&signal.aborted)throw aborted()};
+  // A database call that never answers must not hang the page.
+  const RPC_TIMEOUT_MS=30000;
+  function withTimeout(promise,ms){
+    return new Promise((resolve,reject)=>{
+      const t=setTimeout(()=>reject(new Error("network")),ms);
+      Promise.resolve(promise).then(v=>{clearTimeout(t);resolve(v)},e=>{clearTimeout(t);reject(e)});
+    });
+  }
+
+  // Identity of the chosen file, so a resume can never mix two different PDFs: SHA-256 over the SHA-256 of every 8 MiB
+  // block (only one block is in memory at a time). The preparation runner computes the same value from what it received.
+  const IDENTITY_BLOCK=8*1024*1024;
+  async function fileIdentity(file,opts){
+    const o=opts||{},subtle=(o.crypto||globalThis.crypto).subtle;
+    const total=Math.max(1,Math.ceil(file.size/IDENTITY_BLOCK)),all=new Uint8Array(32*total);
+    for(let n=0;n<total;n++){
+      stopIfAborted(o.signal);
+      const block=await file.slice(n*IDENTITY_BLOCK,Math.min(file.size,(n+1)*IDENTITY_BLOCK)).arrayBuffer();
+      all.set(new Uint8Array(await subtle.digest("SHA-256",block)),32*n);
+      if(o.onProgress)o.onProgress(Math.round(100*(n+1)/total));
+    }
+    stopIfAborted(o.signal);
+    const hex=Array.from(new Uint8Array(await subtle.digest("SHA-256",all)),b=>b.toString(16).padStart(2,"0")).join("");
+    return "s1-"+file.size+"-"+hex;
+  }
+
+  // The page choice in one canonical form, to compare what was stored with what is chosen now.
+  function selectionOf(exclude,cover){
+    return {exclude:Array.from(new Set((exclude||[]).map(Number))).sort((a,b)=>a-b),cover:cover==null?null:Number(cover)};
+  }
+  const sameSelection=(a,b)=>a.cover===b.cover&&a.exclude.join(",")===b.exclude.join(",");
+  // Is this stored version exactly the chosen file with the chosen pages?
+  function sameUpload(version,fileId,selection){
+    return !!version&&!!fileId&&version.fileId===fileId&&sameSelection(selectionOf(version.excludePages,version.coverPage),selectionOf(selection.exclude,selection.cover));
+  }
+
   /**
    * Resumable multipart upload of one PDF. `deps`:
-   *   rpc(name,args)            -> {data,error}   (Supabase RPC as the signed-in admin)
-   *   http.post(path)           -> {status,body}  (Worker JSON POST)
-   *   http.putPart(path,blob,onBytes) -> {status,body}
-   * Resumes an existing open upload of the same edition when the file matches what was declared.
+   *   rpc(name,args)                        -> {data,error}   (Supabase RPC as the signed-in admin)
+   *   http.post(path,{signal})              -> {status,body}  (Worker JSON POST, with its own time limit)
+   *   http.putPart(path,blob,onBytes,signal) -> {status,body} (stops when nothing moves, or when signal aborts)
+   * opts.fileId and opts.selection ({exclude,cover}) are bound to the upload. An unfinished upload is resumed only when both
+   * match; opts.decide({canResume,sameFile,sent,total}) asks the owner: "resume", "new" or "cancel".
    */
   async function uploadPdf(opts){
     const {editionId,file,deps}=opts;
+    const signal=opts.signal||null;
     const onProgress=opts.onProgress||function(){};
     const bad=validatePdfFile(file);
     if(bad)throw Object.assign(new Error(bad),{fatal:true,userMessage:bad});
     const call=async(name,args)=>{
-      const r=await deps.rpc(name,args);
+      stopIfAborted(signal);
+      const r=await withTimeout(deps.rpc(name,args),opts.rpcTimeout||RPC_TIMEOUT_MS);
       if(r.error)throw Object.assign(new Error(r.error.message||name),{fatal:true,userMessage:r.error.message,code:r.error.code});
       return r.data;
     };
+    const post=async path=>{
+      stopIfAborted(signal);
+      try{return await deps.http.post(path,{signal})}catch(e){stopIfAborted(signal);throw e}
+    };
+    const fileId=opts.fileId||await fileIdentity(file,{signal});
+    const sel=selectionOf(opts.selection&&opts.selection.exclude,opts.selection&&opts.selection.cover);
     let session=null;
     const open=await call("reading_admin_open_upload",{p_edition_id:editionId});
-    if(open&&open.status==="open"&&open.declaredBytes===file.size){
-      session={uploadId:open.uploadId,versionId:open.versionId,partSize:open.partSize,done:new Map((open.parts||[]).map(p=>[p.partNumber,p]))};
-    }else if(open){
-      await call("reading_admin_abort_upload",{p_upload_id:open.uploadId});
+    if(open&&open.status==="open"){
+      const parts=open.parts||[];
+      const sameFile=open.declaredBytes===file.size&&open.fileId===fileId;
+      const canResume=sameUpload(open,fileId,sel)&&open.declaredBytes===file.size;
+      // an upload that never got a file bound to it and holds nothing is simply replaced; anything else is the owner's call
+      let choice=!open.fileId&&!parts.length?"new":null;
+      if(!choice){
+        const sent=parts.reduce((t,p)=>t+(p.bytes||0),0);
+        choice=opts.decide?await opts.decide({canResume,sameFile,sent,total:open.declaredBytes}):(canResume?"resume":"new");
+      }
+      stopIfAborted(signal);
+      if(choice==="cancel")throw aborted();
+      if(choice==="resume"&&canResume){
+        session={uploadId:open.uploadId,versionId:open.versionId,partSize:open.partSize,done:new Map(parts.map(p=>[p.partNumber,p]))};
+      }else{
+        // discards the parts already in storage as well as the database record
+        const r=await post("/api/reading/upload/"+open.uploadId+"/abort");
+        if(r.status!==200)await call("reading_admin_abort_upload",{p_upload_id:open.uploadId});
+      }
     }
     if(!session){
       const begun=await call("reading_admin_begin_version",{p_edition_id:editionId,p_filename:file.name,p_bytes:file.size,p_part_size:opts.partSize||PART_SIZE});
       session={uploadId:begun.uploadId,versionId:begun.versionId,partSize:begun.partSize,done:new Map()};
     }
-    // the version exists and is still uploading: the last moment its page choice can be stored
-    if(opts.onSession)await opts.onSession({versionId:session.versionId,uploadId:session.uploadId,call});
-    const init=await deps.http.post("/api/reading/upload/"+session.uploadId+"/init");
+    if(opts.onSession)await opts.onSession({versionId:session.versionId,uploadId:session.uploadId});
+    // the version exists and is still uploading: the file and the page choice are fixed to it now (repeating is harmless)
+    await call("reading_admin_bind_upload",{p_version_id:session.versionId,p_file_id:fileId,p_exclude:sel.exclude,p_cover_page:sel.cover});
+    const init=await post("/api/reading/upload/"+session.uploadId+"/init");
     if(init.status!==200)throw Object.assign(new Error("init"),{fatal:true,userMessage:errorText(init.body&&init.body.error)});
     const total=Math.ceil(file.size/session.partSize);
     const resumed=session.done.size>0;
@@ -202,8 +266,11 @@
       const start=(n-1)*session.partSize,end=Math.min(file.size,start+session.partSize);
       const blob=file.slice(start,end);
       await withRetry(async()=>{
+        stopIfAborted(signal);
         inFlight.set(n,0);
-        const res=await deps.http.putPart("/api/reading/upload/"+session.uploadId+"/part/"+n,blob,bytes=>{inFlight.set(n,bytes);report();});
+        let res;
+        try{res=await deps.http.putPart("/api/reading/upload/"+session.uploadId+"/part/"+n,blob,bytes=>{inFlight.set(n,bytes);report();},signal)}
+        catch(e){stopIfAborted(signal);throw e}
         if(res.status===200)return;
         const code=res.body&&res.body.error;
         if(res.status>=400&&res.status<500&&res.status!==408&&res.status!==429)throw Object.assign(new Error(code||"part"),{fatal:true,userMessage:errorText(code)});
@@ -217,17 +284,23 @@
     let stop=null,next=0;
     const worker=async()=>{
       while(!stop&&next<pending.length){
-        if(opts.signal&&opts.signal.aborted){stop=Object.assign(new Error("aborted"),{fatal:true,aborted:true,userMessage:"يۈكلەش توختىتىلدى."});return;}
+        if(signal&&signal.aborted){stop=aborted();return;}
         const n=pending[next++];
         try{await sendPart(n);}catch(e){if(!stop)stop=e;return;}
       }
     };
     await Promise.all(Array.from({length:Math.min(concurrency,pending.length)},worker));
     if(stop)throw stop;
-    const done=await deps.http.post("/api/reading/upload/"+session.uploadId+"/complete");
-    if(done.status!==200)throw Object.assign(new Error("complete"),{fatal:true,userMessage:errorText(done.body&&done.body.error)});
+    // Finishing is safe to repeat: when the reply is lost, the same request is simply sent again.
+    await withRetry(async()=>{
+      const done=await post("/api/reading/upload/"+session.uploadId+"/complete");
+      if(done.status===200)return;
+      const code=done.body&&done.body.error;
+      if(done.status>=400&&done.status<500&&done.status!==408&&done.status!==429)throw Object.assign(new Error("complete"),{fatal:true,userMessage:errorText(code)});
+      throw Object.assign(new Error("complete"),{userMessage:errorText(code||"network")});
+    },opts);
     return {versionId:session.versionId,uploadId:session.uploadId,resumed};
   }
 
-  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf};
+  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

@@ -20,23 +20,48 @@
     const {data}=await state.db.auth.getSession();
     return data&&data.session?data.session.access_token:"";
   }
-  async function rpc(name,args){return state.db.rpc(name,args||{})}
+  async function rpc(name,args){
+    let timer=null;
+    const slow=new Promise(resolve=>{timer=setTimeout(()=>resolve({data:null,error:{message:"network",code:"timeout"}}),30000)});
+    try{return await Promise.race([state.db.rpc(name,args||{}),slow])}
+    finally{clearTimeout(timer)}
+  }
+  // Every request has a time limit and can be cancelled, so a dead connection never leaves the page waiting for ever.
+  const POST_TIMEOUT={init:30000,complete:180000,abort:30000,prepare:30000};
+  const PART_STALL_MS=60000,PART_REPLY_MS=120000;
+  const stopped=()=>Object.assign(new Error("aborted"),{aborted:true,fatal:true});
   const http={
-    async post(path){
-      const res=await fetch(path,{method:"POST",headers:{Authorization:"Bearer "+await token()}});
-      let body=null;try{body=await res.json()}catch(e){}
-      return {status:res.status,body};
+    async post(path,opts){
+      const outer=opts&&opts.signal;
+      if(outer&&outer.aborted)throw stopped();
+      const ctl=new AbortController(),stop=()=>ctl.abort();
+      const timer=setTimeout(stop,POST_TIMEOUT[String(path).split("/").pop()]||60000);
+      if(outer)outer.addEventListener("abort",stop);
+      try{
+        const res=await fetch(path,{method:"POST",headers:{Authorization:"Bearer "+await token()},signal:ctl.signal});
+        let body=null;try{body=await res.json()}catch(e){}
+        return {status:res.status,body};
+      }catch(e){throw outer&&outer.aborted?stopped():new Error("network")}
+      finally{clearTimeout(timer);if(outer)outer.removeEventListener("abort",stop)}
     },
-    async putPart(path,blob,onBytes){
+    async putPart(path,blob,onBytes,signal){
       const t=await token();
       return new Promise((resolve,reject)=>{
+        if(signal&&signal.aborted){reject(stopped());return}
         const xhr=new XMLHttpRequest();
+        let timer=null,why="network";
+        const watch=ms=>{clearTimeout(timer);timer=setTimeout(()=>{xhr.abort()},ms)};
+        const cancel=()=>{why="aborted";xhr.abort()};
+        const end=()=>{clearTimeout(timer);if(signal)signal.removeEventListener("abort",cancel)};
         xhr.open("PUT",path);
         xhr.setRequestHeader("Authorization","Bearer "+t);
-        xhr.upload.onprogress=e=>{if(e.lengthComputable)onBytes(e.loaded)};
-        xhr.onload=()=>{let body=null;try{body=JSON.parse(xhr.responseText)}catch(e){}resolve({status:xhr.status,body})};
-        xhr.onerror=()=>reject(new Error("network"));
-        xhr.ontimeout=()=>reject(new Error("network"));
+        xhr.upload.onprogress=e=>{watch(PART_STALL_MS);if(e.lengthComputable)onBytes(e.loaded)};
+        xhr.upload.onload=()=>watch(PART_REPLY_MS);
+        xhr.onload=()=>{end();let body=null;try{body=JSON.parse(xhr.responseText)}catch(e){}resolve({status:xhr.status,body})};
+        xhr.onerror=()=>{end();reject(new Error("network"))};
+        xhr.onabort=()=>{end();reject(why==="aborted"?stopped():new Error("network"))};
+        if(signal)signal.addEventListener("abort",cancel);
+        watch(PART_STALL_MS);
         xhr.send(blob);
       });
     }
