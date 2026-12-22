@@ -174,6 +174,21 @@ SELECT test.ok((SELECT sum(b.price) = 1000 AND bool_and(b.author = 'ئاپتور
   AND (SELECT count(*) = 0 FROM public.book_price_history) AND (SELECT description = 'يېڭى چۈشەندۈرۈش' FROM public.book_volume_groups WHERE id = :gid),
   'prices and authors are unchanged by a shared edit');
 
+-- one field of one volume: nothing else is written
+SELECT revision AS rev FROM public.book_volume_groups WHERE id = :gid \gset
+CREATE TEMP TABLE before_one AS SELECT m.position, b.price, b.original_price, b.title, b.stock
+  FROM public.book_volume_group_members m JOIN public.books b ON b.id = m.book_id WHERE m.group_id = :gid;
+SELECT (test.save(41, jsonb_build_object('group_id', :gid, 'expected_revision', :rev,
+  'volumes', (SELECT jsonb_agg(jsonb_build_object('book_id', m.book_id, 'label', m.volume_label,
+                'fields', CASE WHEN m.position = 2 THEN '{"price":"250.50"}'::jsonb ELSE '{}'::jsonb END) ORDER BY m.position)
+              FROM public.book_volume_group_members m WHERE m.group_id = :gid))))->>'id' <> '';
+SELECT test.ok((SELECT bool_and(b.title = o.title AND b.stock = o.stock
+    AND b.price = CASE WHEN m.position = 2 THEN 250.50 ELSE o.price END
+    AND b.original_price IS NOT DISTINCT FROM o.original_price)
+  FROM public.book_volume_group_members m JOIN public.books b ON b.id = m.book_id
+  JOIN before_one o ON o.position = m.position WHERE m.group_id = :gid),
+  'changing one price writes that price only, and keeps the first price');
+
 -- ---------- reorder and take a volume out ----------
 SELECT revision AS rev FROM public.book_volume_groups WHERE id = :gid \gset
 SELECT book_id AS v2 FROM public.book_volume_group_members WHERE group_id = :gid AND position = 2 \gset
