@@ -238,7 +238,7 @@
   /* The add button waits for app config AND the member/shop owner sync: shop.js refuses an add
      while identity is still bootstrapping, so enabling early would show "not added" to the visitor. */
   function addReady(id) {
-    if (configState() !== "ready") return false;
+    if (configState() !== "ready" || !setOnlySettled) return false;
     var api = window.kutadguShop;
     if (api && typeof api.identityBootstrapPending === "function") {
       try { if (api.identityBootstrapPending()) return false; } catch (e) { /* treat as settled */ }
@@ -336,6 +336,60 @@
     if (on) btn.appendChild(checkIcon());
     btn.appendChild(document.createTextNode(on ? "سېۋەتتە بار" : "سېۋەتكە قوشۇش"));
   }
+
+  /* ---------- A volume of a set sold only as a whole («ئايرىم سېتىلمايدۇ») ----------
+     No add button, WhatsApp order or phone buy bar for the single volume: one quiet line with a link
+     to the set. The set box below keeps the whole-set button. The favorite stays. */
+  var setOnlySettled = false;
+
+  function setOnlyInfo(id) {
+    var api = window.kutadguShop;
+    return api && typeof api.isSetOnly === "function" ? api.isSetOnly(id) : null;
+  }
+
+  function applySetOnly(id) {
+    var add = $("#ktAddCart");
+    if (!add) return;
+    var info = setOnlyInfo(id);
+    var note = $("#ktSetOnlyNote");
+    if (!info && !note) return;
+    if (note) note.remove();
+    var wa = $("#ktWhatsapp");
+    add.hidden = !!info;
+    if (wa) wa.hidden = !!info || outOfStock;
+    if (buyBar) {
+      buyBar.hidden = !!info;
+      document.body.classList.toggle("has-buy-bar", !info);
+    }
+    if (info) {
+      note = window.kutadguShop.setOnlyNote(info);
+      note.id = "ktSetOnlyNote";
+      var actions = $(".kt-book-actions");
+      actions.parentNode.insertBefore(note, actions.nextSibling);
+      setMessage("");
+    } else {
+      paintCartButton(id);
+    }
+  }
+
+  function watchSetOnly(id) {
+    var api = window.kutadguShop;
+    var known = api && typeof api.setOnlyReady === "function" ? api.setOnlyReady() : null;
+    function settle() {
+      setOnlySettled = true;
+      /* Only once the book row has been drawn; renderRow applies it itself otherwise. */
+      if (rowRendered) {
+        applySetOnly(id);
+        paintCartButton(id);
+      }
+    }
+    Promise.resolve(known).then(settle, settle);
+    document.addEventListener("kutadgu:set-only-changed", function () {
+      if (rowRendered) applySetOnly(id);
+    });
+  }
+
+  var rowRendered = false;
 
   function wireWhatsapp(id, row) {
     var link = $("#ktWhatsapp");
@@ -1291,6 +1345,7 @@
 
     var id = bookIdFromPage();
     if (!id) return bookLoadFailed();
+    watchSetOnly(id);
     watchConfig(id);
     descriptionSkeleton(true);
 
@@ -1308,6 +1363,8 @@
         renderRow(id, row);
         wireFavorite(id);
         setupBuyBar(id, row);
+        rowRendered = true;
+        applySetOnly(id);
         loadRelated(id, row);
         loadInterior(id, row.image_url, String(row.title || "").trim());
       })

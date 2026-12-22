@@ -254,6 +254,13 @@ a.cart-title:focus-visible { color: var(--cart-lapis); text-decoration: underlin
 .remove-cart:hover,
 .remove-cart:focus-visible { color: var(--cart-ink); text-decoration-color: var(--cart-gold); }
 
+/* A volume of a set sold only as a whole, left in an older cart: kept, not priced or ordered. */
+.set-only-note { margin: 4px 0 0; color: var(--cart-muted); font-size: 14px; line-height: 1.9; }
+.set-only-note a { color: var(--cart-lapis); text-decoration: underline; }
+.cart-item-set-only .cart-item-toolbar { align-items: center; }
+.cart-item-set-only .set-only-add { width: auto; min-height: 40px; }
+.set-only-in-cart { color: var(--cart-muted); font-size: 14px; }
+
 /* ---------- Summary card (left column, sticky) ---------- */
 #cartSummaryHost { position: sticky; top: calc(var(--header-h, 76px) + 18px); }
 #cartSummaryHost:empty { display: none; }

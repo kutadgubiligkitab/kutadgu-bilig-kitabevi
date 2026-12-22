@@ -40,6 +40,7 @@ function loadCartButton() {
     }
     function escapeAttr(v){ return escapeHtml(v); }
     function isStorefrontVisible(){ return true; }
+    function setOnlyInfo(){ return null; } // no set sold only as a whole here
     function stockInfo(book){
       if (book && book.stock === 0) return { canBuy: false };
       return { canBuy: true };

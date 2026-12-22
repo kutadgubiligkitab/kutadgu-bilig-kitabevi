@@ -1120,7 +1120,13 @@ body.dark-mode .volume-series-remove{background:#3a2422;color:#f3d2cc;border-col
 .rf-status[data-tone="warn"]{background:#fdecec;color:#7f1d1d}
 .rf-status progress{width:140px;height:10px}
 .rf-queue-title{margin:16px 0 4px;font-size:14px}
-.rf-item{border-top:1px solid #eef1f5;padding:4px 0;flex-wrap:wrap}
+/* One reading book: cover with its full title and author, then the badges, then the buttons. */
+.rf-item{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px 10px;align-items:start;border-top:1px solid #eef1f5;padding:12px 0}
+.rf-item .rf-thumb{width:44px;height:62px}
+.rf-item-text strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.7;overflow-wrap:anywhere}
+.rf-item-chips,.rf-item-actions{grid-column:1/-1;min-width:0}
+.rf-item-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rf-item-actions .rf-lock-note{max-width:100%;min-width:0}
 .rf-item-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .rf-item-actions .admin-primary,.rf-item-actions .admin-secondary{min-height:36px;padding:4px 12px}
 .rf-chip{font-size:12px;padding:2px 8px;border-radius:999px;background:#eef1f5;white-space:nowrap}

@@ -610,11 +610,11 @@
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
       (d.state==="failed"&&v.status==="failed"&&!d.canRetry?'<small class="rf-failnote">'+esc(Core.failureText(v.error,true)+" "+TXT.newPdf+".")+'</small>':'')+'</span>'+
-      '<span class="rf-chip" data-tone="'+(hiddenReady||newWaiting?"busy":d.tone)+'">'+esc(chip)+'</span>'+
+      '<span class="rf-item-chips"><span class="rf-chip" data-tone="'+(hiddenReady||newWaiting?"busy":d.tone)+'">'+esc(chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
       (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[visible?"public":"preview"])+'</span>':'')+
-      '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
+      '</span><span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
   // Edition covers are not stored on the edition: when the edition has no cover of its own, use the linked book's catalog cover.

@@ -2361,7 +2361,117 @@ function clampCartQuantitiesToStock(){
   if(changed)set(CART_KEY,a);
   return changed;
 }
+/* Sets sold only as a whole («ئايرىم سېتىلمايدۇ»): their volumes get no cart button here, and the
+   database refuses them too (Stage 160). The list is kept so buttons do not flash on the next page. */
+var SET_ONLY_KEY="kutadgu-set-only-v1";
+var SET_ONLY_NOTE="بۇ قىسىم ئايرىم سېتىلمايدۇ، پۈتۈن يۈرۈش بىلەن سېتىلىدۇ";
+var setOnlyRows=[];
+var setOnlyByBook=new Map();
+var setOnlyReady=null;
+function applySetOnlyRows(rows){
+  setOnlyRows=(Array.isArray(rows)?rows:[]).filter(row=>row&&/^[1-9][0-9]*$/.test(String(row.book_id))&&/^[1-9][0-9]*$/.test(String(row.group_id)));
+  setOnlyByBook=new Map(setOnlyRows.map(row=>[String(row.book_id),{
+    groupId:String(row.group_id),
+    slug:/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(row.public_slug||""))?String(row.public_slug):""
+  }]));
+}
+/* {groupId, slug} for a volume that may not be bought on its own, otherwise null. */
+function setOnlyInfo(id){
+  if(!setOnlyByBook.size)return null;
+  const raw=String(id==null?"":id);
+  return setOnlyByBook.get(raw)||setOnlyByBook.get(String(find(raw)?.id??""))||null;
+}
+function isSetOnlyGroup(groupId){
+  const want=String(groupId||"");
+  return setOnlyRows.some(row=>String(row.group_id)===want);
+}
+/* The one quiet line, with the set page as the link. */
+function setOnlyNote(info){
+  const note=document.createElement("p");
+  note.className="set-only-note";
+  note.append("بۇ قىسىم ئايرىم سېتىلمايدۇ، ");
+  if(info&&info.slug){
+    const link=document.createElement("a");
+    link.href="/series/"+info.slug;
+    link.textContent="پۈتۈن يۈرۈش";
+    note.append(link);
+  }else note.append("پۈتۈن يۈرۈش");
+  note.append(" بىلەن سېتىلىدۇ");
+  return note;
+}
+function paintSetOnlyButtons(){
+  document.querySelectorAll("[data-cart-id]").forEach(btn=>{
+    if(setOnlyInfo(btn.getAttribute("data-cart-id"))){
+      btn.hidden=true;btn.disabled=true;btn.style.display="none";btn.setAttribute("data-set-only","");
+    }else if(btn.hasAttribute("data-set-only")){
+      btn.hidden=false;btn.disabled=false;btn.style.removeProperty("display");btn.removeAttribute("data-set-only");
+    }
+  });
+}
+function repaintSetOnly(){
+  paintSetOnlyButtons();
+  document.dispatchEvent(new CustomEvent("kutadgu:set-only-changed"));
+  if(document.querySelector("#cartItems"))cartPage();
+  if(detailBootReady&&isBookDetailDocument())decorateDetail();
+}
+function loadSetOnly(){
+  const cfg=window.KUTADGU_SUPABASE_CONFIG||{};
+  const url=String(cfg.url||"").replace(/\/+$/,""),key=String(cfg.anonKey||cfg.publishableKey||"");
+  if(!url||!key||typeof fetch!=="function")return Promise.resolve(false);
+  const control=typeof AbortController==="function"?new AbortController():null;
+  const timer=control?setTimeout(()=>control.abort(),6000):0;
+  return fetch(url+"/rest/v1/rpc/list_public_set_only_volumes",{
+    method:"POST",
+    headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json"},
+    body:"{}",
+    signal:control?control.signal:undefined
+  }).then(response=>response.ok?response.json():null).then(rows=>{
+    if(!Array.isArray(rows))return false;
+    const before=JSON.stringify(setOnlyRows);
+    applySetOnlyRows(rows);
+    if(JSON.stringify(setOnlyRows)===before)return false;
+    try{localStorage.setItem(SET_ONLY_KEY,JSON.stringify(setOnlyRows))}catch(e){}
+    repaintSetOnly();
+    return true;
+  }).catch(()=>false).finally(()=>{if(timer)clearTimeout(timer)});
+}
+try{applySetOnlyRows(JSON.parse(localStorage.getItem(SET_ONLY_KEY)||"[]"))}catch(e){}
+setOnlyReady=loadSetOnly();
+/* The shelf bridge pages start without the set-cart code; load it when a set is involved. */
+async function ensureVolumeGroups(){
+  if(volumeGroups())return volumeGroups();
+  if(!window.KUTADGU_APP_CONFIG)await settleBoot(trackAppConfig(loadAssetScript("/app-config.js?v=6","kutadguAppConfigScript")));
+  await settleBoot(loadAssetScript("/kutadgu-volume-groups.js?v=2","kutadguVolumeGroupsScript").catch(error=>console.warn(error)));
+  return volumeGroups();
+}
+/* Complete sets already in the cart: counted in the header badge and marked on their set cards. */
+async function showSetCartOnBridge(){
+  let stored=[];
+  try{stored=JSON.parse(localStorage.getItem(SET_CART_KEY)||"[]")}catch(e){}
+  if(!Array.isArray(stored)||!stored.length||!await ensureVolumeGroups())return;
+  await hydrateSetCartGroups();
+  updateBadge();
+  document.dispatchEvent(new CustomEvent("kutadgu:set-only-changed"));
+}
+async function addWholeSet(groupId){
+  const api=await ensureVolumeGroups();
+  const id=String(groupId||"");
+  if(!api||!id)return false;
+  if(setCartState().lines.some(line=>String(line.group_id)===id)){toast("تولۇق يۈرۈشلۈك سېۋەتتە بار");return false}
+  let group=volumeGroupCache.get(id);
+  if(!group){
+    try{group=await api.getPublicGroup(id)}catch(e){group=null}
+    if(group)volumeGroupCache.set(id,group);
+  }
+  if(!group){toast("يۈرۈشلۈك ئۇچۇرى يۈكلەنمىدى");return false}
+  return addCompleteSet(id,1,group.quote_revision);
+}
+/* Cart lines that can be priced and ordered: a set-only volume left in an old cart is not one. */
+function sellableCart(){return cart().filter(line=>!setOnlyInfo(line.id))}
 function cartButton(book,label="سېۋەتكە سېلىش",className="add-to-cart"){
+  if(book&&setOnlyInfo(book.id)){
+    return `<button type="button" class="${escapeAttr(className)}" data-cart-id="${escapeAttr(book.id)}" data-set-only hidden disabled style="display:none"></button>`;
+  }
   if(!isStorefrontVisible(book)){
     return `<button type="button" class="${escapeAttr(className)} is-cart-unavailable" data-cart-id="${escapeAttr(book.id)}" disabled aria-disabled="true">ھازىرچە تەمىنلەنمەيدۇ</button>`;
   }
@@ -2517,7 +2627,7 @@ function primeVolumeCart(){
   const sets=setCartState().lines;
   if(!api||!sets.length||setCartUnsupported().length)return Promise.resolve(null);
   if(volumeCartPrime)return volumeCartPrime;
-  const signature=api.cartSignature(cart(),sets);
+  const signature=api.cartSignature(sellableCart(),sets);
   const gen=++volumeCartPrimeGen;
   volumeCartPrime=hydrateSetCartGroups().then(()=>{
     if(setCartState().lines.some(line=>volumeGroupState(line.group_id)==="failed")){
@@ -2531,7 +2641,7 @@ function primeVolumeCart(){
       throw err;
     }
     if(setCartLines().some(line=>line.group&&!api.setAvailable(line.group,line.qty)))return null;
-    return api.requestQuote(cart(),sets);
+    return api.requestQuote(sellableCart(),sets);
   }).then(quote=>{
     if(gen!==volumeCartPrimeGen)return quote;
     volumeQuoteFailureSignature="";
@@ -2599,6 +2709,7 @@ function updateBadge(){
     e.textContent=n;
     e.setAttribute("data-kutadgu-count-state","ready");
   });
+  if(sets.length)document.dispatchEvent(new CustomEvent("kutadgu:cart-count-changed"));
   if(sets.some(line=>volumeGroupState(line.group_id)==="pending")){
     hydrateSetCartGroups().then(()=>{
       updateBadge();
@@ -2610,6 +2721,7 @@ function add(id,qty=1){
   let b=find(id);if(!b)return;
   if(!isStorefrontVisible(b)){toast("بۇ كىتاب ھازىرچە تەمىنلەنمەيدۇ");return}
   const storeId=b.id;
+  if(setOnlyInfo(storeId)){toast(SET_ONLY_NOTE);return}
   const stock=stockInfo(b);if(!stock.canBuy){toast("بۇ كىتاب ھازىر تۈگەپ كەتكەن");return}
   recoverOrphanedOwnerForGuestWrite();
   if(!shopOwnerAllowsLocalDisplay()){
@@ -3724,6 +3836,8 @@ function renderVolumeGroupPurchasePanel(box,book,group){
   const selectedId=String(activeVolumeBookId||book.id);
   const explicit=finiteSeriesAmount(group.complete_set_price)!=null;
   const groupUrl=volumeStorefront()?.groupPath(group)||"";
+  const wholeOnly=group.sold_as_set_only===true||(group.members||[]).some(member=>setOnlyInfo(member.book_id));
+  if(wholeOnly)panel.classList.add("is-set-only");
   panel.innerHTML=`
     <div class="volume-group-heading">
       <div class="volume-set-price">
@@ -3733,30 +3847,30 @@ function renderVolumeGroupPurchasePanel(box,book,group){
     </div>
     ${groupUrl&&!volumeGroupSlugFromLocation()?`<a class="volume-group-stable-link" href="${escapeAttr(groupUrl)}">يۈرۈشلۈكنىڭ مۇقىم بېتىنى ئېچىش</a>`:""}
     <fieldset class="volume-member-picker">
-      <legend>بىر ياكى بىر نەچچە قىسىم تاللاڭ</legend>
+      <legend>${wholeOnly?"قىسىملار":"بىر ياكى بىر نەچچە قىسىم تاللاڭ"}</legend>
       ${(group.members||[]).map(member=>{
         const memberBook=volumeMemberBook(member);
         const available=volumeMemberAvailable(member);
         const checked=String(member.book_id)===selectedId;
-        return `<label class="volume-member-option${available?"":" is-unavailable"}">
-          <input type="checkbox" data-volume-book-id="${escapeAttr(member.book_id)}"${checked?" checked":""}${available?"":" disabled"}>
+        return `<${wholeOnly?"div":"label"} class="volume-member-option${available?"":" is-unavailable"}">
+          ${wholeOnly?"":`<input type="checkbox" data-volume-book-id="${escapeAttr(member.book_id)}"${checked?" checked":""}${available?"":" disabled"}>`}
           <img src="${escapeAttr(safeCoverUrl(member.image_url||memberBook.image))}"${coverDeliveryAttributeHtml(safeCoverUrl(member.image_url||memberBook.image),coverDeliveryApi()?.THUMB_SIZES||"48px")} alt="" loading="lazy" width="48" height="68" decoding="async" data-cover-src="${escapeAttr(safeCoverUrl(member.image_url||memberBook.image))}" data-cover-book="${escapeAttr(member.book_id)}">
           <a class="volume-member-copy" href="/book/${escapeAttr(member.book_id)}">
             <strong>${escapeHtml(member.volume_label||`${member.position}-قىسىم`)}</strong>
             <small>${escapeHtml(member.title||memberBook.title||"")}</small>
             ${volumeMemberPageLabel(member)}
           </a>
-          <span class="volume-member-price">${money(member.price)}</span>
+          <span class="volume-member-price" data-currency-estimate>${money(member.price)}</span>
           ${stockBadge(memberBook)}
-        </label>`;
+        </${wholeOnly?"div":"label"}>`;
       }).join("")}
     </fieldset>
-    <div class="volume-selection-summary" data-volume-selection-summary></div>
+    ${wholeOnly?"":'<div class="volume-selection-summary" data-volume-selection-summary></div>'}
     <div class="volume-group-actions">
-      <button type="button" class="add-to-cart detail-cart volume-add-selected">تاللانغان قىسىملارنى سېۋەتكە قوشۇش</button>
+      ${wholeOnly?"":'<button type="button" class="add-to-cart detail-cart volume-add-selected">تاللانغان قىسىملارنى سېۋەتكە قوشۇش</button>'}
       <button type="button" class="add-to-cart detail-cart volume-add-set"${setAvailable&&setPrice!=null?"":" disabled aria-disabled=\"true\""}>تولۇق يۈرۈشلۈكنى سېۋەتكە قوشۇش</button>
     </div>
-    ${setAvailable?"":'<p class="cart-stock-block-note">كەم بولغان قىسىم بار بولغاچقا تولۇق يۈرۈشلۈكنى سېتىۋالغىلى بولمايدۇ. بار قىسىملارنى ئايرىم تاللىغىلى بولىدۇ.</p>'}
+    ${setAvailable?"":`<p class="cart-stock-block-note">كەم بولغان قىسىم بار بولغاچقا تولۇق يۈرۈشلۈكنى سېتىۋالغىلى بولمايدۇ.${wholeOnly?"":" بار قىسىملارنى ئايرىم تاللىغىلى بولىدۇ."}</p>`}
     <div class="detail-secondary-actions">
       <button type="button" class="favorite-button" data-fav-id="${escapeAttr(book.id)}">ياقتۇرۇش</button>
       <button type="button" class="share-button" data-share-id="${escapeAttr(book.id)}">ھەمبەھىرلەش</button>
@@ -3779,7 +3893,8 @@ function renderVolumeGroupPurchasePanel(box,book,group){
       }
     });
   });
-  panel.querySelector(".volume-add-selected").onclick=()=>{
+  const addSelected=panel.querySelector(".volume-add-selected");
+  if(addSelected)addSelected.onclick=()=>{
     const ids=[...panel.querySelectorAll("[data-volume-book-id]:checked")].map(input=>input.dataset.volumeBookId);
     if(!ids.length){toast("ئاز دېگەندە بىر قىسىم تاللاڭ");return}
     ids.forEach(id=>add(id,1));
@@ -5103,11 +5218,14 @@ function cartPage(){
     toast("سېۋەتتىكى سان نۆۋەتتىكى ئامبارغا ماسلاشتۇرۇلدى");
     items=cartLines().map(line=>({...line,b:cartBookForLine(line)}));
   }
+  /* Volumes of a set sold only as a whole stay in the list, outside the total and the order. */
+  const held=items.filter(x=>setOnlyInfo(x.b.id));
+  items=items.filter(x=>!setOnlyInfo(x.b.id));
   const orderable=preview?[]:items.filter(x=>isStorefrontVisible(x.b)&&stockInfo(x.b).canBuy&&!x.b.__cartDisplayPreview);
   const volumeApi=volumeGroups();
   const setState=volumeApi?setCartState():{lines:[],unsupported:[]};
-  const volumeQuote=volumeApi&&setItems.length?volumeApi.cachedQuoteFor(cart(),setState.lines):null;
-  const quoteSignature=volumeApi&&setItems.length?volumeApi.cartSignature(cart(),setState.lines):"";
+  const volumeQuote=volumeApi&&setItems.length?volumeApi.cachedQuoteFor(sellableCart(),setState.lines):null;
+  const quoteSignature=volumeApi&&setItems.length?volumeApi.cartSignature(sellableCart(),setState.lines):"";
   const setGroupPending=setItems.some(x=>volumeGroupState(x.group_id)==="pending");
   const setGroupFailed=setItems.some(x=>volumeGroupState(x.group_id)==="failed");
   const setUnavailable=setItems.some(x=>x.group&&!volumeApi?.setAvailable(x.group,x.qty));
@@ -5133,7 +5251,7 @@ function cartPage(){
   const layout=document.querySelector("#cartLayout");
   const aside=document.querySelector("#cartAside");
   const summaryHost=document.querySelector("#cartSummaryHost");
-  const blocked=preview||unsupportedSets.length>0||setBlocked||quotePending||readFailed||priceUnresolved||items.some(x=>!isStorefrontVisible(x.b)||!stockInfo(x.b).canBuy||x.b.__cartDisplayPreview);
+  const blocked=preview||(held.length>0&&!items.length&&!setItems.length)||unsupportedSets.length>0||setBlocked||quotePending||readFailed||priceUnresolved||items.some(x=>!isStorefrontVisible(x.b)||!stockInfo(x.b).canBuy||x.b.__cartDisplayPreview);
   if(quotePending){
     host.setAttribute("aria-busy","true");
     host.setAttribute("data-cart-quote","pending");
@@ -5142,7 +5260,7 @@ function cartPage(){
     if(!preview)host.removeAttribute("aria-busy");
   }
 
-  if(!items.length&&!setItems.length&&!unsupportedSets.length){
+  if(!items.length&&!held.length&&!setItems.length&&!unsupportedSets.length){
     host.innerHTML=`<div class="empty-state cart-empty-state"><h2>سېۋەت ھازىرچە بوش</h2><p>ياقتۇرغان كىتابلىرىڭىزنى تاللاپ سېۋەتكە قوشۇڭ.</p><a class="empty-state-button" href="${escapeAttr(catalogBooksHref())}">كىتابلارنى كۆرۈش</a></div>`;
     if(summaryHost)summaryHost.innerHTML="";
     if(layout)layout.setAttribute("data-empty","true");
@@ -5231,6 +5349,23 @@ function cartPage(){
         </div>
       </div>
     </div>`;
+  }).join("")+held.map((x,index)=>{
+    const info=setOnlyInfo(x.b.id);
+    const hasSet=setItems.some(line=>String(line.group_id)===info.groupId);
+    return `<div class="cart-item cart-item-set-only" data-set-only-line="${escapeAttr(x.b.id)}">
+      <div class="cart-item-cover">
+        ${wrapCoverHtml(x.b,coverImgHtml(x.b,{width:100,height:127,loading:index<2?"eager":"lazy"}))}
+      </div>
+      <div class="cart-item-body">
+        <a class="cart-title" href="${escapeAttr(cartBookHref(x.b.id))}">${escapeHtml(x.b.title)}</a>
+        <div class="cart-meta">${escapeHtml(x.b.author)}</div>
+        ${setOnlyNote(info).outerHTML}
+        <div class="cart-item-toolbar">
+          ${hasSet?`<span class="set-only-in-cart">تولۇق يۈرۈشلۈك سېۋەتتە بار</span>`:(info.slug&&volumeApi?`<button type="button" class="checkout-secondary set-only-add" data-set-only-add="${escapeAttr(info.groupId)}">تولۇق يۈرۈشلۈكنى سېۋەتكە قوشۇش</button>`:"")}
+          <button type="button" class="remove-cart" data-remove="${escapeAttr(x.b.id)}">ئۆچۈرۈش</button>
+        </div>
+      </div>
+    </div>`;
   }).join("")+(unsupportedSets.length?`<div class="cart-stock-block-note" role="alert">بۇ سېۋەتتە تور بەتنىڭ ھازىرقى نەشرى تونۇمايدىغان ${unsupportedSets.length} توپلام قۇرى بار. ئۇلار ئۆزلۈكىدىن ئۆچۈرۈلمىدى؛ يېڭى نەشر بىلەن ئېچىڭ ياكى سېۋەتنى تازىلاڭ.</div>`:"");
 
   const summaryHtml=`<div class="cart-summary">
@@ -5256,6 +5391,7 @@ function cartPage(){
   host.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>changeQty(b.dataset.plus,1));
   host.querySelectorAll("[data-minus]").forEach(b=>b.onclick=()=>changeQty(b.dataset.minus,-1));
   host.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{remove(b.dataset.remove);cartPage()});
+  host.querySelectorAll("[data-set-only-add]").forEach(b=>b.onclick=()=>{void addWholeSet(b.dataset.setOnlyAdd)});
   host.querySelectorAll("[data-set-plus]").forEach(b=>b.onclick=()=>changeCompleteSetQty(b.dataset.setPlus,1));
   host.querySelectorAll("[data-set-minus]").forEach(b=>b.onclick=()=>changeCompleteSetQty(b.dataset.setMinus,-1));
   host.querySelectorAll("[data-set-remove]").forEach(b=>b.onclick=()=>{removeCompleteSet(b.dataset.setRemove);cartPage()});
@@ -5297,7 +5433,7 @@ function changeQty(id,d){
   let x=a.find(i=>Legacy.sameBookIdentity?Legacy.sameBookIdentity(i.id,id,resolveStoredBookId,aliases):canonicalId(i.id)===canonicalId(id));
   if(!x)return;
   const book=find(id);
-  if(!isStorefrontVisible(book))return;
+  if(!isStorefrontVisible(book)||setOnlyInfo(book.id))return;
   const stock=stockInfo(book);
   if(!stock.canBuy&&d>0)return;
   x.qty=sanitizeQty((sanitizeQty(x.qty))+d);
@@ -5381,7 +5517,7 @@ let preparedOrder=null,preparedOrderSignature="";
 function currentOrderSignature(customer){
   const api=typeof volumeGroups==="function"?volumeGroups():null;
   const sets=api&&typeof setCartState==="function"?setCartState().lines:[];
-  const quote=api&&sets.length?api.cachedQuoteFor(cart(),sets):null;
+  const quote=api&&sets.length?api.cachedQuoteFor(sellableCart(),sets):null;
   return JSON.stringify({
     cart:cart(),
     sets,
@@ -5433,11 +5569,11 @@ function orderGrandAmount(n){return orderMessageAmount(n,true)}
 
 function buildOrderText(requireCustomer=true){
   if(cartHydrationPending()){toast("كىتاب ئۇچۇرى يۈكلىنىۋاتىدۇ؛ سەل ساقلاڭ.");return null}
-  let items=cartLines().map(line=>({...line,b:find(line.id)||null}));
+  let items=cartLines().map(line=>({...line,b:find(line.id)||null})).filter(x=>!setOnlyInfo(x.id));
   const api=typeof volumeGroups==="function"?volumeGroups():null;
   const setState=api&&typeof setCartState==="function"?setCartState():{lines:[],unsupported:[]};
   const sets=setState.lines;
-  if(!items.length&&!sets.length){toast("سېۋەت بوش");return null}
+  if(!items.length&&!sets.length){toast(cart().length?SET_ONLY_NOTE:"سېۋەت بوش");return null}
   if(setState.unsupported.length){
     toast("سېۋەتتە بۇ نەشر تونۇمايدىغان توپلام قۇرى بار؛ ئۇ ئۆزلۈكىدىن ئۆچۈرۈلمىدى");
     return null;
@@ -5450,7 +5586,7 @@ function buildOrderText(requireCustomer=true){
     cartPage();
     return null;
   }
-  items=cartLines().map(line=>({...line,b:find(line.id)||null}));
+  items=cartLines().map(line=>({...line,b:find(line.id)||null})).filter(x=>!setOnlyInfo(x.id));
   if(items.some(x=>{const s=stockInfo(x.b);return Number.isFinite(s.qty)&&x.qty>s.qty})){
     toast("سېۋەتتىكى سان نۆۋەتتىكى ئامباردىن ئېشىپ كەتتى");
     return null;
@@ -5460,7 +5596,7 @@ function buildOrderText(requireCustomer=true){
   if(requireCustomer&&form&&!form.reportValidity())return null;
 
   let c=saveCustomerData();
-  const quote=api&&sets.length?api.cachedQuoteFor(cart(),sets):null;
+  const quote=api&&sets.length?api.cachedQuoteFor(sellableCart(),sets):null;
   if(sets.length&&!quote){
     if(typeof primeVolumeCart==="function")primeVolumeCart().then(()=>{if(document.querySelector("#cartItems"))cartPage()});
     toast("باھا ۋە ئامبار جەزملەۋاتىدۇ؛ تاماملانغاندىن كېيىن قايتا بېسىڭ");
@@ -5881,7 +6017,7 @@ async function shareCartLink(){
   for(const line of cart()){
     const book=find(line.id);
     const id=book&&isCanonicalBookId(book.id)?String(book.id):(isCanonicalBookId(line.id)?String(line.id):"");
-    if(!id)continue;
+    if(!id||setOnlyInfo(id))continue;
     items.push({id,qty:line.qty});
   }
   if(setCartUnsupported().length){
@@ -6019,7 +6155,10 @@ async function importSharedCartFromQuery(){
       }
       incoming=decoded.items;
     }
-    const incomingBooks=incoming.filter(item=>!item.kind||item.kind==="book");
+    await setOnlyReady;
+    const sharedBooks=incoming.filter(item=>!item.kind||item.kind==="book");
+    const incomingBooks=sharedBooks.filter(item=>!setOnlyInfo(item.id));
+    const heldBack=sharedBooks.length-incomingBooks.length;
     const incomingSets=incoming.filter(item=>item&&item.kind==="set");
     const unsupportedIncoming=incoming.filter(item=>item&&item.kind&&item.kind!=="book"&&item.kind!=="set");
     if(unsupportedIncoming.length){
@@ -6068,7 +6207,7 @@ async function importSharedCartFromQuery(){
     cartPage();
     updateBadge();
     const setChanged=setMerged.added.length+setMerged.increased.length;
-    toast(setChanged?"ھەمبەھىرلەنگەن كىتاب ۋە توپلاملار سېۋىتىڭىزگە قوشۇلدى":Codec.sharedCartNotice(merged));
+    toast(heldBack?SET_ONLY_NOTE:setChanged?"ھەمبەھىرلەنگەن كىتاب ۋە توپلاملار سېۋىتىڭىزگە قوشۇلدى":Codec.sharedCartNotice(merged));
   }finally{
     sharedCartImportBusy=false;
   }
@@ -6191,6 +6330,10 @@ async function orderWithWhatsApp(){
       volumeGroups()?.invalidateQuote?.();
       toast("توپلام تەركىبى ياكى باھاسى ئۆزگەردى. WhatsApp تېكىستىنى يېڭىلاپ قايتا يوللاڭ؛ ئەزا زاكاز تارىخى يېزىلمىدى.");
       if(document.querySelector("#cartItems"))cartPage();
+    }
+    else if(/volume_sold_as_set_only/i.test(blob)){
+      toast(`${SET_ONLY_NOTE}؛ ئەزا زاكاز تارىخى يېزىلمىدى.`);
+      loadSetOnly();
     }
     else console.warn("Order history save failed",err);
   }
@@ -6840,7 +6983,7 @@ function loadMemberSystem(){
   if(window.KutadguMember)return;
   if(document.querySelector('script[data-kutadgu-member-script],script[src*="member.js"]'))return;
   const script=document.createElement("script");
-        script.src="/member.js?v=35";script.async=false;script.dataset.kutadguMemberScript="1";
+        script.src="/member.js?v=36";script.async=false;script.dataset.kutadguMemberScript="1";
   (document.body||document.documentElement).appendChild(script);
 }
 function refreshAfterMemberSync(){
@@ -7093,6 +7236,7 @@ async function boot(){
     document.addEventListener("kutadgu-member-state-synced",()=>replayPendingShopIntents());
     document.addEventListener("kutadgu:catalog-ready",replayPendingShopIntents);
     document.dispatchEvent(new CustomEvent("kutadgu:shop-bridge-ready"));
+    showSetCartOnBridge().catch(error=>console.warn(error));
     return;
   }
   ensureBookViewCounts();
@@ -7135,5 +7279,5 @@ async function boot(){
   ensurePublicBookCardRowAlignmentCss();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
-window.kutadguShop={configState:()=>appConfigState,featureEnabled,retryAppConfig,usesSearchRelevance,searchRankKey,updateBadge,add,remove,toggleFav,cart,cartHas,cartLines,setCartState,setCartLines,addCompleteSet,removeCompleteSet,changeCompleteSetQty,hydrateSetCartGroups,primeVolumeCart,retryVolumeCartReads,favorites:()=>[...favs()],favHas,find,canonicalId,hydrateBooksByIds,shareBook,buildOrderText,showOrderPreview,copyOrder,shareOrder,orderWithWhatsApp,whatsappOrderUrl,getCatalog:()=>[...C],queryCatalog,getQueryState:()=>JSON.parse(JSON.stringify(catalogQueryState)),trackEvent,migratePersistedBookIds,renderBookGallery,normalizeGalleryImages,isStorefrontVisible,requiresRemoteProductAuthority,isUnauthorizedStaticDemoId,refreshStorefrontVisibility,applyBestsellerHonesty,countPositiveSales,storefrontAuthor,storefrontIsbn,isPlaceholderAuthor,aliasMap,HOMEPAGE_DOCUMENT_TITLE,isStorefrontHomepage,isBookDetailDocument,applyHomepageDocumentTitle,miniCard,homeFeatureCard,bookCardMarkup,favoriteCard,openCoverLightbox,coverSrc,coverImgHtml,isSampleDemoCover,isRetryableCoverUrl,handleCoverError,handleCoverLoad,assignCoverImage,getCoverRetryDebug,escapeHtml,escapeAttr,safeHref,isSafeCoverUrl,setDynamicMeta,colorPrintDetailValue,normalizeCatalogBook,cartHydrationPending,CART_DISPLAY_KEY,SET_CART_KEY,shopOwnerAllowsLocalDisplay,peekPersistedShopUserId,currentShopUserId,identityBootstrapPending,alignCartDisplayAfterMemberSync,migrateCartDisplaySnapshots,detailRecommendations,paintDetailDescription,storefrontCategoryHref,storefrontAppHref,DETAIL_RELATED_PAGE_SIZE,detailRelatedQueryInput,detailRelatedShouldQuery,COVER_RETRY_MAX,COVER_RETRY_DELAYS,COVER_RETRY_CONCURRENCY,stockInfo,isStockEnforcementEnabled,clampCartQuantitiesToStock,stockBadge,stockStateClass,wrapCoverHtml,applyCoverStockState,syncStaticCards,recoverOrphanedOwnerForGuestWrite,canRecoverOrphanedOwnerForGuestWrite,recoverStaleOwnerForGuestWrite,makeOrderId,toast,shareCartLink,cartShareVisible,noteCartShareIdentity,noteCartShareAuth,noteCartShareSignOut,ADABIYAT_HUB_SUBS,ADABIYAT_HUB_SOURCES,normalizeAdabiyatSub,adabiyatListingQuery,renderHomeFeaturedBooks,seriesCardLabel,seriesPriceText,seriesPartCount,homeCarouselCard};
+window.kutadguShop={configState:()=>appConfigState,featureEnabled,retryAppConfig,usesSearchRelevance,searchRankKey,updateBadge,add,remove,toggleFav,cart,cartHas,isSetOnly:setOnlyInfo,isSetOnlyGroup,setOnlyNote,addWholeSet,setOnlyReady:()=>setOnlyReady,setBookCount:()=>setCartPhysicalQty(),cartLines,setCartState,setCartLines,addCompleteSet,removeCompleteSet,changeCompleteSetQty,hydrateSetCartGroups,primeVolumeCart,retryVolumeCartReads,favorites:()=>[...favs()],favHas,find,canonicalId,hydrateBooksByIds,shareBook,buildOrderText,showOrderPreview,copyOrder,shareOrder,orderWithWhatsApp,whatsappOrderUrl,getCatalog:()=>[...C],queryCatalog,getQueryState:()=>JSON.parse(JSON.stringify(catalogQueryState)),trackEvent,migratePersistedBookIds,renderBookGallery,normalizeGalleryImages,isStorefrontVisible,requiresRemoteProductAuthority,isUnauthorizedStaticDemoId,refreshStorefrontVisibility,applyBestsellerHonesty,countPositiveSales,storefrontAuthor,storefrontIsbn,isPlaceholderAuthor,aliasMap,HOMEPAGE_DOCUMENT_TITLE,isStorefrontHomepage,isBookDetailDocument,applyHomepageDocumentTitle,miniCard,homeFeatureCard,bookCardMarkup,favoriteCard,openCoverLightbox,coverSrc,coverImgHtml,isSampleDemoCover,isRetryableCoverUrl,handleCoverError,handleCoverLoad,assignCoverImage,getCoverRetryDebug,escapeHtml,escapeAttr,safeHref,isSafeCoverUrl,setDynamicMeta,colorPrintDetailValue,normalizeCatalogBook,cartHydrationPending,CART_DISPLAY_KEY,SET_CART_KEY,shopOwnerAllowsLocalDisplay,peekPersistedShopUserId,currentShopUserId,identityBootstrapPending,alignCartDisplayAfterMemberSync,migrateCartDisplaySnapshots,detailRecommendations,paintDetailDescription,storefrontCategoryHref,storefrontAppHref,DETAIL_RELATED_PAGE_SIZE,detailRelatedQueryInput,detailRelatedShouldQuery,COVER_RETRY_MAX,COVER_RETRY_DELAYS,COVER_RETRY_CONCURRENCY,stockInfo,isStockEnforcementEnabled,clampCartQuantitiesToStock,stockBadge,stockStateClass,wrapCoverHtml,applyCoverStockState,syncStaticCards,recoverOrphanedOwnerForGuestWrite,canRecoverOrphanedOwnerForGuestWrite,recoverStaleOwnerForGuestWrite,makeOrderId,toast,shareCartLink,cartShareVisible,noteCartShareIdentity,noteCartShareAuth,noteCartShareSignOut,ADABIYAT_HUB_SUBS,ADABIYAT_HUB_SOURCES,normalizeAdabiyatSub,adabiyatListingQuery,renderHomeFeaturedBooks,seriesCardLabel,seriesPriceText,seriesPartCount,homeCarouselCard};
 })();

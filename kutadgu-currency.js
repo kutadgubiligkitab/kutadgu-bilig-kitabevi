@@ -75,7 +75,7 @@
 
   /* ---------- page upgrade ---------- */
 
-  var SKIP = "script,style,noscript,textarea,input,select,option,button,label,[data-no-currency],.kc-main,.kc-sub,.kc-inline,.premium-wizard-step,.kc-switch,.kc-switch *";
+  var SKIP = "script,style,noscript,textarea,input,select,option,button,[data-no-currency],.kc-main,.kc-sub,.kc-inline,.premium-wizard-step,.kc-switch,.kc-switch *";
   var EXACT = /^\s*(\d[\d.]*(?:,\d{1,2})?)\s*\u20ba\s*$/;
   var PART = /(\d[\d.]*(?:,\d{1,2})?)\s*\u20ba/;
   var busy = false, obs = null, scheduled = 0;
@@ -85,6 +85,8 @@
   function upgradeNode(node, code) {
     var el = node.parentElement;
     if (!el || el.closest(SKIP)) return;
+    // prices inside a label stay lira, except where data-currency-estimate asks (the volume list of a set)
+    if (el.closest("label") && !el.closest("[data-currency-estimate]")) return;
     var nx = node.nextSibling;
     if (nx && nx.nodeType === 1 && nx.className === "kc-inline") return; // already upgraded
     var text = node.nodeValue;

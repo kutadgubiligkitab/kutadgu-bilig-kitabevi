@@ -132,6 +132,10 @@ function load(state) {
     function cart() { return state.lines.map((line) => ({ id: line.id, qty: line.qty })); }
     function find(id) { return state.books[String(id)] || null; }
     function isStorefrontVisible() { return state.visible !== false; }
+    // no set sold only as a whole in these orders
+    const SET_ONLY_NOTE = "";
+    function setOnlyInfo() { return null; }
+    function sellableCart() { return cart(); }
     function stockInfo() { return state.stock || { canBuy: true, qty: null }; }
     function clampCartQuantitiesToStock() { state.clampCalls += 1; return !!state.clamp; }
     function cartPage() { state.cartPageCalls += 1; }
