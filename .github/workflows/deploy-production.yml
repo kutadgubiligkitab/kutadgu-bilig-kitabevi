@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (19c4da4)'
+        description: 'Type the first 7 characters of the commit to deploy (75acfe6)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 19c4da4ed7a2612f7061802320cc57183390d95f
+  EXPECTED_SHA: 75acfe68da4f191d57a7d33394467610ff5e8a5c
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 19c4da4ed7a2612f7061802320cc57183390d95f
+          ref: 75acfe68da4f191d57a7d33394467610ff5e8a5c
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Sets sold only whole, set prices, reading list: PR #517 (19c4da4)"
+            --message "Volume page: plain sentence and a button to the set: PR #519 (75acfe6)"
 
       - name: Record the new production version
         env:
