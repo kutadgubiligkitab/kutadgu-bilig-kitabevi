@@ -200,6 +200,22 @@ const noSleep = { sleep: async () => {} };
     assert.ok(out.length <= 2 && out.every((r) => r.id != null));
     assert.strictEqual(core.rankMatches(rank, [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: "t" + id })), "t", 3).length, 3);
   });
+  await test("page choice: ranges, blank detection, and the choice is stored while the version is uploading", async () => {
+    const pages = require("../admin-reading-pages.js");
+    assert.deepStrictEqual(pages.parseRange("1-3, 8", 10), [1, 2, 3, 8]);
+    assert.deepStrictEqual(pages.parseRange("۵،٢-۱", 10), [1, 2, 5]);
+    for (const bad of ["", "0", "11", "a", "1-"]) assert.strictEqual(pages.parseRange(bad, 10), null, bad);
+    const white = new Uint8ClampedArray(100 * 100 * 4).fill(255);
+    assert.strictEqual(pages.isBlankPixels(white, 100, 100), true);
+    for (let i = 40 * 100; i < 42 * 100; i++) white.fill(0, i * 4, i * 4 + 3);
+    assert.strictEqual(pages.isBlankPixels(white, 100, 100), false);
+    const order = [];
+    const rpc = async (name) => { order.push(name); return name === "reading_admin_open_upload" ? { data: null, error: null } : { data: { uploadId: "U", versionId: "V", partSize: 5 * 1024 * 1024 }, error: null }; };
+    const http = { post: async (p) => { order.push(p.split("/").pop()); return { status: 200, body: {} }; }, putPart: async () => { order.push("part"); return { status: 200, body: {} }; } };
+    const file = { name: "a.pdf", size: 10, type: "application/pdf", slice: () => ({}) };
+    await core.uploadPdf({ editionId: "E", file, deps: { rpc, http }, onSession: async (s) => { await s.call("reading_admin_set_prep_params", { p_version_id: s.versionId }); } });
+    assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_set_prep_params", "init", "part", "complete"]);
+  });
   await test("wiring: nav item, section panel, book-editor panel, scripts and hooks exist; reading is not in public pages", () => {
     const html = read("admin-new.html"), js = read("admin.js");
     assert.match(html, /data-admin-section="reading"/); assert.match(html, /id="readingCard"[^>]*data-admin-section-panel="reading"/);

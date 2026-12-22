@@ -1,0 +1,1 @@
+pdf.js 4.10.38 (npm pdfjs-dist, legacy build), Apache-2.0. Used only by the admin reading upload for page thumbnails.
