@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (35c0c52)'
+        description: 'Type the first 7 characters of the commit to deploy (19c4da4)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 35c0c52f629b9dbc6cd5d24607eedaf9e3c985c0
+  EXPECTED_SHA: 19c4da4ed7a2612f7061802320cc57183390d95f
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 35c0c52f629b9dbc6cd5d24607eedaf9e3c985c0
+          ref: 19c4da4ed7a2612f7061802320cc57183390d95f
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Reading upload review fixes: PR #515 (35c0c52)"
+            --message "Sets sold only whole, set prices, reading list: PR #517 (19c4da4)"
 
       - name: Record the new production version
         env:
@@ -161,7 +161,7 @@ jobs:
               fi
             done
             # Files this deployment does not change must still match the reviewed commit (regression check).
-            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js admin-new-sets-core.js admin-new-sets.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js scan.html kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading.js kutadgu-reading-admin-core.js; do
+            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js admin-new-sets-core.js admin-new-sets.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js scan.html kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading.js kutadgu-reading-admin-core.js admin.css shop.js member.js kutadgu-currency.js kt-shelf.js kt-set-cart.js kt-book.js kt-book.css kt-cart.css; do
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"
               if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then
