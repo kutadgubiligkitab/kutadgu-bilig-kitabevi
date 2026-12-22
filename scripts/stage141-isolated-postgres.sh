@@ -28,6 +28,12 @@ q -f "$ROOT/scripts/stage144-isolated-assertions.sql" 2>&1 | grep -E "PASS|resul
 q -f "$ROOT/STAGE145_READING_BOOKS_LIST.sql" >/dev/null
 if q -f "$ROOT/STAGE145_READING_BOOKS_LIST.sql" >/dev/null 2>&1; then echo "stage 145 re-apply should be refused" >&2; exit 1; fi
 q -f "$ROOT/scripts/stage145-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE145"
+# Stage 154 (page selection): applied, checked, rolled back, applied again, then removed before the older rollbacks.
+q -f "$ROOT/STAGE154_READING_PAGE_SELECTION.sql" >/dev/null
+q -f "$ROOT/scripts/stage154-isolated-assertions.sql" 2>&1 | grep -E "PASS|result|ERROR|STAGE154"
+q -f "$ROOT/STAGE154_READING_PAGE_SELECTION_ROLLBACK.sql" >/dev/null
+q -f "$ROOT/STAGE154_READING_PAGE_SELECTION.sql" >/dev/null
+q -f "$ROOT/STAGE154_READING_PAGE_SELECTION_ROLLBACK.sql" >/dev/null
 # Concurrency: several runners claim at the same instant (released together by an advisory-lock barrier).
 TK="runner-token-0123456789abcdef0123456789abcdef"
 q -c "

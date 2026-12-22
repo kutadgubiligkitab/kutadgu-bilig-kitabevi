@@ -62,6 +62,35 @@ class Base(unittest.TestCase):
         return self.raw(out, key)
 
 
+class PageSelection(Base):
+    SPECS = ["blank", ("bars", 1), ("color", 2), ("bars", 3), ("bars", 4)]
+
+    def test_left_out_pages_are_not_in_the_book(self):
+        full, a = self.prep("full", self.SPECS)
+        res, b = self.prep("cut", self.SPECS, params={"excludePages": [1, 3, 99]})
+        self.assertEqual(res["sourcePages"], 3)
+        self.assertEqual([p["ord"] for p in res["pages"]], [1, 2, 3])
+        self.assertEqual(res["report"]["pdfPages"], 5)
+        self.assertEqual(res["report"]["excludedPages"], 2)
+        self.assertTrue(res["report"]["verified"])
+        # book pages 1,2,3 are PDF pages 2,4,5
+        for kept, pdf_page in zip(res["pages"], (2, 4, 5)):
+            self.assertEqual(kept["fp"], full["pages"][pdf_page - 1]["fp"])
+
+    def test_chosen_cover_page_and_default_cover(self):
+        chosen, a = self.prep("chosen", self.SPECS, params={"excludePages": [2], "coverPage": 3})
+        rgb = Image.open(os.path.join(a, chosen["cover"]["key"])).convert("RGB")
+        r, g, bl = rgb.getpixel((rgb.width // 2, rgb.height // 2))
+        self.assertTrue(r > 150 and g < 120, "the colour page is the cover: %s" % ((r, g, bl),))
+        default, b = self.prep("default", self.SPECS)
+        first = Image.open(os.path.join(b, default["cover"]["key"])).convert("RGB")
+        self.assertEqual(first.getpixel((2, 2)), (255, 255, 255))   # page 2, the first non-blank page
+
+    def test_nothing_left_is_an_error(self):
+        with self.assertRaises(P.PrepareError):
+            self.prep("none", ["blank", ("bars", 1)], params={"excludePages": [1, 2]})
+
+
 class CropBox(Base):
     def test_render_uses_cropbox_not_mediabox(self):
         # A page whose MediaBox is solid black and whose CropBox region is white: only the CropBox may appear.

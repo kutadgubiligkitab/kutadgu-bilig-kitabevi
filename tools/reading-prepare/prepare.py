@@ -50,6 +50,8 @@ DEFAULTS = {
     "maxInkLoss": 0.06,        # fraction of dark pixels allowed to disappear
     "blankInk": 0.0004,        # a page with a smaller fraction of dark pixels than this is blank
     "matchDistance": 6,        # max Hamming distance for "same page"
+    "excludePages": None,      # PDF page numbers the owner left out of the book (before upload)
+    "coverPage": None,         # PDF page number the owner chose for the cover; default: the first non-blank kept page
 }
 
 
@@ -238,6 +240,19 @@ def worker_count(params):
     return max(1, min(MAX_WORKERS, configured or (os.cpu_count() or 1)))
 
 
+def kept_pages(pages, exclude):
+    """The PDF page numbers that make up the book, in order. Numbers outside the PDF are ignored."""
+    skip = set()
+    for n in exclude or []:
+        if not isinstance(n, int) or isinstance(n, bool):
+            raise PrepareError("The list of left-out pages is not valid")
+        skip.add(n)
+    keep = [n for n in range(1, pages + 1) if n not in skip]
+    if not keep:
+        raise PrepareError("Every page was left out of the book")
+    return keep
+
+
 def process_page_with_retry(pdf, n, info, params, tmp, out_dir, prefix):
     last = None
     for _ in range(PAGE_ATTEMPTS):
@@ -324,21 +339,24 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     info = inspect(pdf)
     os.makedirs(out_dir, exist_ok=True)
     tmp = os.path.join(out_dir, ".tmp"); os.makedirs(tmp, exist_ok=True)
-    total = info["pages"]
+    keep = kept_pages(info["pages"], params.get("excludePages"))
+    total = len(keep)
     entries = [None] * total
     done = 0
     try:
         with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count(params)) as pool:
-            futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): n for n in range(1, total + 1)}
+            futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): i for i, n in enumerate(keep)}
             for fut in concurrent.futures.as_completed(futs):
-                n = futs[fut]
-                entries[n - 1] = fut.result()      # a page that still fails after its retries fails the whole preparation: no silent holes
+                i = futs[fut]
+                entries[i] = fut.result()      # a page that still fails after its retries fails the whole preparation: no silent holes
+                entries[i]["ord"] = i + 1      # the book numbers its own pages 1..n; "src" keeps the PDF page number
+                entries[i]["src"] = keep[i]
                 done += 1
                 if progress and (done % 25 == 0 or done == total):
                     progress(done, total)
-        # The cover (page 1, or the first non-blank page) is made from the clean fit render (no watermark).
-        source = next((e for e in entries if not e["blank"]), None)
-        cover_png = cover_source_bytes(pdf, source["ord"], info, params, tmp) if source is not None else None
+        # The cover (the chosen page, else the first non-blank kept page) is made from the clean fit render (no watermark).
+        source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), None)
+        cover_png = cover_source_bytes(pdf, source["src"], info, params, tmp) if source is not None else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ids, matched = assign_ids(entries, previous or [], used_ids or [], params["matchDistance"])
@@ -358,7 +376,7 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 page[variant] = {"key": key, "w": e[variant]["w"], "h": e[variant]["h"], "bytes": e[variant]["bytes"], "mode": e[variant]["mode"],
                                  "psnr": e[variant]["psnr"], "inkLoss": e[variant]["inkLoss"]}
         pages.append(page)
-    # The cover is made from page 1, or from the first page that is not blank. No readable page means no generated cover.
+    # The cover is made from the chosen page or the first page that is not blank. No readable page means no generated cover.
     cover = None
     if source is not None:
         data, cw, ch = make_cover(cover_png)
@@ -379,6 +397,7 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     psnrs = [p[v]["psnr"] for p in pages for v in ("fit", "zoom") if v in p and p[v]["mode"] == "lossy"]
     report = {
         "verified": not problems, "problems": problems[:20], "sourceBytes": info["bytes"], "pages": total,
+        "pdfPages": info["pages"], "excludedPages": info["pages"] - total,
         "blankPages": sum(1 for p in pages if p["blank"]), "matchedPreviousIds": matched,
         "fitBytes": fit_total, "zoomBytes": zoom_total, "totalBytes": fit_total + zoom_total,
         "coverBytes": cover["bytes"] if cover else 0,
