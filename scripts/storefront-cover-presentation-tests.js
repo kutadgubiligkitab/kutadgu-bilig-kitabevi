@@ -69,7 +69,8 @@ test("no cover image files, schema, or covers.css are part of this change", () =
   const files = [...new Set(out.split("\n").map((s) => s.trim()).filter(Boolean))];
   // Review screenshots of the free-reading feature are documentation, not covers.
   // assets/shelf-walnut.webp is the walnut shelf plank texture from the design system, not a book cover.
-  const images = files.filter((file) => /\.(png|jpe?g|webp|gif|avif)$/i.test(file) && !/^docs\/reading-(e2e|size)\//.test(file) && file !== "assets/shelf-walnut.webp");
+  // assets/cart-tote-front.webp is the add-to-cart bag with the store's printed logo, not a book cover.
+  const images = files.filter((file) => /\.(png|jpe?g|webp|gif|avif)$/i.test(file) && !/^docs\/reading-(e2e|size)\//.test(file) && file !== "assets/shelf-walnut.webp" && file !== "assets/cart-tote-front.webp");
   assert.deepStrictEqual(images, []);
   const stage100Sql = new Set([
     "STAGE100_ADMIN_DAILY_VISITORS.sql",

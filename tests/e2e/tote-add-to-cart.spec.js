@@ -52,7 +52,7 @@ async function watchTote(page) {
 }
 
 test.describe("add-to-cart tote", () => {
-  test("an add updates the badge, shows the store name on the bag, and removes the bag after the animation", async ({ page }) => {
+  test("an add updates the badge, shows the printed store logo on the bag, and removes the bag after the animation", async ({ page }) => {
     await mockCatalog(page);
     await openCatalog(page);
     await watchTote(page);
@@ -66,20 +66,42 @@ test.describe("add-to-cart tote", () => {
     expect(await page.evaluate(() => window.kutadguShop.cartHas("201"))).toBe(true);
     await expect(page.locator("[data-cart-count]").filter({ hasText: "1" }).first()).toBeAttached({ timeout: 10_000 });
 
-    await expect(page.locator(".kt-tote-label")).toHaveText("قۇتادغۇبىلىك كىتابخانىسى", { timeout: 5_000 });
-    /* The name is lapis text on one line, and stays inside the bag. */
-    const labelLook = await page.evaluate(() => {
-      const l = document.querySelector(".kt-tote-label");
-      const bag = document.querySelector(".kt-tote-front").getBoundingClientRect();
-      const r = l.getBoundingClientRect();
-      const cs = getComputedStyle(l);
-      return { color: cs.color, weight: cs.fontWeight, nowrap: cs.whiteSpace, fits: l.scrollWidth <= l.clientWidth + 1, inside: r.left >= bag.left && r.right <= bag.right && r.top >= bag.top && r.bottom <= bag.bottom };
+    /* The store's logo is printed into the bag's front image: lapis ink on the canvas, no text laid over the bag. */
+    await expect(page.locator(".kt-tote-front-img")).toBeAttached({ timeout: 5_000 });
+    const print = await page.evaluate(async () => {
+      const shown = document.querySelector(".kt-tote-front-img");
+      const text = document.querySelector(".kt-tote").textContent.trim();
+      const img = new Image();
+      img.src = shown.src;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const box = { left: c.width, right: 0, top: c.height, bottom: 0, count: 0 };
+      for (let y = 280; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+          const i = (y * c.width + x) * 4;
+          if (d[i + 3] < 250 || d[i + 2] < d[i] + 25) continue; /* ink: clearly bluer than the cream canvas */
+          box.count++;
+          box.left = Math.min(box.left, x);
+          box.right = Math.max(box.right, x);
+          box.top = Math.min(box.top, y);
+          box.bottom = Math.max(box.bottom, y);
+        }
+      }
+      return { text, w: c.width, h: c.height, box };
     });
-    expect(labelLook.color).toBe("rgb(31, 58, 95)");
-    expect(Number(labelLook.weight)).toBeGreaterThanOrEqual(600);
-    expect(labelLook.nowrap).toBe("nowrap");
-    expect(labelLook.fits).toBe(true);
-    expect(labelLook.inside).toBe(true);
+    expect(print.text).toBe("");
+    expect([print.w, print.h]).toEqual([489, 720]);
+    expect(print.box.count).toBeGreaterThan(5000);
+    /* The frame is 65-70% of the front's width (about 430px here) and inside the front panel, above its middle. */
+    expect(print.box.right - print.box.left).toBeGreaterThan(275);
+    expect(print.box.right - print.box.left).toBeLessThan(305);
+    expect(print.box.top).toBeGreaterThan(330);
+    expect((print.box.top + print.box.bottom) / 2).toBeLessThan(485);
     expect(await page.evaluate(() => window.__toteSeen)).toBeGreaterThan(0);
     expect(toteRequests.filter((u) => u.includes("cart-tote-back.webp"))).toHaveLength(1);
     expect(toteRequests.filter((u) => u.includes("cart-tote-front.webp"))).toHaveLength(1);
