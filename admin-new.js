@@ -663,7 +663,8 @@ function bindBookTools(){
 
 // The category, set and waiting-approval screens are the same working panels as before, shown inside the new tabs.
 function adoptPanels(){
-  const map={categories:"#bookCategoryManager","volume-groups":"#volumeGroupsCard",submissions:"#submissionsCard"};
+  // sets have their own screen (admin-new-sets.js); the older set editor stays with the hidden controls
+  const map={categories:"#bookCategoryManager",submissions:"#submissionsCard"};
   Object.entries(map).forEach(([tab,sel])=>{
     const pane=document.querySelector(`[data-kn-pane="${tab}"]`);
     const node=$(sel);
