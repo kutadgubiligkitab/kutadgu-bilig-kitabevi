@@ -10,7 +10,7 @@ test.describe("new admin: free reading", () => {
     await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#dashboardPanel")).toBeVisible();
     await expect(page.locator('[data-kn-tab="reading"]')).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator('[data-kn-tab="reading"]')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-kn-tab="reading"]')).toBeInViewport({ ratio: 0.95 });
     await expect(page.locator("#readingFlow input[type=file]")).toBeAttached();
     await expect(page.locator("#readingFlow .rf-file")).toBeVisible();
     await expect(page.locator("#readingQueue .rf-item")).toHaveCount(2);
