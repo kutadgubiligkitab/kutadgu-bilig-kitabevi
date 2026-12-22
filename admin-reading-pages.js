@@ -7,14 +7,19 @@
   "use strict";
   // Page thumbnails of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
-  // Memory: the file is read in pieces (never whole), one page is drawn at a time, and only thumbnails near the screen are
-  // drawn, so a book of several hundred pages works in iPhone Safari.
+  // Memory (iPhone Safari): the file is read in pieces (never whole), one page is drawn at a time, only thumbnails near the
+  // screen are drawn and only a bounded number are kept, the blank scan keeps no images, and the PDF worker is let go
+  // before the upload starts (it reopens by itself if the owner comes back to the pages).
   const PDFJS="/vendor/pdfjs/";
   const THUMB_WIDTH=200,BIG_WIDTH=900,MAX_PUBLISH_PAGES=740;
+  const CACHE_LIMIT=48,MAX_CANVAS_PIXELS=2000000,RECYCLE_EVERY=100;
   const TXT={
-    opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن.",
+    opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن. باشقا PDF تاللاڭ.",
     hint:"كېرەكسىز بەتنىڭ ئاستىدىكى «ئۆچۈرۈش» نى بېسىڭ. ئەسلى ھۆججىتىڭىز ئۆزگەرمەيدۇ. رەسىمنى بېسىپ چوڭايتىپ كۆرەلەيسىز.",
-    blankBtn:"بوش بەتلەرنى تاللاش",blankWork:"بوش بەتلەر ئىزدىلىۋاتىدۇ",blankNone:"بوش بەت تېپىلمىدى.",blankFound:"بوش بەت ئۆچۈرۈلىدۇ دەپ بەلگىلەندى:",
+    blankBtn:"بوش بەتلەرنى ئىزدەش",blankWork:"بوش بەتلەر ئىزدىلىۋاتىدۇ، تۈگىگۈچە كۈتۈڭ",blankNone:"بوش بەت تېپىلمىدى.",
+    blankFound:"بەت بوش بولۇشى مۇمكىن. ھېچقايسىسى تېخى ئۆچۈرۈلمىدى: كۆرۈپ چىقىپ قارار قىلىڭ.",blankFailed:"بوش بەتلەرنى ئىزدەش توختاپ قالدى. قايتا بېسىڭ.",
+    suspect:"بوش بولۇشى مۇمكىن",removeAll:"ھەممىسىنى ئۆچۈرۈش",reviewDone:"تەكشۈرۈپ بولدۇم",
+    coverGone:"مۇقاۋا قىلىنغان بەت ئۆچۈرۈلدى. مۇقاۋا قالغان بىرىنچى بەتكە يۆتكەلدى؛ خالىسىڭىز باشقا بەتنى تاللاڭ.",
     range:"بەت نومۇرى (مەسىلەن 1-3, 8)",rangeBtn:"ئۆچۈرۈش",rangeBad:"بەت نومۇرى توغرا ئەمەس.",restoreAll:"ھەممىنى ئەسلىگە قايتۇرۇش",
     del:"ئۆچۈرۈش",undo:"ئەسلىگە",cover:"مۇقاۋا",setCover:"مۇقاۋا قىلىش",removed:"ئۆچۈرۈلىدۇ",page:"-بەت",close:"تاقاش",
     kept:"بەت قالىدۇ",gone:"بەت ئۆچۈرۈلىدۇ",none:"ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.",
@@ -112,43 +117,85 @@
   /**
    * Shows the grid in `host`. opts: file, onChange(). Resolves to the chooser:
    *   pageCount, excluded(), coverPage() (the owner's pick or null), shownCover() (page that will be the cover),
-   *   thumb(n) -> Promise<url>, doc, destroy()
+   *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
    */
   async function open(host,opts){
     const file=opts.file,onChange=opts.onChange||function(){};
     host.innerHTML='<p class="rp-wait" role="status">'+TXT.opening+'</p>';
     let pdf;
     try{pdf=await openDocument(file)}catch(e){host.innerHTML='<p class="rp-wait" role="alert">'+TXT.openFailed+'</p>';throw e}
-    const total=pdf.numPages,gone=new Set(),thumbs=new Map(),blank=new Map();
-    let coverPick=null,dead=false,chain=Promise.resolve(),observer=null;
+    const total=pdf.numPages,gone=new Set(),cache=new Map(),blank=new Map(),visible=new Set(),suspects=new Set();
+    let coverPick=null,dead=false,chain=Promise.resolve(),observer=null,scanning=false;
 
     // one drawing at a time: parallel renders of large scans run a phone out of memory
     function queued(job){const next=chain.then(()=>dead?null:job());chain=next.catch(()=>{});return next}
-    async function draw(n,width){
-      const page=await pdf.getPage(n);
+    async function doc(){if(!pdf)pdf=await openDocument(file);return pdf}
+    function drop(){const d=pdf;pdf=null;if(d){try{d.destroy()}catch(e){}}}
+    // Draws page n about `width` pixels wide (never larger than the canvas limit) and hands the canvas to `use`.
+    async function render(n,width,use){
+      const page=await (await doc()).getPage(n);
       const base=page.getViewport({scale:1});
-      const viewport=page.getViewport({scale:width/base.width});
+      const scale=Math.min(width/base.width,Math.sqrt(MAX_CANVAS_PIXELS/(base.width*base.height)));
+      const viewport=page.getViewport({scale});
       const canvas=document.createElement("canvas");
-      canvas.width=Math.round(viewport.width);canvas.height=Math.round(viewport.height);
-      const ctx=canvas.getContext("2d",{willReadFrequently:width===THUMB_WIDTH});
-      ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
-      await page.render({canvasContext:ctx,viewport}).promise;
-      if(width===THUMB_WIDTH)blank.set(n,isBlankPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
-      const blob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.8));
-      canvas.width=canvas.height=0;   // Safari keeps canvas memory until the size is cleared
-      page.cleanup();
-      return URL.createObjectURL(blob);
+      canvas.width=Math.max(1,Math.round(viewport.width));canvas.height=Math.max(1,Math.round(viewport.height));
+      try{
+        const ctx=canvas.getContext("2d",{willReadFrequently:width===THUMB_WIDTH});
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+        await page.render({canvasContext:ctx,viewport}).promise;
+        if(width===THUMB_WIDTH)blank.set(n,isBlankPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
+        return await use(canvas);
+      }finally{
+        canvas.width=canvas.height=0;   // Safari keeps canvas memory until the size is cleared
+        page.cleanup();
+      }
     }
-    function thumb(n){
-      if(thumbs.has(n))return thumbs.get(n);
-      const p=queued(()=>draw(n,THUMB_WIDTH)).then(url=>{
-        const img=host.querySelector('[data-rp-page="'+n+'"] img');
-        if(img&&url){img.src=url;img.hidden=false}
+    const picture=(n,width)=>render(n,width,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)));
+    const imgOf=n=>host.querySelector('[data-rp-page="'+n+'"] img');
+    function forget(n){
+      const entry=cache.get(n);if(!entry)return;
+      cache.delete(n);
+      const img=imgOf(n);if(img){img.removeAttribute("src");img.hidden=true}
+      if(entry.url)URL.revokeObjectURL(entry.url);
+    }
+    // keep a bounded number of thumbnails: the oldest ones that are not on the screen go first (never the cover)
+    function trim(){
+      const cover=shownCover();
+      for(const [n,entry] of cache){
+        if(cache.size<=CACHE_LIMIT)break;
+        if(entry.url&&!visible.has(n)&&n!==cover)forget(n);
+      }
+    }
+    // The thumbnail of page n. With `ifVisible`, a page that has been scrolled past before its turn is not drawn.
+    function thumb(n,ifVisible){
+      const have=cache.get(n);
+      if(have){cache.delete(n);cache.set(n,have);return have.promise}
+      const entry={url:null,promise:null};
+      cache.set(n,entry);
+      entry.promise=queued(()=>ifVisible&&!visible.has(n)?null:picture(n,THUMB_WIDTH)).then(url=>{
+        if(!url){if(cache.get(n)===entry)cache.delete(n);return null}
+        if(cache.get(n)!==entry){URL.revokeObjectURL(url);return null}
+        entry.url=url;
+        const img=imgOf(n);
+        if(img){img.src=url;img.hidden=false}
+        trim();
         return url;
       });
-      thumbs.set(n,p);
-      p.catch(()=>thumbs.delete(n));
-      return p;
+      entry.promise.catch(()=>{if(cache.get(n)===entry)cache.delete(n)});
+      return entry.promise;
+    }
+    // Is page n blank? Looks at it without keeping an image.
+    async function look(n){
+      if(!blank.has(n))await queued(()=>render(n,THUMB_WIDTH,()=>null));
+      return blank.get(n)===true;
+    }
+    // Lets the PDF and its worker go (after whatever is being drawn now). They reopen when a page is needed again.
+    function release(){
+      return queued(()=>{
+        const cover=shownCover();
+        Array.from(cache.keys()).forEach(n=>{if(n!==cover&&cache.get(n).url)forget(n)});
+        drop();
+      }).catch(()=>{});
     }
 
     const tiles=[];
@@ -163,6 +210,8 @@
       '<button type="button" class="rp-btn" data-rp="range">'+TXT.rangeBtn+'</button></span>'+
       '<button type="button" class="rp-btn" data-rp="restore">'+TXT.restoreAll+'</button></div>'+
       '<p class="rp-note" data-rp="note" role="status"></p>'+
+      '<div class="rp-tools rp-review" data-rp="review" hidden><button type="button" class="rp-btn" data-rp="review-remove">'+TXT.removeAll+'</button>'+
+      '<button type="button" class="rp-btn" data-rp="review-done">'+TXT.reviewDone+'</button></div>'+
       '<div class="rp-grid">'+tiles.join("")+'</div>'+
       '<p class="rp-count" data-rp="count" aria-live="polite"></p>';
     const q=name=>host.querySelector('[data-rp="'+name+'"]');
@@ -176,27 +225,57 @@
     function paint(){
       const cover=shownCover();
       host.querySelectorAll(".rp-tile").forEach(tile=>{
-        const n=Number(tile.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover;
-        tile.classList.toggle("is-off",off);tile.classList.toggle("is-cover",isCover);
-        tile.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:"");
+        const n=Number(tile.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
+        tile.classList.toggle("is-off",off);tile.classList.toggle("is-cover",isCover);tile.classList.toggle("is-suspect",maybe);
+        tile.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
         const act=tile.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
         tile.querySelector(".rp-cov").hidden=off||isCover;
       });
+      host.querySelector(".rp-grid").classList.toggle("is-review",suspects.size>0);
+      q("review").hidden=!suspects.size;
       const kept=total-gone.size;
       q("count").textContent=(kept?kept+" "+TXT.kept+" · "+gone.size+" "+TXT.gone:TXT.none)+(kept>MAX_PUBLISH_PAGES?" — "+TXT.tooLong:"");
     }
-    function changed(){if(coverPick&&gone.has(coverPick))coverPick=null;paint();onChange()}
-
-    async function markBlanks(){
-      const button=q("blank");button.disabled=true;
-      let found=0;
+    // the default cover is the first kept page that is not blank: look until it is known
+    let seeking=false;
+    async function findCover(){
+      if(seeking||scanning)return;
+      seeking=true;
       try{
-        for(let n=1;n<=total&&!dead;n++){
-          if(!blank.has(n)){note(TXT.blankWork+" "+n+" / "+total);await thumb(n)}
-          if(blank.get(n)===true){if(!gone.has(n))found++;gone.add(n)}
+        for(let n=1;n<=total&&!dead&&!coverPick;n++){
+          if(gone.has(n))continue;
+          if(!(await look(n))){if(!dead){paint();onChange()}break}
         }
-        note(found?TXT.blankFound+" "+found:TXT.blankNone);
-      }finally{button.disabled=false;changed()}
+      }catch(e){}finally{seeking=false}
+    }
+    function changed(){
+      if(coverPick&&gone.has(coverPick)){coverPick=null;note(TXT.coverGone)}
+      paint();onChange();findCover();
+    }
+
+    // Suspected blank pages are only shown for review: the owner decides what is left out.
+    async function scanBlanks(){
+      if(scanning)return;
+      scanning=true;
+      const button=q("blank");button.disabled=true;suspects.clear();paint();onChange();
+      let failed=false;
+      try{
+        let looked=0;
+        for(let n=1;n<=total&&!dead;n++){
+          if(!blank.has(n)){
+            note(TXT.blankWork+" "+n+" / "+total);
+            await look(n);
+            // a long book: start the PDF afresh now and then, so the worker's memory does not keep growing
+            if(++looked%RECYCLE_EVERY===0)await queued(drop);
+          }
+          if(blank.get(n)===true&&!gone.has(n))suspects.add(n);
+        }
+      }catch(e){failed=true}
+      scanning=false;
+      if(dead)return;
+      button.disabled=false;
+      note(failed?TXT.blankFailed:(suspects.size?suspects.size+" "+TXT.blankFound:TXT.blankNone));
+      paint();onChange();findCover();
     }
     async function zoom(n){
       const overlay=document.createElement("div");
@@ -205,7 +284,7 @@
       host.appendChild(overlay);
       let url=null,closed=false;
       overlay.addEventListener("click",ev=>{if(ev.target===overlay||ev.target.getAttribute("data-rp")==="zclose"){closed=true;if(url)URL.revokeObjectURL(url);overlay.remove()}});
-      url=await queued(()=>draw(n,BIG_WIDTH));
+      url=await queued(()=>closed?null:picture(n,BIG_WIDTH));
       if(!url)return;
       if(closed)URL.revokeObjectURL(url);else overlay.querySelector("img").src=url;
     }
@@ -216,8 +295,10 @@
       if(act==="toggle"){if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
       else if(act==="cover"){coverPick=n;changed()}
       else if(act==="zoom")zoom(n);
-      else if(act==="blank")markBlanks();
-      else if(act==="restore"){gone.clear();note("");changed()}
+      else if(act==="blank")scanBlanks();
+      else if(act==="review-remove"){suspects.forEach(p=>gone.add(p));suspects.clear();note("");changed()}
+      else if(act==="review-done"){suspects.clear();note("");changed()}
+      else if(act==="restore"){gone.clear();suspects.clear();note("");changed()}
       else if(act==="range"){
         const pages=parseRange(q("rangetext").value,total);
         if(!pages){note(TXT.rangeBad);return}
@@ -228,24 +309,28 @@
 
     if("IntersectionObserver" in root){
       observer=new IntersectionObserver(entries=>{
-        entries.forEach(e=>{if(e.isIntersecting){observer.unobserve(e.target);thumb(Number(e.target.getAttribute("data-rp-page")))}});
+        entries.forEach(e=>{
+          const n=Number(e.target.getAttribute("data-rp-page"));
+          if(e.isIntersecting){visible.add(n);thumb(n,true)}else visible.delete(n);
+        });
       },{rootMargin:"600px 0px"});
       host.querySelectorAll(".rp-tile").forEach(t=>observer.observe(t));
-    }else for(let n=1;n<=Math.min(total,60);n++)thumb(n);
-    // the default cover is the first non-blank page: draw until it is known
-    (async()=>{for(let n=1;n<=total&&!dead;n++){await thumb(n);if(blank.get(n)===false)break}if(!dead)paint()})().catch(()=>{});
+    }else for(let n=1;n<=Math.min(total,CACHE_LIMIT);n++)thumb(n);
     paint();
+    findCover();
 
     return {
-      pageCount:total,doc:pdf,thumb,
+      pageCount:total,doc:pdf,thumb:n=>thumb(n),
       excluded:()=>Array.from(gone).sort((a,b)=>a-b),
       coverPage:()=>coverPick,
       shownCover,
+      busy:()=>scanning,
+      release,
       destroy(){
         dead=true;if(observer)observer.disconnect();
-        thumbs.forEach(p=>p.then(u=>{if(u)URL.revokeObjectURL(u)}).catch(()=>{}));
+        Array.from(cache.keys()).forEach(forget);
         host.onclick=null;host.onkeydown=null;host.innerHTML="";
-        try{pdf.destroy()}catch(e){}
+        drop();
       }
     };
   }
