@@ -176,7 +176,7 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (parts[1] === "cleanup") {
     result = dryRun ? { ok: false, code: "invalid_request", status: 400 } : await readingAdminOps.retryStorageCleanup(parts[2], ops);
   } else if (parts[1] === "publish") {
-    result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops);
+    result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops, body.versionId);
   } else {
     result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops);
   }

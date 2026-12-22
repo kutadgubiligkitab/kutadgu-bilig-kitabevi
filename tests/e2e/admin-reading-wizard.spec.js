@@ -11,9 +11,11 @@ const progress = (audience, extra) => Object.assign({
 
 async function start(page, answers) {
   const http = [];
+  http.bodies = {};
   await installAdmin(page, { answers });
   await page.route("**/api/reading/**", (route) => {
     http.push(new URL(route.request().url()).pathname);
+    http.bodies[new URL(route.request().url()).pathname] = route.request().postData();
     return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
   await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
@@ -61,6 +63,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
     await expect(f(page, "text")).toContainText("كىتاب ئېلان قىلىندى");
     expect(http).toContain("/api/reading/admin/publish/" + EDITION);
+    expect(JSON.parse(http.bodies["/api/reading/admin/publish/" + EDITION])).toEqual({ confirm: true, versionId: VERSION });
     await f(page, "another").click();
     await expect(f(page, "step1")).toBeVisible();
   });
@@ -68,23 +71,24 @@ test.describe("new admin: adding a reading book step by step", () => {
   test("a new PDF of a public book never goes live by itself", async ({ page }) => {
     await start(page, {
       reading_admin_submit: { editionId: EDITION, audience: "public", permissionConfirmed: true, version: null },
-      reading_admin_cancel_publish: {},
       reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
       reading_admin_set_prep_params: {},
       reading_admin_progress: progress("public", { intent: false, version: { id: VERSION, status: "prepared", verified: true, isPublished: false, filename: "My_New_Book.pdf" } }),
-      reading_admin_show: {}
+      reading_admin_publish: {}
     });
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
     await expect(f(page, "text")).toContainText("كونا نۇسخىنى");
-    const names = await page.evaluate(() => window.__calls.map((c) => c.name));
-    expect(names.indexOf("reading_admin_cancel_publish")).toBeGreaterThan(-1);
-    expect(names.indexOf("reading_admin_cancel_publish")).toBeLessThan(names.indexOf("reading_admin_begin_version"));
     expect(await called(page, "reading_admin_show")).toEqual([]);
+    expect(await called(page, "reading_admin_publish")).toEqual([]);
     await f(page, "publish").click();
+    await expect(page.locator("#knDialog")).toBeVisible();
+    await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
     await expect(f(page, "text")).toContainText("كىتاب ئېلان قىلىندى");
-    expect(await called(page, "reading_admin_show")).toHaveLength(1);
+    // exactly the previewed version, in one call
+    expect(await called(page, "reading_admin_publish")).toEqual([{ p_edition_id: EDITION, p_version_id: VERSION }]);
+    expect(await called(page, "reading_admin_show")).toEqual([]);
   });
 
   test("shows a page count while the book is being prepared", async ({ page }) => {
@@ -108,5 +112,24 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(hidden).toContainText("خېرىدارلاردىن يوشۇرۇن");
     await expect(hidden.locator('[data-row="publish"]')).toBeVisible();
     await expect(hidden.locator('[data-row="hide"]')).toHaveCount(0);
+  });
+
+  test("the list keeps publishing a new version and restoring a hidden book apart", async ({ page }) => {
+    const OLD = "aaaaaaaa-5555-4555-8555-555555555555";
+    const books = [{ editionId: EDITION, title: "سىناق", author: "", cover: null, status: "hidden", audience: "public", published: false, intent: false, permissionConfirmed: true, publishedVersionId: OLD, version: { id: VERSION, status: "prepared", verified: true, isPublished: false, pageCount: 3 } }];
+    await installAdmin(page, { books, answers: { reading_admin_publish: {}, reading_admin_show: {} } });
+    await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
+    const row = page.locator("#readingQueue .rf-item");
+    await expect(row).toContainText("يېڭى نۇسخا تېخى ئېلان قىلىنمىدى");
+    await expect(row).toContainText("خېرىدارلار كۆرەلمەيدۇ");
+    await expect(row.locator('[data-row="view"]')).toHaveText("كۆرۈش");
+    await expect(row.locator('[data-row="publish"]')).toHaveText("ئېلان قىلىش");
+    await expect(row.locator('[data-row="show"]')).toHaveText("كۆرسىتىش");
+    await row.locator('[data-row="show"]').click();
+    await expect.poll(() => called(page, "reading_admin_show")).toEqual([{ p_edition_id: EDITION, p_confirm: true }]);
+    expect(await called(page, "reading_admin_publish")).toEqual([]);
+    await row.locator('[data-row="publish"]').click();
+    await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
+    await expect.poll(() => called(page, "reading_admin_publish")).toEqual([{ p_edition_id: EDITION, p_version_id: VERSION }]);
   });
 });
