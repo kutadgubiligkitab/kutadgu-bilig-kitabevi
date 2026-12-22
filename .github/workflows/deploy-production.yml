@@ -150,7 +150,7 @@ jobs:
               fi
             done
             # Files this deployment does not change must still match the reviewed commit (regression check).
-            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js scan.html kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading.js kutadgu-reading-admin-core.js; do
+            for f in admin.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js admin-new-sets-core.js admin-new-sets.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js scan.html kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading.js kutadgu-reading-admin-core.js; do
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"
               if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then

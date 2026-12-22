@@ -148,13 +148,14 @@ test.describe("new admin: books tools", () => {
     expect(res.status()).toBe(200);
   });
 
-  test("categories, sets and waiting-approval tabs show their old panels", async ({ page }) => {
+  test("categories and waiting-approval tabs show their old panels, sets show the set list", async ({ page }) => {
     await openNew(page);
     await page.locator('[data-kn-tab="categories"]').click();
     await expect(page.locator("#bookCategoryManager")).toBeVisible();
     await expect(page.locator("#bookCategoryAdd")).toBeVisible();
     await page.locator('[data-kn-tab="volume-groups"]').click();
-    await expect(page.locator("#volumeGroupsCard")).toBeVisible();
+    await expect(page.locator("#knSetList")).toBeVisible();
+    await expect(page.locator("#knSetNew")).toBeVisible();
     await expect(page.locator("#bookCategoryManager")).toBeHidden();
     await page.locator('[data-kn-tab="submissions"]').click();
     await expect(page.locator("#submissionsCard")).toBeVisible();

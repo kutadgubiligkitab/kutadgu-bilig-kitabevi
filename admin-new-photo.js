@@ -145,6 +145,6 @@ function addButtons(){
 }
 
 function init(){addButtons();bindCover();bindGallery()}
-window.KnPhoto={loadCrop};
+window.KnPhoto={loadCrop,cropOne};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();

@@ -511,3 +511,35 @@ body.kn .rf-wizard .rf-actions{display:flex;flex-wrap:wrap;gap:8px}
 body.kn .rf-wizard[data-step="4"] .rf-status{display:flex;flex-direction:column;gap:12px;padding:14px;background:#F6F2E9;border:1px solid #d9cdae;border-radius:8px;line-height:1.9}
 body.kn .rf-wizard[data-step="4"] .rf-status[hidden]{display:none}
 body.kn .rf-wizard .rf-status progress{width:100%;accent-color:#1F3A5F}
+
+/* ---------- Multi-volume books (admin-new-sets.js) ---------- */
+body.kn .kn-set .kn-two>.kn-col{min-width:0}
+body.kn .kn-set h2{font-size:17px;margin:0 0 12px}
+body.kn .kn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.kn .kn-vol-head{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+body.kn .kn-vol-name{flex:1;min-width:0}
+body.kn .kn-vol-name b{display:block;font-size:17px}
+body.kn .kn-vol-name small{display:block;color:var(--kn-muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.kn .kn-drag{flex:none;width:44px;height:44px;display:grid;place-content:center;gap:4px;padding:0;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-soft);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+body.kn .kn-drag i{display:block;width:18px;height:2px;border-radius:2px;background:var(--kn-muted)}
+body.kn .kn-mini{flex:none;width:40px;height:44px;padding:0;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card);color:var(--kn-text);font-size:18px}
+body.kn .kn-mini:disabled{opacity:.35}
+body.kn .kn-vol.is-dragging{opacity:.75;outline:2px solid var(--kn-brand)}
+body.kn .kn-vol .kn-coverbox{margin-bottom:12px}
+body.kn .kn-vol .kn-coverside{gap:8px}
+body.kn .kn-g2.kn-short.kn-vol-nums{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+body.kn .kn-set .kn-save{background:var(--kn-bg);border-top:1px solid var(--kn-line)}
+body.kn .kn-vol .kn-isbn-wrap{margin:0}
+body.kn .kn-vol-attached{display:flex;gap:12px;align-items:center}
+body.kn .kn-vol-attached b{display:block}
+body.kn .kn-vol-attached small{color:var(--kn-muted)}
+body.kn .kn-inner-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+body.kn .kn-inner{position:relative;display:inline-block}
+body.kn .kn-inner-img{display:block;width:52px;height:72px;border-radius:4px;object-fit:cover;background:var(--kn-soft)}
+body.kn .kn-inner button{position:absolute;top:-8px;inset-inline-end:-8px;width:28px;height:28px;padding:0;border:1px solid var(--kn-line);border-radius:50%;background:var(--kn-card);color:var(--kn-danger);font-size:16px;line-height:1}
+body.kn .kn-over{border-top:1px solid var(--kn-line-soft)}
+body.kn .kn-set .kn-field textarea[data-over="authors"],body.kn .kn-set .kn-field textarea[data-over="translators"]{min-height:74px}
+body.kn .kn-set-total{display:flex;justify-content:space-between;gap:10px;margin:0 0 8px;font-size:14px;color:var(--kn-muted)}
+body.kn .kn-set-total b{font-size:18px;color:var(--kn-text);white-space:nowrap}
+body.kn .kn-set .is-busy{pointer-events:none;opacity:.6}
+body.kn .kn-row-btn.is-hidden{opacity:.6}
