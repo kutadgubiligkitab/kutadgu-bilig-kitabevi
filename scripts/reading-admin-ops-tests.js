@@ -1250,6 +1250,38 @@ test("10 resume: a request that dies mid-verification (and cannot release) leave
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
 });
 
+// Publish limits. n image files = n-1 page images and the cover.
+function longBook(n, distinct) {
+  const keys = Array.from({ length: n - 1 }, (x, i) => PREFIX + "p" + i + ".fit.webp");
+  const present = files(keys.concat([COVER]));
+  const s = setup({ distinct: distinct, source: present, target: distinct ? {} : present });
+  s.db.addManifest(VERSION, keys, COVER, "v1");
+  return s;
+}
+test("11 publish limit, one bucket: a book longer than 750 pages publishes (no file is read one by one)", async () => {
+  const s = longBook(2001, false);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.files, 2001);
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
+});
+test("11 publish limit, one bucket: more files than the longest possible book is refused and stays hidden", async () => {
+  const s = longBook(ops.MAX_FILES_ONE_BUCKET + 1, false);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
+  assert.strictEqual(r.code, "too_many_files");
+  assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
+});
+test("11 publish limit, two buckets: exactly the limit is accepted by the plan, one more is refused and stays hidden", async () => {
+  const at = longBook(ops.MAX_FILES, true);
+  const plan = await ops.publishEdition(EDITION, at.deps, VERSION);
+  assert.strictEqual(plan.ok, true, JSON.stringify(plan));
+  const over = longBook(ops.MAX_FILES + 1, true);
+  const r = await ops.publishEdition(EDITION, over.deps, VERSION);
+  assert.strictEqual(r.code, "too_many_files");
+  assert.strictEqual(over.db.editions.get(EDITION).audience, "preview");
+  assert.strictEqual(over.target.puts, 0, "nothing was copied");
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {

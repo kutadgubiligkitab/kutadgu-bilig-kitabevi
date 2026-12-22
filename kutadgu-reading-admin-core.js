@@ -26,34 +26,66 @@
   const AUDIENCE={preview:"سىناق نۇسخىسى — ئاممىۋى كاتالوگتا كۆرۈنمەيدۇ",public:"ئاممىۋى — ھەممەيلەن ئوقۇيالايدۇ"};
   const EDITION_STATUS={draft:"لايىھە",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان"};
   const BASIS={owned:"ئۆزىمىزنىڭ ھوقۇقى",licensed:"ئىجازەتلىك",permission_letter:"يازما رۇخسەت",oral_permission:"ئاغزاكى رۇخسەت",supplied_by_author:"ئاپتور تەمىنلىگەن",supplied_by_publisher:"نەشرىيات تەمىنلىگەن",public_domain:"ئاممىۋى مۈلۈك"};
+  // Every message says what happened and what to do next.
   const ERRORS={
-    forbidden:"بۇ مەشغۇلات ئۈچۈن باشقۇرغۇچى ھوقۇقى ۋە ئىككى باسقۇچلۇق دەلىللەش لازىم.",
-    unauthorized:"قايتا كىرىڭ.",
-    invalid_state:"ھازىرقى ھالەتتە بۇ مەشغۇلاتنى قىلغىلى بولمايدۇ.",
-    upload_incomplete:"يۈكلەش تامام بولمىدى. قايتا داۋاملاشتۇرۇڭ.",
-    not_a_pdf:"بۇ ھۆججەت PDF ئەمەس.",
-    size_mismatch:"يۈكلەنگەن ھۆججەتنىڭ چوڭلۇقى توغرا ئەمەس. قايتا يۈكلەڭ.",
-    reading_storage_unconfigured:"ئوقۇش ئامبىرى تېخى تەڭشەلمىگەن.",
-    storage_error:"ساقلاشتا خاتالىق چىقتى. قايتا سىناڭ.",
-    invalid_part_size:"بۆلەك چوڭلۇقى خاتا.",
-    network:"تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ."
+    forbidden:"بۇ مەشغۇلات ئۈچۈن باشقۇرغۇچى ھوقۇقى ۋە ئىككى باسقۇچلۇق دەلىللەش لازىم. بەتنى يېڭىلاپ، قايتا كىرىڭ.",
+    unauthorized:"كىرىش ۋاقتى توشتى. بەتنى يېڭىلاپ، قايتا كىرىڭ.",
+    invalid_state:"ھازىرقى ھالەتتە بۇ مەشغۇلاتنى قىلغىلى بولمايدۇ. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+    upload_incomplete:"يۈكلەش تامام بولمىدى. «قايتا سىناش» نى بېسىپ داۋاملاشتۇرۇڭ.",
+    not_a_pdf:"بۇ ھۆججەت PDF ئەمەس. باشقا ھۆججەت تاللاڭ.",
+    size_mismatch:"يۈكلەنگەن ھۆججەتنىڭ چوڭلۇقى توغرا ئەمەس. PDF نى قايتا يۈكلەڭ.",
+    reading_storage_unconfigured:"ئوقۇش ئامبىرى تېخى تەڭشەلمىگەن. مۇلازىمېتىر تەڭشىكىنى تەكشۈرۈش كېرەك.",
+    reading_disabled:"ھەقسىز ئوقۇش ۋاقتىنچە تاقالغان. كېيىن قايتا سىناڭ.",
+    storage_error:"ساقلاشتا خاتالىق چىقتى. بىر ئازدىن كېيىن قايتا سىناڭ.",
+    invalid_part_size:"بۆلەك چوڭلۇقى خاتا. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+    invalid_request:"تەلەپ توغرا ئەمەس. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+    not_found:"بۇ كىتاب ياكى يۈكلەش تېپىلمىدى. بەتنى يېڭىلاڭ.",
+    network:"تور ئۇلىنىشى ئۈزۈلدى. تورنى تەكشۈرۈپ، قايتا سىناڭ."
   };
+  // Database refusals arrive as English exception texts with a PostgreSQL code; the owner sees Uyghur only.
+  const DB_MESSAGES=[
+    [/unfinished version/i,"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ."],
+    [/different file|page choice of an unfinished/i,"تاماملانمىغان يۈكلەش باشقا ھۆججەت ياكى بەت تاللىشىغا تەۋە. «قايتا سىناش» نى بېسىپ، «يېڭىدىن باشلاش» نى تاللاڭ."],
+    [/only a hidden book/i,"پەقەت يوشۇرۇلغان كىتابنىلا قايتا كۆرسەتكىلى بولىدۇ. بەتنى يېڭىلاڭ."],
+    [/title is required|no publishable title/i,"كىتاب نامى يوق. نامىنى يېزىپ، قايتا سىناڭ."],
+    [/rights holder|permission must be confirmed/i,"ئېلان قىلىش ھوقۇقى جەزملەشتۈرۈلمىگەن. جەزملەش كاتەكچىسىنى بەلگىلەپ، قايتا سىناڭ."],
+    [/completely prepared|only a prepared version|page list is incomplete/i,"بۇ نۇسخا تېخى تولۇق تەييار ئەمەس. تەييارلىق تۈگىگەندىن كېيىن بەتنى يېڭىلاپ، قايتا سىناڭ."],
+    [/published version changed|only the published version/i,"كىتابنىڭ نۇسخىسى ئۆزگىرىپتۇ. بەتنى يېڭىلاپ، نۇسخىنى كۆرۈپ بېقىپ قايتا سىناڭ."],
+    [/protected/i,"بۇ قوغدالغان كىتاب، ئۇنى ئۆزگەرتكىلى بولمايدۇ."],
+    [/PDF size/i,"PDF نىڭ چوڭلۇقى 1 GB دىن ئېشىپ كەتمەسلىكى كېرەك. كىچىكرەك PDF تاللاڭ."],
+    [/approved book/i,"تاللانغان دۇكان كىتابى تەستىقلانمىغان. باشقا كىتابنى تاللاڭ."],
+    [/removed by the retention policy/i,"بۇ نۇسخىنىڭ ئەسلى PDF ى ئۆچۈرۈلگەن. PDF نى قايتا يۈكلەڭ."],
+    [/only a failed version/i,"بۇ نۇسخىنى قايتا تەييارلاشنىڭ ھاجىتى يوق. بەتنى يېڭىلاڭ."],
+    [/upload is not open|upload not found|only while the PDF is uploading/i,"بۇ يۈكلەش ئاخىرلاشقان ياكى تاشلانغان. بەتنى يېڭىلاپ، PDF نى قايتا يوللاڭ."],
+    [/upload is incomplete/i,"يۈكلەش تامام بولمىدى. «قايتا سىناش» نى بېسىپ داۋاملاشتۇرۇڭ."]
+  ];
+  function dbErrorText(error){
+    const code=String((error&&error.code)||""),message=String((error&&error.message)||"");
+    if(code==="timeout"||(!code&&/network|fetch|load failed|timeout/i.test(message)))return ERRORS.network;
+    for(const [pattern,text] of DB_MESSAGES)if(pattern.test(message))return text;
+    if(code==="42501")return ERRORS.forbidden;
+    if(code==="55P03")return "بۇ كىتاب ھازىر ئېلان قىلىنىۋاتىدۇ ياكى ئۆچۈرۈلۈۋاتىدۇ. بىر نەچچە مىنۇتتىن كېيىن قايتا سىناڭ.";
+    if(code==="P0002")return ERRORS.not_found;
+    if(code==="22023"||code==="23514")return "كىرگۈزۈلگەن مەلۇمات توغرا ئەمەس. نامى، ئاپتورى، مۇقاۋا ئادرېسى ۋە بەت تاللىشىنى تەكشۈرۈپ، قايتا سىناڭ.";
+    if(code==="55006")return ERRORS.invalid_state;
+    return errorText("");
+  }
 
   // Preparation errors come from the runner in English; staff see a Uyghur summary and the original text as detail.
   function failureText(raw){
     const t=String(raw||"");
-    if(/not a PDF/i.test(t))return "بۇ ھۆججەت PDF ئەمەس.";
+    if(/not a PDF/i.test(t))return "بۇ ھۆججەت PDF ئەمەس. باشقا ھۆججەت تاللاڭ.";
     if(/damaged|xref|trailer/i.test(t))return "PDF ھۆججىتى بۇزۇلغان ياكى تولۇق ئەمەس. ئەسلى ھۆججەتتىن قايتا چىقىرىپ يۈكلەڭ.";
     if(/encrypted/i.test(t))return "PDF مەخپىي نومۇرلۇق. مەخپىي نومۇرسىز نەشرىنى يۈكلەڭ.";
     if(/does not match the chosen file/i.test(t))return "يوللانغان ھۆججەت تاللىغان ھۆججەت بىلەن ماس كەلمىدى. قايتا يۈكلەڭ.";
     if(/disk space/i.test(t))return "تەييارلاش ئۈسكۈنىسىدە بوشلۇق يېتىشمىدى. قايتا سىناڭ.";
-    if(/unusable size|Page count/i.test(t))return "PDF بەت چوڭلۇقى ياكى بەت سانى توغرا ئەمەس.";
+    if(/unusable size|Page count/i.test(t))return "PDF بەت چوڭلۇقى ياكى بەت سانى توغرا ئەمەس. PDF نى تەكشۈرۈپ، قايتا يۈكلەڭ.";
     if(/Verification failed|stored size/i.test(t))return "ساقلانغان بەتلەر تەكشۈرۈشتىن ئۆتمىدى. قايتا سىناڭ.";
     if(/stopped responding|timed out/i.test(t))return "تەييارلاش ۋاقتى ئېشىپ كەتتى. قايتا سىناڭ.";
     return "تەييارلاش مەغلۇپ بولدى. قايتا سىناڭ، ئەگەر يەنە مەغلۇپ بولسا PDF نى تەكشۈرۈڭ.";
   }
 
-  function errorText(code){return ERRORS[code]||"مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ."}
+  function errorText(code){return ERRORS[code]||"مەشغۇلات مەغلۇپ بولدى. بەتنى يېڭىلاپ، قايتا سىناڭ."}
 
   function validatePdfFile(file){
     if(!file)return "PDF ھۆججىتىنى تاللاڭ.";
@@ -111,7 +143,7 @@
     else if(st==="prepared"&&p.intent)state="publishing";
     else if(st==="prepared")state="ready";
     else state="empty";
-    const labels={published:"ئېلان قىلىنغان",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — كۆرسىتىلمىدى",hidden:"يوشۇرۇلغان",empty:"PDF يوق"};
+    const labels={published:"ئېلان قىلىنغان",working:p.intent?"تەييارلىنىۋاتىدۇ…":"تەييارلىنىۋاتىدۇ (ئېلان قىلىنمايدۇ)",publishing:"ئېلان قىلىنىۋاتىدۇ…",failed:"تەييارلاش مەغلۇپ بولدى",ready:"تەييار — ئېلان قىلىنمىدى",hidden:"يوشۇرۇلغان",empty:"PDF يوق"};
     const tones={published:"ok",working:"busy",publishing:"busy",failed:"warn",ready:"idle",hidden:"idle",empty:"idle"};
     return {state,tone:tones[state],label:labels[state],
       canRetry:state==="failed"&&st==="failed",
@@ -211,7 +243,7 @@
     const call=async(name,args)=>{
       stopIfAborted(signal);
       const r=await withTimeout(deps.rpc(name,args),opts.rpcTimeout||RPC_TIMEOUT_MS);
-      if(r.error)throw Object.assign(new Error(r.error.message||name),{fatal:true,userMessage:r.error.message,code:r.error.code});
+      if(r.error)throw Object.assign(new Error(r.error.message||name),{fatal:true,userMessage:dbErrorText(r.error),code:r.error.code});
       return r.data;
     };
     const post=async path=>{
@@ -270,11 +302,11 @@
         inFlight.set(n,0);
         let res;
         try{res=await deps.http.putPart("/api/reading/upload/"+session.uploadId+"/part/"+n,blob,bytes=>{inFlight.set(n,bytes);report();},signal)}
-        catch(e){stopIfAborted(signal);throw e}
+        catch(e){stopIfAborted(signal);throw Object.assign(new Error("network"),{userMessage:ERRORS.network})}
         if(res.status===200)return;
         const code=res.body&&res.body.error;
         if(res.status>=400&&res.status<500&&res.status!==408&&res.status!==429)throw Object.assign(new Error(code||"part"),{fatal:true,userMessage:errorText(code)});
-        throw new Error(code||"part");
+        throw Object.assign(new Error(code||"part"),{userMessage:errorText(code||"network")});
       },opts);
       inFlight.delete(n);
       sent+=end-start;
@@ -302,5 +334,5 @@
     return {versionId:session.versionId,uploadId:session.uploadId,resumed};
   }
 
-  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

@@ -70,7 +70,7 @@
   // ---- preview (optional, from the success status) --------------------------------------------------------------
   async function openPreview(versionId){
     const {data,error}=await rpc("reading_admin_preview_manifest",{p_version_id:versionId});
-    if(error||!data){alert(error&&error.message||"ئالدىن كۆرگىلى بولمىدى");return}
+    if(error||!data){alert("ئالدىن كۆرگىلى بولمىدى. "+(error?window.KutadguReadingAdminCore.dbErrorText(error):"بەتنى يېڭىلاپ، قايتا سىناڭ."));return}
     const t=await token();
     const overlay=document.createElement("div");
     overlay.className="reading-preview";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.dir="rtl";
@@ -83,7 +83,7 @@
       n=Math.min(data.pageCount,Math.max(1,i));num.value=n;
       const page=data.pages[n-1];
       const res=await fetch("/api/reading/preview/"+versionId+"/"+encodeURIComponent(page.id)+"/fit.webp",{headers:{Authorization:"Bearer "+t}});
-      if(!res.ok){img.removeAttribute("src");img.alt="كۆرسىتىلمىدى";return}
+      if(!res.ok){img.removeAttribute("src");img.alt="بۇ بەتنى ئاچالمىدۇق. بەتنى يېڭىلاپ، قايتا سىناڭ.";return}
       const blob=await res.blob();
       if(urlToFree)URL.revokeObjectURL(urlToFree);
       urlToFree=URL.createObjectURL(blob);img.src=urlToFree;img.alt="بەت "+n;
