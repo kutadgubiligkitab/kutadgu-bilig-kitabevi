@@ -21,7 +21,7 @@
   "use strict";
 
   var BACK_SRC = "/assets/cart-tote-back.webp?v=2";
-  var FRONT_SRC = "/assets/cart-tote-front.webp?v=2";
+  var FRONT_SRC = "/assets/cart-tote-front.webp?v=3";
   var ASPECT = 489 / 720;            /* width / height of the bag layers */
   /* Measured on the bag images (489 x 720). The front handle is riveted to the front rim at these
      points, as fractions of the bag width; the book passes between them. */
@@ -56,7 +56,7 @@
   var pendingClick = null;
   var installed = false;
 
-  var tote = null;        /* { root, body, back, front, label, onScreen } while the bag is in the page */
+  var tote = null;        /* { root, body, back, front, onScreen } while the bag is in the page */
   var queue = [];         /* covers waiting to be dropped in the bag */
   var busy = false;
   var exitAnim = null;
@@ -152,7 +152,6 @@
     setStyles(tote.back, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain", zIndex: "1" });
     setStyles(tote.front, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", zIndex: "3" });
     setStyles(tote.front.firstChild, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", display: "block", objectFit: "contain" });
-    setStyles(tote.label, { position: "absolute", left: "10%", right: "10%", top: "40%", height: "26%", textAlign: "center", direction: "rtl" });
   }
 
   /* The bag's box and centre, in viewport pixels, bottom centre. */
@@ -184,7 +183,7 @@
     back.decoding = "async";
     back.src = BACK_SRC;
 
-    /* Front layer: the front panel below the rim, with the store name as text on it. */
+    /* Front layer: the front panel below the rim. The store's logo is printed into the image itself (the app uses the same file). */
     var front = document.createElement("div");
     front.className = "kt-tote-front";
     var frontImg = document.createElement("img");
@@ -192,17 +191,13 @@
     frontImg.alt = "";
     frontImg.decoding = "async";
     frontImg.src = FRONT_SRC;
-    var label = document.createElement("span");
-    label.className = "kt-tote-label";
-    label.textContent = "قۇتادغۇبىلىك كىتابخانىسى";
     front.appendChild(frontImg);
-    front.appendChild(label);
 
     body.appendChild(back);
     body.appendChild(front);
     root.appendChild(body);
     document.body.appendChild(root);
-    tote = { root: root, body: body, back: back, front: front, label: label, onScreen: false };
+    tote = { root: root, body: body, back: back, front: front, onScreen: false };
     applyLayout();
     return tote;
   }
