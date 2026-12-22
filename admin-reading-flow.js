@@ -24,6 +24,7 @@
     keepOpen:"يۈكلەنگۈچە بۇ بەتنى تاقىماڭ.",
     hidden:"كىتاب تەييار. خېرىدارلار تېخى كۆرەلمەيدۇ. «ئېلان قىلىش» نى باسقاندىلا كۆرۈنىدۇ.",
     hiddenNew:"يېڭى نۇسخا تەييار، تېخى ئېلان قىلىنمىدى. خېرىدارلار ھازىرچە كونا نۇسخىنى كۆرۈۋاتىدۇ.",
+    pagesDone:"بەت تەييار بولدى",saving:"بەتلەر تەييار، ساقلىنىۋاتىدۇ…",waiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",
     live:"كىتاب ئېلان قىلىندى. خېرىدارلار كۆرەلەيدۇ.",publishingNow:"ئېلان قىلىنىۋاتىدۇ…",
     held:"تەييارلىنىۋاتىدۇ… تۈگىگەندىن كېيىنمۇ خېرىدارلارغا كۆرۈنمەيدۇ. بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
@@ -254,7 +255,17 @@
       }
       if(d.state==="failed"){S.busy=false;setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
       if(!p.intent&&!(S.hold&&d.state==="working")){S.busy=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();return}
-      setStatus(d.state==="publishing"?TXT.publishing:(S.hold||preview?TXT.held:TXT.preparing),{tone:"busy",cancel:true});
+      let text=d.state==="publishing"?TXT.publishing:(S.hold||preview?TXT.held:TXT.preparing),pct=null;
+      if(d.state==="working"){
+        const j=await A.rpc("reading_admin_job_progress",{p_edition_id:S.editionId});
+        const job=!j.error&&j.data?j.data:{};
+        if(job.status==="queued")text=TXT.waiting+" "+text;
+        else if(job.total){
+          pct=Math.round(100*job.done/job.total);
+          text=(job.done<job.total?job.done+" / "+job.total+" "+TXT.pagesDone:TXT.saving)+" — "+text;
+        }
+      }
+      setStatus(text,{tone:"busy",cancel:true,pct});
       if(d.state==="working"&&p.version&&p.version.status!=="uploading"&&Date.now()-S.lastKick>60000)kick();
       S.timer=setTimeout(poll,4000);
     }

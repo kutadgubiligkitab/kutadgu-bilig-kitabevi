@@ -52,14 +52,25 @@ class Runner(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
 
+    def test_a_refused_progress_report_does_not_stop_the_preparation(self):
+        class NoProgress(FakeRpc):
+            def call(self, name, args):
+                r = super().call(name, args)
+                if name == "reading_runner_progress":
+                    raise RuntimeError("rpc reading_runner_progress failed with HTTP 404")
+                return r
+        st = FakeStorage({self.job["sourceKey"]: self.data})
+        self.assertEqual(runner.run_once(NoProgress(self.job), st, log=lambda *_: None), "done")
+
     def test_empty_queue(self):
         self.assertEqual(runner.run_once(FakeRpc(None), FakeStorage({}), log=lambda *_: None), "idle")
 
     def test_success_uploads_everything_then_completes(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(self.job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "done")
-        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_complete"])
-        res = rpc.calls[1][1]["p_result"]
+        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_complete"])
+        self.assertEqual(rpc.calls[1][1], {"p_job_id": "J", "p_done": 4, "p_total": 4})
+        res = rpc.calls[2][1]["p_result"]
         self.assertTrue(res["report"]["verified"]); self.assertEqual(res["sourcePages"], 4)
         for k, n in runner.page_keys(res):
             self.assertEqual(len(st.o[k]), n)
@@ -76,8 +87,8 @@ class Runner(unittest.TestCase):
     def test_upload_failure_reports_and_leaves_no_partial_pages(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}, fail_after=2); rpc = FakeRpc(self.job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
-        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_fail"])
-        self.assertTrue(rpc.calls[1][1]["p_retryable"])
+        self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_fail"])
+        self.assertTrue(rpc.calls[2][1]["p_retryable"])
         self.assertEqual([k for k in st.o if k.startswith("reading-pages/")], [], "partial output must be cleaned")
         self.assertNotIn(self.job["sourceKey"], st.deleted, "a failed preparation keeps the source PDF so it can be retried")
 
@@ -120,13 +131,13 @@ class Runner(unittest.TestCase):
         rpc = Refusing(dict(self.job, attempt=1)); logs = []
         self.assertEqual(runner.run_once(rpc, st, log=logs.append), "failed")          # no exception escapes
         self.assertIn("reading-pages/VER/a2/p0001.fit.webp", st.o, "the replacement attempt's objects are untouched")
-        sent = [k for k, _ in runner.page_keys(rpc.calls[1][1]["p_result"])]
+        sent = [k for k, _ in runner.page_keys(next(a for n, a in rpc.calls if n == "reading_runner_complete")["p_result"])]
         self.assertTrue(sent and all(k.startswith("reading-pages/VER/a1/") for k in sent), "the zombie wrote only under its own attempt")
 
     def test_each_attempt_writes_under_its_own_namespace(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, attempt=3))
         runner.run_once(rpc, st, log=lambda *_: None)
-        keys = [k for k, _ in runner.page_keys(rpc.calls[1][1]["p_result"])]
+        keys = [k for k, _ in runner.page_keys(next(a for n, a in rpc.calls if n == "reading_runner_complete")["p_result"])]
         self.assertTrue(keys and all(k.startswith("reading-pages/VER/a3/") for k in keys))
 
     def test_logs_and_errors_never_contain_the_token_or_keys(self):
