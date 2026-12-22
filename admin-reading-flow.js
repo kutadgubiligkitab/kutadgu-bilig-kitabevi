@@ -3,8 +3,9 @@
   // Reading admin, owner workflow in four steps: PDF, pages, details, send.
   //   * Title and author are suggested from the file; staff explicitly pick a matching store book, nothing is linked silently.
   //   * A prepared book stays hidden from customers until the owner presses «ئېلان قىلىش». A new reading book is prepared
-  //     for the preview audience; for a book that is already public the publish intent is withdrawn, so the old version
-  //     stays visible until the owner publishes the new one. The server keeps all of this, so closing the browser is safe.
+  //     for the preview audience; for a book that is already public the old version stays as it is until the owner
+  //     publishes the new one. The database enforces this, so closing the browser is safe. Publishing always names the
+  //     version the owner was shown; «كۆرسىتىش» only brings back a hidden book as it was.
   //   * The rights confirmation is one checkbox inside the form. No holder / basis / evidence is invented.
   const Core=root.KutadguReadingAdminCore;
   const TXT={
@@ -24,6 +25,7 @@
     keepOpen:"يۈكلەنگۈچە بۇ بەتنى تاقىماڭ.",
     hidden:"كىتاب تەييار. خېرىدارلار تېخى كۆرەلمەيدۇ. «ئېلان قىلىش» نى باسقاندىلا كۆرۈنىدۇ.",
     hiddenNew:"يېڭى نۇسخا تەييار، تېخى ئېلان قىلىنمىدى. خېرىدارلار ھازىرچە كونا نۇسخىنى كۆرۈۋاتىدۇ.",
+    hiddenNewOff:"يېڭى نۇسخا تەييار، تېخى ئېلان قىلىنمىدى. بۇ كىتاب ھازىر يوشۇرۇن، خېرىدارلار كۆرەلمەيدۇ.",
     pagesDone:"بەت تەييار بولدى",saving:"بەتلەر تەييار، ساقلىنىۋاتىدۇ…",waiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",
     live:"كىتاب ئېلان قىلىندى. خېرىدارلار كۆرەلەيدۇ.",publishingNow:"ئېلان قىلىنىۋاتىدۇ…",
     held:"تەييارلىنىۋاتىدۇ… تۈگىگەندىن كېيىنمۇ خېرىدارلارغا كۆرۈنمەيدۇ. بەتنى تاقىسىڭىزمۇ داۋاملىشىدۇ.",
@@ -73,7 +75,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -204,7 +206,7 @@
     // The next PDF of a multi-file selection: the form is cleared for it, the owner picks or types its title and author.
     function clearBook(){
       stopPoll();
-      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.sent=false;S.hold=false;S.auto={title:"",author:""};
+      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.ready=null;S.sent=false;S.hold=false;S.auto={title:"",author:""};
       q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("autonote").hidden=true;q("coverfig").hidden=true;
       renderPicked();renderMatches([]);
     }
@@ -249,8 +251,10 @@
       const heldNew=!preview&&!!v&&!v.isPublished&&v.status==="prepared"&&(p.published||(S.sent&&d.state==="hidden"));
       if(d.state==="published"||heldNew||(d.state==="ready"&&!p.intent&&S.sent)){
         S.busy=false;refresh();A.afterChange();
+        // what «publish» will publish: the version shown here, the one «view» opens
+        S.ready=v&&v.status==="prepared"?{versionId:v.id,audience:p.audience,permissionConfirmed:!!p.permissionConfirmed}:null;
         if(d.state==="published"&&!preview){setStatus("✓ "+TXT.live,{tone:"ok",view:true,another:true})}
-        else setStatus("✓ "+(heldNew?TXT.hiddenNew:TXT.hidden),{tone:"ok",view:!!v,publish:true,another:true});
+        else setStatus("✓ "+(heldNew?(p.status==="hidden"?TXT.hiddenNewOff:TXT.hiddenNew):TXT.hidden),{tone:"ok",view:!!v,publish:!!S.ready,another:true});
         if(S.queue.length)setTimeout(loadNextFromQueue,2500);
         return;
       }
@@ -281,12 +285,8 @@
         const p=sub.data;S.editionId=p.editionId;active.id=p.editionId;
         const v=p.version,same=v&&v.filename===S.file.name;
         const chosen=choice(),picked=chosen.exclude.length>0||!!chosen.cover;
-        // An already public book must not switch to the new PDF by itself: withdraw the publish intent before anything is prepared.
-        S.hold=p.audience==="public";S.sent=true;
-        if(S.hold){
-          const off=await A.rpc("reading_admin_cancel_publish",{p_edition_id:p.editionId});
-          if(off.error)throw Object.assign(new Error(off.error.message),{userMessage:off.error.message});
-        }
+        // A public book keeps its current version whatever is uploaded: the database never gives it a publish intent.
+        S.hold=p.audience==="public";S.sent=true;S.ready=null;
         if(v&&same&&["uploaded","queued","preparing"].includes(v.status)){/* already uploaded earlier: nothing to send again */}
         else if(!picked&&!S.hold&&v&&same&&v.status==="prepared"&&v.verified&&!v.isPublished){
           const fin=await A.rpc("reading_admin_submit",{p_client_key:null,p_book_id:null,p_title:null,p_author:null,p_cover_url:null,p_confirm:!!q("confirm").checked||S.confirmedAlready||p.permissionConfirmed,p_publish_ready:true,p_edition_id:p.editionId});
@@ -331,19 +331,11 @@
       }
     }
     async function publishNow(){
-      const id=S.editionId;if(!id)return;
-      const r=await A.rpc("reading_admin_progress",{p_edition_id:id});
-      if(r.error){setStatus(Core.errorText("network"),{tone:"warn",publish:true,another:true});return}
-      const p=r.data,preview=p.audience==="preview";
-      if(preview&&!root.confirm(OPS_TXT.publishConfirm))return;
+      const id=S.editionId,r=S.ready;if(!id||!r)return;
+      const preview=r.audience==="preview";
+      if(!root.confirm(preview?OPS_TXT.publishConfirm:OPS_TXT.publishNewConfirm))return;
       q("publish").disabled=true;setStatus(TXT.publishingNow,{tone:"busy"});
-      let err="";
-      if(preview)err=await callAdminOps("publish",id);
-      else{
-        let res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});
-        if(!res.error&&res.data&&res.data.version&&res.data.version.isPublished===false)res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:false});
-        if(res.error)err=res.error.message;
-      }
+      const err=await publishVersion(id,r.versionId,preview,r.permissionConfirmed);
       A.afterChange();
       if(err&&err.charAt(0)!=="!")setStatus(err,{tone:"warn",publish:true,view:true,another:true});
       else setStatus("✓ "+TXT.live+(err?" "+err.slice(1):""),{tone:"ok",another:true});
@@ -395,7 +387,7 @@
       else if(act==="unpick")unpick();
       else if(act==="cancel")cancel();
       else if(act==="retry")retry();
-      else if(act==="view"&&S.versionId)A.preview(S.versionId);
+      else if(act==="view"&&(S.ready||S.versionId))A.preview(S.ready?S.ready.versionId:S.versionId);
       else if(act==="next")go(3);
       else if(act==="back")go(S.step-1);
       else if(act==="publish")publishNow();
@@ -409,11 +401,13 @@
 
   // ------------------------------------------------------------------ the existing-books list (the only list)
   // One compact row per edition: cover, title, author, one status chip and the one applicable action:
-  //   published -> «يوشۇرۇش»   hidden / prepared-but-not-shown -> «كۆرسىتىش» (with the rights tick when still missing)   failed -> «قايتا سىناش»
+  //   visible to customers -> «يوشۇرۇش»   a prepared version customers do not see yet -> «كۆرۈش» + «ئېلان قىلىش»
+  //   a hidden book -> «كۆرسىتىش» (brings back the version it was showing, nothing newer)   failed -> «قايتا سىناش»
   // Uyghur texts for the publish and delete actions. Error codes come from the reading admin endpoints.
   const OPS_TXT={
     publish:"ئېلان قىلىش",del:"ئۆچۈرۈش",
-    publishConfirm:"بۇ ئەسەرنى خېرىدارلارغا ئوچۇق قىلىسىزمۇ؟ سەھىپىلەر ئاساسىي مۇلازىمېتىرغا كۆچۈرۈلىدۇ، تەكشۈرۈلگەندىن كېيىن سىناق نۇسخىسى ئۆچۈرۈلىدۇ.",
+    publishConfirm:"بۇ ئەسەرنى ئېلان قىلامسىز؟ خېرىدارلار سىز كۆرگەن نۇسخىنى كۆرەلەيدۇ.",
+    publishNewConfirm:"يېڭى نۇسخىنى ئېلان قىلامسىز؟ خېرىدارلار كونا نۇسخىنىڭ ئورنىغا مۇشۇ نۇسخىنى كۆرىدۇ.",
     deleteConfirm:"\"TITLE\" ناملىق سىناق ئەسەرنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
     failed:"مەشغۇلات مەغلۇب بولدى. قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. قايتا سىناڭ.",
     codes:{
@@ -432,6 +426,7 @@
       storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما سەھىپىلەرنىڭ بىر قىسمى ئۆچۈرۈلمىدى. قايتا ئۆچۈرۈڭ.",
       lease_lost:"ئېلان قىلىش ۋاقتى توشۇپ، ئىش توختاپ قالدى. قايتا بېسىڭ، قالغان يېرىدىن داۋاملىشىدۇ.",
       stale_job:"بۇ كىتابنىڭ نۇسخىسى ئۆزگىرىپتۇ. بەتنى يېڭىلاپ، قايتا سىناڭ.",
+      version_required:"قايسى نۇسخىنى ئېلان قىلىش ئېنىق ئەمەس. بەتنى يېڭىلاپ، قايتا سىناڭ.",
       source_incomplete:"ئالدىنقى سەھىپىلەر تولۇق ئەمەس (مۇقاۋا ياكى بەت يوق). ئەسەر ئوچۇق قىلىنمىدى.",
       state_changed:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ قايتا سىناڭ.",
       already_public_but_copy_incomplete:"ئەسەر ئوچۇق، ئەمما ئوچۇق ساقلاشتىكى سەھىپىلەر تولۇق ئەمەس. سىناق نۇسخىسى ساقلاندى.",
@@ -447,14 +442,27 @@
     }
   };
   const OPS_WARN={preview_cleanup_incomplete:"ئوچۇق قىلىندى. ئەمما سىناق ھۆججەتلىرىنى تازىلاش تامام بولمىدى؛ قايتا ئېلان قىلىپ تازىلاڭ.",job_not_recorded:"ئوچۇق قىلىندى، ئەمما خاتىرىگە ئېلىنمىدى."};
-  async function callAdminOps(kind,id){
+  // Publishes exactly versionId. A preview edition goes through the publish job (files checked, then made public);
+  // an already public book switches to the new version in one database call. Returns "" or a message ("!" = warning).
+  async function publishVersion(id,versionId,preview,permissionConfirmed){
+    const A=api();
+    if(!permissionConfirmed){
+      const c=await A.rpc("reading_admin_publish_confirmed",{p_edition_id:id,p_version_id:versionId,p_confirm:true});
+      if(c.error)return c.error.message;
+      if(!preview)return "";
+    }
+    if(preview)return callAdminOps("publish",id,versionId);
+    const r=await A.rpc("reading_admin_publish",{p_edition_id:id,p_version_id:versionId});
+    return r.error?r.error.message:"";
+  }
+  async function callAdminOps(kind,id,versionId){
     const A=api();
     let token="";
     try{const s=await A.db.auth.getSession();token=s&&s.data&&s.data.session?s.data.session.access_token:""}catch(e){}
     if(!token)return OPS_TXT.failed;
     let res;
     try{
-      res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({confirm:true})});
+      res=await fetch("/api/reading/admin/"+kind+"/"+encodeURIComponent(id),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(versionId?{confirm:true,versionId}:{confirm:true})});
     }catch(e){return OPS_TXT.network}
     let body=null;try{body=await res.json()}catch(e){}
     if(res.ok)return body&&body.warning?"!"+(OPS_WARN[body.warning]||body.warning):"";
@@ -468,16 +476,21 @@
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
-    const hiddenReady=audience==="preview"&&d.state==="published";
-    const newWaiting=audience==="public"&&p.published&&d.state==="ready";
-    const chip=hiddenReady?TXT.chipHidden:(newWaiting?TXT.chipNew:d.label);
-    if(p.audience==="preview"&&p.status==="published"&&d.state==="published")acts.push('<button type="button" class="admin-primary" data-row="publish">'+OPS_TXT.publish+'</button>');
-    if(p.audience==="preview")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
-    if(d.canHide&&!hiddenReady)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
-    if(d.canShow){
-      if(!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
-      acts.push('<button type="button" class="admin-primary" data-row="show"'+(p.permissionConfirmed?"":" disabled")+'>'+(newWaiting?OPS_TXT.publish:TXT.show)+'</button>');
-    }
+    const isPublic=audience==="public",isPreview=audience==="preview";
+    const prepared=v.status==="prepared"&&!!v.verified;
+    const visible=isPublic&&!!p.published;                                  // customers can see it now
+    const hiddenReady=isPreview&&d.state==="published";
+    const newWaiting=isPublic&&prepared&&v.isPublished===false;             // a new version customers do not see yet
+    const canPublish=prepared&&(isPreview||newWaiting);
+    const restore=p.status==="hidden"&&!!p.publishedVersionId;
+    const chip=newWaiting?TXT.chipNew:(hiddenReady?TXT.chipHidden:d.label);
+    const need=p.permissionConfirmed?"":" disabled data-needs-confirm";
+    if(prepared)acts.push('<button type="button" class="admin-secondary" data-row="view" data-v="'+esc(v.id)+'">'+TXT.view+'</button>');
+    if((canPublish||restore)&&!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
+    if(canPublish)acts.push('<button type="button" class="admin-primary" data-row="publish" data-v="'+esc(v.id)+'"'+need+'>'+OPS_TXT.publish+'</button>');
+    if(restore)acts.push('<button type="button" class="admin-secondary" data-row="show"'+need+'>'+TXT.show+'</button>');
+    if(isPreview)acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
+    if(visible)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     const isLocked=p.locked===true;
     acts.push('<input type="text" maxlength="200" data-row="lock-note" class="rf-lock-note" placeholder="'+TXT.lockNote+'" value="'+esc(p.lockedNote||"")+'">');
     acts.push('<button type="button" class="admin-secondary" data-row="lock" data-locked="'+(isLocked?"0":"1")+'">'+(isLocked?TXT.unlock:TXT.lock)+'</button>');
@@ -487,7 +500,7 @@
       '<span class="rf-chip" data-tone="'+(hiddenReady||newWaiting?"busy":d.tone)+'">'+esc(chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
-      (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[audience])+'</span>':'')+
+      (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[visible?"public":"preview"])+'</span>':'')+
       '<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
@@ -546,7 +559,7 @@
     }
     host.addEventListener("change",ev=>{
       const c=ev.target;if(!c||c.getAttribute("data-row")!=="confirm")return;
-      const li=c.closest("li"),b=li&&li.querySelector('[data-row="show"]');if(b)b.disabled=!c.checked;
+      const li=c.closest("li");if(li)li.querySelectorAll("[data-needs-confirm]").forEach(b=>{b.disabled=!c.checked});
     });
     host.addEventListener("click",async ev=>{
       const nb=ev.target.closest&&ev.target.closest('[data-notice="save"]');
@@ -561,7 +574,8 @@
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
-      if(act==="publish"&&!window.confirm(OPS_TXT.publishConfirm))return;
+      if(act==="view"){A.preview(b.getAttribute("data-v"));return}
+      if(act==="publish"&&!window.confirm(p.audience==="preview"?OPS_TXT.publishConfirm:OPS_TXT.publishNewConfirm))return;
       if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm.replace("TITLE",p.title||"")))return;
       b.disabled=true;
       let err=null;
@@ -571,14 +585,14 @@
           const res=await A.rpc("reading_admin_lock",{p_edition_id:id,p_locked:b.getAttribute("data-locked")==="1",p_note:note?note.value:null});
           if(res.error)err=res.error.message;
         }else if(act==="show"){
-          const ok=li.querySelector('[data-row="confirm"]');
-          const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:!!(ok&&ok.checked)||p.permissionConfirmed});
+          // restore only: the button is enabled after the rights tick when that record is still missing
+          const res=await A.rpc("reading_admin_show",{p_edition_id:id,p_confirm:true});
           if(res.error)err=res.error.message;
         }else if(act==="hide"){
           const res=await A.rpc("reading_admin_hide",{p_edition_id:id});
           if(res.error)err=res.error.message;
         }else if(act==="publish"){
-          err=(await callAdminOps("publish",id))||null;
+          err=(await publishVersion(id,b.getAttribute("data-v"),p.audience==="preview",p.permissionConfirmed))||null;
         }else if(act==="delete-preview"){
           err=(await callAdminOps("delete",id))||null;
         }else if(act==="retry"){

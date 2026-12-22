@@ -24,6 +24,7 @@ const MAX_FILES = 1500;
 const DELETE_BATCH = 500;
 
 const CODE_STATUS = {
+  version_required: 400,
   invalid_request: 400, forbidden: 403, not_found: 404, public_edition_protected: 403, unexpected_audience: 409, version_in_use: 409,
   not_published: 409, no_published_version: 409, no_source_pages: 409, source_incomplete: 409, too_many_files: 409,
   state_changed: 409, publish_busy: 409, lease_lost: 409, stale_job: 409, already_public_but_copy_incomplete: 409, inventory_missing: 409, inventory_mismatch: 409,
@@ -362,21 +363,27 @@ async function runPublish(deps, editionId, edition, job, lease) {
  * Publish one edition. Idempotent and resumable: a retry resumes the same job and copies only what is missing.
  * deps: { rpc(name,args) service-role, publicRpc(name,args) anonymous, source, target, log? }
  */
-async function publishEdition(editionId, deps) {
+async function publishEdition(editionId, deps, versionId) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  // Staff publish the version they looked at. It is named in the request and never picked here.
+  if (!UUID_RE.test(String(versionId || ""))) return fail("version_required", "input");
   const st = await loadState(deps, editionId);
   if (st.error) return st.error;
   const e = st.state.edition;
   if (e.audience !== "preview" && e.audience !== "public") return fail("unexpected_audience", "read");
-  if (e.status !== "published") return fail("not_published", "read");
-  if (!e.publishedVersionId) return fail("no_published_version", "read");
+  if (e.audience === "public") {
+    // Already public: this only finishes the job of the version customers see. A new version is published in the database.
+    if (e.status !== "published") return fail("not_published", "read");
+    if (e.publishedVersionId !== versionId) return fail("state_changed", "read");
+  }
 
-  const begin = await deps.rpc("reading_publish_begin", { p_edition_id: editionId, p_expected_version_id: e.publishedVersionId });
+  // For a preview edition the database moves to exactly this version before the job starts (customers cannot see it yet).
+  const begin = await deps.rpc("reading_publish_begin", { p_edition_id: editionId, p_expected_version_id: versionId });
   if (!begin.ok) return fail(rpcFailureCode(begin), "begin");
   const job = begin.body || {};
   const lease = job.leaseToken;
   try {
-    return await runPublish(deps, editionId, { editionKey: e.editionKey, audience: job.audience, publishedVersionId: e.publishedVersionId }, job, lease);
+    return await runPublish(deps, editionId, { editionKey: e.editionKey, audience: job.audience, publishedVersionId: versionId }, job, lease);
   } catch (err) {
     // The request did not finish. The job stays in its state (copying or verified) and the lease expires on its own, so the next
     // press resumes the same job. Return a structured error instead of letting the request die silently.

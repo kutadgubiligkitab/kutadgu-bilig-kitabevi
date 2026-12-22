@@ -171,6 +171,13 @@ class FakeDb {
     if (name === "reading_publish_begin") {
       const e = this.editions.get(args.p_edition_id);
       if (!e) return this.err(404, "P0002");
+      // Stage 156: a preview edition (customers cannot see it) moves to exactly the version named, if it is one of its own.
+      if (e.audience === "preview" && args.p_expected_version_id && (e.status !== "published" || e.publishedVersionId !== args.p_expected_version_id)) {
+        if (!this.versionIdsOf(e.id).includes(args.p_expected_version_id) || !this.manifests.has(args.p_expected_version_id)) return this.err(409, "55006");
+        if (this.leaseLive(e.id)) return this.err(409, "55P03");
+        const r = this.updateEdition(e, { status: "published", publishedVersionId: args.p_expected_version_id });
+        if (r) return r;
+      }
       if (e.status !== "published" || e.publishedVersionId !== args.p_expected_version_id) return this.err(409, "55006");
       if (this.leaseLive(e.id)) return this.err(409, "55P03");
       const token = "lease-" + this.nid();
@@ -385,7 +392,7 @@ test("2 protected: publish and delete never change its status, published version
   const s = setup();
   const e0 = s.db.editions.get(PROTECTED_ID);
   const before = { status: e0.status, v: e0.publishedVersionId, a: e0.audience };
-  await ops.publishEdition(PROTECTED_ID, s.deps);
+  await ops.publishEdition(PROTECTED_ID, s.deps, PROTECTED_VERSION);
   await ops.deletePreviewEdition(PROTECTED_ID, s.deps);
   const e = s.db.editions.get(PROTECTED_ID);
   assert.deepStrictEqual({ status: e.status, v: e.publishedVersionId, a: e.audience }, before);
@@ -409,6 +416,31 @@ test("2 protected children: the SQL checks both OLD and NEW parents on versions 
 });
 
 // 2b. Exact version: stale jobs cannot revert, record or renew.
+// Stage 156: publishing names the version staff previewed.
+test("2b publication race: a newer version became current after the preview; the previewed one is what goes public", async () => {
+  const s = setup({ distinct: false, target: files() });
+  s.db.addManifest(NEWER_VERSION, ["reading-pages/" + NEWER_VERSION + "/p1.fit.webp"], "reading-pages/" + NEWER_VERSION + "/cover.webp", "v2");
+  s.db.versions.set(EDITION, [VERSION, NEWER_VERSION]);
+  s.db.versionEdition.set(NEWER_VERSION, EDITION);
+  assert.ok(!s.db.updateEdition(s.db.editions.get(EDITION), { publishedVersionId: NEWER_VERSION }));
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  const e = s.db.editions.get(EDITION);
+  assert.strictEqual(e.publishedVersionId, VERSION, "the version staff saw");
+  assert.strictEqual(e.audience, "public");
+});
+
+test("2b exact version: no version, another edition's version, or a public book's other version is refused and nothing changes", async () => {
+  for (const [audience, versionId, code] of [["preview", undefined, "version_required"], ["preview", PROTECTED_VERSION, "state_changed"], ["public", NEWER_VERSION, "state_changed"]]) {
+    const s = setup({ audience: audience });
+    const before = Object.assign({}, s.db.editions.get(EDITION));
+    const r = await ops.publishEdition(EDITION, s.deps, versionId);
+    assert.strictEqual(r.code, code, audience + " " + versionId);
+    assert.deepStrictEqual(s.db.editions.get(EDITION), before);
+    assert.strictEqual(s.db.jobs.length, 0);
+  }
+});
+
 test("2 stale job: after the published version moves on, the old job cannot revert, record, renew or mark public", async () => {
   const s = setup();
   const b = await s.db.rpc("reading_publish_begin", { p_edition_id: EDITION, p_expected_version_id: VERSION });
@@ -432,7 +464,7 @@ test("2 stale job: after the published version moves on, the old job cannot reve
 // 3. Concurrency, lease fencing, batch resume.
 test("3 concurrency: two runs for one edition; the second is refused as busy and writes no second job", async () => {
   const s = setup();
-  const [a, b] = await Promise.all([ops.publishEdition(EDITION, s.deps), ops.publishEdition(EDITION, s.deps)]);
+  const [a, b] = await Promise.all([ops.publishEdition(EDITION, s.deps, VERSION), ops.publishEdition(EDITION, s.deps, VERSION)]);
   const results = [a, b];
   assert.strictEqual(results.filter((r) => r.code === "publish_busy").length, 1, JSON.stringify(results));
   assert.strictEqual(results.filter((r) => r.ok === true).length, 1, JSON.stringify(results));
@@ -459,7 +491,7 @@ test("3 concurrency: revert with a lease that is not held is refused", async () 
 test("3 lease expiry: the lease lapses mid-copy; the next write is refused, nothing more is copied and the edition stays preview", async () => {
   const s = setup();
   s.target.afterPut = () => { s.db.clock += LEASE_TTL + 1; };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "lease_lost", JSON.stringify(r));
   assert.strictEqual(s.target.puts, 1, "no copy after the lease was lost");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -470,13 +502,13 @@ test("3 lease expiry: the lease lapses mid-copy; the next write is refused, noth
 test("3 lease expiry: the lease lapses mid-cleanup; no further preview file is deleted, and a new run finishes the rest", async () => {
   const s = setup();
   s.source.afterDelete = () => { s.db.clock += LEASE_TTL + 1; };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "lease_lost", JSON.stringify(r));
   assert.strictEqual(s.source.deleteCalls, 1, "one delete, then the fence stopped the run");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public", "the public switch already happened");
   assert.strictEqual(s.db.jobs[0].state, "cleanup_pending", "cleanup recorded before the delete");
   s.source.afterDelete = null;
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.source.store.size, 0);
   assert.strictEqual(s.db.jobs[0].state, "done");
@@ -494,7 +526,7 @@ test("3 renewal: a run whose lease was taken by another run cannot renew it; its
 test("3 renewal: during a live publish, another run taking the lease stops the copy with lease_lost", async () => {
   const s = setup();
   s.target.afterPut = () => { s.db.leases.set(EDITION, { token: "other-run", until: s.db.clock + LEASE_TTL }); };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "lease_lost", JSON.stringify(r));
   assert.strictEqual(s.target.puts, 1);
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -513,7 +545,7 @@ test("3 SQL: renewal is one conditional UPDATE with RETURNING and a NOT FOUND re
 test("2 verification: the public list showing a different version fails the check; the edition is rolled back to preview", async () => {
   const s = setup();
   s.db.publicVersionOverride = "v-other";
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "public_verify_failed", JSON.stringify(r));
   assert.strictEqual(r.rolledBack, true);
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -522,7 +554,7 @@ test("2 verification: the public list showing a different version fails the chec
 
 test("2 verification: the public list showing the copied version passes", async () => {
   const s = setup();
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
 });
 
@@ -535,11 +567,11 @@ test("2 messages: the two new Uyghur messages are exactly the owner's text", () 
 test("3 batch resume: a run stopped mid-copy resumes; files already copied are not copied again", async () => {
   const s = setup();
   s.target.afterPut = () => { s.db.clock += LEASE_TTL + 1; };
-  const first = await ops.publishEdition(EDITION, s.deps);
+  const first = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(first.code, "lease_lost");
   s.target.afterPut = null;
   const puts = s.target.puts;
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.target.puts - puts, PAGE_KEYS.length + 1 - 1, "only the files not yet copied are written");
   for (const k of PAGE_KEYS.concat([COVER])) assert.ok(s.target.store.has(k), "production has " + k);
@@ -548,13 +580,13 @@ test("3 batch resume: a run stopped mid-copy resumes; files already copied are n
 test("3 resume: cleanup fails part way; the retry finishes from what remains, without failing on the missing files", async () => {
   const s = setup();
   s.source.partialDelete = true;
-  const first = await ops.publishEdition(EDITION, s.deps);
+  const first = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(first.ok, true);
   assert.strictEqual(first.warning, "preview_cleanup_incomplete");
   assert.strictEqual(s.db.jobs[0].state, "cleanup_pending");
   assert.ok(s.source.store.size > 0 && s.source.store.size < PAGE_KEYS.length + 1, "some originals already removed");
   s.source.partialDelete = false;
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.db.jobs[0].state, "done");
   assert.strictEqual(s.source.store.size, 0);
@@ -564,11 +596,11 @@ test("3 resume: cleanup fails part way; the retry finishes from what remains, wi
 test("3 resume: a retry after the preview originals are all gone still verifies production and finishes", async () => {
   const s = setup();
   s.source.failDelete = true;
-  const first = await ops.publishEdition(EDITION, s.deps);
+  const first = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(first.ok, true);
   s.source.store.clear();
   s.source.failDelete = false;
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(s.db.jobs[0].state, "done");
 });
@@ -577,7 +609,7 @@ test("3 resume: a retry after the preview originals are all gone still verifies 
 test("4 checksum: a copy with the right size but different bytes fails verification; edition stays preview, preview copy stays", async () => {
   const s = setup();
   s.target.corruptOnPut = true;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "copy_verify_failed");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
   assert.strictEqual(s.source.store.size, PAGE_KEYS.length + 1);
@@ -586,7 +618,7 @@ test("4 checksum: a copy with the right size but different bytes fails verificat
 
 test("4 checksum: the stored inventory has a SHA-256 for every file", async () => {
   const s = setup();
-  await ops.publishEdition(EDITION, s.deps);
+  await ops.publishEdition(EDITION, s.deps, VERSION);
   const inv = s.db.jobs[0].inventory;
   assert.strictEqual(inv.length, PAGE_KEYS.length + 1);
   for (const item of inv) assert.match(item.sha256, /^[0-9a-f]{64}$/);
@@ -594,7 +626,7 @@ test("4 checksum: the stored inventory has a SHA-256 for every file", async () =
 
 test("4 checksum: an already-public retry with production bytes changed (same size) is refused before any cleanup", async () => {
   const s = setup();
-  await ops.publishEdition(EDITION, s.deps);
+  await ops.publishEdition(EDITION, s.deps, VERSION);
   s.db.editions.get(EDITION).audience = "public";
   s.db.jobs[0].state = "cleanup_pending";
   s.source.store.set(PAGE_KEYS[0], bytesFor(PAGE_KEYS[0]));
@@ -602,7 +634,7 @@ test("4 checksum: an already-public retry with production bytes changed (same si
   corrupt[0] ^= 1;
   s.target.store.set(PAGE_KEYS[0], corrupt);
   s.events.length = 0;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "already_public_but_copy_incomplete");
   assert.ok(!s.events.includes("source:delete"), "no cleanup");
 });
@@ -669,14 +701,14 @@ test("6 plan: dry run and live run agree on the file list; the dry run writes no
   assert.strictEqual(s.source.writes, 0);
   assert.strictEqual(dry.counts.copyEstimate, PAGE_KEYS.length + 1);
   assert.match(dry.estimateNote, /size-based/);
-  const live = await ops.publishEdition(EDITION, s.deps);
+  const live = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(live.ok, true);
   assert.strictEqual(live.files, dry.counts.copyEstimate + dry.counts.skipEstimate);
 });
 
 test("6 plan: already-public retry dry run reports the real cleanup count, and the live run removes exactly that many", async () => {
   const s = setup();
-  await ops.publishEdition(EDITION, s.deps);
+  await ops.publishEdition(EDITION, s.deps, VERSION);
   s.db.editions.get(EDITION).audience = "public";
   s.db.jobs[0].state = "cleanup_pending";
   s.source.store.set(PAGE_KEYS[0], bytesFor(PAGE_KEYS[0]));
@@ -686,7 +718,7 @@ test("6 plan: already-public retry dry run reports the real cleanup count, and t
   assert.strictEqual(dry.counts.cleanupFromPreview, 2, "the two preview files still there");
   assert.strictEqual(dry.copyKeys.length, 0);
   const before = s.source.store.size;
-  const live = await ops.publishEdition(EDITION, s.deps);
+  const live = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(live.ok, true, JSON.stringify(live));
   assert.strictEqual(before - s.source.store.size, dry.counts.cleanupFromPreview);
 });
@@ -709,7 +741,7 @@ test("7 public route: a free audience change to public is refused", async () => 
 
 test("7 publish: copies every file, verifies by SHA-256, marks public, verifies the list, then removes preview copies", async () => {
   const s = setup();
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
   assert.strictEqual(s.source.store.size, 0);
@@ -722,7 +754,7 @@ test("7 publish: copies every file, verifies by SHA-256, marks public, verifies 
 test("7 publish: a partial copy keeps the edition preview and the preview copy, and records the job failed", async () => {
   const s = setup();
   s.target.failPutAt = 2;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "copy_failed");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
   assert.strictEqual(s.source.store.size, PAGE_KEYS.length + 1);
@@ -732,7 +764,7 @@ test("7 publish: a partial copy keeps the edition preview and the preview copy, 
 
 test("7 publish: a missing cover is refused; nothing is copied and the job is recorded failed", async () => {
   const s = setup({ source: files(PAGE_KEYS) });
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "source_incomplete");
   assert.strictEqual(s.target.writes, 0, "nothing copied");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -742,7 +774,7 @@ test("7 publish: a missing cover is refused; nothing is copied and the job is re
 test("7 rollback: public check fails, revert is confirmed by reading the state, and only then reported rolled back", async () => {
   const s = setup();
   s.db.publicListed = false;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "public_verify_failed");
   assert.strictEqual(r.rolledBack, true);
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -753,7 +785,7 @@ test("7 rollback: the revert call fails -> reported not confirmed, never rolled 
   const s = setup();
   s.db.publicListed = false;
   s.db.revertRpcFails = true;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "revert_unconfirmed");
   assert.ok(!r.rolledBack);
 });
@@ -762,7 +794,7 @@ test("7 rollback: the revert says ok but the edition is still public -> reported
   const s = setup();
   s.db.publicListed = false;
   s.db.revertNoop = true;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.code, "revert_unconfirmed");
   assert.ok(!r.rolledBack);
 });
@@ -770,12 +802,12 @@ test("7 rollback: the revert says ok but the edition is still public -> reported
 test("7 cleanup failure after a verified public edition is a warning; a later publish finishes it", async () => {
   const s = setup();
   s.source.failDelete = true;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.warning, "preview_cleanup_incomplete");
   assert.strictEqual(s.db.jobs[0].state, "cleanup_pending");
   s.source.failDelete = false;
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true);
   assert.strictEqual(s.db.jobs[0].state, "done");
 });
@@ -783,11 +815,11 @@ test("7 cleanup failure after a verified public edition is a warning; a later pu
 test("7 publish retry after a failed mark-public resumes the same verified job", async () => {
   const s = setup();
   s.db.failRpc.reading_publish_mark_public = true;
-  const first = await ops.publishEdition(EDITION, s.deps);
+  const first = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(first.code, "mark_public_failed");
   assert.strictEqual(s.db.jobs[0].state, "verified");
   delete s.db.failRpc.reading_publish_mark_public;
-  const second = await ops.publishEdition(EDITION, s.deps);
+  const second = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(second.ok, true, JSON.stringify(second));
   assert.strictEqual(s.db.jobs.length, 1);
 });
@@ -927,7 +959,7 @@ function oneBucket(s) {
 
 test("8 cover: the stored a1 cover is found, copied and published (two buckets); originals are removed after the public listing", async () => {
   const s = a1Setup({ target: {} });
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.storage, undefined, "two buckets: the normal path");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
@@ -937,7 +969,7 @@ test("8 cover: the stored a1 cover is found, copied and published (two buckets);
 
 test("8 cover: the old root cover path is refused before any copy or delete; the edition stays preview", async () => {
   const s = a1Setup({ target: {}, coverKey: COVER });
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.code, "source_incomplete");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -950,7 +982,7 @@ test("8 one bucket: publish copies nothing, deletes nothing, and marks public wh
   const s = a1Setup({});
   const shared = oneBucket(s);
   const before = new Map(shared.store);
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.storage, "single_bucket");
   assert.strictEqual(shared.puts, 0, "no copy");
@@ -965,7 +997,7 @@ test("8 one bucket: a file missing from the output stops the publish; nothing is
   const s = a1Setup({});
   const shared = oneBucket(s);
   shared.store.delete(A1_PAGES[1]);
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.code, "source_incomplete");
   assert.strictEqual(shared.puts, 0);
@@ -976,7 +1008,7 @@ test("8 one bucket: a file missing from the output stops the publish; nothing is
 test("8 guard: a missing flag or missing bucket names means one bucket, so source files are never deleted", async () => {
   const s = a1Setup({ target: files(A1_PAGES.concat([A1_COVER])) });  // a separate output that already holds the files
   delete s.deps.distinctBuckets;
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.storage, "single_bucket");
   assert.strictEqual(s.source.deleteCalls, 0, "source never deleted");
@@ -988,7 +1020,7 @@ test("8 guard: the same object is one bucket even when the flag says two", async
   const s = a1Setup({});
   const shared = oneBucket(s);
   s.deps.distinctBuckets = true;  // flag says two; the objects say one
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.storage, "single_bucket");
   assert.strictEqual(shared.deleteCalls, 0);
@@ -1136,7 +1168,7 @@ test("10 limits: a 579-object one-bucket publish reads no object, writes nothing
   countCalls(shared, ["get", "list", "put", "delete"], counts);
   const rpc = s.deps.rpc;
   s.deps.rpc = async (n, a) => { counts.rpc += 1; return rpc(n, a); };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(r.files, 579);
   assert.strictEqual(counts.get, 0, "no object is downloaded");
@@ -1150,13 +1182,13 @@ test("10 limits: a 579-object one-bucket publish reads no object, writes nothing
 test("10 limits: already-public retry in one bucket checks presence and size only (no reads)", async () => {
   const { s } = bigSetup();
   const shared = oneBucket(s);
-  const first = await ops.publishEdition(EDITION, s.deps);
+  const first = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(first.ok, true, JSON.stringify(first));
   s.db.jobs[0].state = "cleanup_pending";
   s.db.editions.get(EDITION).audience = "public";
   const counts = { get: 0, list: 0, put: 0, delete: 0, rpc: 0 };
   countCalls(shared, ["get", "list"], counts);
-  const again = await ops.publishEdition(EDITION, s.deps);
+  const again = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(again.ok, true, JSON.stringify(again));
   assert.strictEqual(counts.get, 0);
 });
@@ -1170,7 +1202,7 @@ test("10 lease: during a one-bucket publish the lease is renewed before the mark
   const heartbeats = { n: 0 };
   const hb = s.deps.rpc;
   s.deps.rpc = async (name, a) => { if (name === "reading_publish_heartbeat") heartbeats.n += 1; return hb(name, a); };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.ok(heartbeats.n >= 1, "renewed");
   assert.strictEqual(s.db.editions.get(EDITION).audience, "public");
@@ -1182,7 +1214,7 @@ test("10 lease: if the lease really lapses during the slow step, the publish sto
   const origList = shared.list;
   let n = 0;
   shared.list = async (o) => { n += 1; if (n === 3) s.db.clock += LEASE_TTL + 5; return origList(o); };
-  const r = await ops.publishEdition(EDITION, s.deps);
+  const r = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(r.ok, false);
   assert.ok(["lease_lost", "stale_job"].includes(r.code), r.code);
   assert.strictEqual(s.db.editions.get(EDITION).audience, "preview");
@@ -1197,7 +1229,7 @@ test("10 resume: a request that dies mid-verification (and cannot release) leave
   shared.list = async (o) => { n += 1; if (n === 3) throw new Error("request died"); return origList(o); };
   const origRpc = s.deps.rpc;
   s.deps.rpc = async (name, a) => { if (name === "reading_publish_release") throw new Error("release died too"); return origRpc(name, a); };
-  const dead = await ops.publishEdition(EDITION, s.deps);
+  const dead = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(dead.ok, false);
   assert.strictEqual(dead.code, "backend_error", "a structured error, not a silent death");
   assert.strictEqual(s.db.jobs.length, 1);
@@ -1205,12 +1237,12 @@ test("10 resume: a request that dies mid-verification (and cannot release) leave
   assert.ok(s.db.leaseLive(EDITION), "lease still held until it lapses");
   // Before the lease lapses, a press is refused as busy, not as a new job.
   s.deps.rpc = origRpc; shared.list = origList;
-  const busy = await ops.publishEdition(EDITION, s.deps);
+  const busy = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(busy.code, "publish_busy");
   assert.strictEqual(s.db.jobs.length, 1, "no second job");
   // After it lapses, the same job resumes and finishes.
   s.db.clock += LEASE_TTL + 1;
-  const resumed = await ops.publishEdition(EDITION, s.deps);
+  const resumed = await ops.publishEdition(EDITION, s.deps, VERSION);
   assert.strictEqual(resumed.ok, true, JSON.stringify(resumed));
   assert.strictEqual(s.db.jobs.length, 1, "same job, not a new one");
   assert.strictEqual(resumed.jobId, dead.jobId);
