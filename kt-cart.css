@@ -256,7 +256,16 @@ a.cart-title:focus-visible { color: var(--cart-lapis); text-decoration: underlin
 
 /* A volume of a set sold only as a whole, left in an older cart: kept, not priced or ordered. */
 .set-only-note { margin: 4px 0 0; color: var(--cart-muted); font-size: 14px; line-height: 1.9; }
-.set-only-note a { color: var(--cart-lapis); text-decoration: underline; }
+/* Same outlined button as «ياقتۇرۇش» on the book page (.kt-btn--outline there; this page does not load kt-book.css). */
+.set-only-box .set-only-go {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 50px; margin-top: 12px; padding: 0 28px;
+  border: 1px solid var(--cart-lapis); border-radius: 3px; background: transparent; color: var(--cart-lapis);
+  font: inherit; font-size: 17px; font-weight: 700; text-decoration: none;
+}
+.set-only-box .set-only-go:hover { background: var(--cart-cream); }
+.set-only-box .set-only-go:focus-visible { outline: 2px solid var(--cart-lapis); outline-offset: 3px; }
+@media (max-width: 768px) { .set-only-box .set-only-go { display: flex; } }
 .cart-item-set-only .cart-item-toolbar { align-items: center; }
 .cart-item-set-only .set-only-add { width: auto; min-height: 40px; }
 .set-only-in-cart { color: var(--cart-muted); font-size: 14px; }

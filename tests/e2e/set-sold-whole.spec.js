@@ -129,8 +129,17 @@ test.describe("a set sold only as a whole", () => {
     await setup(page, { soldWhole: true });
     await H.openFresh(page, "/book-shell.html?id=901");
     const note = page.locator("#ktSetOnlyNote");
-    await expect(note).toHaveText(NOTE, { timeout: 45_000 });
-    await expect(note.locator("a")).toHaveAttribute("href", "/series/set-900");
+    await expect(note.locator(".set-only-note")).toHaveText(NOTE, { timeout: 45_000 });
+    await expect(note.locator(".set-only-note a")).toHaveCount(0);
+    const go = note.getByRole("link", { name: "پۈتۈن يۈرۈشنى كۆرۈش" });
+    await expect(go).toHaveAttribute("href", "/series/set-900");
+    // same style and size as the «ياقتۇرۇش» button
+    const look = (el) => {
+      const s = getComputedStyle(el);
+      return [s.height, s.fontSize, s.fontWeight, s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderRadius, s.color, s.textDecorationLine];
+    };
+    await expect(page.locator("#ktFavorite")).toBeVisible();
+    expect(await go.evaluate(look)).toEqual(await page.locator("#ktFavorite").evaluate(look));
     await expect(page.locator("#ktAddCart")).toBeHidden();
     await expect(page.locator("#ktWhatsapp")).toBeHidden();
     await expect(page.locator("#ktBuyBar")).toBeHidden();
@@ -172,7 +181,10 @@ test.describe("a set sold only as a whole", () => {
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     const held = page.locator('[data-set-only-line="901"]');
     await expect(held).toContainText(NOTE, { timeout: 45_000 });
-    await expect(held.locator("a[href='/series/set-900']")).toHaveCount(1);
+    await expect(held.locator(".set-only-note a")).toHaveCount(0);
+    const go = held.getByRole("link", { name: "پۈتۈن يۈرۈشنى كۆرۈش" });
+    await expect(go).toHaveAttribute("href", "/series/set-900");
+    expect(await go.evaluate((el) => [getComputedStyle(el).height, getComputedStyle(el).textDecorationLine])).toEqual(["50px", "none"]);
     await expect(held.locator("[data-qty-change], .qty-control")).toHaveCount(0);
     // only the 280 ₺ book is counted
     await expect(page.locator(".cart-total strong")).toContainText("280");
