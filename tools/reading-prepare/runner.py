@@ -8,6 +8,8 @@ Environment (all provisioned outside the repository; none are ever printed):
   READING_OUTPUT_BUCKET   the bucket the page images and cover are written to (the bucket the Worker serves from)
   READING_BUCKET          legacy single bucket: used for either role when its own variable is not set (the preview workflow)
 
+  READING_STORAGE         which storage this runner serves ("production" or "preview"): it only claims jobs uploaded to that one
+
 Exit code 0 also when the queue is empty, so a scheduled workflow stays green.
 """
 import concurrent.futures
@@ -31,6 +33,8 @@ UPLOAD_WORKERS = 8
 # before the workflow's 90-minute limit (a job that is still running at the budget finishes; no new one is claimed).
 MAX_JOBS_PER_RUN = 25
 JOB_BUDGET_SECONDS = 60 * 60
+# The page counter is only for the owner's screen: a slow database must not hold the preparation back.
+QUICK_CALLS = {"reading_runner_progress": 8}
 
 
 class Rpc:
@@ -43,7 +47,7 @@ class Rpc:
                                      headers=dict({"apikey": self.key, "Content-Type": "application/json"},
                                                   **({"Authorization": "Bearer " + self.key} if self.send_auth else {})))
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=QUICK_CALLS.get(name, 60)) as r:
                 body = r.read()
                 return json.loads(body) if body else None
         except urllib.error.HTTPError as e:
@@ -106,10 +110,13 @@ def file_identity(path):
     return "s1-%d-%s" % (size, digests.hexdigest())
 
 
-def run_once(rpc, storage, workdir=None, log=print, source=None):
+def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
     """Claims and prepares one job. `storage` is the output bucket; `source` (default: the same bucket) holds the uploaded PDF."""
     source = source or storage
-    job = rpc.call("reading_runner_claim", {"p_runner": os.environ.get("GITHUB_RUN_ID", "local")})
+    claim = {"p_runner": os.environ.get("GITHUB_RUN_ID", "local")}
+    if serves:
+        claim["p_storage"] = serves
+    job = rpc.call("reading_runner_claim", claim)
     if not job:
         log("no queued reading job")
         return "idle"
@@ -130,7 +137,7 @@ def run_once(rpc, storage, workdir=None, log=print, source=None):
     try:
         src = os.path.join(work, "source.pdf")
         if shutil.disk_usage(work).free < MIN_FREE_BYTES + 10 * int(job.get("sourceBytes") or 0):
-            raise P.PrepareError("Not enough free disk space on the runner", retryable=False)
+            raise P.PrepareError("Not enough free disk space on the runner", retryable=True)
         source.download(job["sourceKey"], src)
         if os.path.getsize(src) != int(job["sourceBytes"]):
             raise P.PrepareError("Downloaded size differs from the recorded size", retryable=True)
@@ -174,6 +181,11 @@ def run_once(rpc, storage, workdir=None, log=print, source=None):
             log("source PDF deleted after a verified preparation")
         except Exception as e:  # noqa: BLE001
             log("source PDF not deleted (%s); retention will remove it" % type(e).__name__)
+        else:
+            try:
+                rpc.call("reading_runner_source_deleted", {"p_job_id": job_id})
+            except Exception as e:  # noqa: BLE001 - only the record is missing; the retention check finds the PDF gone
+                log("source deletion not recorded (%s)" % type(e).__name__)
         return "done"
     except P.PrepareError as e:
         if not completing:
@@ -192,12 +204,12 @@ def run_once(rpc, storage, workdir=None, log=print, source=None):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def drain(rpc, storage, source=None, log=print, clock=time.monotonic, max_jobs=MAX_JOBS_PER_RUN, budget=JOB_BUDGET_SECONDS):
+def drain(rpc, storage, source=None, log=print, clock=time.monotonic, max_jobs=MAX_JOBS_PER_RUN, budget=JOB_BUDGET_SECONDS, serves=None):
     """Prepares queued jobs one after another until the queue is empty or a limit is reached. One failed job never stops the rest."""
     started = clock()
     counts = {"done": 0, "failed": 0}
     while counts["done"] + counts["failed"] < max_jobs and clock() - started < budget:
-        outcome = run_once(rpc, storage, log=log, source=source)
+        outcome = run_once(rpc, storage, log=log, source=source, serves=serves)
         if outcome == "idle":
             break
         counts[outcome] += 1
@@ -245,7 +257,7 @@ def main():
     keys = (env["R2_ACCOUNT_ID"], env["R2_ACCESS_KEY_ID"], env["R2_SECRET_ACCESS_KEY"])
     storage = R2Storage(*keys, output_bucket)
     source = storage if source_bucket == output_bucket else R2Storage(*keys, source_bucket)
-    drain(rpc, storage, source=source)
+    drain(rpc, storage, source=source, serves=env.get("READING_STORAGE") or None)
     return 0
 
 

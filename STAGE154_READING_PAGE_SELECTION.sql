@@ -1,6 +1,6 @@
 -- Stage 154: the owner can leave PDF pages out of a reading book and choose the cover page.
 -- ONE new function; no table, column or existing function changes. Apply in ONE transaction (this file is BEGIN ... COMMIT).
--- Rollback: STAGE154_READING_PAGE_SELECTION_ROLLBACK.sql.
+-- Rollback: STAGE154_READING_PAGE_SELECTION_ROLLBACK.sql. Safe to run again.
 --
 -- reading_admin_set_prep_params stores {"excludePages":[...],"coverPage":n} in reading_versions.prep_params, which
 -- reading_runner_claim already hands to the preparation runner. Page numbers are those of the uploaded PDF. It is accepted
@@ -8,7 +8,7 @@
 
 BEGIN;
 
-CREATE FUNCTION public.reading_admin_set_prep_params(p_version_id uuid, p_exclude integer[], p_cover_page integer)
+CREATE OR REPLACE FUNCTION public.reading_admin_set_prep_params(p_version_id uuid, p_exclude integer[], p_cover_page integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
 DECLARE v public.reading_versions; ex integer[]; params jsonb;

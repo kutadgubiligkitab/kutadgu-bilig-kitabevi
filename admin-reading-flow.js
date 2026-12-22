@@ -32,7 +32,10 @@
     checking:"ھۆججەت تەكشۈرۈلۈۋاتىدۇ…",resume:"داۋاملاشتۇرۇش",fresh:"يېڭىدىن باشلاش",
     resumeAsk:"بۇ كىتابنىڭ تاماملانمىغان بىر يۈكلىشى بار (PCT% يوللانغان). قالغان يېرىدىن داۋاملاشتۇرامسىز ياكى يېڭىدىن باشلامسىز؟",
     resumeOtherFile:"تاماملانمىغان بىر يۈكلەش بار، ئەمما ئۇ باشقا ھۆججەتكە تەۋە. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
-    resumeOtherPages:"تاماملانمىغان بىر يۈكلەش بار، ئەمما بەت ياكى مۇقاۋا تاللىشى ئوخشىمايدۇ. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
+    resumeSaved:"بۇ PDF نىڭ تاماملانمىغان بىر يۈكلىشى بار (PCT% يوللانغان)، ئەمما بەت ياكى مۇقاۋا تاللىشى ھازىرقىغا ئوخشىمايدۇ. «داۋاملاشتۇرۇش» ئالدىنقى تاللاشنى ئىشلىتىدۇ (NUM بەت ئۆچۈرۈلگەن). «يېڭىدىن باشلاش» ھازىرقى تاللاشنى ئىشلىتىدۇ ۋە كونا يۈكلەشنى تاشلايدۇ.",
+    coverShop:"خېرىدارلار كۆرىدىغان مۇقاۋا: دۇكاندىكى كىتاب رەسىمى",coverLink:"خېرىدارلار كۆرىدىغان مۇقاۋا: سىز يازغان ئادرېستىكى رەسىم",
+    coverOwn:"خېرىدارلار كۆرىدىغان مۇقاۋا: PDF نىڭ تاللانغان بېتى",useOwnCover:"بۇنىڭ ئورنىغا PDF نىڭ تاللانغان بېتىنى مۇقاۋا قىلىش",
+    permanent:"«قايتا سىناش» پايدا قىلمايدۇ: بەت تاللاشنى ئۆزگەرتىڭ ياكى PDF نى قايتا يوللاڭ.",editPages:"بەت تاللاشنى ئۆزگەرتىش",newPdf:"PDF نى قايتا يوللاش",
     busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
   };
@@ -57,7 +60,8 @@
       '<section data-rf="step2" hidden><p class="rf-help" data-rf="bigfile" hidden>'+TXT.bigFile+'</p><div class="rp" data-rf="pages"></div>'+
       '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button></div></section>'+
       '<section data-rf="step3" hidden>'+
-      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption>'+TXT.coverNow+'</figcaption></figure>'+
+      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption></figure>'+
+      '<label class="rf-confirm" data-rf="owncoverbox" hidden><input type="checkbox" data-rf="owncover"><span>'+TXT.useOwnCover+'</span></label>'+
       '<p class="rf-help" data-rf="autonote" hidden>'+TXT.autoFilled+'</p>'+
       '<div class="rf-row rf-grid"><label><span>'+TXT.title+'</span><input data-rf="title" maxlength="300" autocomplete="off"></label>'+
       '<label><span>'+TXT.author+'</span><input data-rf="author" maxlength="200" autocomplete="off"></label></div>'+
@@ -73,6 +77,8 @@
       '<button type="button" class="admin-primary" data-rf="resume" hidden>'+TXT.resume+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="fresh" hidden>'+TXT.fresh+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="retry" hidden>'+TXT.retry+'</button>'+
+      '<button type="button" class="admin-primary" data-rf="editpages" hidden>'+TXT.editPages+'</button>'+
+      '<button type="button" class="admin-secondary" data-rf="newpdf" hidden>'+TXT.newPdf+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="cancel" hidden>'+TXT.cancel+'</button>'+
       '<button type="button" class="admin-secondary" data-rf="another" hidden>'+TXT.another+'</button></span></div>'+
       '</form>';
@@ -82,7 +88,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,retryMode:"send",hash:null};
+    const S={file:null,book:null,existing:null,seq:0,timer:null,ctl:null,editionId:null,versionId:null,ready:null,busy:false,confirmedAlready:false,lastKick:0,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,sent:false,hold:false,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,retryMode:"send",hash:null,coverSeq:0,reupload:false,resumeWith:"resume"};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
 
@@ -92,6 +98,7 @@
       box.dataset.tone=o.tone||"busy";
       const bar=q("bar");bar.hidden=o.pct==null;if(o.pct!=null)bar.value=o.pct;
       q("retry").hidden=!o.retry;q("view").hidden=!o.view;
+      q("editpages").hidden=!o.editpages;q("newpdf").hidden=!o.newpdf;
       q("resume").hidden=!o.resume;q("fresh").hidden=!o.fresh;
       q("cancel").hidden=!o.cancel;q("publish").hidden=!o.publish;q("publish").disabled=false;q("another").hidden=!o.another;
     }
@@ -107,12 +114,23 @@
       if(step===3)showDetails();
       refresh();
     }
+    // Shows the cover customers will actually see: the shop picture or a typed link wins over the PDF page unless the owner
+    // ticks the box.
     async function showDetails(){
-      const fig=q("coverfig"),img=q("coverimg"),pages=S.pages;
+      const fig=q("coverfig"),img=q("coverimg"),cap=q("covercap"),own=q("owncoverbox"),pages=S.pages,mine=++S.coverSeq;
       const count=pages?pages.pageCount-pages.excluded().length:0;
       q("summary").textContent=count?count+" "+TXT.sendCount:"";
-      if(S.book||!pages||!pages.shownCover()){fig.hidden=true;return}
-      try{const url=await pages.thumb(pages.shownCover());if(url&&S.pages===pages&&!S.book){img.src=url;fig.hidden=false}}catch(e){fig.hidden=true}
+      const other=safeImg(S.book?S.book.image_url:q("cover").value);
+      const page=pages?pages.shownCover():null;
+      own.hidden=!(other&&page);
+      if(!page||(other&&!q("owncover").checked)){
+        if(!other){fig.hidden=true;return}
+        img.src=other;cap.textContent=S.book?TXT.coverShop:TXT.coverLink;fig.hidden=false;return;
+      }
+      try{
+        const url=await pages.thumb(page);
+        if(url&&S.pages===pages&&mine===S.coverSeq){img.src=url;cap.textContent=other?TXT.coverOwn:TXT.coverNow;fig.hidden=false}
+      }catch(e){fig.hidden=true}
     }
     // Fill title and author from the file, without ever replacing what the owner typed.
     function fill(name,value){
@@ -158,8 +176,12 @@
         if(S.step===3)showDetails();
       }).catch(()=>{if(mine===S.pagesSeq)autofill(null)});
     }
-    function choice(){
-      return {exclude:S.pages?S.pages.excluded():[],cover:S.pages?S.pages.coverPage():null};
+    // The cover page sent is the page shown here, so the preparation never picks a different one.
+    async function choice(){
+      const pages=S.pages;
+      let cover=null;
+      if(pages){try{cover=await pages.resolveCover()}catch(e){cover=pages.coverPage()}}
+      return {exclude:pages?pages.excluded():[],cover,ownCover:!q("owncoverbox").hidden&&q("owncover").checked};
     }
     function renderPicked(){
       const p=q("picked");
@@ -200,6 +222,7 @@
     }
     async function pick(row){
       S.book=row;S.seq++;renderMatches([]);renderPicked();q("coverfig").hidden=true;q("autonote").hidden=true;
+      if(S.step===3)showDetails();
       q("title").value=row.title;q("author").value=row.author||"";refresh();
       // an existing reading edition of this book: reuse its confirmation, and show where it stands
       S.existing=null;S.confirmedAlready=false;
@@ -218,7 +241,7 @@
     function clearBook(){
       stopPoll();
       S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.versionId=null;S.ready=null;S.sent=false;S.uploadId=null;S.hash=null;S.retryMode="send";S.hold=false;S.auto={title:"",author:""};
-      q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("autonote").hidden=true;q("coverfig").hidden=true;
+      q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("owncover").checked=false;q("owncoverbox").hidden=true;q("autonote").hidden=true;q("coverfig").hidden=true;
       renderPicked();renderMatches([]);
     }
     function loadNextFromQueue(){
@@ -230,7 +253,7 @@
       go(2);
     }
     function startOver(){
-      clearBook();S.file=null;S.queue=[];S.queueTotal=0;S.queueDone=0;q("file").value="";
+      clearBook();S.reupload=false;S.file=null;S.queue=[];S.queueTotal=0;S.queueDone=0;q("file").value="";
       setStatus("");showPages();go(1);
       if(opts&&opts.book)pick(opts.book);
     }
@@ -269,7 +292,16 @@
         if(S.queue.length)setTimeout(loadNextFromQueue,2500);
         return;
       }
-      if(d.state==="failed"){S.busy=false;S.retryMode=/does not match the chosen file/i.test(p.version&&p.version.error||"")?"send":"prepare";setStatus(Core.failureText(p.version&&p.version.error),{tone:"warn",retry:true,cancel:true,another:true});refresh();A.afterChange();return}
+      if(d.state==="failed"){
+        S.busy=false;
+        const failed=p.version||{};
+        const mismatch=/does not match the chosen file/i.test(failed.error||"");
+        // a permanent failure would only repeat: the owner changes the page choice or sends the PDF again
+        const permanent=!mismatch&&(failed.retryable===false||failed.sourceKept===false);
+        S.retryMode=mismatch?"send":"prepare";
+        setStatus(Core.failureText(failed.error,permanent)+(permanent?" "+TXT.permanent:""),{tone:"warn",retry:!permanent,editpages:permanent&&!!S.file,newpdf:permanent,cancel:true,another:true});
+        refresh();A.afterChange();return;
+      }
       if(!p.intent&&!(S.hold&&d.state==="working")){S.busy=false;setStatus(TXT.cancelled,{tone:"idle",another:true});refresh();A.afterChange();return}
       let text=S.hold||preview?TXT.held:(d.state==="publishing"?TXT.publishing:TXT.preparing),pct=null;
       if(d.state==="working"){
@@ -298,8 +330,10 @@
       return new Promise(resolve=>{
         S.answer=resolve;
         const pct=info.total?Math.round(100*info.sent/info.total):0;
-        const text=info.canResume?TXT.resumeAsk.replace("PCT",pct):(info.sameFile?TXT.resumeOtherPages:TXT.resumeOtherFile);
-        setStatus(text,{tone:"warn",resume:info.canResume,fresh:true,cancel:true});
+        // the same file with another page choice (a reload forgets the choice) can still continue with the stored one
+        S.resumeWith=info.canResume?"resume":"resume-saved";
+        const text=info.canResume?TXT.resumeAsk.replace("PCT",pct):(info.sameFile?TXT.resumeSaved.replace("PCT",pct).replace("NUM",info.saved.exclude.length):TXT.resumeOtherFile);
+        setStatus(text,{tone:"warn",resume:info.canResume||info.sameFile,fresh:true,cancel:true});
       });
     }
     function answer(choice){
@@ -313,7 +347,7 @@
       S.ctl=new AbortController();
       const signal=S.ctl.signal;
       try{
-        const chosen=choice();
+        const chosen=await choice();
         if(S.pages)await S.pages.release();   // the PDF worker's memory is not needed while uploading
         const fileId=await identity(signal);
         setStatus(TXT.uploading,{pct:0,cancel:true});
@@ -333,7 +367,7 @@
           if(fin.error)throw Object.assign(new Error(fin.error.message),{userMessage:Core.dbErrorText(fin.error)});
         }
         else if(same&&v.status==="prepared"&&v.verified){/* prepared earlier: it waits for «publish», or is already live */}
-        else if(same&&v.status==="failed"&&!/does not match the chosen file/i.test(v.error||"")){
+        else if(same&&v.status==="failed"&&v.retryable!==false&&v.sourceKept!==false&&!/does not match the chosen file/i.test(v.error||"")){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:v.id});
           if(rr.error)throw Object.assign(new Error(rr.error.message),{userMessage:Core.dbErrorText(rr.error)});
           await kick();
@@ -363,13 +397,20 @@
     }
     // While the PDF is uploading: keep the phone's screen on, and ask before the page is closed.
     const warnLeave=ev=>{ev.preventDefault();ev.returnValue=""};
+    async function lockScreen(){
+      try{if(root.navigator.wakeLock)S.wake=await root.navigator.wakeLock.request("screen")}catch(e){}
+    }
+    // the phone drops the screen lock when the owner switches away: ask for it again on return
+    const lockAgain=()=>{if(S.uploading&&root.document.visibilityState==="visible")lockScreen()};
     async function keepAwake(on){
       S.uploading=on;
       if(on){
         root.addEventListener("beforeunload",warnLeave);
-        try{if(root.navigator.wakeLock)S.wake=await root.navigator.wakeLock.request("screen")}catch(e){}
+        root.document.addEventListener("visibilitychange",lockAgain);
+        await lockScreen();
       }else{
         root.removeEventListener("beforeunload",warnLeave);
+        root.document.removeEventListener("visibilitychange",lockAgain);
         try{if(S.wake)await S.wake.release()}catch(e){}
         S.wake=null;
       }
@@ -412,6 +453,7 @@
     form.addEventListener("input",ev=>{
       const t=ev.target;
       if(t&&(t.getAttribute("data-rf")==="title"||t.getAttribute("data-rf")==="author"))scheduleSearch();
+      if(t&&(t.getAttribute("data-rf")==="cover"||t.getAttribute("data-rf")==="owncover")&&S.step===3)showDetails();
       refresh();
     });
     form.addEventListener("change",ev=>{
@@ -422,9 +464,11 @@
         const good=files.filter(f=>!Core.validatePdfFile(f));
         const bad=files.map(f=>Core.validatePdfFile(f)).find(Boolean)||"";
         S.queue=good.slice(1);S.queueTotal=good.length;S.queueDone=good.length?1:0;
-        const keep=opts&&opts.book?S.book:null,keepExisting=S.existing,keepConfirmed=S.confirmedAlready;
+        // sending a PDF again after a failure keeps the same book, so it stays one reading book with a new version
+        const keep=S.reupload||(opts&&opts.book&&S.book)?{book:S.book,existing:S.existing,confirmed:S.confirmedAlready,title:q("title").value,author:q("author").value}:null;
+        S.reupload=false;
         clearBook();
-        if(keep){S.book=keep;S.existing=keepExisting;S.confirmedAlready=keepConfirmed;q("title").value=keep.title;q("author").value=keep.author||"";renderPicked()}
+        if(keep){S.book=keep.book;S.existing=keep.existing;S.confirmedAlready=keep.confirmed;q("title").value=keep.title;q("author").value=keep.author;renderPicked()}
         if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}
         else{S.file=good[0];setStatus(bad,{tone:"warn"})}
         showPages();
@@ -439,7 +483,9 @@
       else if(act==="unpick")unpick();
       else if(act==="cancel")cancel();
       else if(act==="retry")retry();
-      else if(act==="resume")answer("resume");
+      else if(act==="resume")answer(S.resumeWith);
+      else if(act==="editpages"){setStatus("");go(2)}
+      else if(act==="newpdf"){setStatus("");S.reupload=true;q("file").value="";go(1)}
       else if(act==="fresh")answer("new");
       else if(act==="view"&&(S.ready||S.versionId))A.preview(S.ready?S.ready.versionId:S.versionId);
       else if(act==="next")go(3);
@@ -509,6 +555,9 @@
   // an already public book switches to the new version in one database call. Returns "" or a message ("!" = warning).
   async function publishVersion(id,versionId,preview,permissionConfirmed){
     const A=api();
+    // A public book switches versions in the database alone, so the Worker first checks that every page image and the
+    // cover of this version are stored.
+    if(!preview){const missing=await callAdminOps("check",id,versionId);if(missing)return missing}
     if(!permissionConfirmed){
       const c=await A.rpc("reading_admin_publish_confirmed",{p_edition_id:id,p_version_id:versionId,p_confirm:true});
       if(c.error)return Core.dbErrorText(c.error);
@@ -559,7 +608,8 @@
     acts.push('<button type="button" class="admin-secondary" data-row="lock" data-locked="'+(isLocked?"0":"1")+'">'+(isLocked?TXT.unlock:TXT.lock)+'</button>');
     if(d.canRetry&&active.id!==p.editionId)acts.push('<button type="button" class="admin-secondary" data-row="retry" data-v="'+esc(v.id)+'">'+TXT.retry+'</button>');
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
-      '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small></span>'+
+      '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
+      (d.state==="failed"&&v.status==="failed"&&!d.canRetry?'<small class="rf-failnote">'+esc(Core.failureText(v.error,true)+" "+TXT.newPdf+".")+'</small>':'')+'</span>'+
       '<span class="rf-chip" data-tone="'+(hiddenReady||newWaiting?"busy":d.tone)+'">'+esc(chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+

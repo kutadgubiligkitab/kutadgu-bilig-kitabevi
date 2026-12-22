@@ -398,6 +398,25 @@ async function publishEdition(editionId, deps, versionId) {
   }
 }
 
+/**
+ * Read-only check before a new version of a public book is published in the database: every page image and the cover must be
+ * in the output bucket. The same completeness rule a first publish has.
+ */
+async function checkVersionFiles(editionId, deps, versionId) {
+  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  if (!UUID_RE.test(String(versionId || ""))) return fail("version_required", "input");
+  const r = await deps.rpc("reading_admin_version_files", { p_version_id: versionId });
+  if (!r.ok || !r.body) return fail(rpcFailureCode(r), "read");
+  if (r.body.editionId !== editionId) return fail("state_changed", "read");
+  const prefix = pagesPrefix(versionId);
+  const keys = Array.isArray(r.body.keys) ? r.body.keys : [];
+  if (!keys.length || keys.some(function (k) { return typeof k !== "string" || k.indexOf(prefix) !== 0; })) return fail("source_incomplete", "read");
+  const present = sizeMap(await listAll(deps.target, prefix));
+  const absent = keys.filter(function (k) { return !present.get(k); });
+  if (absent.length) return fail("source_incomplete", "output", { missing: absent.length });
+  return { ok: true, status: "complete", files: keys.length };
+}
+
 /** Dry run: the same plan as the live run, with no writes of any kind. */
 async function planPublish(editionId, deps) {
   if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
@@ -547,6 +566,7 @@ module.exports = {
   publishEdition: publishEdition,
   deletePreviewEdition: deletePreviewEdition,
   planPublish: planPublish,
+  checkVersionFiles: checkVersionFiles,
   planDelete: planDelete,
   retryStorageCleanup: retryStorageCleanup,
   buildPlan: buildPlan,

@@ -64,7 +64,7 @@ const noSleep = { sleep: async () => {} };
   await test("resume: the same file and page choice skips stored parts and sends only the rest, after asking", async () => {
     const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f); const asked = [];
     const res = await core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async (i) => { asked.push(i); return "resume"; }, ...noSleep });
-    assert.deepStrictEqual(asked, [{ canResume: true, sameFile: true, sent: 16 * MiB, total: 20 * MiB }]);
+    assert.deepStrictEqual(asked, [{ canResume: true, sameFile: true, sent: 16 * MiB, total: 20 * MiB, saved: { exclude: [], cover: null, ownCover: false } }]);
     assert.deepStrictEqual(log.parts, [3]); assert.strictEqual(res.resumed, true); assert.ok(!log.rpc.includes("reading_admin_begin_version"));
   });
   await test("start new: the old upload is discarded in storage and everything is sent again", async () => {
@@ -89,6 +89,32 @@ const noSleep = { sleep: async () => {} };
     assert.deepStrictEqual([asked[0].canResume, asked[0].sameFile], [false, true]);
     assert.ok(log.rpc.includes("reading_admin_begin_version"));
     assert.deepStrictEqual([log.bound.p_exclude, log.bound.p_cover_page], [[3], 1]);
+  });
+  await test("after a reload: the same file can continue with the page choice stored with the upload", async () => {
+    const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f, { excludePages: [2], coverPage: 3, ownCover: true });
+    await core.uploadPdf({ editionId: "E", file: f, deps: d, selection: { exclude: [], cover: 1 }, decide: async () => "resume-saved", ...noSleep });
+    assert.deepStrictEqual(log.parts, [3], "only the missing part is sent");
+    assert.deepStrictEqual([log.bound.p_version_id, log.bound.p_exclude, log.bound.p_cover_page, log.bound.p_own_cover], ["V0", [2], 3, true]);
+    assert.ok(!log.rpc.includes("reading_admin_begin_version"));
+  });
+  await test("the stored choice is never used for another file", async () => {
+    const { deps: d, log, state } = deps(); state.open = await openFor(file(20 * MiB, "book.pdf", 1), { excludePages: [2] });
+    await core.uploadPdf({ editionId: "E", file: file(20 * MiB, "book.pdf", 2), deps: d, decide: async () => "resume-saved", ...noSleep });
+    assert.deepStrictEqual([log.bound.p_version_id, log.bound.p_exclude], ["V", []]);
+  });
+  await test("the cover override is part of the choice", async () => {
+    const v = { fileId: "f", excludePages: [], coverPage: 2, ownCover: false };
+    assert.ok(core.sameUpload(v, "f", { exclude: [], cover: 2 }));
+    assert.ok(!core.sameUpload(v, "f", { exclude: [], cover: 2, ownCover: true }));
+  });
+  await test("a permanent failure or a deleted PDF offers no retry", async () => {
+    const failed = (over) => core.describe({ version: Object.assign({ status: "failed" }, over) });
+    assert.strictEqual(failed({}).canRetry, true);
+    assert.strictEqual(failed({ retryable: true, sourceKept: true }).canRetry, true);
+    assert.strictEqual(failed({ retryable: false }).canRetry, false);
+    assert.strictEqual(failed({ sourceKept: false }).canRetry, false);
+    assert.ok(/ئۆچۈرۈلگەن/.test(core.failureText("Every page was left out of the book", true)));
+    assert.ok(!/قايتا سىناڭ/.test(core.failureText("something else", true)));
   });
   await test("file identity: the value the preparation runner computes from the same bytes", async () => {
     const bytes = Buffer.from("abc");

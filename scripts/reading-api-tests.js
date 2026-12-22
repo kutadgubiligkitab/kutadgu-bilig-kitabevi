@@ -78,6 +78,7 @@ function backend(state) {
       case "reading_preview_edition": return reply(args.p_key === PKEY ? (state.previewManifest[args.p_edition_key] || null) : null);
       case "reading_preview_asset": return reply(args.p_key === PKEY ? (state.previewAssets[[args.p_edition_key, args.p_version, args.p_page_id, args.p_variant].join("/")] || null) : null);
       case "reading_admin_upload_state": return reply(state.upload);
+      case "reading_admin_mark_storage": state.storage = args.p_storage; return reply(null, 204);
       case "reading_admin_attach_r2_upload": state.upload.r2UploadId = args.p_r2_upload_id; return reply(null, 204);
       case "reading_admin_record_part": state.upload.parts.push({ partNumber: args.p_part_number, etag: args.p_etag, bytes: args.p_bytes }); return reply(null, 204);
       case "reading_admin_complete_upload": state.upload.status = "completed"; return reply({ status: "queued" });
@@ -141,6 +142,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   assert.strictEqual(bucket.uploads.size, 0, "unauthorised caller must not open an upload");
   r = await api.handleReading(req("/api/reading/upload/" + UP + "/init", { method: "POST", headers: { authorization: "Bearer STAFF" } }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   assert.strictEqual(r.status, 200);
+  assert.strictEqual(st.storage, "production", "the upload is labelled for the production preparation runner");
   const staff = { authorization: "Bearer STAFF" };
   // wrong part length refused before any bytes are stored
   r = await api.handleReading(req("/api/reading/upload/" + UP + "/part/1", { method: "PUT", headers: { ...staff, "content-length": "10" }, body: Buffer.alloc(10), duplex: "half" }), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });

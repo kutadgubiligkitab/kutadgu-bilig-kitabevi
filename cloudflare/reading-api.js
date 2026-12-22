@@ -101,7 +101,7 @@ async function handleHarness(request, env) {
 // Production Worker only: it needs the preview bucket bound as READING_SOURCE. The database enforces the Admin role, AAL2 and the
 // protected-edition rules for every call. A write needs a body with confirm: true; a dry run needs dryRun: true and writes nothing.
 const readingAdminOps = require("./reading-admin-ops");
-const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true };
+const ADMIN_ACTIONS = { publish: true, delete: true, cleanup: true, check: true };
 // Database calls for admin actions use the server-side service key (secret SUPABASE_SECRET_KEY). It is sent only to Supabase, never
 // returned, and never logged. The caller's own token is used for one check first: an admin read that requires AAL2.
 /**
@@ -156,7 +156,8 @@ async function handleAdmin(request, env, deps, parts, method) {
   let body = null;
   try { body = await request.json(); } catch (err) { body = null; }
   const dryRun = !!(body && body.dryRun === true);
-  if (!dryRun && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
+  // "check" only reads, so it needs no confirmation.
+  if (!dryRun && parts[1] !== "check" && (!body || body.confirm !== true)) return fail(400, "confirmation_required");
   // 1) the caller must be an admin with AAL2: an admin read run with the caller's own token.
   const gate = await rpc(fetchImpl, "reading_admin_books", { p_limit: 1 }, token);
   if (!gate.ok) return rpcFailure(gate);
@@ -173,7 +174,9 @@ async function handleAdmin(request, env, deps, parts, method) {
     log: function (entry) { console.log(JSON.stringify(entry)); }
   };
   let result;
-  if (parts[1] === "cleanup") {
+  if (parts[1] === "check") {
+    result = await readingAdminOps.checkVersionFiles(parts[2], ops, body && body.versionId);
+  } else if (parts[1] === "cleanup") {
     result = dryRun ? { ok: false, code: "invalid_request", status: 400 } : await readingAdminOps.retryStorageCleanup(parts[2], ops);
   } else if (parts[1] === "publish") {
     result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops, body.versionId);
@@ -617,6 +620,9 @@ async function handleStaff(request, env, deps, parts, method) {
     const st = await uploadState(fetchImpl, uploadId, token);
     if (!st.ok) return rpcFailure(st);
     if (st.body.status !== "open") return fail(409, "invalid_state");
+    // Record which storage this upload goes to, so only that environment's preparation runner takes the job.
+    const marked = await rpc(fetchImpl, "reading_admin_mark_storage", { p_upload_id: uploadId, p_storage: isPreviewWorker(env) ? "preview" : "production" }, token);
+    if (!marked.ok) return rpcFailure(marked);
     if (!st.body.r2UploadId) {
       const mp = await bucket.createMultipartUpload(st.body.sourceKey, { httpMetadata: { contentType: "application/pdf" } });
       const att = await rpc(fetchImpl, "reading_admin_attach_r2_upload", { p_upload_id: uploadId, p_r2_upload_id: mp.uploadId }, token);

@@ -69,6 +69,17 @@ jobs:
           test -z "$(git status --porcelain)"
           echo "Deploying $(git rev-parse HEAD)"
 
+      # The reading preparer (reading-prepare.yml) runs from main, not from the pinned commit, so a release is refused when
+      # main holds a preparer that was not part of the reviewed commit.
+      - name: Check that the preparation runner on main is the reviewed one
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin main
+          if ! git diff --quiet HEAD FETCH_HEAD -- tools/reading-prepare .github/workflows/reading-prepare.yml; then
+            git diff --stat HEAD FETCH_HEAD -- tools/reading-prepare .github/workflows/reading-prepare.yml
+            echo "::error::The preparation runner on main differs from the reviewed commit. Review it and move EXPECTED_SHA."; exit 1
+          fi
+
       - name: Install the pinned Wrangler
         run: |
           set -euo pipefail

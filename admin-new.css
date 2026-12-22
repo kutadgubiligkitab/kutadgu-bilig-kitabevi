@@ -507,6 +507,8 @@ body.kn .rf-wizard .rf-grid label{display:flex;flex-direction:column;gap:4px;fon
 body.kn .rf-wizard input:not([type=checkbox]):not([type=file]){font-size:16px}
 body.kn .rf-coverpreview{margin:0 auto;width:130px;text-align:center;font-size:12px}
 body.kn .rf-coverpreview img{display:block;width:100%;border-radius:2px;box-shadow:0 4px 12px rgba(40,30,10,.22);background:#fff}
+body.kn .rf-item-text .rf-failnote{color:#a4501b;white-space:normal;overflow:visible}
+body.kn .rf-confirm[hidden]{display:none}
 body.kn .rf-wizard .rf-actions{display:flex;flex-wrap:wrap;gap:8px}
 body.kn .rf-wizard[data-step="4"] .rf-status{display:flex;flex-direction:column;gap:12px;padding:14px;background:#F6F2E9;border:1px solid #d9cdae;border-radius:8px;line-height:1.9}
 body.kn .rf-wizard[data-step="4"] .rf-status[hidden]{display:none}
