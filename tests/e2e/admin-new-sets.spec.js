@@ -140,6 +140,30 @@ test.describe("new admin: multi-volume books", () => {
     expect(JSON.stringify(payload)).not.toContain("set_price");
   });
 
+  test("«ئايرىم سېتىلمايدۇ» is off by default and is saved for a new set and for an existing one", async ({ page }) => {
+    await open(page);
+    await openSwitch(page);
+    const whole = page.locator("#knSetWhole");
+    await expect(page.locator("#knSetModal label.kn-switch", { has: whole })).toContainText("ئايرىم سېتىلمايدۇ");
+    await expect(whole).not.toBeChecked();
+    await fillThree(page);
+    await whole.click();
+    await page.locator("#knSetSave").click();
+    await expect(page.locator("#knSetModal")).toBeHidden();
+    expect((await saves(page))[0].p_payload.sold_as_set_only).toBe(true);
+    await page.locator("#knDialog").getByRole("button", { name: "بولدى" }).click();
+
+    await openSavedSet(page);
+    await expect(whole).not.toBeChecked();
+    await whole.click();
+    await page.locator("#knSetSave").click();
+    await expect(page.locator("#knSetModal")).toBeHidden();
+    const payload = (await saves(page))[1].p_payload;
+    expect(payload.sold_as_set_only).toBe(true);
+    expect(payload.group).toEqual({});
+    expect(payload.volumes.map((v) => v.fields)).toEqual([{}, {}, {}]);
+  });
+
   test("a refused save keeps everything on the screen and names the volume", async ({ page }) => {
     await open(page);
     await openSwitch(page);

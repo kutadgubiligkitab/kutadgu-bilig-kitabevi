@@ -112,6 +112,25 @@
   }
 
   /* Hide the cart control for books that cannot be bought; keep the favorite. */
+  /* A volume of a set sold only as a whole has no cart control; the favorite stays. */
+  function applySetOnly() {
+    var api = shop();
+    if (!api || typeof api.isSetOnly !== "function") return;
+    document.querySelectorAll("[data-shelf-cart]").forEach(function (btn) {
+      var hide = !!api.isSetOnly(btn.getAttribute("data-shelf-cart"));
+      if (hide === btn.hasAttribute("data-set-only")) return;
+      if (hide) {
+        btn.hidden = true;
+        btn.style.display = "none";
+        btn.setAttribute("data-set-only", "");
+      } else {
+        btn.hidden = false;
+        btn.style.removeProperty("display");
+        btn.removeAttribute("data-set-only");
+      }
+    });
+  }
+
   function applyStock(ids) {
     var api = shop();
     if (!api || typeof api.find !== "function" || typeof api.stockInfo !== "function") return;
@@ -195,6 +214,8 @@
         return sum + (isFinite(qty) && qty > 0 ? qty : 1);
       }, 0);
     } catch (e) { n = 0; }
+    /* Books inside complete sets count too. */
+    if (typeof api.setBookCount === "function") n += api.setBookCount();
     document.querySelectorAll("[data-cart-count]").forEach(function (badge) {
       badge.hidden = n <= 0;
       badge.textContent = String(n);
@@ -267,8 +288,10 @@
       pending = false;
       var ids = uniq(decorate());
       if (!ids.length) return;
+      applySetOnly();
       ready(ids).then(function () {
         applyStock(ids);
+        applySetOnly();
         syncStates();
       });
     });
@@ -287,6 +310,8 @@
       observer.observe(document.body, { childList: true, subtree: true });
     }
     window.addEventListener("storage", function () { syncStates(); paintBadges(); });
+    document.addEventListener("kutadgu:set-only-changed", applySetOnly);
+    document.addEventListener("kutadgu:cart-count-changed", paintBadges);
     document.addEventListener("click", function () {
       window.setTimeout(function () { syncStates(); paintBadges(); }, 0);
     });

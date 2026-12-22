@@ -197,7 +197,7 @@ function groupPayload(shared,originalGroup){
 }
 
 /*
-  state: {groupId, revision, original:{group,isPublic,memberIds}, visible, shared, volumes}
+  state: {groupId, revision, original:{group,isPublic,soldWhole,memberIds}, visible, soldWhole, shared, volumes}
   Returns the request for admin_save_book_set, or null when a saved set has no change.
 */
 function buildPayload(state,categoryOf){
@@ -205,11 +205,13 @@ function buildPayload(state,categoryOf){
   const original=state.original;
   const group=groupPayload(state.shared,original&&original.group);
   if(group.source!==undefined)group.category=categoryOf(group.source);
-  if(!original)return {visible:!!state.visible,group,volumes};
+  // soldWhole is «ئايرىم سېتىلمايدۇ»; off is the default, so it is only sent when it says something
+  if(!original)return Object.assign({visible:!!state.visible,group,volumes},state.soldWhole?{sold_as_set_only:true}:{});
   const out={group_id:Number(state.groupId),expected_revision:Number(state.revision),group,volumes};
   if(!!state.visible!==original.isPublic)out.visible=!!state.visible;
+  if(!!state.soldWhole!==!!original.soldWhole)out.sold_as_set_only=!!state.soldWhole;
   const ids=state.volumes.map(v=>v.bookId?Number(v.bookId):0);
-  const unchanged=out.visible===undefined&&!Object.keys(group).length&&same(ids,original.memberIds)
+  const unchanged=out.visible===undefined&&out.sold_as_set_only===undefined&&!Object.keys(group).length&&same(ids,original.memberIds)
     &&volumes.every((v,i)=>v.label===original.labels[i]&&!v.credits&&!Object.keys(v.fields||{}).length);
   return unchanged?null:out;
 }

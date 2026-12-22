@@ -38,6 +38,7 @@ function stockUxApi() {
     function escapeHtml(s){ return String(s == null ? "" : s); }
     function escapeAttr(s){ return String(s == null ? "" : s); }
     function isStorefrontVisible(){ return true; }
+    function setOnlyInfo(){ return null; } // no set sold only as a whole here
     function storefrontAuthor(b){ return b && b.author || ""; }
     function safeHref(href){ return href || "/book/1"; }
     function money(n){ return String(n) + " ₺"; }

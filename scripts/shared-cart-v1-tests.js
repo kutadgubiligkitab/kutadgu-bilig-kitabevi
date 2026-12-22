@@ -168,7 +168,7 @@ test("empty cart cannot be shared", () => {
   assert.strictEqual(codec.encodeSharedCart([]).reason, "empty");
   assert.strictEqual(codec.encodeSharedCart([{ id: "", qty: 1 }]).ok, false);
   const page = sliceBetween(shop, "function cartPage(){", "function changeQty(");
-  const empty = page.slice(page.indexOf("if(!items.length&&!setItems.length&&!unsupportedSets.length)"), page.indexOf('data-empty","false"'));
+  const empty = page.slice(page.indexOf("if(!items.length&&!held.length&&!setItems.length&&!unsupportedSets.length)"), page.indexOf('data-empty","false"'));
   assert.match(empty, /سېۋەت ھازىرچە بوش/);
   assert.doesNotMatch(empty, /shareCart/);
   const shareFn = sliceBetween(shop, "async function shareCartLink(){", "async function importSharedCartFromQuery(){");

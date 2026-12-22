@@ -94,6 +94,11 @@ html { background: var(--ivory); }
 .kt-book-body .volume-add-set { background: var(--lapis-fill); color: var(--on-lapis); border: 1px solid var(--lapis-fill); }
 .kt-book-body .volume-add-set:disabled { opacity: 0.5; cursor: not-allowed; }
 .kt-book-body .volume-group-purchase-panel .cart-stock-block-note { margin: 12px 0 0; color: var(--err); font-size: 14px; }
+/* A set sold only as a whole: volumes are listed without tick boxes, and its page says so quietly. */
+.kt-book-body .volume-group-purchase-panel.is-set-only .volume-member-option { grid-template-columns: 48px minmax(0, 1fr) auto; cursor: default; }
+.kt-book-body .volume-group-purchase-panel.is-set-only .volume-group-actions { margin-top: 12px; }
+.set-only-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
+.set-only-note a { color: var(--lapis); text-decoration: underline; }
 
 /* The announcement bar is hidden on book pages only. The header itself is the shared
    kt-home.css header, with no book-page overrides. */

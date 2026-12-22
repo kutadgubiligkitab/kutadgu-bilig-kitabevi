@@ -7,9 +7,12 @@
   duplicated. The card shows the total of the in-stock volumes. When every volume is sold out the
   button is disabled with the sold-out label, as on a single book.
 
+  A set sold only as a whole («ئايرىم سېتىلمايدۇ») is added as one complete-set line instead, at
+  the sum of all its volumes, and only when every volume can be bought.
+
   Cart, stock and price rules stay in shop.js (window.kutadguShop). The bag animation (kt-tote.js)
   plays once per click, with the set's cover. A single volume keeps its own cart button and the
-  book page.
+  book page, unless its set is sold only as a whole.
 */
 (function () {
   "use strict";
@@ -22,6 +25,7 @@
   var FAV_OFF = "ياقتۇرۇش";
   var UNSAVED = "ياقتۇرغانلاردىن ئېلىندى";
   var SOLD_OUT = "تۈگەپ كەتتى";
+  var SET_IN_CART = "تولۇق يۈرۈشلۈك سېۋەتتە بار";
   var ADD_LABEL = "سېۋەتكە قوشۇش";
   var IN_CART_LABEL = "سېۋەتتە بار";
   var RETRY_MS = 3000;
@@ -149,8 +153,22 @@
     return { id: id, book: book, found: !!book, canBuy: canBuy, inCart: !!api.cartHas(id) };
   }
 
-  function setText(el, text) {
-    if (el && el.textContent !== text) el.textContent = text;
+  function soldWhole(api, setId) {
+    return typeof api.isSetOnlyGroup === "function" && api.isSetOnlyGroup(setId);
+  }
+
+  function setLineInCart(api, setId) {
+    if (typeof api.setCartState !== "function") return false;
+    return api.setCartState().lines.some(function (line) { return String(line.group_id) === setId; });
+  }
+
+  /* Writes a lira price only when the lira amount changes. kutadgu-currency.js shows an estimate above it
+     and keeps the lira text in data-kc-orig; comparing that, not the whole text, leaves the estimate in place. */
+  function setPrice(el, text) {
+    if (!el) return;
+    var wrap = el.querySelector(".kc-wrap");
+    var lira = wrap ? wrap.getAttribute("data-kc-orig") : el.textContent;
+    if (String(lira).trim() !== text.trim()) el.textContent = text;
   }
 
   function paintSet(cover) {
@@ -165,6 +183,11 @@
     /* Sold out only when every volume is known and none can be bought; before that the button stays usable. */
     var soldOut = allFound && inStock.length === 0;
     var allIn = inStock.length > 0 && inStock.every(function (s) { return s.inCart; });
+    var whole = soldWhole(api, setId);
+    if (whole) {
+      soldOut = allFound && inStock.length < states.length;
+      allIn = setLineInCart(api, setId);
+    }
 
     buttonsFor(setId).forEach(function (btn) {
       if (soldOut) {
@@ -191,14 +214,15 @@
     var format = window.KutadguCatalogPrice;
     var pair = pairOf(cover);
     var price = pair && pair.querySelector(".kt-meta-price");
-    if (!price || !format || !allFound || !inStock.length) return;
+    var priced = whole ? states : inStock;
+    if (!price || !format || !allFound || !priced.length) return;
     var total = 0;
-    for (var i = 0; i < inStock.length; i++) {
-      var amount = Number(inStock[i].book.price);
-      if (inStock[i].book.price === null || inStock[i].book.price === "" || !isFinite(amount)) return;
+    for (var i = 0; i < priced.length; i++) {
+      var amount = Number(priced[i].book.price);
+      if (priced[i].book.price === null || priced[i].book.price === "" || !isFinite(amount)) return;
       total += amount;
     }
-    setText(price, format(total));
+    setPrice(price, format(total));
   }
 
   /* The heart shows filled when the set's representative book is saved. */
@@ -246,6 +270,11 @@
     var image = cover.querySelector("img");
     ensure(ids).then(function (ready) {
       if (!ready) return;
+      var setId = setIdOf(cover);
+      if (soldWhole(api, setId)) {
+        addWhole(api, setId, ids, image);
+        return;
+      }
       var added = [];
       var soldOut = 0;
       var alreadyIn = 0;
@@ -271,6 +300,20 @@
     });
   }
 
+  function addWhole(api, setId, ids, image) {
+    var missing = ids.filter(function (id) { return !volumeState(api, id).canBuy; }).length;
+    if (missing) {
+      if (typeof api.toast === "function") api.toast(missing + " قىسىم تۈگەپ كەتكەن");
+      return;
+    }
+    Promise.resolve(api.addWholeSet(setId)).then(function (added) {
+      if (added && window.KutadguTote && typeof window.KutadguTote.play === "function") {
+        window.KutadguTote.play(image);
+      }
+      refreshAll();
+    });
+  }
+
   function schedule() {
     if (scheduled) return;
     scheduled = true;
@@ -290,6 +333,7 @@
       new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     }
     window.addEventListener("storage", refreshAll);
+    document.addEventListener("kutadgu:set-only-changed", refreshAll);
     document.addEventListener("click", function () {
       window.setTimeout(refreshAll, 0);
     });

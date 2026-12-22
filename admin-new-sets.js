@@ -44,7 +44,7 @@ function newVolume(extra){
     fixedTitle:"",fixedLabel:"",price:"",pages:"",stock:"",isbn:"",cover:null,gallery:[],galleryChanged:false,original:null,open:false},extra||{});
 }
 function newState(){
-  return {requestId:uuid(),groupId:null,revision:null,original:null,visible:true,shared:Core.emptyShared(),
+  return {requestId:uuid(),groupId:null,revision:null,original:null,visible:true,soldWhole:false,shared:Core.emptyShared(),
     volumes:[newVolume(),newVolume()],touched:false,dropped:[]};
 }
 const isEdit=()=>!!(state&&state.groupId);
@@ -150,6 +150,7 @@ function sharedHtml(){
     </div>
     <div class="kn-card kn-switches">
       <label class="kn-switch"><span>تور بەتتە كۆرۈنسۇن</span><input id="knSetVisible" type="checkbox"${state.visible?" checked":""}></label>
+      <label class="kn-switch"><span>ئايرىم سېتىلمايدۇ</span><input id="knSetWhole" type="checkbox"${state.soldWhole?" checked":""}></label>
       <label class="kn-switch"><span>تەۋسىيە قىلىنغان</span><input data-shared="is_recommended" type="checkbox"${s.is_recommended?" checked":""}></label>
       <label class="kn-switch"><span>يېڭى كەلگەن</span><input data-shared="is_new" type="checkbox"${s.is_new?" checked":""}></label>
     </div>`;
@@ -289,6 +290,7 @@ function onInput(e){
   }
   const v=byKey(el);
   if(el.id==="knSetVisible")state.visible=el.checked;
+  else if(el.id==="knSetWhole")state.soldWhole=el.checked;
   else if(el.dataset.shared){
     const key=el.dataset.shared;
     state.shared[key]=el.type==="checkbox"?el.checked:el.value;
@@ -619,8 +621,8 @@ async function fetchSet(id){
   });
   const names={};
   rows.forEach(b=>{if(b.source)names[b.source]=b.category||b.source});
-  return {requestId:uuid(),groupId:group.id,revision:group.revision,visible:!!group.is_public,shared:split.shared,volumes,touched:false,dropped:[],categoryNames:names,
-    original:{isPublic:!!group.is_public,memberIds:ids,labels:members.map(m=>m.volume_label),
+  return {requestId:uuid(),groupId:group.id,revision:group.revision,visible:!!group.is_public,soldWhole:!!group.sold_as_set_only,shared:split.shared,volumes,touched:false,dropped:[],categoryNames:names,
+    original:{isPublic:!!group.is_public,soldWhole:!!group.sold_as_set_only,memberIds:ids,labels:members.map(m=>m.volume_label),
       group:{title:String(group.title||"").trim(),author:Core.cleanNames(split.shared.authors).join("، "),source:split.shared.source,description:split.shared.description}}};
 }
 
@@ -832,7 +834,7 @@ function idb(mode,run){
 let draftTimer=0;
 function draftRecord(){
   const img=x=>x?{file:x.file||null,url:x.url||"",key:x.key||"",changed:x.changed!==false,sha:x.sha||"",dhash:x.dhash||""}:null;
-  return {savedAt:Date.now(),requestId:state.requestId,visible:state.visible,shared:state.shared,
+  return {savedAt:Date.now(),requestId:state.requestId,visible:state.visible,soldWhole:state.soldWhole,shared:state.shared,
     volumes:state.volumes.map(v=>Object.assign({},v,{cover:img(v.cover),gallery:v.gallery.map(img),note:""}))};
 }
 function putDraft(){
@@ -867,7 +869,7 @@ async function offerDraft(){
   if(state!==form)return false;
   if(pick==="discard"){await clearDraft();return false}
   if(pick!=="restore")return false;
-  form.requestId=rec.requestId;form.visible=rec.visible;
+  form.requestId=rec.requestId;form.visible=rec.visible;form.soldWhole=!!rec.soldWhole;
   form.shared=Object.assign(Core.emptyShared(),rec.shared);
   form.volumes=rec.volumes.map(v=>newVolume(Object.assign({},v,{key:"v"+(++keySeq)})));
   form.touched=true;

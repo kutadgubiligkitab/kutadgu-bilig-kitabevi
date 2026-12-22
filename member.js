@@ -416,6 +416,13 @@ async function replaceFavorites(values,forUserId){
   }
   return {ok:true,ids};
 }
+async function withoutUnsavedSetOnly(expected,got){
+  const {data,error}=await db.rpc("list_public_set_only_volumes");
+  if(error||!Array.isArray(data))return expected;
+  const restricted=new Set(data.map(row=>String(row.book_id)));
+  const saved=new Set(got.map(row=>row.id));
+  return expected.filter(row=>saved.has(row.id)||!restricted.has(row.id));
+}
 async function replaceCart(values,forUserId){
   const uid=String(forUserId||(user&&user.id)||"");
   if(!stillMergingFor(uid))return skippedPinnedWrite(uid);
@@ -475,8 +482,12 @@ async function replaceCart(values,forUserId){
     memberLog("error","replace-cart-alias-survived",remaining);
     throw err;
   }
-  const expected=desired.map(row=>({id:row.id,qty:row.qty})).sort((a,b)=>a.id.localeCompare(b.id));
+  let expected=desired.map(row=>({id:row.id,qty:row.qty})).sort((a,b)=>a.id.localeCompare(b.id));
   const got=remaining.slice().sort((a,b)=>a.id.localeCompare(b.id));
+  if(JSON.stringify(expected)!==JSON.stringify(got)){
+    /* The database does not save a volume of a set sold only as a whole; that line stays on this device. */
+    expected=await withoutUnsavedSetOnly(expected,got);
+  }
   if(JSON.stringify(expected)!==JSON.stringify(got)){
     const err=new Error("member_cart_items replace verify mismatch");
     memberLog("error","replace-cart-verify-mismatch",{expected,got});
@@ -1296,8 +1307,8 @@ async function saveOrder(order){
   const {data,error}=result;
   if(error){
     const blob=String(error.message||error.details||error.hint||error.code||"");
-    if(/insufficient_stock|stale_quote|expired_quote/i.test(blob)){
-      const reason=/insufficient_stock/i.test(blob)?"insufficient_stock":/expired_quote/i.test(blob)?"expired_quote":"stale_quote";
+    if(/insufficient_stock|stale_quote|expired_quote|volume_sold_as_set_only/i.test(blob)){
+      const reason=/insufficient_stock/i.test(blob)?"insufficient_stock":/expired_quote/i.test(blob)?"expired_quote":/stale_quote/i.test(blob)?"stale_quote":"volume_sold_as_set_only";
       const wrapped=new Error(reason);
       wrapped.details=error.details;
       wrapped.hint=error.hint;
