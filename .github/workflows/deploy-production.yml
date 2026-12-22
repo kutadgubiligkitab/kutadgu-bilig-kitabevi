@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (7b8fcf0)'
+        description: 'Type the first 7 characters of the commit to deploy (35c0c52)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 7b8fcf02d8cd75c3489c2844a2a40caca420ea4e
+  EXPECTED_SHA: 35c0c52f629b9dbc6cd5d24607eedaf9e3c985c0
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 7b8fcf02d8cd75c3489c2844a2a40caca420ea4e
+          ref: 35c0c52f629b9dbc6cd5d24607eedaf9e3c985c0
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Multi-volume books on one screen: PR #513 (7b8fcf0)"
+            --message "Reading upload review fixes: PR #515 (35c0c52)"
 
       - name: Record the new production version
         env:
