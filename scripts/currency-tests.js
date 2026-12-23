@@ -13,7 +13,7 @@ assert.strictEqual(cc("GB"), "GBP"); assert.strictEqual(cc("SE"), "SEK"); assert
 assert.strictEqual(cc("CH"), "CHF"); assert.strictEqual(cc("KZ"), "KZT"); assert.strictEqual(cc("KG"), "KGS"); assert.strictEqual(cc("UZ"), "UZS");
 assert.strictEqual(cc("US"), "USD"); assert.strictEqual(cc("CA"), "CAD"); assert.strictEqual(cc("AU"), "AUD"); assert.strictEqual(cc("JP"), "JPY");
 ["SA:SAR", "AE:AED", "QA:QAR", "KW:KWD", "TR:TRY"].forEach((x) => { const [a, b] = x.split(":"); assert.strictEqual(cc(a), b); });
-assert.strictEqual(cc("BR"), "USD"); assert.strictEqual(cc("CN"), "USD");
+assert.strictEqual(cc("BR"), "TRY"); assert.strictEqual(cc("CN"), "TRY");                  // no listed currency: lira
 assert.strictEqual(cc(""), ""); assert.strictEqual(cc("XX"), ""); assert.strictEqual(cc("T1"), ""); assert.strictEqual(cc(undefined), "");
 
 // symbols are not confusable, decimals
@@ -35,6 +35,8 @@ assert.strictEqual(C.answer(fresh(RATES), "DE", "Googlebot/2.1", NOW).enabled, f
 assert.strictEqual(C.answer(null, "DE", ua, NOW).enabled, false);
 assert.strictEqual(C.answer({ fetched_at: "2026-12-16T11:00:00Z", rates: RATES }, "DE", ua, NOW).enabled, false); // older than 3 days
 assert.strictEqual(C.answer({ fetched_at: "2026-12-18T00:00:00Z", rates: RATES }, "DE", ua, NOW).enabled, true);
+a = C.answer(fresh(RATES), "BR", ua, NOW);                                              // unlisted: lira, with the switch
+assert.strictEqual(a.enabled, true); assert.strictEqual(a.local, "TRY"); assert.deepStrictEqual(Object.keys(a.rates).sort(), ["EUR", "USD"]);
 // no rate for the local currency -> USD
 a = C.answer(fresh({ USD: 0.0235, EUR: 0.0201 }), "JP", ua, NOW); assert.strictEqual(a.local, "USD");
 
