@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (6ccc7ed)'
+        description: 'Type the first 7 characters of the commit to deploy (73a704a)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 6ccc7ed767640c468b3af736df5ba6ca7a66ee78
+  EXPECTED_SHA: 73a704a767651373826688f5f865cbb909b6e251
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 6ccc7ed767640c468b3af736df5ba6ca7a66ee78
+          ref: 73a704a767651373826688f5f865cbb909b6e251
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Clean links and link previews: PR #529 (6ccc7ed)"
+            --message "Book info list in two columns: PR #531 (73a704a)"
 
       - name: Record the new production version
         env:
