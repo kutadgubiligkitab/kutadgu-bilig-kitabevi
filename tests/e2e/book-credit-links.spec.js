@@ -1,11 +1,14 @@
 const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
+const CREDIT_ADDRESS = /^\/(author|translator|publisher)\/[a-z0-9]+(-[a-z0-9]+)*$/;
+
 /*
  * Replacement for catalog-credits.spec.js and catalog-credit-link-persistence.spec.js.
  * Those tested legacy /author/<id>, /translator/<id> and /publisher/<id> credit pages. Production
  * redirects those routes to books.html?<role>=<name>, and the redesigned book page links the
- * author, translator and publisher names to the same catalog filter.
+ * author, translator and publisher names to the same catalog filter, at its short address
+ * /author/<name>, /translator/<name> or /publisher/<name>.
  */
 test.describe("book page credit links", () => {
   test.beforeEach(async ({ page }) => {
@@ -19,12 +22,11 @@ test.describe("book page credit links", () => {
     await H.waitForDetailTitle(page, book.title);
     const links = page.locator(".book-detail-info a.book-credit-name");
     await expect(links.first()).toBeVisible({ timeout: 20_000 });
-    const hrefs = await links.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href") || ""));
-    expect(hrefs.length).toBeGreaterThan(0);
-    for (const href of hrefs) {
-      expect(href).toMatch(/^\/books\.html\?(author|translator|publisher)=/);
-      expect(href).not.toMatch(/\/(author|translator|publisher)\/\d+/);
-    }
+    /* The names are turned into the short address just after the page is drawn. */
+    await expect.poll(async () => {
+      const hrefs = await links.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href") || ""));
+      return hrefs.filter((href) => !CREDIT_ADDRESS.test(href));
+    }, { timeout: 20_000 }).toEqual([]);
   });
 
   test("a credit link opens the catalog filtered by that name", async ({ page }) => {
@@ -33,11 +35,11 @@ test.describe("book page credit links", () => {
     await H.waitForDetailTitle(page, book.title);
     const link = page.locator(".book-detail-info .book-author a.book-credit-name").first();
     await expect(link).toBeVisible({ timeout: 20_000 });
+    await expect(link).toHaveAttribute("href", CREDIT_ADDRESS, { timeout: 20_000 });
     const href = await link.getAttribute("href");
     await link.click();
-    /* Preview servers 308 /books.html to the clean /books route, as production does. */
-    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/books(\.html)?$/);
-    const url = new URL(page.url());
-    expect(url.searchParams.get("author")).toBe(new URL(href, page.url()).searchParams.get("author"));
+    await expect.poll(() => new URL(page.url()).pathname).toBe(href);
+    await expect(page.locator("#catTitle")).toContainText("نىڭ كىتابلىرى", { timeout: 30_000 });
+    await expect(page.locator("#catList .kt-cover").first()).toBeVisible({ timeout: 30_000 });
   });
 });

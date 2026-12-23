@@ -31,10 +31,9 @@ async function clickVisibleRootNav(page, pageFile) {
     const rootHref = `/${file}`;
     const candidates = [
       ...document.querySelectorAll(`a[href="${rootHref}"]`),
-      ...document.querySelectorAll(`a[href="${file}"]`),
-      ...document.querySelectorAll(`.shop-float-btn[data-kutadgu-nav="${file}"]`)
+      ...document.querySelectorAll(`.shop-float-btn[data-kutadgu-nav="${file}.html"]`)
     ];
-    if (file === "cart.html") candidates.push(...document.querySelectorAll(".mobile-header-cart"));
+    if (file === "cart") candidates.push(...document.querySelectorAll(".mobile-header-cart"));
     const visible = candidates.find((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
@@ -53,7 +52,7 @@ test.describe("book detail Google entry navigation", () => {
     H.allowLiveCatalogReads(page);
   });
 
-  test("direct /book/:id add-to-cart then cart nav lands on /cart.html", async ({ page }) => {
+  test("direct /book/:id add-to-cart then cart nav lands on /cart", async ({ page }) => {
     const book = await H.discoverLiveBook(page);
     await H.clearShopStorage(page);
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
@@ -99,8 +98,8 @@ test.describe("book detail Google entry navigation", () => {
     const paths = await collectedNavPaths(page);
     expect(paths.some(malformedBookPaths), paths.filter(malformedBookPaths).join(",")).toBeFalsy();
 
-    await clickVisibleRootNav(page, "cart.html");
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart.html");
+    await clickVisibleRootNav(page, "cart");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
     expect(page.url()).not.toMatch(/\/book\/cart\.html/);
     await H.waitForHydratedCartTitle(page, book.title);
     await expect(page.locator("#cartItems .cart-title")).toContainText(book.title);
@@ -128,14 +127,14 @@ test.describe("book detail Google entry navigation", () => {
     const book = await H.discoverLiveBook(page);
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
-    await clickVisibleRootNav(page, "favorites.html");
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/favorites.html");
+    await clickVisibleRootNav(page, "favorites");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/favorites");
     expect(page.url()).not.toMatch(/\/book\/favorites\.html/);
 
     await page.goto(`/book/${book.id}`, { waitUntil: "domcontentloaded" });
     await H.waitForDetailTitle(page, book.title);
-    await clickVisibleRootNav(page, "account.html");
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/account.html");
+    await clickVisibleRootNav(page, "account");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/account");
     expect(page.url()).not.toMatch(/\/book\/account\.html/);
   });
 
