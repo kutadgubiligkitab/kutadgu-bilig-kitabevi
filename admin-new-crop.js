@@ -46,8 +46,10 @@ function ensureRoot(){
       <button type="button" class="kn-btn" id="knCropRetake">قايتا تارتىش</button>
       <button type="button" class="kn-btn" id="knCropAuto">ئاپتوماتىك</button>
     </div>
-    <button type="button" class="kn-btn kn-btn-primary kn-btn-block" id="knCropGo">كېسىپ توغرىلاش</button>
-    <button type="button" class="kn-btn kn-btn-quiet kn-btn-block" id="knCropPlain">كېسىشسىز ئىشلىتىش</button>
+    <div class="kn-crop-pair">
+      <button type="button" class="kn-btn kn-btn-primary" id="knCropGo">كېسىپ توغرىلاش</button>
+      <button type="button" class="kn-btn" id="knCropPlain">كېسىشسىز ئىشلىتىش</button>
+    </div>
     <button type="button" class="kn-btn kn-btn-block" id="knCropCancel">بىكار قىلىش</button>
   </div>`;
   document.body.appendChild(root);

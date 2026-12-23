@@ -1453,7 +1453,8 @@ function staticQueryPage(input={}){
     if(!shape.isbnLike&&Rank.variantMatch&&Rank.variantMatch(storefrontStaticSearchHaystack(book,state.search)+" "+(book&&book.translator||"")+" "+(book&&book.publisher||""),state.search))return true;
     if(!shape.isbnLike||!shape.digits)return false;
     const digitsFn=bibliographicLib().normalizeIsbnDigits||(value=>String(value??"").replace(/[\s-]+/g,"").replace(/[^0-9Xx]/g,""));
-    return searchNormalize(digitsFn(book&&book.isbn)).includes(searchNormalize(shape.digits));
+    const stored=searchNormalize(digitsFn(book&&book.isbn));
+    return isbnSearchForms(shape.digits).some(form=>stored.includes(searchNormalize(form)));
   });
   if(Number.isFinite(state.minPrice))rows=rows.filter(book=>Number.isFinite(Number(book.price))&&Number(book.price)>=state.minPrice);
   if(Number.isFinite(state.maxPrice))rows=rows.filter(book=>Number.isFinite(Number(book.price))&&Number(book.price)<=state.maxPrice);
@@ -1524,13 +1525,20 @@ function searchDigitShape(search){
     shortDigit:digitShaped&&digits.length>0&&digits.length<10
   };
 }
+/* a whole ISBN also finds the book stored under its other (10 or 13 digit) form */
+function isbnSearchForms(digits){
+  const forms=bibliographicLib().isbnForms?bibliographicLib().isbnForms(digits):[];
+  return forms.length?forms:[digits];
+}
 function storefrontSearchMatchParts(columns, term, search){
   const shape=searchDigitShape(search);
   const cols=(columns||[]).filter(col=>col!=="isbn"||shape.isbnLike);
   const parts=cols.map(col=>`${col}.ilike.${term}`);
   if(shape.isbnLike&&shape.digits){
-    parts.push(`isbn.ilike.*${shape.digits}*`);
-    if(/^[0-9X]+$/i.test(shape.digits))parts.push(`isbn.eq.${shape.digits}`);
+    isbnSearchForms(shape.digits).forEach(form=>{
+      parts.push(`isbn.ilike.*${form}*`);
+      if(/^[0-9X]+$/i.test(form))parts.push(`isbn.eq.${form}`);
+    });
   }
   return parts;
 }

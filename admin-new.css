@@ -417,6 +417,9 @@ body.kn .kn-crop-hint{margin:8px 14px 0;min-height:22px}
 body.kn .kn-crop-bar{padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:var(--kn-surface);border-top:1px solid var(--kn-line);display:grid;gap:8px}
 body.kn .kn-crop-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 body.kn .kn-crop-row .kn-btn{min-height:50px;padding:0 6px;font-size:15px}
+/* crop and «use without cropping» side by side; the second one leaves the row after cropping */
+body.kn .kn-crop-pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+body.kn .kn-crop-pair .kn-btn{min-height:50px;padding:0 6px}
 
 /* save and add next */
 body.kn .kn-save-actions{flex-wrap:wrap}
@@ -547,8 +550,17 @@ body.kn .kn-vol .kn-isbn-wrap{margin:0}
 body.kn .kn-vol-attached{display:flex;gap:12px;align-items:center}
 body.kn .kn-vol-attached b{display:block}
 body.kn .kn-vol-attached small{color:var(--kn-muted)}
-body.kn .kn-inner-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+body.kn .kn-inner-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;padding-top:8px}
+/* the chosen inner pages under the photo buttons of one book */
+body.kn .kn-inner-strip{display:grid;grid-template-columns:repeat(4,minmax(0,72px));gap:8px;margin:2px 0 8px}
+body.kn .kn-inner-strip[hidden],body.kn #knInnerCancel[hidden]{display:none}
+body.kn .kn-inner-fig{position:relative;margin:0;text-align:center;font-size:12px;color:var(--kn-muted)}
+body.kn .kn-inner-fig img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;border:1px solid var(--kn-line);background:var(--kn-soft)}
+body.kn .kn-inner-fig button{position:absolute;top:2px;inset-inline-end:2px;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.68);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+body.kn .kn-inner-fig button:disabled{display:none}
 body.kn .kn-inner{position:relative;display:inline-block}
+body.kn .kn-inner-state{display:block;width:52px;font-size:11px;line-height:1.3;text-align:center;color:var(--kn-muted)}
+body.kn .kn-inner-state:empty{display:none}
 body.kn .kn-inner-img{display:block;width:52px;height:72px;border-radius:4px;object-fit:cover;background:var(--kn-soft)}
 body.kn .kn-inner button{position:absolute;top:-8px;inset-inline-end:-8px;width:28px;height:28px;padding:0;border:1px solid var(--kn-line);border-radius:50%;background:var(--kn-card);color:var(--kn-danger);font-size:16px;line-height:1}
 body.kn .kn-over{border-top:1px solid var(--kn-line-soft)}
@@ -622,3 +634,17 @@ body.kn .rf-lockline{display:contents}
 /* night: the author line and the plain badges stay readable */
 html[data-theme="night"] body.kn .rf-item-text small{color:var(--kn-muted)}
 html[data-theme="night"] body.kn .rf-item-chips .rf-chip:not([data-tone="ok"]):not([data-tone="busy"]):not([data-tone="warn"]):not([data-audience]){background:var(--kn-soft);color:var(--kn-text)}
+
+/* ---------- Books page on a computer: tabs and «new book» on one row, search and tools on the next ---------- */
+@media (min-width:1024px){
+  body.kn [data-kn-screen="books"]:not([hidden]):has(>[data-kn-pane="books"]:not([hidden])){display:flex;flex-wrap:wrap;column-gap:12px;align-items:center;align-content:flex-start}
+  body.kn [data-kn-screen="books"]:has(>[data-kn-pane="books"]:not([hidden]))>*:not([hidden]){flex:0 0 100%;min-width:0}
+  /* the tabs take what «new book» leaves of the first row */
+  body.kn [data-kn-screen="books"]:has(>[data-kn-pane="books"]:not([hidden]))>.kn-tabs{order:-4;flex:1 1 calc(100% - 240px);margin:0 0 10px}
+  body.kn [data-kn-screen="books"]>[data-kn-pane="books"]:not([hidden]){display:contents}
+  body.kn [data-kn-pane="books"]:not([hidden])>*:not([hidden]){flex:0 0 100%;min-width:0}
+  body.kn [data-kn-pane="books"]:not([hidden])>#knNewBook{order:-3;flex:0 0 auto;width:auto;margin:0 0 10px auto}
+  body.kn [data-kn-pane="books"]:not([hidden])>.kn-search{order:-2;flex:1 1 140px}
+  body.kn [data-kn-pane="books"]:not([hidden])>.kn-tools{order:-1;flex:0 0 auto;display:flex;flex-wrap:nowrap}
+  body.kn [data-kn-pane="books"]:not([hidden])>.kn-tools .kn-btn{white-space:nowrap}
+}

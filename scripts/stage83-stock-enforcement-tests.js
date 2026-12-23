@@ -188,7 +188,7 @@ test("book delete protection blocks committed inventory restoration holes",()=>{
   assert.match(preventDel,/o\.stock_committed = true/);
   assert.match(apply,/BEFORE DELETE ON public\.books/);
   assert.match(admin,/isBookHasCommittedStockError/);
-  assert.match(admin,/جەزملەنگەن زاكازدا تۇتۇلغان/);
+  assert.match(admin,/بۇ كىتاب ئىلگىرى سېتىلغان، شۇڭا ئۆچۈرگىلى بولمايدۇ/);
 });
 
 test("price-history still ignores stock-only book updates",()=>{

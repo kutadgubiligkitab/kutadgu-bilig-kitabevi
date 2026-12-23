@@ -476,9 +476,14 @@
       var digits = term.replace(/[\s-]/g, "");
       var cols = ["title", "author", "category"];
       if (/^[0-9Xx]{5,}$/.test(digits)) cols.push("isbn");
-      params.set("or", "(" + cols.map(function (c) {
+      var parts = cols.map(function (c) {
         return c + ".ilike.*" + (c === "isbn" ? digits : term) + "*";
-      }).join(",") + ")");
+      });
+      var bib = window.KutadguBibliography;
+      if (cols.indexOf("isbn") >= 0 && bib && bib.isbnForms) {
+        bib.isbnForms(digits).slice(1).forEach(function (form) { parts.push("isbn.ilike.*" + form + "*"); });
+      }
+      params.set("or", "(" + parts.join(",") + ")");
     }
     if (s.name) {
       params.set(s.name.role, "in.(" + nameVariants(s.name.name).map(quotedFilterValue).join(",") + ")");

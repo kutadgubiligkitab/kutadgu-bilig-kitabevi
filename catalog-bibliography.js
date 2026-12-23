@@ -37,6 +37,44 @@ function normalizeIsbnDigits(value){
   return String(value??"").trim().replace(/[\s-]+/g,"").replace(/[^0-9Xx]/g,"").toUpperCase();
 }
 
+/* The same book can be written with its old 10-digit ISBN or its 13-digit one.
+   Matching only: stored numbers are never rewritten. A number with a wrong
+   check digit has no second form. Only 978 numbers have a 10-digit form. */
+function isbnCheck13(core){
+  let sum=0;
+  for(let i=0;i<12;i++)sum+=Number(core[i])*(i%2?3:1);
+  return String((10-sum%10)%10);
+}
+function isbnCheck10(core){
+  let sum=0;
+  for(let i=0;i<9;i++)sum+=Number(core[i])*(10-i);
+  const check=(11-sum%11)%11;
+  return check===10?"X":String(check);
+}
+function isbnForms(value){
+  const digits=normalizeIsbnDigits(value);
+  if(!digits)return [];
+  if(/^\d{9}[\dX]$/.test(digits)&&isbnCheck10(digits)===digits[9]){
+    const core="978"+digits.slice(0,9);
+    return [digits,core+isbnCheck13(core)];
+  }
+  if(/^978\d{10}$/.test(digits)&&isbnCheck13(digits)===digits[12]){
+    const core=digits.slice(3,12);
+    return [digits,core+isbnCheck10(core)];
+  }
+  return [digits];
+}
+/* one key for both forms, for duplicate maps */
+function isbnMatchKey(value){
+  const forms=isbnForms(value);
+  return forms.find(form=>form.length===13)||forms[0]||"";
+}
+/* true when the two numbers name the same book */
+function sameIsbn(a,b){
+  const key=isbnMatchKey(a);
+  return !!key&&key===isbnMatchKey(b);
+}
+
 function storefrontSearchColumns(spec){
   const cols=["title","author","category"];
   if(schemaOptional(spec,"translator"))cols.push("translator");
@@ -196,6 +234,9 @@ const api={
   detailMetaVisible,
   canonicalOptionalForSave,
   normalizeIsbnDigits,
+  isbnForms,
+  isbnMatchKey,
+  sameIsbn,
   storefrontSearchColumns,
   adminSearchColumns,
   staticSearchHaystack,
