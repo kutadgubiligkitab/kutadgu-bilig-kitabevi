@@ -1518,3 +1518,22 @@ body.kt-page .shop-floating { display: none !important; }
 
 /* barcode link next to the search button */
 .kt-scan-link { text-decoration: none; }
+
+/* ---------- Tablet header ---------- */
+/* Between a phone and a full desktop the labelled links ran into the search box: cart and favourites
+   show as icons there (their names stay on the link for screen readers), and the search takes the rest. */
+@media (min-width: 769px) and (max-width: 1179px) {
+  .kt-header .kt-header-inner { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; }
+  .kt-header .kt-actions .kt-icon--labeled:not(.kt-desktop-only) .kt-icon-label { display: none; }
+}
+@media (min-width: 769px) and (max-width: 999px) {
+  .kt-header .kt-about-link { display: none; }
+}
+
+/* ---------- Categories heading with the currency switch beside it ---------- */
+.kt-toc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--hair); }
+.kt-toc-head .kt-toc-title { margin: 0; padding: 4px 0; border: 0; }
+
+/* About: the year sits on the same row as the heading. */
+#about .kt-year { float: left; margin: 4px 0 8px; }
+#about .kt-year + h1 + * { clear: both; }

@@ -1058,7 +1058,6 @@
     var section = $("#ktInterior");
     var list = $("#ktInteriorThumbs");
     var note = $("#ktInteriorNote");
-    var peek = $("#ktCoverPeek");
     if (!section || !list || !interior.length) return;
     gallery.interior = interior;
     gallery.title = title;
@@ -1081,10 +1080,6 @@
       list.appendChild(li);
     });
     if (note) note.textContent = interior.length + " بەت";
-    if (peek) {
-      peek.hidden = false;
-      peek.onclick = function () { openGallery(1, peek); };
-    }
     section.hidden = false;
   }
 
