@@ -274,8 +274,9 @@ test("stale or expired WhatsApp quotes are invalidated with a visible retry mess
   const shop = fs.readFileSync(path.join(__dirname, "..", "shop.js"), "utf8");
   assert.match(shop, /expired_quote/);
   assert.match(shop, /stale_quote/);
-  assert.match(shop, /volumeGroups\(\)\?\.invalidateQuote\?\.\(\)/);
-  assert.match(shop, /WhatsApp تېكىستىنى يېڭىلاپ قايتا يوللاڭ/);
+  assert.match(shop, /function forgetQuote\(\)\{[\s\S]{0,80}quoteApi\(\)\?\.invalidateQuote\?\.\(\)/);
+  assert.match(shop, /if\(refresh\)\{\s*forgetQuote\(\);/);
+  assert.match(shop, /سېۋەتتىكى يېڭى باھانى كۆرۈپ قايتا بېسىڭ/);
   assert.match(shop, /window\.open\("about:blank","_blank"\)/);
   assert.match(shop, /if\(signedIn&&!history\?\.saved\)throw new Error/);
   assert.match(shop, /popup\.location\.href=url/);

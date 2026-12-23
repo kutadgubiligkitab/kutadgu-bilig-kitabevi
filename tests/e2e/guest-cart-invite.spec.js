@@ -34,6 +34,7 @@ const BOOKS = [
 ];
 
 async function mockBooks(page, books = BOOKS) {
+  await H.mockCartQuote(page, books);
   await page.route("**/rest/v1/books**", async (route) => {
     const method = route.request().method();
     if (method === "HEAD") {

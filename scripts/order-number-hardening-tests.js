@@ -35,7 +35,7 @@ function sliceBetween(src, startNeedle, endNeedle) {
 }
 
 const genSrc = sliceBetween(shop, "const ORDER_NO_ALPHABET=", "let preparedOrder=null,preparedOrderSignature=\"\";");
-const getOrBuildSrc = sliceBetween(shop, "function getOrBuildOrder(requireCustomer=true){", "const preparedOrderHistoryInflight=new WeakMap();");
+const getOrBuildSrc = sliceBetween(shop, "function getOrBuildOrder(requireCustomer=true,sendQuote=null){", "const preparedOrderHistoryInflight=new WeakMap();");
 const saveSrc = sliceBetween(shop, "const preparedOrderHistoryInflight=new WeakMap();", "async function showOrderPreview(){");
 const waSrc = sliceBetween(shop, "async function orderWithWhatsApp(){", "function setupCheckout(){");
 
@@ -174,11 +174,11 @@ async function run() {
   });
 
   await test("member persistence receives the WhatsApp/prepared order_no unchanged", () => {
-    assert.match(member, /db\.rpc\("create_member_order"/);
+    assert.match(member, /db\.rpc\("create_member_volume_order"/);
     assert.match(member, /p_order_no:String\(order\.orderId\|\|""\)\.trim\(\)/);
     assert.match(saveSrc, /member\?\.saveOrder\?\.\(order\)/);
     assert.match(waSrc, /savePreparedOrderHistory\(o\)/);
-    assert.ok(waSrc.indexOf("window.open(url") < waSrc.indexOf("savePreparedOrderHistory"));
+    assert.ok(waSrc.includes('window.open("about:blank"') && waSrc.indexOf('window.open("about:blank"') < waSrc.indexOf("savePreparedOrderHistory(o)"));
   });
 
   await test("guest WhatsApp path still skips DB persistence", () => {

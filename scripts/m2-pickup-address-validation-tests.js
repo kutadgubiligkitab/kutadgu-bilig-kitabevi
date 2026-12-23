@@ -29,8 +29,8 @@ const helper = sliceBetween(shop, "function syncDeliveryAddressRequired(){", "fu
 const setup = sliceBetween(shop, "function setupCheckout(){", "/* ===== Premium configurable carousel");
 const saveFn = sliceBetween(shop, "function saveCustomerData(){", "function loadCustomerData(){");
 const loadFn = sliceBetween(shop, "function loadCustomerData(){", "function loadMemberProfileIntoCheckout(){");
-const buildFn = sliceBetween(shop, "function buildOrderText(requireCustomer=true){", "function getOrBuildOrder(requireCustomer=true){");
-const getOrBuildFn = sliceBetween(shop, "function getOrBuildOrder(requireCustomer=true){", "const preparedOrderHistoryInflight=new WeakMap();");
+const buildFn = sliceBetween(shop, "function buildOrderText(requireCustomer=true,sendQuote=null){", "function getOrBuildOrder(requireCustomer=true,sendQuote=null){");
+const getOrBuildFn = sliceBetween(shop, "function getOrBuildOrder(requireCustomer=true,sendQuote=null){", "const preparedOrderHistoryInflight=new WeakMap();");
 const previewFn = sliceBetween(shop, "async function showOrderPreview(){", "async function copyOrder(){");
 const copyFn = sliceBetween(shop, "async function copyOrder(){", "async function shareOrder(){");
 const shareFn = sliceBetween(shop, "async function shareOrder(){", "function whatsappOrderUrl(text){");
@@ -103,7 +103,7 @@ test("setupCheckout syncs after loadCustomerData and on delivery change; actions
   assert.match(copyFn, /getOrBuildOrder\(false\)/);
   assert.doesNotMatch(copyFn, /getOrBuildOrder\(true\)/);
   assert.match(shareFn, /getOrBuildOrder\(true\)/);
-  assert.match(waFn, /getOrBuildOrder\(true\)/);
+  assert.match(waFn, /getOrBuildOrder\(true,fresh\.quote\)/);
   assert.match(getOrBuildFn, /form\.reportValidity\(\)/);
   assert.match(buildFn, /form\.reportValidity\(\)/);
   assert.doesNotMatch(previewFn, /customerAddress/);

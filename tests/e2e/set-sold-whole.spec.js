@@ -77,6 +77,7 @@ async function setup(page, { soldWhole }) {
     }
     return route.fulfill(json([]));
   });
+  await H.mockCartQuote(page, VOLUMES);
 }
 
 const cartIds = (page) => page.evaluate(() => window.kutadguShop.cart().map((line) => String(line.id)));

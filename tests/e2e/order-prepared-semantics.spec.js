@@ -32,7 +32,7 @@ test.describe("order prepared semantics", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const book = await addBookOnce(page);
     const orderWrites = [];
-    await page.route("**/rest/v1/rpc/create_member_order**", async (route) => {
+    await page.route(/\/rest\/v1\/rpc\/create_member_(volume_)?order/, async (route) => {
       const method = route.request().method();
       if (method === "POST" || method === "PATCH" || method === "PUT") {
         orderWrites.push({ method, url: route.request().url() });
@@ -130,7 +130,7 @@ test.describe("order prepared semantics", () => {
       return window.__waProbe;
     });
     expect(probe.notices).toEqual([
-      "توپلام تەركىبى ياكى باھاسى ئۆزگەردى. WhatsApp تېكىستىنى يېڭىلاپ قايتا يوللاڭ؛ ئەزا زاكاز تارىخى يېزىلمىدى."
+      "باھا ياكى ئامبار ئۆزگەردى. سېۋەتتىكى يېڭى باھانى كۆرۈپ قايتا بېسىڭ. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى."
     ]);
     expect(probe.opened).toEqual(["about:blank"]);
     expect(probe.navigated).toEqual([]);

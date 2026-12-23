@@ -1284,12 +1284,10 @@ async function getOrders(){
 async function saveOrder(order){
   if(!db||!user)return {saved:false,reason:"not_signed_in"};
   if(blocked)return {saved:false,reason:"suspended"};
+  /* Every order, books only too, is saved from the server quote that built the WhatsApp message; the server quotes again and
+     refuses ("stale_quote") when anything changed, so the saved price and the sent price are always the same. */
+  if(!order.quote)return {saved:false,reason:"no_quote"};
   const c=order.customer||{};
-  const items=(Array.isArray(order.items)?order.items:[]).map(x=>({
-    book_id:x.book_id,
-    qty:x.qty
-  }));
-  const hasSet=Array.isArray(order.items)&&order.items.some(item=>item&&item.kind==="set");
   const args={
     p_order_no:String(order.orderId||"").trim(),
     p_customer_name:String(c.name||""),
@@ -1299,12 +1297,8 @@ async function saveOrder(order){
     p_delivery_method:String(c.delivery||""),
     p_customer_note:String(c.note||"")
   };
-  if(hasSet)args.p_quote=order.quote;
-  else args.p_items=items;
-  const result=hasSet
-    ?await db.rpc("create_member_volume_order",args)
-    :await db.rpc("create_member_order",args);
-  const {data,error}=result;
+  args.p_quote=order.quote;
+  const {data,error}=await db.rpc("create_member_volume_order",args);
   if(error){
     const blob=String(error.message||error.details||error.hint||error.code||"");
     if(/insufficient_stock|stale_quote|expired_quote|volume_sold_as_set_only/i.test(blob)){

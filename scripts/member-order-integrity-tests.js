@@ -117,20 +117,31 @@ async function run() {
     assert.doesNotMatch(member, /from\('orders'\)\.insert/);
   });
 
-  await test("B member save path uses create_member_order RPC", async () => {
-    assert.match(member, /db\.rpc\("create_member_order"/);
+  await test("B every order, books only too, is saved through create_member_volume_order with its quote", async () => {
+    assert.match(member, /db\.rpc\("create_member_volume_order"/);
+    assert.doesNotMatch(member, /db\.rpc\("create_member_order"/);
     const { ctx, saveOrder } = loadSaveOrder();
+    const quote = { fingerprint: "f1", total: 20, items: [{ kind: "book", book_id: 101, qty: 2, price: 10, line_total: 20 }] };
     const result = await saveOrder({
       orderId: "KB-250905-1234",
       total: 999999,
       totalQty: 5000,
       items: [{ book_id: "101", title: "Forged", price: 999999, qty: 2, line_total: 1999998 }],
+      quote,
       customer: { name: "Aygul", phone: "555", city: "Istanbul", address: "St 1", delivery: "cargo", note: "hi" }
     });
     assert.equal(ctx.rpcCalls.length, 1);
-    assert.equal(ctx.rpcCalls[0].name, "create_member_order");
+    assert.equal(ctx.rpcCalls[0].name, "create_member_volume_order");
+    assert.strictEqual(ctx.rpcCalls[0].args.p_quote, quote);
     assert.equal(result.saved, true);
     assert.equal(result.order.status, "prepared");
+  });
+
+  await test("B2 an order without a server quote is never saved", async () => {
+    const { ctx, saveOrder } = loadSaveOrder();
+    const result = await saveOrder({ orderId: "KB-250905-1234", items: [{ book_id: 101, qty: 1 }] });
+    assert.deepStrictEqual(result, { saved: false, reason: "no_quote" });
+    assert.equal(ctx.rpcCalls.length, 0);
   });
 
   await test("C member cannot choose persisted status; RPC args omit status/user_id/totals", async () => {
@@ -141,19 +152,14 @@ async function run() {
       user_id: "attacker",
       total: 999999,
       totalQty: 5000,
-      items: [{ book_id: 7, qty: 1, price: 50, title: "Client title" }]
+      items: [{ book_id: 7, qty: 1, price: 50, title: "Client title" }],
+      quote: { fingerprint: "f2", total: 50, items: [] }
     });
     const args = ctx.rpcCalls[0].args;
     assert.equal(args.p_order_no, "KB-250905-1234");
-    assert.deepStrictEqual(args.p_items, [{ book_id: 7, qty: 1 }]);
-    assert.strictEqual(args.p_status, undefined);
-    assert.strictEqual(args.p_user_id, undefined);
-    assert.strictEqual(args.p_total, undefined);
-    assert.strictEqual(args.p_total_qty, undefined);
-    assert.ok(!Object.prototype.hasOwnProperty.call(args, "status"));
-    assert.ok(!Object.prototype.hasOwnProperty.call(args, "user_id"));
-    assert.ok(!("price" in args.p_items[0]));
-    assert.ok(!("title" in args.p_items[0]));
+    ["p_items", "p_status", "p_user_id", "p_total", "p_total_qty", "status", "user_id"].forEach((key) => {
+      assert.ok(!Object.prototype.hasOwnProperty.call(args, key), key);
+    });
   });
 
   await test("D SQL user_id comes from auth.uid(), never client input", () => {
@@ -271,9 +277,10 @@ async function run() {
     assert.match(preparedTests, /preview\/copy\/share source never persist order history/);
     assert.match(preparedTests, /A Prepare Order is client preview only/);
     assert.match(preparedTests, /F guest WhatsApp works without saveOrder persistence/);
-    assert.match(e2e, /rest\/v1\/rpc\/create_member_order/);
+    assert.ok(e2e.includes("create_member_(volume_)?order"));
     assert.match(e2e, /prepare\/copy\/share do not POST orders/);
     assert.match(helpers, /rpc\\\/create_member_order/);
+    assert.match(helpers, /rpc\\\/create_member_volume_order/);
   });
 
   await test("create_member_order checks live stock without decrementing", () => {

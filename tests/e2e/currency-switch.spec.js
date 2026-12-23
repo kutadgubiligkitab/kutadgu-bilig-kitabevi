@@ -17,6 +17,7 @@ const BOOKS = [row("91011", "سىناق كىتاب بىرىنچى", 153), row("9
 
 async function setup(page, answer, { night, choice } = {}) {
   await H.installReadSafeNetwork(page);
+  await H.mockCartQuote(page, BOOKS);
   await page.addInitScript(({ cart, night, choice }) => {
     localStorage.setItem("kutadgu-cart-v1", JSON.stringify(cart));
     localStorage.setItem("kutadgu-shop-owner-v1", "guest");
@@ -34,6 +35,7 @@ async function openCart(page) {
   await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
   await H.waitForShop(page);
   await expect(page.locator("#checkoutCard")).toBeVisible();
+  await expect(page.locator("#cartItems")).toHaveAttribute("data-cart-quote", "ready");
 }
 async function previewOrder(page) {
   await page.locator("#customerName").fill("Aygul Test", { force: true });
