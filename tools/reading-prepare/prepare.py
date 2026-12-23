@@ -334,6 +334,9 @@ def assign_ids(entries, previous, used_ids, max_dist):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
+PROGRESS_EVERY = 5   # pages between two reports to the owner's screen
+
+
 def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", params=None, progress=None, key_namespace=""):
     params = dict(DEFAULTS, **(params or {}))
     info = inspect(pdf)
@@ -346,14 +349,18 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     try:
         with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count(params)) as pool:
             futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): i for i, n in enumerate(keep)}
-            for fut in concurrent.futures.as_completed(futs):
-                i = futs[fut]
-                entries[i] = fut.result()      # a page that still fails after its retries fails the whole preparation: no silent holes
-                entries[i]["ord"] = i + 1      # the book numbers its own pages 1..n; "src" keeps the PDF page number
-                entries[i]["src"] = keep[i]
-                done += 1
-                if progress and (done % 25 == 0 or done == total):
-                    progress(done, total)
+            try:
+                for fut in concurrent.futures.as_completed(futs):
+                    i = futs[fut]
+                    entries[i] = fut.result()      # a page that still fails after its retries fails the whole preparation: no silent holes
+                    entries[i]["ord"] = i + 1      # the book numbers its own pages 1..n; "src" keeps the PDF page number
+                    entries[i]["src"] = keep[i]
+                    done += 1
+                    if progress and (done % PROGRESS_EVERY == 0 or done == total):
+                        progress(done, total)      # may raise to stop a cancelled book
+            except BaseException:
+                pool.shutdown(wait=True, cancel_futures=True)   # the pages not started yet are not rendered for nothing
+                raise
         # The cover (the chosen page, else the first non-blank kept page, else the first kept page) is made from the clean fit render
         # (no watermark). Every prepared book has one: a book without a cover cannot be published, and its PDF is already deleted by then.
         source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), entries[0])

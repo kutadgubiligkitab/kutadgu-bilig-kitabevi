@@ -83,6 +83,7 @@ function backend(state) {
       case "reading_admin_record_part": state.upload.parts.push({ partNumber: args.p_part_number, etag: args.p_etag, bytes: args.p_bytes }); return reply(null, 204);
       case "reading_admin_complete_upload": state.upload.status = "completed"; return reply({ status: "queued" });
       case "reading_admin_abort_upload": state.aborted = true; return reply({ r2UploadId: state.upload.r2UploadId, sourceKey: state.upload.sourceKey });
+      case "reading_admin_cancel_preparation": return reply(state.cancel);
       case "reading_admin_preview_asset": return reply(state.previewKey);
       default: return reply(null, 404);
     }
@@ -275,6 +276,29 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(r.status, 401);
     r = await api.handleReading(req("/api/reading/prepare", { method: "GET", headers: { authorization: "Bearer STAFF" } }), denv, { fetchImpl: mk() });
     assert.strictEqual(r.status, 405);
+  }
+
+  // cancelling a book that waits or is being prepared: the database decides, then only its private PDF is removed
+  {
+    const ED = "33333333-3333-4333-8333-333333333333", PDF = "reading-source/E/V.pdf";
+    const run = async (state, headers, method) => {
+      const store = fakeBucket({ [PDF]: "%PDF-", "reading-pages/V/p1.fit.webp": "IMG" }), be = backend(state);
+      const res = await api.handleReading(req("/api/reading/prepare/cancel/" + ED, { method: method || "POST", headers }), cfg({ READING: store }), { fetchImpl: be.fetchImpl });
+      return { status: res.status, body: await res.json(), store, calls: be.calls };
+    };
+    const staff = { authorization: "Bearer STAFF" };
+    let x = await run({ cancel: { state: "cancelled", wasRunning: true, versionId: "V", sourceKey: PDF } }, staff);
+    assert.deepStrictEqual([x.status, x.body], [200, { state: "cancelled" }], "the storage key is not sent to the browser");
+    assert.deepStrictEqual([...x.store.objects.keys()], ["reading-pages/V/p1.fit.webp"]);
+    assert.deepStrictEqual(x.calls.map((c) => [c.name, c.args]), [["reading_admin_cancel_preparation", { p_edition_id: ED }]]);
+    x = await run({ cancel: { state: "prepared" } }, staff);
+    assert.deepStrictEqual(x.body, { state: "prepared" }); assert.ok(x.store.objects.has(PDF), "a finished book is left alone");
+    x = await run({ cancel: { state: "cancelled", sourceKey: "reading-pages/V/p1.fit.webp" } }, staff);
+    assert.strictEqual(x.store.objects.size, 2, "only a source PDF can be removed here");
+    x = await run({ cancel: { state: "cancelled", sourceKey: PDF } }, { authorization: "Bearer USER" });
+    assert.strictEqual(x.status, 403); assert.ok(x.store.objects.has(PDF));
+    assert.strictEqual((await run({}, {})).status, 401);
+    assert.strictEqual((await run({}, staff, "GET")).status, 405);
   }
 
   // production preparation dispatch: the reading-prepare workflow on main, through its own token secret (never the preview token)

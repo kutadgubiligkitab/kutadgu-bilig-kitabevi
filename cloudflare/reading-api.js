@@ -603,6 +603,19 @@ async function handleStaff(request, env, deps, parts, method) {
     return json(d.status, d.body);
   }
 
+  // POST /api/reading/prepare/cancel/:editionId -> stops the newest version while it waits or is being prepared, and removes
+  // its private PDF. The runner notices on its next report and discards what it made.
+  if (parts[0] === "prepare" && parts.length === 3 && parts[1] === "cancel" && UUID_RE.test(parts[2])) {
+    if (method !== "POST") return fail(405, "method_not_allowed");
+    const c = await rpc(fetchImpl, "reading_admin_cancel_preparation", { p_edition_id: parts[2] }, token);
+    if (!c.ok) return rpcFailure(c);
+    const key = c.body && c.body.state === "cancelled" ? String(c.body.sourceKey || "") : "";
+    if (bucket && key.indexOf("reading-source/") === 0) {
+      try { await bucket.delete(key); } catch (err) { /* the runner or the retention check removes it */ }
+    }
+    return json(200, { state: (c.body && c.body.state) || "nothing" });
+  }
+
   if (parts[0] !== "upload" || parts.length < 3 || !UUID_RE.test(parts[1])) return fail(404, "not_found");
   const uploadId = parts[1];
   const action = parts[2];

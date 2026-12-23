@@ -13,7 +13,8 @@ const progress = (audience, extra) => Object.assign({
 async function start(page, answers) {
   const http = [];
   http.bodies = {};
-  await installAdmin(page, { answers });
+  // the list shows the same book the database answers with
+  await installAdmin(page, { answers, books: answers.reading_admin_progress ? [answers.reading_admin_progress] : undefined });
   await page.route("**/api/reading/**", (route) => {
     http.push(new URL(route.request().url()).pathname);
     http.bodies[new URL(route.request().url()).pathname] = route.request().postData();
@@ -22,7 +23,12 @@ async function start(page, answers) {
   await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
   return http;
 }
-const f = (page, name) => page.locator('#readingFlow [data-rf="' + name + '"]');
+// the form being filled in, the card of a book that is being sent, and the book's row in the list
+const f = (page, name) => page.locator('#readingFlow [data-rf-form] > div:not([hidden]) [data-rf="' + name + '"]');
+const card = (page, name) => page.locator('#readingFlow [data-rf-outbox] [data-rf="' + name + '"]');
+const row = (page) => page.locator('#readingQueue li[data-edition="' + EDITION + '"]');
+const setAnswer = (page, name, data) => page.evaluate(([n, d]) => { window.__reading.answers[n] = d; }, [name, data]);
+const setBooks = (page, books) => page.evaluate((b) => { window.__reading.books = b; }, books);
 const called = (page, name) => page.evaluate((n) => window.__calls.filter((c) => c.name === n).map((c) => c.args), name);
 
 async function toDetails(page) {
@@ -57,7 +63,11 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(f(page, "go")).toBeDisabled();
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    // an empty form is ready at once, the card closes when the book is on the server, and the row has the buttons
+    await expect(f(page, "step1")).toBeVisible();
+    await expect(f(page, "title")).toHaveValue("");
+    await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
+    await expect(row(page)).toContainText("خېرىدارلاردىن يوشۇرۇن");
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
     expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual([VERSION, [1], 2]);
     expect(bound.p_file_id).toMatch(/^s1-\d+-[0-9a-f]{64}$/);
@@ -65,16 +75,13 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect(http.some((p) => p.includes("/admin/publish/"))).toBe(false);
     const o = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
     expect(o.s).toBeLessThanOrEqual(o.c + 1);
-    await f(page, "publish").click();
+    await row(page).locator('[data-row="publish"]').click();
     // the page's own confirmation box: nothing is published before the owner agrees
     await expect(page.locator("#knDialog")).toBeVisible();
     expect(http.some((p) => p.includes("/admin/publish/"))).toBe(false);
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
-    await expect(f(page, "text")).toContainText("كىتاب ئېلان قىلىندى");
-    expect(http).toContain("/api/reading/admin/publish/" + EDITION);
+    await expect.poll(() => http.includes("/api/reading/admin/publish/" + EDITION)).toBe(true);
     expect(JSON.parse(http.bodies["/api/reading/admin/publish/" + EDITION])).toEqual({ confirm: true, versionId: VERSION });
-    await f(page, "another").click();
-    await expect(f(page, "step1")).toBeVisible();
   });
 
   test("a new PDF of a public book never goes live by itself", async ({ page }) => {
@@ -88,13 +95,13 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("كونا نۇسخىنى");
+    await expect(row(page)).toContainText("يېڭى نۇسخا تېخى ئېلان قىلىنمىدى");
     expect(await called(page, "reading_admin_show")).toEqual([]);
     expect(await called(page, "reading_admin_publish")).toEqual([]);
-    await f(page, "publish").click();
+    await row(page).locator('[data-row="publish"]').click();
     await expect(page.locator("#knDialog")).toBeVisible();
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
-    await expect(f(page, "text")).toContainText("كىتاب ئېلان قىلىندى");
+    await expect.poll(() => called(page, "reading_admin_publish")).toHaveLength(1);
     // its files were checked first, then exactly the previewed version was published, in one call
     expect(http).toContain("/api/reading/admin/check/" + EDITION);
     expect(await called(page, "reading_admin_publish")).toEqual([{ p_edition_id: EDITION, p_version_id: VERSION }]);
@@ -117,12 +124,13 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "resume")).toBeVisible();
-    await expect(f(page, "fresh")).toBeVisible();
+    await expect(card(page, "resume")).toBeVisible();
+    await expect(card(page, "fresh")).toBeVisible();
     expect(await called(page, "reading_admin_begin_version")).toEqual([]);
     expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
-    await f(page, "fresh").click();
-    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    await card(page, "fresh").click();
+    await expect(row(page)).toBeVisible();
+    await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
     expect(http).toContain("/api/reading/upload/u0/abort");
     expect(http).toContain("/api/reading/upload/u1/complete");
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
@@ -136,11 +144,11 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "fresh")).toBeVisible();
-    await expect(f(page, "resume")).toBeHidden();
-    await expect(f(page, "text")).toContainText("باشقا ھۆججەتكە");
-    await f(page, "cancel").click();
-    await expect(f(page, "text")).toContainText("بىكار قىلىندى");
+    await expect(card(page, "fresh")).toBeVisible();
+    await expect(card(page, "resume")).toBeHidden();
+    await expect(card(page, "text")).toContainText("باشقا ھۆججەتكە");
+    await card(page, "cancel").click();
+    await expect(card(page, "text")).toContainText("بىكار قىلىندى");
     expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
   });
 
@@ -150,9 +158,10 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("ئالدىنقى تاللاشنى ئىشلىتىدۇ (1 بەت");
-    await f(page, "resume").click();
-    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    await expect(card(page, "text")).toContainText("ئالدىنقى تاللاشنى ئىشلىتىدۇ (1 بەت");
+    await card(page, "resume").click();
+    await expect(row(page)).toBeVisible();
+    await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
     expect([bound.p_version_id, bound.p_exclude, bound.p_cover_page]).toEqual(["v0", [3], 4]);
     expect(http).toContain("/api/reading/upload/u0/complete");
@@ -170,14 +179,15 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await f(page, "publish").click();
+    await row(page).locator('[data-row="publish"]').click();
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
-    await expect(f(page, "text")).toContainText("بەت رەسىملىرى تولۇق ئەمەس");
+    await expect(row(page)).toContainText("بەت رەسىملىرى تولۇق ئەمەس");
     expect(await called(page, "reading_admin_publish")).toEqual([]);
   });
 
   test("the shop picture wins over the PDF page unless the owner ticks the box", async ({ page }) => {
     await installAdmin(page, {
+      books: [progress("preview")],
       catalog: [{ id: 7, title: "My New Book", author: "ئاپتور", image_url: "/favicon.ico" }],
       answers: {
         reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
@@ -197,7 +207,8 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(f(page, "coverimg")).toHaveAttribute("src", /^blob:/);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("خېرىدارلار تېخى كۆرەلمەيدۇ");
+    await expect(row(page)).toBeVisible();
+    await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
     expect([bound.p_cover_page, bound.p_own_cover]).toEqual([2, true]);
   });
@@ -212,12 +223,17 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("ھەممە بەت ئۆچۈرۈلگەن");
-    await expect(f(page, "retry")).toBeHidden();
-    await expect(f(page, "newpdf")).toBeVisible();
-    await f(page, "editpages").click();
+    await expect(row(page)).toContainText("ھەممە بەت ئۆچۈرۈلگەن");
+    await expect(row(page).locator('[data-row="retry"]')).toHaveCount(0);
+    await expect(row(page).locator('[data-row="newpdf"]')).toBeVisible();
+    // the next book may already be started: it waits behind the reopened one
+    await f(page, "file").setInputFiles({ name: "Second.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+    await row(page).locator('[data-row="editpages"]').click();
     await expect(f(page, "step2")).toBeVisible();
-    await expect(page.locator('#readingFlow [data-rp="summary"]')).toContainText("1 بەت چىقىرىۋېتىلدى");
+    await expect(page.locator('#readingFlow [data-rp="summary"]:visible')).toContainText("1 بەت چىقىرىۋېتىلدى");
+    await page.locator('#readingFlow [data-rf="leave"]:visible').click();
+    await expect(page.locator('#readingFlow [data-rp="summary"]:visible')).toContainText("2 بەت");
+    await expect(page.locator("#readingFlow [data-rf-form] > div")).toHaveCount(1);
   });
 
   const DELETE = "/api/reading/admin/delete/" + EDITION;
@@ -229,7 +245,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await toDetails(page);
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
+    await expect(card(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
     await expect.poll(() => http.includes("/api/reading/upload/u1/init")).toBe(true);
     return http;
   }
@@ -237,11 +253,11 @@ test.describe("new admin: adding a reading book step by step", () => {
 
   test("cancel asks first, stops a running upload, discards it and leaves no empty line", async ({ page }) => {
     const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: emptyLine }));
-    await f(page, "cancel").click();
+    await card(page, "cancel").click();
     await expect(page.locator("#knDialog")).toContainText("راستتىنلا توختىتامسىز؟");
     expect(http).not.toContain("/api/reading/upload/u1/abort");
     await answer(page, "ھەئە");
-    await expect(f(page, "text")).toContainText("تىزىمدا قۇرۇق قۇر قالمىدى");
+    await expect(card(page, "text")).toContainText("تىزىمدا قۇرۇق قۇر قالمىدى");
     expect(http).toContain("/api/reading/upload/u1/abort");
     expect(http).not.toContain("/api/reading/upload/u1/complete");
     expect(JSON.parse(http.bodies[DELETE])).toEqual({ confirm: true, onlyEmpty: true });
@@ -249,9 +265,9 @@ test.describe("new admin: adding a reading book step by step", () => {
 
   test("answering no keeps the upload running", async ({ page }) => {
     const http = await uploading(page, answersFor(null));
-    await f(page, "cancel").click();
+    await card(page, "cancel").click();
     await answer(page, "ياق");
-    await expect(f(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
+    await expect(card(page, "text")).toContainText("يۈكلىنىۋاتىدۇ");
     expect(http).not.toContain("/api/reading/upload/u1/abort");
     expect(await called(page, "reading_admin_cancel_publish")).toEqual([]);
   });
@@ -259,9 +275,9 @@ test.describe("new admin: adding a reading book step by step", () => {
   test("cancel never removes a published book, or a line that still holds a finished upload", async ({ page }) => {
     for (const line of [Object.assign({}, emptyLine, { status: "published", publishedVersionId: VERSION }), Object.assign({}, emptyLine, { version: { id: VERSION, status: "prepared" } })]) {
       const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: line }));
-      await f(page, "cancel").click();
+      await card(page, "cancel").click();
       await answer(page, "ھەئە");
-      await expect(f(page, "text")).toContainText("بىكار قىلىندى");
+      await expect(card(page, "text")).toContainText("بىكار قىلىندى");
       expect(http).not.toContain(DELETE);
       await page.unrouteAll({ behavior: "ignoreErrors" });
     }
@@ -283,19 +299,117 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect(http.filter((p) => p.includes("/upload/"))).toEqual([]);
   });
 
-  test("shows a page count while the book is being prepared", async ({ page }) => {
-    await start(page, {
-      reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
-      reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
-      reading_admin_bind_upload: {},
-      reading_admin_progress: progress("preview", { status: "draft", published: false, version: { id: VERSION, status: "preparing", filename: "My_New_Book.pdf" } }),
-      reading_admin_job_progress: { status: "running", done: 150, total: 300 }
-    });
-    await toDetails(page);
+  const preparing = (id, title, job, extra) => Object.assign({}, emptyLine, { editionId: id, title, intent: true, permissionConfirmed: true }, extra,
+    { version: Object.assign({ id: VERSION, status: job ? "preparing" : "queued", job: job || { status: "queued", done: null, total: null } }, (extra || {}).version) });
+  const E2 = "44444444-4444-4444-8444-444444444444";
+
+  test("each row shows its own pages, and typing in the list is not lost", async ({ page }) => {
+    await start(page, {});
+    await setBooks(page, [preparing(EDITION, "بىرىنچى", { status: "running", done: 120, total: 300 }), preparing(E2, "ئىككىنچى")]);
+    await page.reload();
+    await page.evaluate(() => 1);
+    await setBooks(page, [preparing(EDITION, "بىرىنچى", { status: "running", done: 120, total: 300 }), preparing(E2, "ئىككىنچى")]);
+    await page.evaluate(() => window.KutadguAdminReading._api.afterChange());
+    const second = page.locator('#readingQueue li[data-edition="' + E2 + '"]');
+    await expect(row(page).locator(".rf-progress")).toHaveText("120 / 300 بەت");
+    await expect(row(page).locator("progress")).toHaveJSProperty("value", 40);
+    await expect(second.locator(".rf-progress")).toContainText("نۆۋەت كۈتۈلۈۋاتىدۇ");
+    await row(page).locator('[data-row="lock-note"]').fill("ئىزاھ");
+    await setBooks(page, [preparing(EDITION, "بىرىنچى", { status: "running", done: 125, total: 300 }), preparing(E2, "ئىككىنچى")]);
+    await expect(row(page).locator(".rf-progress")).toHaveText("125 / 300 بەت", { timeout: 9000 });
+    // the first is ready, the second starts: the rows are drawn again around the typed note
+    await setBooks(page, [Object.assign(progress("preview"), { title: "بىرىنچى" }), preparing(E2, "ئىككىنچى", { status: "running", done: 5, total: 20 })]);
+    await expect(second.locator(".rf-progress")).toHaveText("5 / 20 بەت", { timeout: 9000 });
+    await expect(row(page).locator(".rf-progress")).toHaveCount(0);
+    await expect(row(page).locator('[data-row="lock-note"]')).toHaveValue("ئىزاھ");
+    await expect(row(page).locator('[data-row="lock-note"]')).toBeFocused();
+  });
+
+  test("a row's cancel stops a book that is being prepared and leaves no line", async ({ page }) => {
+    const line = preparing(EDITION, "بىرىنچى", { status: "running", done: 120, total: 300 });
+    const http = await start(page, { reading_admin_progress: line });
+    await expect(row(page).locator('[data-row="delete-preview"]')).toHaveCount(0);
+    await row(page).locator('[data-row="cancel"]').click();
+    await answer(page, "ياق");
+    expect(http.some((p) => p.includes("/prepare/cancel/"))).toBe(false);
+    await setAnswer(page, "reading_admin_progress", emptyLine);
+    await row(page).locator('[data-row="cancel"]').click();
+    await setBooks(page, []);
+    await answer(page, "ھەئە");
+    await expect(page.locator("#readingQueue")).toContainText("تىزىمدا قۇرۇق قۇر قالمىدى");
+    expect(http).toContain("/api/reading/prepare/cancel/" + EDITION);
+    expect(JSON.parse(http.bodies[DELETE])).toEqual({ confirm: true, onlyEmpty: true });
+    await expect(row(page)).toHaveCount(0);
+  });
+
+  test("a row's cancel never deletes a book that was ready in the meantime, or a public one", async ({ page }) => {
+    const http = await start(page, { reading_admin_progress: preparing(EDITION, "بىرىنچى", { status: "running", done: 299, total: 300 }) });
+    await page.route("**/api/reading/prepare/cancel/*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"state":"prepared"}' }));
+    await row(page).locator('[data-row="cancel"]').click();
+    await answer(page, "ھەئە");
+    await expect(page.locator("#readingQueue .rf-listmsg")).toContainText("تەييار بولۇپ بولدى");
+    await page.unroute("**/api/reading/prepare/cancel/*");
+    await setAnswer(page, "reading_admin_progress", Object.assign({}, emptyLine, { status: "published", audience: "public", published: true, publishedVersionId: "v-old" }));
+    await row(page).locator('[data-row="cancel"]').click();
+    await answer(page, "ھەئە");
+    await expect(page.locator("#readingQueue .rf-listmsg")).toContainText("بىكار قىلىندى");
+    expect(http).not.toContain(DELETE);
+  });
+
+  test("the next book can be sent at once: PDFs go one after another and each has its own cancel", async ({ page }) => {
+    const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: emptyLine }));
+    await f(page, "file").setInputFiles({ name: "Second_Book.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+    await f(page, "next").click();
+    await expect(f(page, "title")).toHaveValue("Second Book");
     await f(page, "confirm").check();
     await f(page, "go").click();
-    await expect(f(page, "text")).toContainText("150 / 300");
-    await expect(f(page, "bar")).toHaveJSProperty("value", 50);
+    await expect(f(page, "step1")).toBeVisible();
+    const cards = page.locator("#readingFlow .rf-card");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText("My New Book");
+    await expect(cards.nth(1)).toContainText("Second Book");
+    await expect(cards.nth(1)).toContainText("نۆۋەت كۈتۈلۈۋاتىدۇ");
+    expect((await called(page, "reading_admin_submit")).map((a) => a.p_title)).toEqual(["My New Book"]);
+    // the first is stopped: the second starts by itself
+    await cards.nth(0).locator('[data-rf="cancel"]').click();
+    await answer(page, "ھەئە");
+    await expect(cards.nth(0)).toContainText("بىكار قىلىندى");
+    await expect.poll(async () => (await called(page, "reading_admin_submit")).map((a) => a.p_title)).toEqual(["My New Book", "Second Book"]);
+    await cards.nth(0).locator('[data-rf="close"]').click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Second Book");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(wide).toBeLessThanOrEqual(1);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  });
+
+  test("a waiting book that is cancelled never starts, and saves nothing", async ({ page }) => {
+    const http = await uploading(page, Object.assign(answersFor(null), { reading_admin_progress: emptyLine }));
+    await f(page, "file").setInputFiles({ name: "Second_Book.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+    await f(page, "next").click();
+    await expect(f(page, "title")).toHaveValue("Second Book");
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    const second = page.locator("#readingFlow .rf-card").nth(1);
+    await expect(second).toContainText("نۆۋەت كۈتۈلۈۋاتىدۇ");
+    await second.locator('[data-rf="cancel"]').click();
+    await answer(page, "ھەئە");
+    await expect(second).toContainText("بىكار قىلىندى");
+    expect((await called(page, "reading_admin_submit")).map((a) => a.p_title)).toEqual(["My New Book"]);
+    expect(http).not.toContain("/api/reading/upload/u1/abort");
+  });
+
+  test("several PDFs chosen together: after the first is sent, the next is ready in the form", async ({ page }) => {
+    await start(page, answersFor(null));
+    await f(page, "file").setInputFiles(["One_Book", "Two_Book"].map((n) => ({ name: n + ".pdf", mimeType: "application/pdf", buffer: makePdf(2) })));
+    await f(page, "next").click();
+    await expect(f(page, "title")).toHaveValue("One Book");
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect(f(page, "step2")).toBeVisible();
+    await expect(f(page, "text")).toContainText("Two_Book.pdf");
+    await f(page, "next").click();
+    await expect(f(page, "title")).toHaveValue("Two Book");
   });
 
   test("the list marks a prepared book as hidden from customers", async ({ page }) => {
