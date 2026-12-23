@@ -36,7 +36,6 @@
     busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     waitTurn:"نۆۋەت كۈتۈلۈۋاتىدۇ. ئالدىنقى كىتاب يوللانغاندىن كېيىن باشلىنىدۇ — بۇ بەتنى تاقىماڭ.",close:"تاقاش",
     rowWaiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",rowStarting:"تەييارلىنىۋاتىدۇ…",rowPages:"بەت",chipUnfinished:"يۈكلەش تاماملانمىدى",
-    checkPages:"تەكشۈرۈڭ: NUM-بەت ئايرىلمىدى",
     tooLate:"بۇ كىتاب تەييار بولۇپ بولدى. كېرەك بولمىسا، قۇردىكى «ئۆچۈرۈش» نى بېسىڭ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
   };
@@ -650,13 +649,6 @@
       (done<job.total?'<bdi dir="ltr">'+done+" / "+Number(job.total)+"</bdi> "+esc(TXT.rowPages):esc(TXT.saving));
     return '<span class="rf-progress"><progress max="100" value="'+(counted?Math.round(100*done/job.total):0)+'" aria-label="'+esc(p.title)+'"></progress><small>'+text+'</small></span>';
   }
-  // Landscape pages of a split book that could not be cut: the owner looks at them before publishing.
-  function checkHtml(v){
-    const pages=v.splitPages&&Array.isArray(v.reviewPages)?v.reviewPages:[];
-    if(!pages.length)return "";
-    const list=pages.slice(0,20).join("، ")+(pages.length>20?"… ("+pages.length+")":"");
-    return '<small class="rf-failnote rf-check">'+esc(TXT.checkPages.replace("NUM",list))+'</small>';
-  }
   function rowHtml(p){
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
@@ -685,7 +677,6 @@
     if(failed&&!d.canRetry&&handed.has(p.editionId))acts.push('<button type="button" class="admin-primary" data-row="editpages">'+TXT.editPages+'</button><button type="button" class="admin-secondary" data-row="newpdf">'+TXT.newPdf+'</button>');
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
-      checkHtml(v)+
       (failed&&v.status==="failed"?'<small class="rf-failnote">'+esc(Core.failureText(v.error,!d.canRetry)+(d.canRetry?"":" "+TXT.newPdf+"."))+'</small>':'')+progressHtml(p)+'</span>'+
       '<span class="rf-item-chips"><span class="rf-chip" data-tone="'+(unfinished?"warn":(hiddenReady||newWaiting?"busy":d.tone))+'">'+esc(unfinished?TXT.chipUnfinished:chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+

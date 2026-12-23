@@ -203,9 +203,10 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   prepared at once on GitHub-hosted runners. A waiting book goes to one job only (`FOR UPDATE SKIP LOCKED`) and each attempt
   writes under its own version and attempt folder. Retention is manual, keeps versions in progress and recent objects, and keeps
   the group `reading-bucket`.
-* **Double pages**: with the admin choice «قوش بەتلەرنى ئايرىش» (`prep_params.splitPages`, STAGE167) a landscape page whose
-  two halves show the same page is cut to one (`split.py`; `admin-reading-split.js` runs the same rules for the preview).
-  Pages that cannot be cut are listed in `prep_report.split.review` and shown in the admin as «تەكشۈرۈڭ».
+* **Double pages**: with the admin choice «قوش بەتلەرنى ئايرىش» (`prep_params.splitPages`, STAGE167) every landscape page
+  is cut in the middle and its left half becomes the book page, padded with white to A5 where it has another shape
+  (`split.py`; `admin-reading-split.js` holds the same rule for the preview). Nothing is compared or trimmed. The old
+  `prep_report.split.review` list is no longer written or shown.
 
 Repository and GitHub Actions facts (checked through the GitHub API where possible):
 

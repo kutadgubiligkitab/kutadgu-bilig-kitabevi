@@ -75,14 +75,17 @@ test.describe("new admin: adding a reading book step by step", () => {
     const wide = (locator) => expect.poll(() => shape(locator)).toBeGreaterThan(1.3);
     await wide(first.locator('img[data-rp="before"]'));
     await tall(first.locator('img[data-rp="after"]'));
-    // the sheet with two different pages is shown whole, to be checked
-    await expect(box.locator('.rp-pair.is-check')).toContainText("5-بەت — تەكشۈرۈڭ");
+    await expect(box.locator('[data-rp="splitnote"]')).toHaveText("ياتقۇزۇلغان بەتلەر ئوتتۇرىسىدىن كېسىلىپ، سول تەرىپى قالىدۇ");
+    // a sheet with two different pages is cut like the others: nothing is flagged
+    await tall(box.locator('.rp-pair[data-rp-sample="5"] img[data-rp="after"]'));
+    await expect(box).not.toContainText("تەكشۈرۈڭ");
     // the page screen shows the pages as they will be, with the same number of pages
     await page.locator('#readingFlow [data-rp="pick"]').click();
     const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
     await expect(tiles).toHaveCount(5);
     await tall(tiles.nth(0).locator("img"));
-    await expect(tiles.nth(4).locator(".rp-mark")).toHaveText("تەكشۈرۈڭ");
+    await tall(tiles.nth(4).locator("img"));
+    await expect(tiles.nth(4).locator(".rp-mark")).toHaveText("");
     await page.locator('#readingFlow [data-rp="pdone"]').click();
     // cancel: back to the original pages
     await box.locator('[data-rp="splitcancel"]').click();
@@ -103,7 +106,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     expect([bound.p_split_pages, bound.p_cover_page, bound.p_exclude]).toEqual([true, 1, []]);
   });
 
-  test("doubled pages, several PDFs: each is looked at on its own; different halves are not switched on", async ({ page }) => {
+  test("landscape pages, several PDFs: each is looked at on its own, different halves are switched on too", async ({ page }) => {
     await start(page, splitAnswers());
     await f(page, "file").setInputFiles([
       { name: "One.pdf", mimeType: "application/pdf", buffer: makeSheets([[1, 1], [2, 2]]) },
@@ -114,20 +117,25 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(box.locator('input[data-rp="split"]')).toBeChecked();
     await box.locator('[data-rp="splitcancel"]').click();
     await send(page);
-    // the second: landscape, but two different pages on each sheet
-    await expect(box.locator('input[data-rp="split"]')).not.toBeChecked();
-    await expect(box.locator('[data-rp="splitnote"]')).toContainText("ئاپتوماتىك ئايرىلمىدى");
+    await expect(box.locator('input[data-rp="split"]')).toBeChecked();
     await send(page);
     // the third is an ordinary book: no such option
     await expect(f(page, "next")).toBeEnabled();
     await expect(box).toBeHidden();
     await send(page);
-    await expect.poll(async () => (await called(page, "reading_admin_bind_upload")).map((b) => b.p_split_pages)).toEqual([false, false, false]);
+    await expect.poll(async () => (await called(page, "reading_admin_bind_upload")).map((b) => b.p_split_pages)).toEqual([false, true, false]);
   });
 
-  test("the list names the pages of a split book that could not be cut", async ({ page }) => {
+  test("one landscape page anywhere in a long book is found, and an old flag is no longer shown", async ({ page }) => {
     await start(page, splitAnswers({ id: VERSION, status: "prepared", verified: true, isPublished: false, splitPages: true, reviewPages: [1, 57], filename: "a.pdf" }));
-    await expect(row(page)).toContainText("تەكشۈرۈڭ: 1، 57-بەت ئايرىلمىدى");
+    await expect(row(page)).toBeVisible();
+    await expect(row(page)).not.toContainText("تەكشۈرۈڭ");
+    // page 29 of 40 is not among the pages looked at first
+    await choose(page, "Mixed.pdf", makeSheets(Array.from({ length: 40 }, (_, i) => (i === 28 ? [1, 2] : [i + 1]))));
+    const box = page.locator('#readingFlow [data-rp="splitbox"]');
+    await expect(box.locator('input[data-rp="split"]')).toBeChecked();
+    await expect(box.locator(".rp-pair")).toHaveCount(1);
+    await expect(box.locator(".rp-pair figcaption")).toHaveText("29-بەت");
   });
 
   test("auto-fill, send, stays hidden, then the owner publishes it", async ({ page }) => {

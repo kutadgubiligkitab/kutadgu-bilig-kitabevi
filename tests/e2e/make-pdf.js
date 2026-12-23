@@ -28,7 +28,8 @@ function makePdf(pages) {
 }
 
 // A print layout: landscape sheets holding two pages side by side. Each entry of `sheets` is [left, right]: the numbers of
-// the two pages drawn on it (the same number twice is a doubled page). A page is lines of little "words".
+// the two pages drawn on it (the same number twice is a doubled page), or [number] for an ordinary portrait page. A page is
+// lines of little "words".
 function makeSheets(sheets) {
   const page = (number, x) => {
     let seed = number * 7919, draw = "0 0 0 rg ";
@@ -42,7 +43,9 @@ function makeSheets(sheets) {
     }
     return draw;
   };
-  return assemble(sheets.map(([left, right]) => ({ width: 842, height: 595, draw: page(left, 0) + page(right, 421) })));
+  return assemble(sheets.map(([left, right]) => right === undefined
+    ? { width: 421, height: 595, draw: page(left, 0) }
+    : { width: 842, height: 595, draw: page(left, 0) + page(right, 421) }));
 }
 
 module.exports = { makePdf, makeSheets };

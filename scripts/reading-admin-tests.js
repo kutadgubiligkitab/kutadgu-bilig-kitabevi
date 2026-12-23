@@ -64,7 +64,7 @@ const noSleep = { sleep: async () => {} };
   await test("resume: the same file and page choice skips stored parts and sends only the rest, after asking", async () => {
     const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f); const asked = [];
     const res = await core.uploadPdf({ editionId: "E", file: f, deps: d, decide: async (i) => { asked.push(i); return "resume"; }, ...noSleep });
-    assert.deepStrictEqual(asked, [{ canResume: true, sameFile: true, sent: 16 * MiB, total: 20 * MiB, saved: { exclude: [], cover: null, ownCover: false } }]);
+    assert.deepStrictEqual(asked, [{ canResume: true, sameFile: true, sent: 16 * MiB, total: 20 * MiB, saved: { exclude: [], cover: null, ownCover: false, split: false } }]);
     assert.deepStrictEqual(log.parts, [3]); assert.strictEqual(res.resumed, true); assert.ok(!log.rpc.includes("reading_admin_begin_version"));
   });
   await test("start new: the old upload is discarded in storage and everything is sent again", async () => {
@@ -302,39 +302,22 @@ const noSleep = { sleep: async () => {} };
     await core.uploadPdf({ editionId: "E", file, fileId: "s1-10-x", deps: { rpc, http }, selection: { exclude: [2], cover: 1 } });
     assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_bind_upload", "init", "part", "complete"]);
   });
-  await test("double pages: a doubled sheet is cut, different halves are not, and the choice is part of the upload", () => {
+  await test("double pages: every landscape page is cut in the middle, the left half is kept, and the choice is part of the upload", () => {
     const split = require("../admin-reading-split.js");
-    const sheet = (left, right) => {
-      const w = 1200, h = 850, d = new Uint8Array(w * h).fill(255);
-      for (const [seed, x0] of [[left, 0], [right, 600]]) {
-        let s = seed * 7919;
-        const next = () => (s = (s * 48271) % 2147483647);
-        for (let y = 100; y < 740; y += 30) {
-          for (let at = x0 + 520; at > x0 + 100; ) {
-            const width = 18 + (next() % 40), height = 7 + (next() % 7);
-            for (let yy = y; yy < y + height; yy++) d.fill(0, yy * w + at - width, yy * w + at);
-            at -= width + 9;
-          }
-        }
-      }
-      return { d, w, h };
-    };
-    const same = split.analyze(sheet(3, 3));
-    assert.strictEqual(same.cut, true);
-    assert.ok(Math.abs(same.at - 0.5) < 0.005);
-    assert.deepStrictEqual(split.analyze(sheet(3, 4)), { cut: false, why: "different" });
-    const through = sheet(3, 3);
-    through.d.fill(0, 400 * 1200 + 300, 400 * 1200 + 900);
-    through.d.fill(0, 401 * 1200 + 300, 401 * 1200 + 900);
-    through.d.fill(0, 402 * 1200 + 300, 402 * 1200 + 900);
-    assert.deepStrictEqual(split.analyze(through), { cut: false, why: "no_gutter" });
-    assert.strictEqual(split.isLandscape(842, 595), true);
-    assert.strictEqual(split.isLandscape(595, 842), false);
-    const win = split.bookWindow([[0.07, 0.1, 0.99, 0.9], [0.01, 0.12, 0.93, 0.92]], 0.7);
-    for (const box of [[0.07, 0.1, 0.99, 0.9], [0.01, 0.12, 0.93, 0.92]]) {
-      const [x0, y0, x1, y1] = split.region({ at: 0.5, box }, win);
-      assert.ok(x0 <= 0.5 + box[0] / 2 + 1e-9 && x1 >= 0.5 + box[2] / 2 - 1e-9 && y0 <= box[1] && y1 >= box[3]);
+    assert.deepStrictEqual(split.LEFT_HALF, [0, 0, 0.5, 1]);
+    assert.deepStrictEqual([[842, 595], [501, 500], [500, 500], [595, 842]].map(([w, h]) => split.isLandscape(w, h)), [true, true, false, false]);
+    assert.deepStrictEqual(split.a5Page(420.945, 595.276), [420.945, 595.276]);
+    for (const [w, h] of [[435.12, 595.2], [396, 612], [500, 400], [200, 600]]) {
+      const [pw, ph] = split.a5Page(w, h);
+      assert.ok(Math.abs(pw / ph - 148 / 210) < 1e-9 && pw >= w - 1e-9 && ph >= h - 1e-9, "padded, never cut");
+      assert.ok(Math.abs(pw - w) < 1e-9 || Math.abs(ph - h) < 1e-9);
     }
+    // the runner's copy of the rule holds the same numbers
+    const py = require("fs").readFileSync(require("path").join(__dirname, "..", "tools", "reading-prepare", "split.py"), "utf8");
+    assert.match(py, /^LEFT_HALF = \(0\.0, 0\.0, 0\.5, 1\.0\)/m);
+    assert.match(py, /^A5 = 148\.0 \/ 210\.0/m);
+    assert.match(py, /^TOLERANCE = 0\.01/m);
+    assert.match(py, /return width > height/);
     assert.strictEqual(core.sameUpload({ fileId: "f", splitPages: true }, "f", { split: true }), true);
     assert.strictEqual(core.sameUpload({ fileId: "f" }, "f", { split: true }), false);
   });
