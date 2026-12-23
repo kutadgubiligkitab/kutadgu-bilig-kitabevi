@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (c8f796b)'
+        description: 'Type the first 7 characters of the commit to deploy (7fdce92)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: c8f796b7ecbbd0e03916641401336dad1400de69
+  EXPECTED_SHA: 7fdce922e923c730f1ff90f401c23912699132b4
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: c8f796b7ecbbd0e03916641401336dad1400de69
+          ref: 7fdce922e923c730f1ff90f401c23912699132b4
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Fixed middle-cut split rule, keep the left half: PR #544 (c8f796b)"
+            --message "Reading community: admin pages, push sender, privacy text: PR #546 (7fdce92)"
 
       - name: Record the new production version
         env:
