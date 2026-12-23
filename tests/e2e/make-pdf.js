@@ -1,17 +1,15 @@
-// A tiny PDF for upload tests: page 1 blank, then pages with a different number of black bars.
-function makePdf(pages) {
+// A tiny PDF built from each page's size and drawing.
+function assemble(sheets) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>"];
   const kids = [];
   const bodies = [];
-  for (let i = 0; i < pages; i++) {
-    let draw = "";
-    if (i > 0) for (let b = 0; b < i + 2; b++) draw += `0 0 0 rg 60 ${700 - b * 50} ${200 + 20 * i} 22 re f\n`;
+  sheets.forEach(({ width, height, draw }, i) => {
     const page = 3 + i * 2;
     kids.push(`${page} 0 R`);
-    bodies.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 750] /Contents ${page + 1} 0 R >>`);
+    bodies.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Contents ${page + 1} 0 R >>`);
     bodies.push(`<< /Length ${draw.length} >>\nstream\n${draw}endstream`);
-  }
-  objects.push(`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages} >>`, ...bodies);
+  });
+  objects.push(`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${sheets.length} >>`, ...bodies);
   let out = "%PDF-1.4\n";
   const offsets = objects.map((body, i) => { const at = out.length; out += `${i + 1} 0 obj\n${body}\nendobj\n`; return at; });
   const xref = out.length;
@@ -20,4 +18,31 @@ function makePdf(pages) {
   return Buffer.from(out, "latin1");
 }
 
-module.exports = { makePdf };
+// For upload tests: page 1 blank, then pages with a different number of black bars.
+function makePdf(pages) {
+  return assemble(Array.from({ length: pages }, (_, i) => {
+    let draw = "";
+    if (i > 0) for (let b = 0; b < i + 2; b++) draw += `0 0 0 rg 60 ${700 - b * 50} ${200 + 20 * i} 22 re f\n`;
+    return { width: 500, height: 750, draw };
+  }));
+}
+
+// A print layout: landscape sheets holding two pages side by side. Each entry of `sheets` is [left, right]: the numbers of
+// the two pages drawn on it (the same number twice is a doubled page). A page is lines of little "words".
+function makeSheets(sheets) {
+  const page = (number, x) => {
+    let seed = number * 7919, draw = "0 0 0 rg ";
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    for (let y = 520; y > 90; y -= 26) {
+      for (let at = x + 340; at > x + 90; ) {
+        const width = 18 + (next() % 40);
+        draw += `${at - width} ${y} ${width} ${6 + (next() % 6)} re f\n`;
+        at -= width + 9;
+      }
+    }
+    return draw;
+  };
+  return assemble(sheets.map(([left, right]) => ({ width: 842, height: 595, draw: page(left, 0) + page(right, 421) })));
+}
+
+module.exports = { makePdf, makeSheets };

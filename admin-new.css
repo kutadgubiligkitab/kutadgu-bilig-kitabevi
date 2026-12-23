@@ -465,6 +465,19 @@ body.kn .rp:empty{display:none}
 body.kn .rp-summary{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line);border-radius:14px;padding:14px}
 body.kn .rp-line{margin:0;font-size:16px;line-height:1.8}
 body.kn .rp-wait{margin:4px 0 8px;font-size:13px}
+body.kn .rp-split{display:flex;flex-direction:column;gap:8px;margin-top:10px;background:var(--kn-card);color:var(--kn-text);border:1px solid var(--kn-line);border-radius:14px;padding:14px}
+body.kn .rp-split[hidden]{display:none}
+body.kn .rp-split [data-rp="splitchoice"]{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+body.kn .rp-split .rp-hint{margin:0}
+body.kn .rp-preview{display:flex;flex-wrap:wrap;gap:12px}
+body.kn .rp-preview[hidden]{display:none}
+body.kn .rp-pair{margin:0;font-size:12px}
+body.kn .rp-pair figcaption{margin-bottom:4px;font-weight:700}
+body.kn .rp-pair.is-check figcaption{color:#a4501b}
+body.kn .rp-pair>div{display:flex;align-items:center;gap:8px;direction:rtl}
+body.kn .rp-pair span{display:flex;flex-direction:column;align-items:center;gap:3px}
+body.kn .rp-pair img{display:block;height:150px;max-width:220px;object-fit:contain;background:#fff;border:1px solid var(--kn-line);box-shadow:0 2px 6px rgba(40,30,10,.14)}
+body.kn .rp-pair img[src=""],body.kn .rp-pair img:not([src]){width:100px}
 body.kn .rp-screen{position:fixed;inset:0;z-index:1100;display:flex;flex-direction:column;background:var(--kn-bg);color:var(--kn-text)}
 body.kn .rp-screen[hidden]{display:none}
 body.kn .rp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--kn-surface);border-bottom:1px solid var(--kn-line)}
@@ -495,7 +508,7 @@ body.kn .rp-mark{position:absolute;top:6px;inset-inline:6px;text-align:center;fo
 body.kn .rp-mark:empty{display:none}
 body.kn .rp-tile.is-off .rp-mark{background:#8a2f26}
 body.kn .rp-n{text-align:center;font-size:12px}
-body.kn .rp-tile.is-suspect .rp-pic{outline:2px dashed #a4502f}
+body.kn .rp-tile.is-suspect .rp-pic,body.kn .rp-tile.is-check .rp-pic{outline:2px dashed #a4502f}
 body.kn .rp-act,body.kn .rp-cov{min-height:36px;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card);color:var(--kn-text);font:inherit;font-size:12px;cursor:pointer}
 body.kn .rp-tile.is-off .rp-act{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}
 body.kn .rp-cov[hidden]{display:none}

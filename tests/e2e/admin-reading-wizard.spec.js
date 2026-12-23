@@ -1,6 +1,6 @@
 const { test, expect } = require("./playwright-test");
 const { installAdmin } = require("./admin-reading-mock");
-const { makePdf } = require("./make-pdf");
+const { makePdf, makeSheets } = require("./make-pdf");
 const core = require("../../kutadgu-reading-admin-core.js");
 
 const VERSION = "aaaaaaaa-3333-4333-8333-333333333333";
@@ -46,6 +46,89 @@ async function toDetails(page) {
 
 test.describe("new admin: adding a reading book step by step", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  const splitAnswers = (version) => ({
+    reading_admin_submit: { editionId: EDITION, audience: "preview", permissionConfirmed: true, version: null },
+    reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
+    reading_admin_bind_upload: {},
+    reading_admin_progress: progress("preview", version ? { version } : undefined)
+  });
+  const choose = (page, name, buffer) => f(page, "file").setInputFiles({ name, mimeType: "application/pdf", buffer });
+  const send = async (page) => {
+    await f(page, "next").click();
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+  };
+
+  test("doubled pages: split is on by itself, previewed, and «بىكار قىلىش» takes it back", async ({ page }) => {
+    await start(page, splitAnswers());
+    await choose(page, "Doubled.pdf", makeSheets([[1, 1], [2, 2], [3, 3], [4, 4], [5, 6]]));
+    const box = page.locator('#readingFlow [data-rp="splitbox"]');
+    const option = box.locator('input[data-rp="split"]');
+    await expect(option).toBeChecked();
+    await expect(box.locator(".rp-pair")).toHaveCount(4);
+    const first = box.locator('.rp-pair[data-rp-sample="1"]');
+    await expect(first.locator('img[data-rp="after"]')).toHaveAttribute("src", /^blob:/);
+    // width / height of the picture shown; 0 while it is being drawn
+    const shape = (locator) => locator.evaluate((img) => (img.complete && img.naturalWidth ? img.naturalWidth / img.naturalHeight : 0));
+    const tall = (locator) => expect.poll(async () => { const r = await shape(locator); return r > 0 && r < 0.9; }).toBe(true);
+    const wide = (locator) => expect.poll(() => shape(locator)).toBeGreaterThan(1.3);
+    await wide(first.locator('img[data-rp="before"]'));
+    await tall(first.locator('img[data-rp="after"]'));
+    // the sheet with two different pages is shown whole, to be checked
+    await expect(box.locator('.rp-pair.is-check')).toContainText("5-بەت — تەكشۈرۈڭ");
+    // the page screen shows the pages as they will be, with the same number of pages
+    await page.locator('#readingFlow [data-rp="pick"]').click();
+    const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
+    await expect(tiles).toHaveCount(5);
+    await tall(tiles.nth(0).locator("img"));
+    await expect(tiles.nth(4).locator(".rp-mark")).toHaveText("تەكشۈرۈڭ");
+    await page.locator('#readingFlow [data-rp="pdone"]').click();
+    // cancel: back to the original pages
+    await box.locator('[data-rp="splitcancel"]').click();
+    await expect(option).not.toBeChecked();
+    await expect(box.locator(".rp-pair")).toHaveCount(0);
+    await expect(box.locator('[data-rp="splitcancel"]')).toBeHidden();
+    await page.locator('#readingFlow [data-rp="pick"]').click();
+    await wide(tiles.nth(0).locator("img"));
+    await page.locator('#readingFlow [data-rp="pdone"]').click();
+    await option.check();
+    await expect(box.locator(".rp-pair")).toHaveCount(4);
+    const o = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
+    expect(o.s).toBeLessThanOrEqual(o.c + 1);
+    await send(page);
+    await expect(row(page)).toBeVisible();
+    await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_split_pages, bound.p_cover_page, bound.p_exclude]).toEqual([true, 1, []]);
+  });
+
+  test("doubled pages, several PDFs: each is looked at on its own; different halves are not switched on", async ({ page }) => {
+    await start(page, splitAnswers());
+    await f(page, "file").setInputFiles([
+      { name: "One.pdf", mimeType: "application/pdf", buffer: makeSheets([[1, 1], [2, 2]]) },
+      { name: "Two.pdf", mimeType: "application/pdf", buffer: makeSheets([[1, 2], [3, 4]]) },
+      { name: "Three.pdf", mimeType: "application/pdf", buffer: makePdf(3) }
+    ]);
+    const box = page.locator('#readingFlow [data-rf-form] > div:not([hidden]) [data-rp="splitbox"]');
+    await expect(box.locator('input[data-rp="split"]')).toBeChecked();
+    await box.locator('[data-rp="splitcancel"]').click();
+    await send(page);
+    // the second: landscape, but two different pages on each sheet
+    await expect(box.locator('input[data-rp="split"]')).not.toBeChecked();
+    await expect(box.locator('[data-rp="splitnote"]')).toContainText("ئاپتوماتىك ئايرىلمىدى");
+    await send(page);
+    // the third is an ordinary book: no such option
+    await expect(f(page, "next")).toBeEnabled();
+    await expect(box).toBeHidden();
+    await send(page);
+    await expect.poll(async () => (await called(page, "reading_admin_bind_upload")).map((b) => b.p_split_pages)).toEqual([false, false, false]);
+  });
+
+  test("the list names the pages of a split book that could not be cut", async ({ page }) => {
+    await start(page, splitAnswers({ id: VERSION, status: "prepared", verified: true, isPublished: false, splitPages: true, reviewPages: [1, 57], filename: "a.pdf" }));
+    await expect(row(page)).toContainText("تەكشۈرۈڭ: 1، 57-بەت ئايرىلمىدى");
+  });
 
   test("auto-fill, send, stays hidden, then the owner publishes it", async ({ page }) => {
     const http = await start(page, {
