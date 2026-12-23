@@ -478,3 +478,7 @@ a.mybooks-summary-link:hover { border-color: var(--pg-hair-strong); }
   line-height: 1.8;
   color: var(--ink-2);
 }
+
+/* ---------- «← باش بەت» sits on the same row as the page title ---------- */
+.kt-page-main.trust-page > .back-link { float: left; margin: 6px 0 0; margin-inline-start: 12px; }
+.kt-page-main.trust-page > .back-link + h1 + * { clear: both; }

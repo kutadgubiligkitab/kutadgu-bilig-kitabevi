@@ -196,7 +196,7 @@
     return wrap;
   }
   function renderChrome() {
-    var hosts = Array.prototype.slice.call(document.querySelectorAll("[data-kc-note]"));
+    var hosts = Array.prototype.slice.call(document.querySelectorAll("[data-kc-note],[data-kc-switch]"));
     var generic = null;
     if (!hosts.length) {
       var main = document.querySelector("main");
@@ -240,11 +240,15 @@
       ".kc-main{font-weight:inherit;white-space:nowrap}.kc-adv{font-size:.72em;font-weight:400;opacity:.85}.kc-main bdi,.kc-inline bdi{white-space:nowrap}" +
       ".kc-sub{font-size:.68em;font-weight:400;opacity:.8;white-space:nowrap}" +
       ".kc-inline{font-size:.85em;opacity:.9}" +
-      ".kc-bar,[data-kc-note]{margin:14px 0}.kc-bar[hidden],[data-kc-note][hidden]{display:none}" +
+      ".kc-bar,[data-kc-note]{margin:14px 0}.kc-bar[hidden],[data-kc-note][hidden],[data-kc-switch][hidden]{display:none}" +
       ".kc-note-text{margin:0 0 8px;font-size:14px;line-height:1.7;color:inherit;opacity:.85}" +
-      ".kc-switch{display:flex;flex-wrap:wrap;gap:8px}" +
-      ".kc-chip{min-width:48px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer;opacity:.75}" +
-      ".kc-chip[aria-pressed=true]{opacity:1;font-weight:700;background:rgba(127,127,127,.18)}";
+      // a small segmented pill; each button still gives a 44px tap area
+      ".kc-switch{display:inline-flex;position:relative;isolation:isolate}" +
+      ".kc-switch::before{content:'';position:absolute;inset:6px 0;border:1px solid rgba(127,127,127,.35);border-radius:999px;z-index:-1;pointer-events:none}" +
+      ".kc-chip{position:relative;z-index:0;min-width:44px;min-height:44px;margin:0;padding:0 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1;cursor:pointer}" +
+      ".kc-chip::before{content:'';position:absolute;inset:9px 3px;border-radius:999px;z-index:-1}" +
+      ".kc-chip[aria-pressed=true]{font-weight:700;color:#fff}" +
+      ".kc-chip[aria-pressed=true]::before{background:var(--lapis-fill,#1F3A5F)}";
     document.head.appendChild(st);
   }
 

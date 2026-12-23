@@ -188,6 +188,9 @@ function addButtons(){
   row.className="kn-photo-row";
   row.innerHTML='<button type="button" class="kn-btn kn-btn-primary" id="knCoverCamBtn">مۇقاۋا تارتىش</button><button type="button" class="kn-btn kn-btn-primary" id="knGalleryCamBtn">ئىچكى بەت تارتىش</button><button type="button" class="kn-btn" id="knGalleryPickBtn">ئىچكى بەت تاللاش ('+MAX_INNER+' گىچە)</button>';
   side.insertBefore(row,side.firstChild);
+  /* «change the cover» joins the row, so the four photo buttons form two even columns */
+  const change=$("#bookCoverPickBtn");
+  if(change)row.insertBefore(change,row.children[1]);
   const strip=document.createElement("div");
   strip.id="knInnerStrip";strip.className="kn-inner-strip";strip.hidden=true;
   const cancel=document.createElement("button");

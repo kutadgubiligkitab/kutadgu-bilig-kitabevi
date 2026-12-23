@@ -597,3 +597,10 @@ body.kt-page-cart .shop-floating { display: none !important; }
 /* The cart page keeps only its header and summary; a site announcement band
    inside the sticky header would otherwise stay pinned over the cart rows. */
 html body.kt-page-cart #kutadguAnnounceBar { display: none !important; }
+
+/* ---------- Title row and price note ---------- */
+.kt-cart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-bottom: 18px; }
+.kt-cart-head .kt-cart-title { margin: 0; }
+.kt-cart-head .kt-cart-top { margin: 0; justify-content: flex-end; flex-wrap: wrap; }
+.kt-cart-wrap [data-kc-note]:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin: 0; }
+.kt-cart-wrap [data-kc-note] .kc-note-text { flex: 1 1 170px; margin: 0; }

@@ -305,3 +305,24 @@
 .kt-cat-ssr-title { font-weight: 700; }
 .kt-cat-ssr-author { color: var(--ink-2, var(--muted)); font-size: 14px; }
 .kt-cat-ssr-price { color: var(--lapis); font-weight: 700; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+
+/* ---------- Heading row: title on the right, count and links on the left ---------- */
+.kt-cat-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+.kt-cat-heading .kt-cat-title { min-width: 0; }
+.kt-cat-heading .kt-cat-sub,
+.kt-cat-heading .kt-cat-clear { margin: 0; }
+.kt-cat-sort { max-width: 100%; box-sizing: border-box; }
+
+@media (max-width: 768px) {
+  .kt-cat-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 0;
+  }
+  .kt-cat-heading .kt-cat-title { grid-column: 1; grid-row: 1 / span 2; }
+  .kt-cat-heading .kt-cat-sub { grid-column: 2; grid-row: 1; justify-self: end; }
+  .kt-cat-heading .kt-cat-clear,
+  .kt-cat-heading .kt-fav-tabs-link { grid-column: 2; grid-row: 2; justify-self: end; }
+}

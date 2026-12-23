@@ -365,3 +365,7 @@
   .account-profile-form { grid-template-columns: minmax(0, 1fr); }
   .kt-account-wrap h1 { font-size: 22px; }
 }
+
+/* Order card: number and date on the right; status, book count and total on the left. */
+.member-order-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
+.member-order-side .member-order-meta { margin: 0; }

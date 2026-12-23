@@ -162,9 +162,11 @@ async function renderOrders(token){
       return `<article class="member-order">
         <div class="member-order-head">
           <div><div class="member-order-no">${esc(order.order_no)}</div><div class="member-order-date">${dateText(order.created_at)}</div></div>
-          <span class="member-order-status is-${esc(order.status)}">${esc(statusLabels[order.status]||order.status)}</span>
+          <div class="member-order-side">
+            <span class="member-order-status is-${esc(order.status)}">${esc(statusLabels[order.status]||order.status)}</span>
+            <div class="member-order-meta">${Number(order.total_qty)||0} دانە كىتاب · ${money(order.total)}</div>
+          </div>
         </div>
-        <div class="member-order-meta">${Number(order.total_qty)||0} دانە كىتاب · ${money(order.total)}</div>
         <div class="member-order-items">${items.map(x=>{
           if(x&&x.kind==="set"){
             const count=Array.isArray(x.components)?x.components.length:0;
