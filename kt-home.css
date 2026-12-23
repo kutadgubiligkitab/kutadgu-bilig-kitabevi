@@ -1081,6 +1081,16 @@ html.kc-reserve .kt-meta-price { min-height: 2.4em; }
   .kt-trust { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Very narrow phones: the name gets smaller and may take two lines, so the icons never cover it. */
+@media (max-width: 370px) {
+  .kt-header-inner { column-gap: 6px; }
+  .kt-brand-group > *,
+  .kt-brand-link { flex: 0 1 auto; min-width: 0; }
+  .kt-brand-link { gap: 8px; }
+  .kt-logo { width: 32px; height: 32px; }
+  .kt-brand { font-size: 16px; white-space: normal; line-height: 1.3; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .kt-cover--skeleton,

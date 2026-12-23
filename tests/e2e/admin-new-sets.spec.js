@@ -107,6 +107,43 @@ async function noOverflow(page) {
 test.describe("new admin: multi-volume books", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test("author, translator and publisher offer known names after a few letters", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      window.__kutadguSuggestionRows = [
+        { id: 1, author: "ئابدۇرېھىم ئۆتكۈر", translator: "مەمتىلى توختى", publisher: "تەكلىماكان نەشرىياتى" },
+        { id: 2, author: "زوردۇن سابىر", translator: "", publisher: "تەكلىماكان نەشرىياتى" }
+      ];
+    });
+    await openSwitch(page);
+    const options = page.locator("#knSetShared .kutadgu-combo-list:not([hidden]) .kutadgu-combo-option");
+    const author = page.locator('#knSetShared [data-names="authors"]');
+    await author.first().fill("ئۆتك");
+    await expect(options).toHaveCount(1);
+    await options.first().click();
+    await expect(author.first()).toHaveValue("ئابدۇرېھىم ئۆتكۈر");
+    // an added author line offers names too
+    await page.locator('#knSetShared [data-add-name="authors"]').click();
+    await author.nth(1).fill("زورد");
+    await options.first().click();
+    await expect(author.nth(1)).toHaveValue("زوردۇن سابىر");
+    await page.locator('#knSetShared [data-names="translators"]').fill("مەم");
+    await options.first().click();
+    await page.locator('#knSetShared [data-shared="publisher"]').fill("تەك");
+    await options.first().click();
+    await expect(page.locator('#knSetShared [data-shared="publisher"]')).toHaveValue("تەكلىماكان نەشرىياتى");
+    await noOverflow(page);
+    await page.locator("#knSetName").fill(TITLE);
+    await page.locator('#knSetModal [data-shared="source"]').selectOption("universal.html");
+    for (let i = 0; i < 2; i += 1) await fillVolume(page, i, 100);
+    await page.locator("#knSetSave").click();
+    await expect(page.locator("#knSetModal")).toBeHidden();
+    const credits = (await saves(page))[0].p_payload.volumes[0].credits;
+    expect(credits.authors).toEqual(["ئابدۇرېھىم ئۆتكۈر", "زوردۇن سابىر"]);
+    expect(credits.translators).toEqual(["مەمتىلى توختى"]);
+    expect(credits.publisher).toBe("تەكلىماكان نەشرىياتى");
+  });
+
   test("the switch turns the new-book form into a set, and one press saves three volumes", async ({ page }) => {
     await open(page, { crop: true });
     await openSwitch(page);

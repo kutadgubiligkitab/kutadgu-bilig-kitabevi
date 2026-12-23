@@ -1,11 +1,12 @@
 const { test, expect } = require("./playwright-test");
 const { installAdmin, BOOKS } = require("./admin-reading-mock");
 
-// Each reading book shows cover, full title (up to two lines) and author first, then the badges, then the buttons.
+// On a phone each reading book shows cover, full title (up to two lines) and author first, then the badges, then
+// the buttons. On a wide screen the book is on the right and the buttons, with the lock note, are on the left.
 const LONG = "ئۇيغۇر خەتتاتلىق قامۇسى ۋە ئۇنىڭ تارىخىي تەرەققىياتى";
 const books = [{ ...BOOKS[0], title: LONG, author: "مۇھەممەد تۇرسۇن", locked: true }, BOOKS[1]];
 
-for (const width of [320, 375, 430, 1280]) {
+for (const width of [320, 375, 430]) {
   test(`reading list row at ${width}px: title, author, badges, buttons`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await installAdmin(page, { books });
@@ -34,5 +35,32 @@ for (const width of [320, 375, 430, 1280]) {
     expect(m.actions.top).toBeGreaterThanOrEqual(m.chips.bottom - 1);
     expect(m.chips.width).toBeGreaterThan(m.row.width - 2);
     expect(m.overflow).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const theme of ["day", "night"]) {
+  test(`reading list on a wide screen, ${theme}: book on the right, buttons on the left, short rows`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.addInitScript((value) => localStorage.setItem("kutadgu-theme", value), theme);
+    await installAdmin(page, { books });
+    await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
+    const rows = page.locator("#readingQueue .rf-item");
+    await expect(rows.first().locator(".rf-item-chips .rf-chip")).toHaveCount(4);
+    const all = await rows.evaluateAll((items) => items.map((li) => {
+      const box = (s) => li.querySelector(s).getBoundingClientRect();
+      return {
+        cover: box(".rf-thumb"), text: box(".rf-item-text"), chips: box(".rf-item-chips"), actions: box(".rf-item-actions"),
+        note: box(".rf-lock-note"), lock: box('[data-row="lock"]'), height: li.getBoundingClientRect().height,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    }));
+    for (const m of all) {
+      expect(m.cover.left).toBeGreaterThanOrEqual(m.text.right - 1);
+      expect(m.actions.right).toBeLessThanOrEqual(Math.min(m.text.left, m.chips.left) + 1);
+      // the note and the lock button share one line
+      expect(Math.abs((m.note.top + m.note.height / 2) - (m.lock.top + m.lock.height / 2))).toBeLessThan(3);
+      expect(m.height).toBeLessThan(150);
+      expect(m.overflow).toBeLessThanOrEqual(1);
+    }
   });
 }

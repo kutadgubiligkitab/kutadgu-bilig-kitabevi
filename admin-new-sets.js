@@ -247,7 +247,17 @@ function render(){
   $("#knSetSwitchCard").hidden=isEdit();
   $("#knSetOn").checked=true;
   body.innerHTML=`<div class="kn-col">${sharedHtml()}</div><div class="kn-col" id="knSetVolCol"></div>`;
+  suggestNames(body.querySelectorAll("#knSetShared input"));
   renderVolumes();
+}
+// The same "pick an existing name" lists as the single-book editor, on the shared author, translator and publisher.
+function suggestNames(inputs){
+  const S=window.KutadguBookEntrySuggest;
+  if(!S||!S.attachCombobox)return;
+  Array.from(inputs).forEach(input=>{
+    const field={authors:"author",translators:"translator"}[input.dataset.names]||(input.dataset.shared==="publisher"?"publisher":"");
+    if(field)S.attachCombobox(input,()=>S.uniqueValuesFromRows(window.__kutadguSuggestionRows||[],field));
+  });
 }
 function renderVolumes(){
   const col=$("#knSetVolCol");
@@ -452,7 +462,7 @@ async function removeVolume(v){
     const ok=await ui().openDialog({
       title:saved?"بۇ قىسىمنى يۈرۈشلۈكتىن چىقىرامسىز؟":"بۇ قىسىمنى ئۆچۈرەمسىز؟",
       text:saved?"كىتاب ئۆچمەيدۇ، يالغۇز كىتاب بولۇپ قالىدۇ. «ساقلاش» نى باسقاندا كۈچكە ئىگە بولىدۇ.":"",
-      actions:[{label:saved?"چىقىرىش":"ئۆچۈرۈش",value:true,kind:"danger"},{label:"ۋاز كېچىش",value:false}],cancelValue:false});
+      actions:[{label:saved?"چىقىرىش":"ئۆچۈرۈش",value:true,kind:"danger"},{label:"بىكار قىلىش",value:false}],cancelValue:false});
     if(!ok||state!==mine)return;
   }
   const i=mine.volumes.indexOf(v);
@@ -521,7 +531,9 @@ function bindBody(){
       if(state.shared[kind].length>=8)return;
       state.shared[kind]=state.shared[kind].concat("");
       add.insertAdjacentHTML("beforebegin",`<label class="kn-field"><span class="kn-sr">${kind==="authors"?"ئاپتور":"تەرجىمان"}</span><input data-names="${kind}" data-i="${state.shared[kind].length-1}" autocomplete="off"></label>`);
-      add.previousElementSibling.querySelector("input").focus();
+      const extra=add.previousElementSibling.querySelector("input");
+      suggestNames([extra]);
+      extra.focus();
       return;
     }
     const btn=e.target.closest("[data-act]");
@@ -775,6 +787,9 @@ async function finished(form,data){
   const hidden=data&&data.is_public===false;
   close();
   refreshLists();
+  // names typed for this set are offered next time without reloading the page
+  const b=bridge();
+  if(b.clearAdminSuggestionState&&b.loadAdminSuggestionRows){b.clearAdminSuggestionState();Promise.resolve(b.loadAdminSuggestionRows()).catch(()=>{})}
   document.dispatchEvent(new CustomEvent("kutadgu:admin-set-saved",{detail:{id:data&&data.id}}));
   ui().showMessage("«"+form.shared.title.trim()+"» ساقلاندى: "+count+" قىسىم"+(hidden?" (تور بەتتە يوشۇرۇن).":"."));
 }
@@ -807,7 +822,7 @@ async function leave(discard){
     if(!ok||state!==form)return;
   }else if(discard){
     const ok=await ui().openDialog({title:"بۇ يۈرۈشلۈكنى ئۆچۈرەمسىز؟",text:"تولدۇرغان ئۇچۇر ۋە رەسىملەر ئۆچىدۇ.",
-      actions:[{label:"ئۆچۈرۈش",value:true,kind:"danger"},{label:"ۋاز كېچىش",value:false}],cancelValue:false});
+      actions:[{label:"ئۆچۈرۈش",value:true,kind:"danger"},{label:"بىكار قىلىش",value:false}],cancelValue:false});
     if(!ok||state!==form)return;
     await clearDraft();
   }else{
@@ -971,7 +986,7 @@ async function toSingle(){
   if(!form||form.groupId||busy)return;
   if(form.volumes.slice(1).some(hasData)){
     const ok=await ui().openDialog({title:"ئادەتتىكى كىتابقا قايتامسىز؟",text:"2-قىسىم ۋە ئۇنىڭدىن كېيىنكى قىسىملارغا يازغانلىرىڭىز ئۆچىدۇ.",
-      actions:[{label:"ھەئە",value:true,kind:"danger"},{label:"ۋاز كېچىش",value:false}],cancelValue:false});
+      actions:[{label:"ھەئە",value:true,kind:"danger"},{label:"بىكار قىلىش",value:false}],cancelValue:false});
     if(!ok){$("#knSetOn").checked=true;return}
     if(state!==form)return;
   }

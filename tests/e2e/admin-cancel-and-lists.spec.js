@@ -30,7 +30,7 @@ test("only a disabled staff member can be deleted, after a confirmation", async 
   const dialog = page.locator("#knDialog");
   await remove.click();
   await expect(dialog).toContainText("راستتىنلا ئۆچۈرەمسىز؟");
-  await dialog.getByRole("button", { name: "ۋاز كېچىش" }).click();
+  await dialog.getByRole("button", { name: "بىكار قىلىش" }).click();
   expect(await calls()).toHaveLength(0);
 
   await remove.click();

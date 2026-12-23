@@ -249,8 +249,8 @@ test.describe("new book editor: hide and delete", () => {
     await expect(page.locator("#knDialogTitle")).toHaveText("«Beta Book» نى ئۆچۈرەمسىز؟");
     await expect(page.locator("#knDialogText")).toContainText("قايتۇرغىلى بولمايدۇ");
     const labels = await page.locator("#knDialogActions button").allTextContents();
-    expect(labels).toEqual(["يوشۇرۇش", "ئۆچۈرۈش", "ۋاز كېچىش"]);
-    await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+    expect(labels).toEqual(["يوشۇرۇش", "ئۆچۈرۈش", "بىكار قىلىش"]);
+    await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
     await expect(page.locator("#knDialog")).toBeHidden();
     expect(await writes(page)).toEqual([]);
   });

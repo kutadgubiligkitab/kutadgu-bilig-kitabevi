@@ -168,7 +168,7 @@ test.describe("new admin: members", () => {
     await page.locator("#knMemberList [data-kn-member]").first().click();
     await page.locator("#knMemberStatusBtn").click();
     await expect(page.locator("#knDialog")).toBeVisible();
-    await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+    await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
     await page.waitForTimeout(300);
     expect((await calls(page, "set_member_status")).length).toBe(0);
     await page.locator("#knMemberStatusBtn").click();
@@ -228,7 +228,7 @@ test.describe("new admin: orders", () => {
     await page.locator("#adminOrderStatusSelect").selectOption("shipped");
     await page.locator("#adminOrderStatusSave").click();
     await expect(page.locator("#knDialog")).toBeVisible();
-    await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+    await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__orderWrites.length)).toBe(0);
     await page.locator("#adminOrderStatusSave").click();
@@ -253,7 +253,9 @@ test.describe("new admin: orders", () => {
     await page.locator("#adminOrderStatusSave").click();
     await expect(page.locator("#knDialog")).toBeVisible();
     await expect(page.locator("#knDialogTitle")).toContainText("بىكار قىلىش");
-    await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+    // two «بىكار قىلىش» would read as «yes, cancel it»
+    await expect(page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" })).toHaveCount(0);
+    await page.locator("#knDialogActions button", { hasText: "ياق" }).click();
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__orderWrites.length)).toBe(0);
   });
