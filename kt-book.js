@@ -842,7 +842,7 @@
     var meta = $(".book-detail-info .book-meta");
     if (meta) {
       var rows = [
-        metaRow("ئاپتورى", row.author),
+        metaRow("ئاپتورى", row.author, "author"),
         metaRow("تەرجىمە قىلغۇچى", row.translator, "translator"),
         metaRow("نەشرىيات", row.publisher, "publisher"),
         metaRow("نەشر يىلى", row.publish_year),
