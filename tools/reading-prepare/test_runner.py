@@ -37,7 +37,8 @@ class FakeRpc:
         return self.job if name == "reading_runner_claim" else None
 
     def names(self):
-        return [c[0] for c in self.calls]
+        # the question "is this job still wanted" is asked many times and is tested on its own
+        return [c[0] for c in self.calls if c[0] != "reading_runner_job_state"]
 
 
 class Runner(unittest.TestCase):
@@ -70,8 +71,9 @@ class Runner(unittest.TestCase):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(self.job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "done")
         self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_complete", "reading_runner_source_deleted"])
-        self.assertEqual(rpc.calls[1][1], {"p_job_id": "J", "p_done": 4, "p_total": 4})
-        res = rpc.calls[2][1]["p_result"]
+        sent = dict(rpc.calls)
+        self.assertEqual(sent["reading_runner_progress"], {"p_job_id": "J", "p_done": 4, "p_total": 4})
+        res = sent["reading_runner_complete"]["p_result"]
         self.assertTrue(res["report"]["verified"]); self.assertEqual(res["sourcePages"], 4)
         for k, n in runner.page_keys(res):
             self.assertEqual(len(st.o[k]), n)
@@ -126,7 +128,7 @@ class Runner(unittest.TestCase):
         st = FakeStorage({self.job["sourceKey"]: self.data}, fail_after=2); rpc = FakeRpc(self.job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
         self.assertEqual(rpc.names(), ["reading_runner_claim", "reading_runner_progress", "reading_runner_fail"])
-        self.assertTrue(rpc.calls[2][1]["p_retryable"])
+        self.assertTrue(dict(rpc.calls)["reading_runner_fail"]["p_retryable"])
         self.assertEqual([k for k in st.o if k.startswith("reading-pages/")], [], "partial output must be cleaned")
         self.assertNotIn(self.job["sourceKey"], st.deleted, "a failed preparation keeps the source PDF so it can be retried")
 
@@ -138,8 +140,43 @@ class Runner(unittest.TestCase):
     def test_bad_pdf_is_a_permanent_failure(self):
         st = FakeStorage({self.job["sourceKey"]: b"GIF89a" + b"x" * 100}); job = dict(self.job, sourceBytes=106); rpc = FakeRpc(job)
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
-        self.assertFalse(rpc.calls[1][1]["p_retryable"])
-        self.assertIn("not a PDF", rpc.calls[1][1]["p_error"])
+        self.assertFalse(dict(rpc.calls)["reading_runner_fail"]["p_retryable"])
+        self.assertIn("not a PDF", dict(rpc.calls)["reading_runner_fail"]["p_error"])
+
+    class Stopping(FakeRpc):
+        """Says the job was cancelled from the n-th question on; the completion is refused like the database does."""
+        def __init__(self, job, after=0, answer="stopped"):
+            super().__init__(job); self.after = after; self.asked = 0; self.answer = answer
+
+        def call(self, name, args):
+            r = super().call(name, args)
+            if name == "reading_runner_job_state":
+                self.asked += 1
+                return self.answer if self.asked > self.after else "running"
+            if name == "reading_runner_complete" and self.after:
+                raise RuntimeError("rpc reading_runner_complete failed with HTTP 400")
+            return r
+
+    def test_a_cancelled_book_stops_and_leaves_no_file(self):
+        # stopped while the pages are made (0), after the pages (1), and just before the result is saved (2)
+        for after in (0, 1, 2):
+            st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = self.Stopping(self.job, after)
+            self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "cancelled", after)
+            self.assertEqual(st.o, {}, "no page and no PDF is left")
+            self.assertNotIn("reading_runner_fail", rpc.names())
+            self.assertEqual("reading_runner_complete" in rpc.names(), after == 2)
+
+    def test_a_replaced_attempt_never_deletes_the_pdf(self):
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = self.Stopping(self.job, 0, "replaced")
+        runner.run_once(rpc, st, log=lambda *_: None)
+        rpc = self.Stopping(self.job, 1, "replaced"); st = FakeStorage({self.job["sourceKey"]: self.data})
+        self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
+        self.assertIn(self.job["sourceKey"], st.o)
+
+    def test_pages_are_reported_every_five(self):
+        big = os.path.join(self.d, "b.pdf"); make_pdf(big, [("bars", i % 7 + 1) for i in range(12)]); seen = []
+        P.prepare(big, os.path.join(self.d, "o"), params={"workers": 2}, progress=lambda d, t: seen.append((d, t)))
+        self.assertEqual(seen, [(5, 12), (10, 12), (12, 12)])
 
     def test_file_identity_matches_the_admin_page(self):
         # the same vector as scripts/reading-admin-tests.js
@@ -154,14 +191,14 @@ class Runner(unittest.TestCase):
         self.assertEqual(runner.run_once(FakeRpc(dict(self.job, params={"workers": 2, "fileId": right})), st, log=lambda *_: None), "done")
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, params={"workers": 2, "fileId": right[:-1] + ("0" if right[-1] != "0" else "1")}))
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
-        self.assertIn("does not match the chosen file", rpc.calls[1][1]["p_error"])
-        self.assertFalse(rpc.calls[1][1]["p_retryable"])
+        self.assertIn("does not match the chosen file", dict(rpc.calls)["reading_runner_fail"]["p_error"])
+        self.assertFalse(dict(rpc.calls)["reading_runner_fail"]["p_retryable"])
         self.assertEqual(list(st.o), [self.job["sourceKey"]], "nothing was prepared")
 
     def test_wrong_download_size_is_retryable(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, sourceBytes=len(self.data) + 5))
         self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None), "failed")
-        self.assertTrue(rpc.calls[1][1]["p_retryable"])
+        self.assertTrue(dict(rpc.calls)["reading_runner_fail"]["p_retryable"])
 
     def test_lost_completion_reply_never_deletes_what_the_database_may_reference(self):
         class LostReply(FakeRpc):
@@ -275,7 +312,7 @@ class SplitBuckets(unittest.TestCase):
         out = FakeStorage({})
         rpc = QueueRpc(jobs)
         counts = runner.drain(rpc, out, source=src, log=lambda *_: None)
-        self.assertEqual(counts, {"done": 3, "failed": 0})
+        self.assertEqual(counts, {"done": 3, "failed": 0, "cancelled": 0})
         self.assertEqual(rpc.names().count("reading_runner_complete"), 3)
         self.assertEqual(rpc.names()[-1], "reading_runner_claim", "the last claim found the queue empty")
 
@@ -286,7 +323,7 @@ class SplitBuckets(unittest.TestCase):
         out = FakeStorage({})
         rpc = QueueRpc([bad, good])
         counts = runner.drain(rpc, out, source=src, log=lambda *_: None)
-        self.assertEqual(counts, {"done": 1, "failed": 1})
+        self.assertEqual(counts, {"done": 1, "failed": 1, "cancelled": 0})
         self.assertIn("reading_runner_fail", rpc.names())
 
     def test_a_run_never_claims_more_than_the_job_cap(self):
@@ -294,7 +331,7 @@ class SplitBuckets(unittest.TestCase):
         src = FakeStorage({j["sourceKey"]: self.data for j in jobs})
         rpc = QueueRpc(jobs)
         counts = runner.drain(rpc, FakeStorage({}), source=src, log=lambda *_: None, max_jobs=2)
-        self.assertEqual(counts, {"done": 2, "failed": 0})
+        self.assertEqual(counts, {"done": 2, "failed": 0, "cancelled": 0})
         self.assertEqual(rpc.names().count("reading_runner_claim"), 2)
         self.assertEqual(len(rpc.jobs), 2, "the jobs over the cap stay queued for the next run")
 
@@ -304,7 +341,7 @@ class SplitBuckets(unittest.TestCase):
         ticks = iter([0, 0, 4000, 4000])          # the clock reads past the budget before the second claim
         rpc = QueueRpc(jobs)
         counts = runner.drain(rpc, FakeStorage({}), source=src, log=lambda *_: None, clock=lambda: next(ticks), budget=3600)
-        self.assertEqual(counts, {"done": 1, "failed": 0})
+        self.assertEqual(counts, {"done": 1, "failed": 0, "cancelled": 0})
         self.assertEqual(len(rpc.jobs), 1)
 
     def test_missing_buckets_are_named_without_any_secret_value(self):

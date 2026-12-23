@@ -34,7 +34,11 @@ UPLOAD_WORKERS = 8
 MAX_JOBS_PER_RUN = 25
 JOB_BUDGET_SECONDS = 60 * 60
 # The page counter is only for the owner's screen: a slow database must not hold the preparation back.
-QUICK_CALLS = {"reading_runner_progress": 8}
+QUICK_CALLS = {"reading_runner_progress": 8, "reading_runner_job_state": 8}
+
+
+class Cancelled(Exception):
+    """Staff pressed «cancel» for this book: nothing it produced is kept."""
 
 
 class Rpc:
@@ -132,6 +136,19 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
             except Exception:  # noqa: BLE001 - a missed beat only shortens the lease
                 pass
     threading.Thread(target=beat, daemon=True).start()
+
+    def stopped():
+        # True only when the database says so: a slow or missing answer never stops a preparation
+        try:
+            return rpc.call("reading_runner_job_state", {"p_job_id": job_id}) == "stopped"
+        except Exception:  # noqa: BLE001
+            return False
+
+    def cancelled():
+        _discard(storage, uploaded)
+        _discard(source, [job["sourceKey"]])
+        log("cancelled by staff")
+        return "cancelled"
     uploaded = []
     completing = False          # once the completion call has been sent, the database may already reference these objects: never delete them
     try:
@@ -152,6 +169,8 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
                 rpc.call("reading_runner_progress", {"p_job_id": job_id, "p_done": done, "p_total": total})
             except Exception:  # noqa: BLE001 - only the owner's page counter depends on it
                 pass
+            if stopped():
+                raise Cancelled()
         result = P.prepare(src, out, job.get("previous"), job.get("usedIds"), version_id, job.get("params") or None,
                            progress=report, key_namespace="a%d" % int(job["attempt"]))
         problems = list(result["report"]["problems"])
@@ -160,10 +179,16 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
         def upload_one(item):
             key = item[0]
             uploaded.append(key)
+            if len(uploaded) % 100 == 0 and stopped():
+                raise Cancelled()
             storage.upload(key, os.path.join(out, key), "image/webp")
         with concurrent.futures.ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as up:
             for fut in [up.submit(upload_one, item) for item in page_keys(result)]:
-                fut.result()
+                try:
+                    fut.result()
+                except BaseException:
+                    up.shutdown(wait=True, cancel_futures=True)
+                    raise
         with concurrent.futures.ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as check:   # read back what is actually in the bucket
             sizes = list(check.map(lambda item: (item[0], storage.size(item[0]), item[1]), page_keys(result)))
         problems.extend("%s: stored size differs" % key for key, got, want in sizes if got != want)
@@ -171,6 +196,8 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
         result["report"]["verified"] = not problems
         if problems:
             raise P.PrepareError("Verification failed: %s" % problems[0], retryable=True)
+        if stopped():
+            raise Cancelled()
         completing = True
         rpc.call("reading_runner_complete", {"p_job_id": job_id, "p_result": result})
         log("completed: %d pages, %d bytes" % (result["sourcePages"], result["report"]["totalBytes"]))
@@ -187,13 +214,19 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
             except Exception as e:  # noqa: BLE001 - only the record is missing; the retention check finds the PDF gone
                 log("source deletion not recorded (%s)" % type(e).__name__)
         return "done"
+    except Cancelled:
+        return cancelled()
     except P.PrepareError as e:
+        if stopped():
+            return cancelled()
         if not completing:
             _discard(storage, uploaded)
         _report_failure(rpc, job_id, str(e)[:1000], e.retryable, log)
         log("failed: %s" % e)
         return "failed"
     except Exception as e:  # noqa: BLE001
+        if stopped():             # also when the completion was refused: the database holds no page of a stopped job
+            return cancelled()
         if not completing:
             _discard(storage, uploaded)
         _report_failure(rpc, job_id, ("%s: %s" % (type(e).__name__, e))[:1000], True, log)
@@ -207,13 +240,13 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
 def drain(rpc, storage, source=None, log=print, clock=time.monotonic, max_jobs=MAX_JOBS_PER_RUN, budget=JOB_BUDGET_SECONDS, serves=None):
     """Prepares queued jobs one after another until the queue is empty or a limit is reached. One failed job never stops the rest."""
     started = clock()
-    counts = {"done": 0, "failed": 0}
-    while counts["done"] + counts["failed"] < max_jobs and clock() - started < budget:
+    counts = {"done": 0, "failed": 0, "cancelled": 0}
+    while sum(counts.values()) < max_jobs and clock() - started < budget:
         outcome = run_once(rpc, storage, log=log, source=source, serves=serves)
         if outcome == "idle":
             break
         counts[outcome] += 1
-    log("run finished: %d prepared, %d failed" % (counts["done"], counts["failed"]))
+    log("run finished: %d prepared, %d failed, %d cancelled" % (counts["done"], counts["failed"], counts["cancelled"]))
     return counts
 
 

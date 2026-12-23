@@ -528,6 +528,23 @@ body.kn .rf-wizard .rf-actions{display:flex;flex-wrap:wrap;gap:8px}
 body.kn .rf-wizard[data-step="4"] .rf-status{display:flex;flex-direction:column;gap:12px;padding:14px;background:#F6F2E9;border:1px solid #d9cdae;border-radius:8px;line-height:1.9}
 body.kn .rf-wizard[data-step="4"] .rf-status[hidden]{display:none}
 body.kn .rf-wizard .rf-status progress{width:100%;accent-color:#1F3A5F}
+/* books being sent (one card each) and the page count of a waiting book in the list */
+body.kn .rf-outbox{display:grid;gap:10px}
+body.kn .rf-outbox:not(:empty){margin:14px 0}
+body.kn .rf-card .rf-steps{display:none}
+body.kn .rf-card [data-rf="cardname"]{unicode-bidi:plaintext;text-align:start;overflow-wrap:anywhere}
+body.kn .rf-card .rf-actions{margin-bottom:0}
+body.kn .rf-card .rf-wizard[data-step="4"] .rf-status{align-items:stretch;gap:8px;padding:12px 14px;text-align:start;line-height:1.7}
+html[data-theme="night"] body.kn .rf-wizard,html[data-theme="night"] body.kn .rf-wizard .rf-help,html[data-theme="night"] body.kn .rf-filename{color:var(--kn-text)}
+html[data-theme="night"] body.kn .rf-wizard[data-step="4"] .rf-status,html[data-theme="night"] body.kn .rf-drop{background:var(--kn-soft);border-color:#B08D3C;color:var(--kn-text)}
+body.kn .rf-wizard .rf-status progress,body.kn .rf-progress progress{appearance:none;-webkit-appearance:none;height:6px;border:0;border-radius:3px;background:rgba(176,141,60,.25);overflow:hidden}
+body.kn .rf-status progress::-webkit-progress-bar,body.kn .rf-progress progress::-webkit-progress-bar{background:transparent}
+body.kn .rf-status progress::-webkit-progress-value,body.kn .rf-progress progress::-webkit-progress-value{background:#B08D3C;border-radius:3px;transition:width .4s ease}
+body.kn .rf-status progress::-moz-progress-bar,body.kn .rf-progress progress::-moz-progress-bar{background:#B08D3C;border-radius:3px}
+body.kn .rf-progress{display:flex;align-items:center;gap:10px;margin-top:6px;max-width:340px}
+body.kn .rf-progress progress{flex:1;min-width:0;width:auto}
+body.kn .rf-item-text .rf-progress small{flex:none;font-size:13px;overflow:visible}
+@media (prefers-reduced-motion:reduce){body.kn .rf-status progress::-webkit-progress-value,body.kn .rf-progress progress::-webkit-progress-value{transition:none}}
 
 /* ---------- Multi-volume books (admin-new-sets.js) ---------- */
 body.kn .kn-set .kn-two>.kn-col{min-width:0}
