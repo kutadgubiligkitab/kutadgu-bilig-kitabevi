@@ -8,8 +8,9 @@ Guarantees
   * Page identity is a property of CONTENT, not of resolution or compression: every page gets a 64-bit difference hash, and a new
     version is aligned against the previous version's hashes. Matching pages keep their previous id. Re-encoding the same pages
     (other quality, other size) therefore keeps every id; inserting or removing a page changes only that page.
-  * With the splitPages option, a landscape page holding the same page twice becomes one page (split.py). One PDF page stays
-    one book page, so page numbers, left-out pages and the cover choice mean the same with and without it.
+  * With the splitPages option, every landscape page is cut in the middle and its left half becomes the book page, on an A5
+    shape (split.py). One PDF page stays one book page, so page numbers, left-out pages and the cover choice mean the same
+    with and without it.
   * Text clarity is checked, not assumed: each encoded image is decoded again and compared with the pixels it came from; a page
     that falls below the readability floor is re-encoded losslessly instead of being shipped blurry.
   * Nothing is reported as verified unless every output file was read back and matched its recorded size.
@@ -56,7 +57,7 @@ DEFAULTS = {
     "matchDistance": 6,        # max Hamming distance for "same page"
     "excludePages": None,      # PDF page numbers the owner left out of the book (before upload)
     "coverPage": None,         # PDF page number the owner chose for the cover; default: the first non-blank kept page
-    "splitPages": False,       # cut landscape pages that hold the same page twice
+    "splitPages": False,       # cut every landscape page in the middle and keep its left half
 }
 SCAN_COVERAGE = 0.7          # pictures covering this much of a page make it a scan: no sharper than its own pixels
 
@@ -185,10 +186,11 @@ def render(pdf, n, width_px, tmp, size_pt=None, region=None, sideways=False):
 
 
 def widths(n, info, params, region=None):
-    """(fit width, zoom width) of page n, or of the part of it that `region` names."""
+    """(fit width, zoom width) of page n, or of the A5 page holding the part of it that `region` names."""
     native = info["native"].get(n, 0)
     if native and region:
-        native = max(1, int(round(native * (region[2] - region[0]))))
+        part_w, part_h = part_size(info["sizes"][n], region)
+        native = max(1, int(round(native * (region[2] - region[0]) * S.a5_page(part_w, part_h)[0] / part_w)))
     zoom_w = min(params["zoomWidth"], native) if native else params["zoomWidth"]
     return min(params["fitWidth"], zoom_w), zoom_w
 
@@ -270,9 +272,8 @@ def encode(img, gray, params, tone_ref=None):
 
 def cover_source_bytes(pdf, n, info, params, tmp):
     """The page image the cover is made from: the clean fit render, no watermark. Lossless PNG bytes."""
-    pw, ph = info["sizes"][n]
     region = info.get("regions", {}).get(n)
-    fit = render(pdf, n, widths(n, info, params, region)[0], tmp, (pw, ph), region, sideways(n, info, region))
+    fit = render_page(pdf, n, widths(n, info, params, region)[0], tmp, info, region)
     buf = io.BytesIO()
     fit.save(buf, "PNG")
     return buf.getvalue()
@@ -321,39 +322,35 @@ def process_page_with_retry(pdf, n, info, params, tmp, out_dir, prefix):
     raise last
 
 
+def part_size(size_pt, region):
+    """(width, height) in points of the part of a page that `region` names."""
+    return (region[2] - region[0]) * size_pt[0], (region[3] - region[1]) * size_pt[1]
+
+
+def render_page(pdf, n, width_px, tmp, info, region):
+    """The book page made from PDF page n, `width_px` wide: the whole page, or the part `region` names on an A5 page."""
+    size = info["sizes"][n]
+    if not region:
+        return render(pdf, n, width_px, tmp, size)
+    part_w, part_h = part_size(size, region)
+    page_w, page_h = S.a5_page(part_w, part_h)
+    part = render(pdf, n, max(1, int(round(width_px * part_w / page_w))), tmp, size, region, sideways(n, info, region))
+    if (page_w, page_h) == (part_w, part_h):
+        return part
+    out = Image.new("RGB", (width_px, max(part.size[1], int(round(width_px * page_h / page_w)))), "white")
+    out.paste(part, ((out.size[0] - part.size[0]) // 2, (out.size[1] - part.size[1]) // 2))
+    return out
+
+
 def sideways(n, info, region):
     """Only a cut page is rendered differently for being stored sideways: other pages are prepared as they always were."""
     return bool(region) and n in info["sideways"]
 
 
-def analyze_page(pdf, n, info, tmp):
-    """What split.py says about landscape page n."""
-    sub = os.path.join(tmp, "split%d" % n)
-    os.makedirs(sub, exist_ok=True)
-    img = render(pdf, n, S.ANALYSIS_WIDTH, sub, info["sizes"][n], sideways=n in info["sideways"])
-    return S.analyze(np.asarray(img.convert("L")))
-
-
-def plan_split(pdf, keep, info, pool, tmp, tick=None):
-    """For every kept landscape page: the region of it that becomes the book page, or why it stays whole."""
-    wide = [n for n in keep if info["sizes"][n][0] / info["sizes"][n][1] >= S.LANDSCAPE_RATIO]
-    results = {}
-    futs = {pool.submit(analyze_page, pdf, n, info, tmp): n for n in wide}
-    for i, fut in enumerate(concurrent.futures.as_completed(futs), 1):
-        results[futs[fut]] = fut.result()
-        if tick and i % 25 == 0:
-            tick()
-    cut = {n: r for n, r in results.items() if r["cut"]}
-    aspects = sorted((1 - r["at"]) * info["sizes"][n][0] / info["sizes"][n][1] for n, r in cut.items())
-    window = S.book_window([r["box"] for r in cut.values()], aspects[len(aspects) // 2] if aspects else 1.0)
-    return {n: S.region(r, window) for n, r in cut.items()}, sorted(n for n, r in results.items() if not r["cut"])
-
-
 def process_page(pdf, n, info, params, tmp, out_dir, prefix):
-    pw, ph = info["sizes"][n]
     region = info.get("regions", {}).get(n)
     fit_w, zoom_w = widths(n, info, params, region)
-    big = render(pdf, n, max(zoom_w, fit_w), tmp, (pw, ph), region, sideways(n, info, region))
+    big = render_page(pdf, n, max(zoom_w, fit_w), tmp, info, region)
     arr = np.asarray(big)
     gray = is_gray(arr)
     gimg = big.convert("L")
@@ -362,7 +359,7 @@ def process_page(pdf, n, info, params, tmp, out_dir, prefix):
     fp = dhash(gimg)
     # The fit image is rendered by poppler at the fit width, NOT resampled from the zoom image: a Lanczos downscale of a 1-bit scan
     # produces 256 grey levels with ringing that compresses ~3.8x worse (measured) than poppler's own 5-7 level reduction.
-    fit = big if big.size[0] == fit_w else render(pdf, n, fit_w, tmp, (pw, ph), region, sideways(n, info, region))
+    fit = big if big.size[0] == fit_w else render_page(pdf, n, fit_w, tmp, info, region)
     entry = {"ord": n, "blank": blank, "fp": fp, "ink": round(ink, 6), "gray": gray, "_files": {}}
     for variant, im in (("fit", fit),) + ((("zoom", big),) if (zoom_w > fit_w * 1.15 and not blank) else ()):
         # Page images carry no watermark or overlay: what is encoded is exactly the render of the page.
@@ -431,10 +428,8 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     done = 0
     try:
         with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count(params)) as pool:
-            review = []
             if params.get("splitPages"):
-                # progress(0, total) keeps the owner able to cancel while the double pages are looked at
-                info["regions"], review = plan_split(pdf, keep, info, pool, tmp, (lambda: progress(0, total)) if progress else None)
+                info["regions"] = {n: S.LEFT_HALF for n in keep if S.is_landscape(*info["sizes"][n])}
             futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): i for i, n in enumerate(keep)}
             try:
                 for fut in concurrent.futures.as_completed(futs):
@@ -498,8 +493,7 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
         "params": {k: params[k] for k in ("fitWidth", "zoomWidth", "colorQuality", "grayMode", "grayQuality", "minPsnr", "maxInkLoss", "blankInk", "splitPages")},
     }
     if params.get("splitPages"):
-        book_page = {n: i + 1 for i, n in enumerate(keep)}
-        report["split"] = {"cut": len(info["regions"]), "uncut": len(review), "review": [book_page[n] for n in review][:200]}
+        report["split"] = {"cut": len(info["regions"])}
     result = {"sourcePages": total, "sourceSha256": sha256_file(pdf), "report": report, "cover": cover, "pages": [
         {k: v for k, v in p.items() if k in ("id", "ord", "blank", "fp", "fit", "zoom")} for p in pages]}
     for p in result["pages"]:

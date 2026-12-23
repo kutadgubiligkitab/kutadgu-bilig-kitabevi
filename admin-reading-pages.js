@@ -8,9 +8,9 @@
   // Page choice of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
   // The upload page shows one summary line and a button. The button opens a full-screen picker.
-  // Double pages (admin-reading-split.js): when the PDF has landscape pages, the owner is offered «قوش بەتلەرنى ئايرىش»
-  // (on by itself when both halves are the same page) with a before/after preview. Only that choice is sent; the runner
-  // does the cutting. Thumbnails and the big view then show the pages as they will be.
+  // Double pages (admin-reading-split.js): when the PDF has landscape pages, «قوش بەتلەرنى ئايرىش» is switched on with a
+  // before/after preview: each of them will be cut in the middle and its left half kept. Only that choice is sent; the
+  // runner does the cutting. Thumbnails and the big view then show the pages as they will be.
   // Memory (iPhone Safari): the file is read in pieces (never whole), one page is drawn at a time, the picker adds pages
   // in batches as the owner scrolls, only thumbnails near the screen are drawn, far ones are freed, the blank scan keeps
   // no images, and the PDF worker is let go before the upload starts (it reopens by itself if needed again).
@@ -30,10 +30,8 @@
     kept:"بەت قالىدۇ",gone:"بەت ئۆچۈرۈلىدۇ",none:"ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.",
     tooLong:"بەت سانى بەك كۆپ: ئەڭ كۆپ 5000 بەت. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ.",
     split:"قوش بەتلەرنى ئايرىش",splitLooking:"قوش بەتلەر تەكشۈرۈلۈۋاتىدۇ…",
-    splitFound:"بۇ PDF دا بىر ۋاراققا يانمۇيان ئىككى بەت بېسىلغان. ئىككى يېرىمى ئوخشاش بەتنىڭ بىر يېرىمىلا ساقلىنىدۇ.",
-    splitNotSame:"ياتقۇزۇلغان بەتلەرنىڭ ئىككى يېرىمى ئوخشاش ئەمەس، شۇڭا ئاپتوماتىك ئايرىلمىدى.",
-    splitRule:"ئىككى يېرىمى ئوخشىمايدىغان بەت كېسىلمەيدۇ، «تەكشۈرۈڭ» دەپ كۆرسىتىلىدۇ.",
-    before:"ئەسلى",after:"ئايرىلغاندا",check:"تەكشۈرۈڭ",uncut:"ئايرىلمايدۇ"
+    splitHelp:"ياتقۇزۇلغان بەتلەر ئوتتۇرىسىدىن كېسىلىپ، سول تەرىپى قالىدۇ",
+    before:"ئەسلى",after:"ئايرىلغاندا"
   };
 
   // "1-3, 8" -> [1,2,3,8] within 1..max; null when the text is not a page list. Arabic-Indic digits and ، are accepted.
@@ -137,56 +135,45 @@
     try{pdf=await openDocument(file)}catch(e){host.innerHTML='<p class="rp-wait" role="alert">'+TXT.openFailed+'</p>';throw e}
     const total=pdf.numPages,gone=new Set(),cache=new Map(),blank=new Map(),near=new Map(),suspects=new Set(),reviewed=new Set();
     let coverPick=null,dead=false,chain=Promise.resolve(),observers=[],scanning=false,shown=false,added=0,scrollAt=0,saved=null;
-    // double pages: what each looked-at landscape page holds (null: not landscape), the crop shared by the book, the choice
-    const sheets=new Map(),previews=[];
-    let splitOn=false,splitSeen=false,detecting=!!Split,cropWindow={width:1,y0:0,y1:1};
+    // double pages: the landscape pages shown in the before/after preview, and the choice
+    const previews=[];
+    let splitOn=false,splitSeen=false,detecting=!!Split,samples=[];
 
     // one drawing at a time: parallel renders of large scans run a phone out of memory
     function queued(job){const next=chain.then(()=>dead?null:job());chain=next.catch(()=>{});return next}
     async function doc(){if(!pdf)pdf=await openDocument(file);return pdf}
+    // whether page n is blank depends on the split: a sheet with an empty left half is an empty book page
+    function blankKey(n){return splitOn?"half-"+n:n}
     function drop(){const d=pdf;pdf=null;if(d){try{d.destroy()}catch(e){}}}
-    // What the double-page rules say about page n: null for a page that is not landscape. Looked at once, then remembered.
-    async function sheet(page,n){
-      if(sheets.has(n))return sheets.get(n);
-      const base=page.getViewport({scale:1});
-      let found=null;
-      if(Split.isLandscape(base.width,base.height)){
-        const viewport=page.getViewport({scale:Split.ANALYSIS_WIDTH/base.width}),canvas=document.createElement("canvas");
-        canvas.width=Split.ANALYSIS_WIDTH;canvas.height=Math.max(1,Math.round(viewport.height));
-        try{
-          const ctx=canvas.getContext("2d",{willReadFrequently:true});
-          ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
-          await page.render({canvasContext:ctx,viewport}).promise;
-          found=Split.analyze(Split.grayFromRGBA(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
-        }finally{canvas.width=canvas.height=0}
-      }
-      sheets.set(n,found);
-      return found;
-    }
-    // the part of a cut page that stays: the book's crop, never tighter than this page's own content
-    function partOf(found){
-      const box=found.box;
-      if(!box)return Split.region(found,cropWindow);
-      const own=Split.bookWindow([box],1);
-      return Split.region(found,{width:Math.max(cropWindow.width,box[2]-box[0]),y0:Math.min(cropWindow.y0,own.y0),y1:Math.max(cropWindow.y1,own.y1)});
-    }
     // Draws page n about `width` pixels wide (never larger than the canvas limit) and hands the canvas to `use`.
-    // With the split on, a double page is drawn as the single page it becomes (`whole` keeps it as it is in the PDF).
+    // With the split on, a landscape page is drawn as the book page it becomes: its left half, on an A5 shape (`whole`
+    // keeps it as it is in the PDF).
     async function render(n,width,use,whole){
       const page=await (await doc()).getPage(n);
-      const found=splitOn&&!whole?await sheet(page,n):null;
-      const full=page.getViewport({scale:1});
-      const part=found&&found.cut?partOf(found):[0,0,1,1];
+      const key=blankKey(n),full=page.getViewport({scale:1});
+      const cut=splitOn&&!whole&&Split.isLandscape(full.width,full.height);
+      const part=cut?Split.LEFT_HALF:[0,0,1,1];
       const base={width:full.width*(part[2]-part[0]),height:full.height*(part[3]-part[1])};
-      const scale=Math.min(width/base.width,Math.sqrt(MAX_CANVAS_PIXELS/(base.width*base.height)));
+      const sheet=cut?Split.a5Page(base.width,base.height):[base.width,base.height];
+      const scale=Math.min(width/sheet[0],Math.sqrt(MAX_CANVAS_PIXELS/(sheet[0]*sheet[1])));
       const viewport=page.getViewport({scale,offsetX:-part[0]*full.width*scale,offsetY:-part[1]*full.height*scale});
-      const canvas=document.createElement("canvas");
-      canvas.width=Math.max(1,Math.round(base.width*scale));canvas.height=Math.max(1,Math.round(base.height*scale));
+      const make=(w,h)=>{
+        const c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));
+        const ctx=c.getContext("2d",{willReadFrequently:width===THUMB_WIDTH});
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+        return c;
+      };
+      // the canvas is the size of the part kept, so the other half is never drawn into the white strips
+      let canvas=make(base.width*scale,base.height*scale);
       try{
-        const ctx=canvas.getContext("2d",{willReadFrequently:width===THUMB_WIDTH});
-        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
-        await page.render({canvasContext:ctx,viewport}).promise;
-        if(width===THUMB_WIDTH)blank.set(n,isBlankPixels(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
+        await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+        if(sheet[0]!==base.width||sheet[1]!==base.height){
+          const out=make(sheet[0]*scale,sheet[1]*scale);
+          out.getContext("2d").drawImage(canvas,Math.floor((out.width-canvas.width)/2),Math.floor((out.height-canvas.height)/2));
+          canvas.width=canvas.height=0;canvas=out;
+        }
+        if(width===THUMB_WIDTH)blank.set(key,isBlankPixels(canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
         return await use(canvas);
       }finally{
         canvas.width=canvas.height=0;   // Safari keeps canvas memory until the size is cleared
@@ -225,7 +212,6 @@
         if(cache.get(n)!==entry){URL.revokeObjectURL(url);return null}
         entry.url=url;
         show(n,url);
-        if(splitOn)tilesOf(n).forEach(el=>paintTile(el,shownCover()));
         trim();
         return url;
       });
@@ -234,8 +220,8 @@
     }
     // Is page n blank? Looks at it without keeping an image.
     async function look(n){
-      if(!blank.has(n))await queued(()=>render(n,THUMB_WIDTH,()=>null,true));
-      return blank.get(n)===true;
+      if(!blank.has(blankKey(n)))await queued(()=>render(n,THUMB_WIDTH,()=>null));
+      return blank.get(blankKey(n))===true;
     }
     // Lets the PDF and its worker go (after whatever is being drawn now). They reopen when a page is needed again.
     function release(){
@@ -255,7 +241,7 @@
       '<button type="button" class="rp-btn" data-rp="pick">'+TXT.choose+'</button></div>'+
       '<div class="rp-split" data-rp="splitbox" hidden><p class="rp-hint" data-rp="splitlooking" role="status">'+TXT.splitLooking+'</p>'+
       '<div data-rp="splitchoice" hidden><label class="rf-confirm"><input type="checkbox" data-rp="split"><span>'+TXT.split+'</span></label>'+
-      '<p class="rp-hint" data-rp="splitnote"></p><div class="rp-preview" data-rp="preview" hidden></div>'+
+      '<p class="rp-hint" data-rp="splitnote">'+TXT.splitHelp+'</p><div class="rp-preview" data-rp="preview" hidden></div>'+
       '<button type="button" class="rp-btn" data-rp="splitcancel" hidden>'+TXT.cancel+'</button></div></div>'+
       '<div class="rp-screen" data-rp="screen" role="dialog" aria-modal="true" aria-label="'+TXT.choose+'" hidden>'+
       '<div class="rp-head"><button type="button" class="rp-btn" data-rp="pcancel">'+TXT.cancel+'</button><h3>'+TXT.choose+'</h3>'+
@@ -278,16 +264,14 @@
     // the first kept page that is not blank; a book whose kept pages are all blank uses its first kept page
     function firstKept(){
       let any=null;
-      for(let n=1;n<=total;n++)if(!gone.has(n)){if(blank.get(n)!==true)return n;if(!any)any=n}
+      for(let n=1;n<=total;n++)if(!gone.has(n)){if(blank.get(blankKey(n))!==true)return n;if(!any)any=n}
       return any;
     }
     function shownCover(){return coverPick||firstKept()}
     function paintTile(el,cover){
       const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
       el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-suspect",maybe);
-      const found=splitOn?sheets.get(n):null,unsure=!!found&&!found.cut;
-      el.classList.toggle("is-check",unsure&&!off);
-      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:(unsure?TXT.check:"")));
+      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
       const act=el.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
       el.querySelector(".rp-cov").hidden=off||isCover;
     }
@@ -367,24 +351,19 @@
       return out;
     }
     const snapshot=(n,part)=>queued(()=>render(n,420,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)),!part));
-    function pairHtml(n,cut){
-      return '<figure class="rp-pair'+(cut?"":" is-check")+'" data-rp-sample="'+n+'"><figcaption>'+n+TXT.page+(cut?"":" — "+TXT.check+"، "+TXT.uncut)+'</figcaption>'+
-        '<div><span><img alt="" data-rp="before"><small>'+TXT.before+'</small></span>'+
-        (cut?'<b aria-hidden="true">←</b><span><img alt="" data-rp="after"><small>'+TXT.after+'</small></span>':'')+'</div></figure>';
+    function pairHtml(n){
+      return '<figure class="rp-pair" data-rp-sample="'+n+'"><figcaption>'+n+TXT.page+'</figcaption>'+
+        '<div><span><img alt="" data-rp="before"><small>'+TXT.before+'</small></span><b aria-hidden="true">←</b>'+
+        '<span><img alt="" data-rp="after"><small>'+TXT.after+'</small></span></div></figure>';
     }
-    // up to three cut pages, and one that stays whole if there is one
     async function drawPreview(){
       const box=q("preview");
       previews.splice(0).forEach(u=>URL.revokeObjectURL(u));
       box.innerHTML="";box.hidden=!splitOn;
       if(!splitOn)return;
-      const looked=Array.from(sheets.keys()).filter(n=>sheets.get(n)).sort((a,b)=>a-b);
-      const cut=looked.filter(n=>sheets.get(n).cut),uncut=looked.filter(n=>!sheets.get(n).cut);
-      const chosen=cut.slice(0,3).concat(uncut.slice(0,1)).sort((a,b)=>a-b);
-      box.innerHTML=chosen.map(n=>pairHtml(n,sheets.get(n).cut)).join("");
-      for(const n of chosen){
-        const wanted=sheets.get(n).cut?["before","after"]:["before"];
-        for(const which of wanted){
+      box.innerHTML=samples.map(pairHtml).join("");
+      for(const n of samples){
+        for(const which of ["before","after"]){
           const url=await snapshot(n,which==="after").catch(()=>null);
           const img=box.querySelector('[data-rp-sample="'+n+'"] [data-rp="'+which+'"]');
           if(!url)continue;
@@ -393,40 +372,45 @@
         }
       }
     }
-    // the option, the preview and every page image follow the choice; the cover is looked for again
+    // the option, the preview and every page image follow the choice; blank pages and the cover are looked for again
     function setSplit(on){
       splitOn=!!on&&splitSeen;
       q("split").checked=splitOn;
       q("splitcancel").hidden=!splitOn;
       Array.from(cache.keys()).forEach(forget);
+      removeSuspectTiles();
       paint();onChange();
       drawPreview();
       findCover().then(()=>{if(shown)host.querySelectorAll(".rp-tile").forEach(el=>{if(nearTiles.has(el)||!observers.length)thumb(Number(el.getAttribute("data-rp-page")),false)})});
     }
+    const isWide=n=>queued(async()=>{const v=(await (await doc()).getPage(n)).getViewport({scale:1});return Split.isLandscape(v.width,v.height)});
+    // Is any page landscape? A few pages spread over the book answer it for most PDFs; if none of those is, every other
+    // page is asked (its size only, nothing is drawn), because a single landscape page is cut too.
     async function detectSplit(){
       if(!Split)return;
-      let looked=0,same=0;
+      const wide=[];
       try{
-        for(const n of samplePages()){
+        const first=samplePages();
+        for(const n of first){
           if(dead)break;
-          const found=await queued(async()=>sheet(await (await doc()).getPage(n),n));
-          if(!found)continue;
-          if(!looked&&!dead)q("splitbox").hidden=false;
-          looked++;
-          if(found.cut)same++;
+          if(await isWide(n))wide.push(n);
+        }
+        for(let n=1,asked=0;n<=total&&!wide.length&&!dead;n++){
+          if(first.indexOf(n)>=0)continue;
+          if(await isWide(n))wide.push(n);
+          else if(++asked%RECYCLE_EVERY===0)await queued(drop);
         }
       }catch(e){}
       detecting=false;
       if(dead)return;
-      splitSeen=looked>0;
+      wide.sort((a,b)=>a-b);
+      // the preview: the first of them (the cover, when it is landscape) and three more spread over the book
+      samples=Array.from(new Set([0,1,2,3].map(k=>wide[Math.round(k*(wide.length-1)/3)]))).filter(Boolean);
+      splitSeen=wide.length>0;
       q("splitbox").hidden=!splitSeen;
       if(splitSeen){
-        const found=Array.from(sheets.values()).filter(f=>f&&f.cut);
-        const ratio=await queued(async()=>{const n=Array.from(sheets.keys()).find(k=>sheets.get(k));const v=(await (await doc()).getPage(n)).getViewport({scale:1});return v.width/2/v.height}).catch(()=>1);
-        cropWindow=Split.bookWindow(found.map(f=>f.box),ratio||1);
         q("splitlooking").hidden=true;q("splitchoice").hidden=false;
-        q("splitnote").textContent=(same?TXT.splitFound:TXT.splitNotSame)+" "+TXT.splitRule;
-        setSplit(same>0);
+        setSplit(true);
       }else onChange();
     }
 
@@ -460,13 +444,13 @@
       let failed=false,looked=0;
       try{
         for(let n=1;n<=total&&!dead&&shown;n++){
-          if(!blank.has(n)){
+          if(!blank.has(blankKey(n))){
             q("scan").textContent=TXT.blankWork+" "+n+" / "+total;
             await look(n);
             // a long book: start the PDF afresh now and then, so the worker's memory does not keep growing
             if(++looked%RECYCLE_EVERY===0)await queued(drop);
           }
-          if(!dead&&blank.get(n)===true&&!gone.has(n)&&!reviewed.has(n)&&!suspects.has(n)){suspects.add(n);append(q("sgrid"),n);paint()}
+          if(!dead&&blank.get(blankKey(n))===true&&!gone.has(n)&&!reviewed.has(n)&&!suspects.has(n)){suspects.add(n);append(q("sgrid"),n);paint()}
         }
       }catch(e){failed=true}
       scanning=false;
