@@ -145,7 +145,7 @@ test.describe("guest cart membership invitation", () => {
     await expect(invite(page)).toBeVisible();
     await expect(invite(page).locator("p")).toHaveText(HEADLINE);
     await expect(invite(page).locator("a")).toHaveText(CTA);
-    await expect(invite(page).locator("a")).toHaveAttribute("href", "account.html#signup");
+    await expect(invite(page).locator("a")).toHaveAttribute("href", "/account#signup");
     await expect(page.locator("#checkoutCard")).toBeVisible();
 
     await page.locator("[data-remove='91021']").click();
@@ -224,7 +224,7 @@ test.describe("guest cart membership invitation", () => {
     await H.waitForShop(page);
     await publish(page, GUEST);
     await invite(page).locator("a").click();
-    await expect(page).toHaveURL(/account\.html#signup$/);
+    await expect(page).toHaveURL(/\/account#signup$/);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#loginForm")).toBeHidden();
     const before = await page.evaluate(() => localStorage.getItem("kutadgu-cart-v1"));
@@ -399,7 +399,7 @@ test.describe("guest cart membership invitation", () => {
     expect(focus.outlineStyle).not.toBe("none");
     expect(parseFloat(focus.outlineWidth)).toBeGreaterThan(0);
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/account\.html#signup$/);
+    await expect(page).toHaveURL(/\/account#signup$/);
 
     await page.goto("/cart.html", { waitUntil: "domcontentloaded" });
     await H.waitForShop(page);

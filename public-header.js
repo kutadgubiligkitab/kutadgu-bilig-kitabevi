@@ -8,15 +8,15 @@
 
   var CSS_HREF = "/public-header.css?v=8";
   var ROOT_APP_PAGES = {
-    "account.html": "/account.html",
-    "cart.html": "/cart.html",
-    "favorites.html": "/favorites.html",
+    "account.html": "/account",
+    "cart.html": "/cart",
+    "favorites.html": "/favorites",
     "index.html": "/",
     "books.html": "/books",
-    "my-books.html": "/my-books.html",
-    "order-info.html": "/order-info.html",
-    "privacy.html": "/privacy.html",
-    "returns.html": "/returns.html"
+    "my-books.html": "/my-books",
+    "order-info.html": "/order-info",
+    "privacy.html": "/privacy",
+    "returns.html": "/returns"
   };
   var HOME_HASHES = ["#home", "#books", "#about", "#contact", "#bookCategories"];
   var EXCLUDED_FILES = {
@@ -40,6 +40,7 @@
 
   function pageFile() {
     if (typeof location === "undefined") return "";
+    if (window.KutadguRoutes) return window.KutadguRoutes.pageFile(location.pathname);
     return String(location.pathname || "/").split("/").pop().split(/[?#]/)[0] || "";
   }
 
@@ -192,7 +193,9 @@
         if (books && books.scrollIntoView) books.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
-      var next = q ? "/?q=" + encodeURIComponent(q) + "#books" : "/#books";
+      var host = String(location.hostname || "");
+      var local = /\.pages\.dev$|^localhost$|^127\.0\.0\.1$/i.test(host);
+      var next = q ? (local ? "/books.html?q=" : "/search?q=") + encodeURIComponent(q) : "/#books";
       location.assign(next);
     });
     return form;
@@ -277,9 +280,9 @@
   }
 
   function ensureShopLinks(nav) {
-    var fav = upsertLink(nav, "/favorites.html", "", "kutadgu-header-favorites");
+    var fav = upsertLink(nav, "/favorites", "", "kutadgu-header-favorites");
     fav.setAttribute("aria-label", "ياقتۇرغانلىرىم");
-    var cart = upsertLink(nav, "/cart.html", "سېۋەت", "kutadgu-header-cart");
+    var cart = upsertLink(nav, "/cart", "سېۋەت", "kutadgu-header-cart");
     if (!cart.querySelector(".cart-count")) {
       var count = document.createElement("span");
       count.className = "cart-count";
@@ -287,7 +290,7 @@
       count.setAttribute("aria-hidden", "true");
       cart.appendChild(count);
     }
-    upsertLink(nav, "/account.html", "ھېسابىم", "kutadgu-header-account");
+    upsertLink(nav, "/account", "ھېسابىم", "kutadgu-header-account");
   }
 
   function ensureTheme(nav, header) {
@@ -392,7 +395,7 @@
     if (typeof document === "undefined" || !document.body) return;
     if (document.querySelector("script[src*='book-reviews.js']")) return;
     var script = document.createElement("script");
-    script.src = "/book-reviews.js?v=4";
+    script.src = "/book-reviews.js?v=11";
     script.defer = true;
     document.body.appendChild(script);
   }

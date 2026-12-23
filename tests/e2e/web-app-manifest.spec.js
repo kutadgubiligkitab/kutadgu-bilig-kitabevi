@@ -141,11 +141,11 @@ test("ordinary tab parses the manifest and keeps storefront navigation online", 
     await add.click();
     await expect.poll(async () => H.badgeCount(page), { message: await page.locator("#ktCartMsg").textContent().catch(() => "no message") }).toBe(1);
     await clickVisibleHref(page, "/cart.html");
-    await expect(page).toHaveURL(/\/cart\.html$/);
+    await expect(page).toHaveURL(/\/cart$/);
     await expect(page.locator("#cartItems")).toBeVisible();
     await expect(page.locator("#whatsappOrder")).toBeVisible();
     await clickVisibleHref(page, "/favorites.html");
-    await expect(page).toHaveURL(/\/favorites\.html$/);
+    await expect(page).toHaveURL(/\/favorites$/);
     await expect(page.locator("main, #favorites, h1").first()).toBeVisible();
     await page.goto("/account.html#signup", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#signupForm")).toBeVisible();

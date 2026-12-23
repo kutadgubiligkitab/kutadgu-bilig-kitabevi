@@ -115,7 +115,7 @@ async function headerBadge(page) {
   return page.evaluate(() => {
     // Redesign: the header badge is .kt-cart-count[data-cart-count] in header.kt-header.
     // Its state is derived from the hidden attribute (ready when shown, hidden at zero).
-    const el = document.querySelector("header.kt-header a[href='/cart.html'] [data-cart-count]");
+    const el = document.querySelector("header.kt-header a[href='/cart'] [data-cart-count]");
     if (!el) return { text: "", state: "", hidden: true };
     const cs = getComputedStyle(el);
     const hidden = el.hidden || cs.visibility === "hidden";
@@ -129,7 +129,7 @@ async function headerBadge(page) {
 
 async function bottomBadge(page) {
   return page.evaluate(() => {
-    const el = document.querySelector(".kt-bottom-nav a[href='/cart.html'] [data-cart-count]");
+    const el = document.querySelector(".kt-bottom-nav a[href='/cart'] [data-cart-count]");
     if (!el) return { text: "", state: "", present: false };
     return {
       present: true,

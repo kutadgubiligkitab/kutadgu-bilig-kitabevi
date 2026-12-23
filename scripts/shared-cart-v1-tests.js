@@ -48,7 +48,7 @@ test("encode normal cart as v1 id and qty only", () => {
   ]);
   assert.strictEqual(encoded.ok, true);
   assert.strictEqual(encoded.payload, "v1.156x2.341x1");
-  assert.strictEqual(codec.sharedCartUrl("https://www.kutadgubilik.com", encoded.payload), "https://www.kutadgubilik.com/cart.html?share=v1.156x2.341x1");
+  assert.strictEqual(codec.sharedCartUrl("https://www.kutadgubilik.com", encoded.payload), "https://www.kutadgubilik.com/cart?share=v1.156x2.341x1");
 });
 
 test("decode normal payload", () => {
@@ -210,7 +210,7 @@ test("member sync path is preserved and share query is removed once", () => {
 test("dark light and mobile cart layout stay on existing classes", () => {
   assert.match(cartHtml, /shop\.css\?v=57/);
   assert.match(cartHtml, /shop\.js\?v=169/);
-  assert.match(cartHtml, /kutadgu-shared-cart\.js\?v=3/);
+  assert.match(cartHtml, /kutadgu-shared-cart\.js\?v=4/);
   assert.doesNotMatch(cartHtml, /<style/);
   const page = sliceBetween(shop, "function cartPage(){", "function changeQty(");
   assert.match(page, /class="cart-summary-actions"/);

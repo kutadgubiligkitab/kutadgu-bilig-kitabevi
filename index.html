@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script src="/kt-theme-boot.js?v=3"></script>
+<script src="/kt-theme-boot.js?v=3"></script><script src="/kutadgu-routes.js?v=1"></script>
 
 <title>قۇتادغۇبىلىك كىتابخانىسى</title>
 <meta name="description" content="قۇتادغۇبىلىك كىتابخانىسى — ئۇيغۇرچە كىتابلار، ئەدەبىيات، تارىخ، دىن، تەربىيە ۋە پەن-مائارىپقا دائىر نادىر ئەسەرلەرنى بىر يەردىن تېپىش ۋە زاكاز قىلىشقا بولىدىغان ئىشەنچلىك كىتابخانا.">
@@ -36,9 +36,9 @@
 <link rel="preload" href="UKIJCJK-primary.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="kt-home.css?v=4">
 <script defer src="kt-skeleton.js?v=2"></script>
-<script defer src="kt-home.js?v=104"></script>
+<script defer src="kt-home.js?v=105"></script>
 <script defer src="kt-recent.js?v=1"></script>
-<script defer src="/supabase-config.js?v=22"></script>
+<script defer src="/supabase-config.js?v=23"></script>
 <script defer src="/kutadgu-shop-hours.js?v=1"></script>
 <script defer src="/store-hours-content.js?v=2"></script>
 <script defer src="/legacy-id-utils.js?v=5"></script>
@@ -48,11 +48,11 @@
 <script defer src="/kutadgu-search-rank.js?v=5"></script>
 <script defer src="/kutadgu-cover-availability.js?v=1"></script>
 <script defer src="/kutadgu-cover-variants.js?v=5"></script>
-<script defer src="/member.js?v=36"></script><script defer src="/shop.js?v=208"></script><script defer src="/kutadgu-currency.js?v=7"></script>
+<script defer src="/member.js?v=37"></script><script defer src="/shop.js?v=209"></script><script defer src="/kutadgu-currency.js?v=7"></script>
 <script defer src="/kt-shelf.js?v=3"></script>
 <script src="/kt-cover-transition.js?v=1"></script>
 <link rel="stylesheet" href="/kt-tote.css?v=6">
-<script defer src="/kt-tote.js?v=8"></script>
+<script defer src="/kt-tote.js?v=9"></script>
 </head>
 
 <body class="kt-page kt-page-home" data-page="home" data-shop-bridge>
@@ -68,10 +68,10 @@
         <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
       </a>
       <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
-      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
+      <a class="kt-about-link kt-desktop-only" href="/about">بىز ھەققىدە</a>
     </div>
 
-    <form class="kt-search" role="search" action="/books" method="get">
+    <form class="kt-search" role="search" action="/search" method="get">
       <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
       <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
              placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
@@ -87,15 +87,15 @@
       <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
       </button>
-      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+      <a class="kt-icon kt-icon--labeled" href="/cart" aria-label="سېۋەت">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
         <span class="kt-cart-count" data-cart-count hidden>0</span>
       </a>
-      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites" aria-label="ياقتۇرغانلىرىم">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
         <span class="kt-fav-count" data-fav-count hidden>0</span>
       </a>
-      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم">
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account" aria-label="ھېساباتىم">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
       </a>
       <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
@@ -116,24 +116,24 @@
         <div data-kc-switch hidden></div>
       </div>
       <ul class="kt-toc-list" id="ktTocList">
-        <li><a href="/books?category=romanlar.html"><span class="kt-toc-name">رومانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=tarikhiy-romanlar.html"><span class="kt-toc-name">تارىخىي رومانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=sheirlar.html"><span class="kt-toc-name">شېئىرلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=hekayiler.html"><span class="kt-toc-name">ھېكايىلەر</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=dastanlar.html"><span class="kt-toc-name">داستانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=dunya-edebiyati.html"><span class="kt-toc-name">دۇنيا ئەدەبىياتى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=adabiyat-roman.html"><span class="kt-toc-name">ئەدەبىيات رومانلىرى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=uyghur-adabiyati.html"><span class="kt-toc-name">ئۇيغۇر ئەدەبىياتى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=universal.html"><span class="kt-toc-name">ئۇنىۋېرسال</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=tibb.html"><span class="kt-toc-name">تېبابەت ۋە ساغلاملىق</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=derslik.html"><span class="kt-toc-name">دەرسلىك</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=terbiye.html"><span class="kt-toc-name">پەرزەنت تەربىيەسى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=dini.html"><span class="kt-toc-name">دىنىي كىتابلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=children.html"><span class="kt-toc-name">بالىلار كىتابلىرى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=dictionary.html"><span class="kt-toc-name">لۇغەت</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=grammar.html"><span class="kt-toc-name">گرامماتىكا</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=iqtisad.html"><span class="kt-toc-name">ئىقتىساد</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
-        <li><a href="/books?category=taamlar.html"><span class="kt-toc-name">تائاملار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/romanlar"><span class="kt-toc-name">رومانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/tarikhiy-romanlar"><span class="kt-toc-name">تارىخىي رومانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/sheirlar"><span class="kt-toc-name">شېئىرلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/hekayiler"><span class="kt-toc-name">ھېكايىلەر</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/dastanlar"><span class="kt-toc-name">داستانلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/dunya-edebiyati"><span class="kt-toc-name">دۇنيا ئەدەبىياتى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/adabiyat-roman"><span class="kt-toc-name">ئەدەبىيات رومانلىرى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/uyghur-adabiyati"><span class="kt-toc-name">ئۇيغۇر ئەدەبىياتى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/universal"><span class="kt-toc-name">ئۇنىۋېرسال</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/tibb"><span class="kt-toc-name">تېبابەت ۋە ساغلاملىق</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/derslik"><span class="kt-toc-name">دەرسلىك</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/terbiye"><span class="kt-toc-name">پەرزەنت تەربىيەسى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/dini"><span class="kt-toc-name">دىنىي كىتابلار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/children"><span class="kt-toc-name">بالىلار كىتابلىرى</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/dictionary"><span class="kt-toc-name">لۇغەت</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/grammar"><span class="kt-toc-name">گرامماتىكا</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/iqtisad"><span class="kt-toc-name">ئىقتىساد</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
+        <li><a href="/books/taamlar"><span class="kt-toc-name">تائاملار</span><span class="kt-toc-leader" aria-hidden="true"></span><span class="kt-toc-count" hidden></span></a></li>
       </ul>
       <a class="kt-toc-all" href="/books">بارلىق كىتابلار</a>
     </div>
@@ -200,7 +200,7 @@
     <section class="kt-shelf-group" id="shelfLiterature" aria-labelledby="shelfLiteratureTitle">
       <header class="kt-shelf-head">
         <h2 class="kt-shelf-label" id="shelfLiteratureTitle">ئۇيغۇر ئەدەبىياتى</h2>
-        <a class="kt-shelf-all" href="/books?category=uyghur-adabiyati.html">ھەممىسىنى كۆرۈش ←</a>
+        <a class="kt-shelf-all" href="/books/uyghur-adabiyati">ھەممىسىنى كۆرۈش ←</a>
       </header>
       <div class="kt-shelf-scroll"><div class="kt-stage">
         <ul class="kt-covers is-skeleton" data-covers>
@@ -222,10 +222,10 @@
 <footer class="kt-footer">
   <nav aria-label="ئاساسلىق ئۇلانمىلار">
     <a href="/books">بارلىق كىتابلار</a>
-    <a href="/about.html">بىز ھەققىدە</a>
-    <a href="/about.html#contact">ئالاقە</a>
-    <a href="/cart.html">سېۋەت</a>
-    <a href="/account.html">ھېساباتىم</a>
+    <a href="/about">بىز ھەققىدە</a>
+    <a href="/about#contact">ئالاقە</a>
+    <a href="/cart">سېۋەت</a>
+    <a href="/account">ھېساباتىم</a>
   </nav>
   <nav class="site-footer-links" aria-label="ئىشەنچ ۋە ئالاقە">
     <a href="/order-info">زاكاز قانداق بولىدۇ</a>
@@ -249,17 +249,17 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
     <span>ئىزدەش</span>
   </a>
-  <a href="/cart.html">
+  <a href="/cart">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
     <span>سېۋەت</span>
     <span class="kt-cart-count" data-cart-count hidden>0</span>
   </a>
-  <a href="/favorites.html" class="kt-fav-link">
+  <a href="/favorites" class="kt-fav-link">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
     <span>ياقتۇرغانلىرىم</span>
     <span class="kt-fav-count" data-fav-count hidden>0</span>
   </a>
-  <a href="/account.html">
+  <a href="/account">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
     <span>ھېساباتىم</span>
   </a>
@@ -267,7 +267,7 @@
 
 <script defer src="/kt-header-badges.js?v=2"></script>
 <script defer src="/kt-theme.js?v=2"></script>
-<script defer src="/kutadgu-analytics-core.js?v=8"></script>
+<script defer src="/kutadgu-analytics-core.js?v=16"></script>
 <script defer src="/posthog-config.js?v=1"></script>
 <script defer src="/posthog-analytics.js?v=1"></script>
 <script defer src="/analytics.js?v=12"></script>

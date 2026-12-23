@@ -426,7 +426,7 @@
       var label = CATEGORY_LABELS[source];
       if (label && isSafeCategoryPage(source)) {
         categoryLink.textContent = label;
-        categoryLink.href = "/books?category=" + encodeURIComponent(source);
+        categoryLink.href = categoryHref(source);
       }
     }
 
@@ -597,7 +597,7 @@
       section.hidden = true;
       return;
     }
-    if (all && isSafeCategoryPage(String(row.source || ""))) all.href = "/books?category=" + encodeURIComponent(String(row.source));
+    if (all && isSafeCategoryPage(String(row.source || ""))) all.href = categoryHref(String(row.source));
 
     /* Honour the storefront flag: wait for app config, then skip the query entirely when it is off. */
     var waited = 0;
@@ -768,6 +768,16 @@
     return !!h1 && h1.textContent.trim() !== "" && h1.textContent.trim() !== PLACEHOLDER_TITLE;
   }
 
+  function categoryHref(source) {
+    if (isStaticPreviewHost() || !window.KutadguRoutes) return "/books?category=" + encodeURIComponent(source);
+    return window.KutadguRoutes.categoryPath(source);
+  }
+
+  function nameHref(role, name) {
+    var credits = window.KutadguCredits;
+    return (credits && credits.creditNameHref(role, name)) || "/books?" + role + "=" + encodeURIComponent(name);
+  }
+
   function metaRow(label, value, role) {
     var text = value === null || value === undefined ? "" : String(value).trim();
     if (!text) return null;
@@ -782,7 +792,7 @@
       /* Translator and publisher link to the catalog name filter, as the author does. */
       var link = document.createElement("a");
       link.className = "book-credit-name";
-      link.href = "/books.html?" + role + "=" + encodeURIComponent(text);
+      link.href = nameHref(role, text);
       link.textContent = text;
       v.appendChild(link);
     } else {
@@ -806,7 +816,7 @@
       author.textContent = "";
       var authorLink = document.createElement("a");
       authorLink.className = "book-credit-name";
-      authorLink.href = "/books.html?author=" + encodeURIComponent(authorName);
+      authorLink.href = nameHref("author", authorName);
       authorLink.textContent = authorName;
       author.appendChild(authorLink);
       author.hidden = false;
@@ -1262,7 +1272,7 @@
   function fixCatalogLinks() {
     if (!isStaticPreviewHost()) return;
     document.querySelectorAll('a[href="/books"]').forEach(function (a) { a.setAttribute("href", "/books.html"); });
-    document.querySelectorAll('form[action="/books"]').forEach(function (f) { f.setAttribute("action", "/books.html"); });
+    document.querySelectorAll('form[action="/books"], form[action="/search"]').forEach(function (f) { f.setAttribute("action", "/books.html"); });
   }
 
   /* ---------- Phone buy bar (below 768px) ----------

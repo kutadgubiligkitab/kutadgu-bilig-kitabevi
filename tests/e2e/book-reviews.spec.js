@@ -148,7 +148,7 @@ test("signed-out readers see approved text and a compact invitation", async ({ p
   await expect(body).toHaveText(RAW);
   await expect(page.locator(".book-reviews-item img")).toHaveCount(0);
   await expect(page.locator(".book-reviews-item script")).toHaveCount(0);
-  await expect(page.locator(".book-reviews-invite a")).toHaveAttribute("href", "/account.html");
+  await expect(page.locator(".book-reviews-invite a")).toHaveAttribute("href", "/account");
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "night"));
   const color = await body.evaluate((node) => getComputedStyle(node).color);
   expect(color).not.toBe("rgb(68, 53, 45)");
@@ -924,9 +924,9 @@ test("a signed-out reader uses the account entry for hearts and replies", async 
   await expect(page.locator("#reply-p1 .book-reviews-body")).toHaveText(RAW);
   await expect(page.locator(".book-reviews-item script")).toHaveCount(0);
   await expect(page.locator(".book-reviews-item img")).toHaveCount(0);
-  await expect(page.locator(".book-reviews-heart")).toHaveAttribute("href", "/account.html");
+  await expect(page.locator(".book-reviews-heart")).toHaveAttribute("href", "/account");
   await expect(page.locator(".book-reviews-heart")).toHaveAttribute("aria-label", "ياقتۇرۇش ئۈچۈن كىرىڭ");
-  await expect(page.locator(".book-reviews-reply-signin")).toHaveAttribute("href", "/account.html");
+  await expect(page.locator(".book-reviews-reply-signin")).toHaveAttribute("href", "/account");
   await expect(page.locator(".book-reviews-reply-signin")).toHaveText("جاۋاب يېزىش ئۈچۈن كىرىڭ");
 });
 

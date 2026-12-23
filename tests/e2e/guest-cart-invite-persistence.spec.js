@@ -359,12 +359,12 @@ async function openGuestCart(page) {
     return !!(member && member.sessionBootDone && member.sessionBootDone() === true && member.configured && member.configured() === true && !member.getUser());
   });
   await expect(page.locator("#guestCartInvite")).toBeVisible();
-  await expect(page.locator("#guestCartInvite a")).toHaveAttribute("href", "account.html#signup");
+  await expect(page.locator("#guestCartInvite a")).toHaveAttribute("href", "/account#signup");
 }
 
 async function followInviteToSignup(page) {
   await page.locator("#guestCartInvite a").click();
-  await expect(page).toHaveURL(/\/account\.html#signup$/);
+  await expect(page).toHaveURL(/\/account#signup$/);
   await expect(page.locator("#signupForm")).toBeVisible();
   await expect(page.locator("#loginForm")).toBeHidden();
   await expect(page.locator("#signupName")).toBeVisible();

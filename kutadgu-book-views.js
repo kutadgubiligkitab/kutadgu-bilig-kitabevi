@@ -612,7 +612,7 @@
   function isSkippedSurface() {
     if (typeof location === "undefined" || !location.pathname) return false;
     var file = (location.pathname.split("/").pop() || "").toLowerCase();
-    return file === "admin.html" || file === "reset-password.html" || file === "book-staff.html";
+    return file === "admin.html" || file === "reset-password.html" || file === "book-staff.html" || file === "book-staff";
   }
 
   function isLocalPreviewHost() {

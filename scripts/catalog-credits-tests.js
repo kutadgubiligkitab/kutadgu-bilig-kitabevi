@@ -127,10 +127,11 @@ test("save plan keeps order, rejects duplicates, and does not wipe a blocked loa
 test("listing summary and worker rewrite", () => {
   assert.strictEqual(C.summaryText("author", 13), "ئاپتور · جەمئىي 13 كىتاب");
   assert.strictEqual(C.summaryText("translator", 0), "تەرجىمان · جەمئىي 0 كىتاب");
+  /* A link by ID now leads to the person's own name in the address. */
   const route = preview.classifyPath(`/author/${A}`, "");
-  assert.strictEqual(route.kind, "rewrite");
-  assert.strictEqual(route.file, "/credit-books.html");
-  assert.strictEqual(preview.classifyPath("/author/not-a-uuid", "").file, "/credit-books.html");
+  assert.strictEqual(route.kind, "credit-moved");
+  assert.strictEqual(route.id, A);
+  assert.strictEqual(preview.classifyPath("/author/tursun-qadir", "").kind, "credit");
 });
 
 test("server book html links structured credits and ignores a non-credit payload", async () => {

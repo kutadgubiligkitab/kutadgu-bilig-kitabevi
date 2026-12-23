@@ -19,7 +19,7 @@ window.KITAP_CATALOG = [
     "category": "رومانلار",
     "source": "romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=romanlar.html"
+    "href": "/books/romanlar"
   },
   {
     "id": "romanlar-3",
@@ -30,7 +30,7 @@ window.KITAP_CATALOG = [
     "category": "رومانلار",
     "source": "romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=romanlar.html"
+    "href": "/books/romanlar"
   },
   {
     "id": "romanlar-4",
@@ -41,7 +41,7 @@ window.KITAP_CATALOG = [
     "category": "رومانلار",
     "source": "romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=romanlar.html"
+    "href": "/books/romanlar"
   },
   {
     "id": "romanlar-5",
@@ -52,7 +52,7 @@ window.KITAP_CATALOG = [
     "category": "رومانلار",
     "source": "romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=romanlar.html"
+    "href": "/books/romanlar"
   },
   {
     "id": "romanlar-6",
@@ -63,7 +63,7 @@ window.KITAP_CATALOG = [
     "category": "رومانلار",
     "source": "romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=romanlar.html"
+    "href": "/books/romanlar"
   },
   {
     "id": "tarikhiy-romanlar-1",
@@ -74,7 +74,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "tarikhiy-romanlar-2",
@@ -85,7 +85,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "tarikhiy-romanlar-3",
@@ -96,7 +96,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "tarikhiy-romanlar-4",
@@ -107,7 +107,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "tarikhiy-romanlar-5",
@@ -118,7 +118,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "tarikhiy-romanlar-6",
@@ -129,7 +129,7 @@ window.KITAP_CATALOG = [
     "category": "تارىخىي رومانلار",
     "source": "tarikhiy-romanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tarikhiy-romanlar.html"
+    "href": "/books/tarikhiy-romanlar"
   },
   {
     "id": "sheirlar-1",
@@ -140,7 +140,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "sheirlar-2",
@@ -151,7 +151,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "sheirlar-3",
@@ -162,7 +162,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "sheirlar-4",
@@ -173,7 +173,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "sheirlar-5",
@@ -184,7 +184,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "sheirlar-6",
@@ -195,7 +195,7 @@ window.KITAP_CATALOG = [
     "category": "شېئىرلار",
     "source": "sheirlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=sheirlar.html"
+    "href": "/books/sheirlar"
   },
   {
     "id": "hekayiler-1",
@@ -206,7 +206,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "hekayiler-2",
@@ -217,7 +217,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "hekayiler-3",
@@ -228,7 +228,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "hekayiler-4",
@@ -239,7 +239,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "hekayiler-5",
@@ -250,7 +250,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "hekayiler-6",
@@ -261,7 +261,7 @@ window.KITAP_CATALOG = [
     "category": "ھېكايىلەر",
     "source": "hekayiler.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=hekayiler.html"
+    "href": "/books/hekayiler"
   },
   {
     "id": "dastanlar-1",
@@ -272,7 +272,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dastanlar-2",
@@ -283,7 +283,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dastanlar-3",
@@ -294,7 +294,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dastanlar-4",
@@ -305,7 +305,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dastanlar-5",
@@ -316,7 +316,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dastanlar-6",
@@ -327,7 +327,7 @@ window.KITAP_CATALOG = [
     "category": "داستانلار",
     "source": "dastanlar.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dastanlar.html"
+    "href": "/books/dastanlar"
   },
   {
     "id": "dunya-edebiyati-1",
@@ -338,7 +338,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "dunya-edebiyati-2",
@@ -349,7 +349,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "dunya-edebiyati-3",
@@ -360,7 +360,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "dunya-edebiyati-4",
@@ -371,7 +371,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "dunya-edebiyati-5",
@@ -382,7 +382,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "dunya-edebiyati-6",
@@ -393,7 +393,7 @@ window.KITAP_CATALOG = [
     "category": "دۇنيا ئەدەبىياتى",
     "source": "dunya-edebiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dunya-edebiyati.html"
+    "href": "/books/dunya-edebiyati"
   },
   {
     "id": "adabiyat-roman-1",
@@ -404,7 +404,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "adabiyat-roman-2",
@@ -415,7 +415,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "adabiyat-roman-3",
@@ -426,7 +426,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "adabiyat-roman-4",
@@ -437,7 +437,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "adabiyat-roman-5",
@@ -448,7 +448,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "adabiyat-roman-6",
@@ -459,7 +459,7 @@ window.KITAP_CATALOG = [
     "category": "ئەدەبىيات رومانلىرى",
     "source": "adabiyat-roman.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=adabiyat-roman.html"
+    "href": "/books/adabiyat-roman"
   },
   {
     "id": "uyghur-adabiyati-1",
@@ -470,7 +470,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "uyghur-adabiyati-2",
@@ -481,7 +481,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "uyghur-adabiyati-3",
@@ -492,7 +492,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "uyghur-adabiyati-4",
@@ -503,7 +503,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "uyghur-adabiyati-5",
@@ -514,7 +514,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "uyghur-adabiyati-6",
@@ -525,7 +525,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇيغۇر ئەدەبىياتى",
     "source": "uyghur-adabiyati.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=uyghur-adabiyati.html"
+    "href": "/books/uyghur-adabiyati"
   },
   {
     "id": "universal-1",
@@ -536,7 +536,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "universal-2",
@@ -547,7 +547,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "universal-3",
@@ -558,7 +558,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "universal-4",
@@ -569,7 +569,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "universal-5",
@@ -580,7 +580,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "universal-6",
@@ -591,7 +591,7 @@ window.KITAP_CATALOG = [
     "category": "ئۇنىۋېرسال",
     "source": "universal.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=universal.html"
+    "href": "/books/universal"
   },
   {
     "id": "tibb-1",
@@ -602,7 +602,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "tibb-2",
@@ -613,7 +613,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "tibb-3",
@@ -624,7 +624,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "tibb-4",
@@ -635,7 +635,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "tibb-5",
@@ -646,7 +646,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "tibb-6",
@@ -657,7 +657,7 @@ window.KITAP_CATALOG = [
     "category": "تېبابەت ۋە ساغلاملىق",
     "source": "tibb.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=tibb.html"
+    "href": "/books/tibb"
   },
   {
     "id": "derslik-1",
@@ -668,7 +668,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "derslik-2",
@@ -679,7 +679,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "derslik-3",
@@ -690,7 +690,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "derslik-4",
@@ -701,7 +701,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "derslik-5",
@@ -712,7 +712,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "derslik-6",
@@ -723,7 +723,7 @@ window.KITAP_CATALOG = [
     "category": "دەرسلىك",
     "source": "derslik.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=derslik.html"
+    "href": "/books/derslik"
   },
   {
     "id": "terbiye-1",
@@ -734,7 +734,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "terbiye-2",
@@ -745,7 +745,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "terbiye-3",
@@ -756,7 +756,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "terbiye-4",
@@ -767,7 +767,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "terbiye-5",
@@ -778,7 +778,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "terbiye-6",
@@ -789,7 +789,7 @@ window.KITAP_CATALOG = [
     "category": "پەرزەنت تەربىيەسى",
     "source": "terbiye.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=terbiye.html"
+    "href": "/books/terbiye"
   },
   {
     "id": "dini-1",
@@ -800,7 +800,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "dini-2",
@@ -811,7 +811,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "dini-3",
@@ -822,7 +822,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "dini-4",
@@ -833,7 +833,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "dini-5",
@@ -844,7 +844,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "dini-6",
@@ -855,7 +855,7 @@ window.KITAP_CATALOG = [
     "category": "دىنىي كىتابلار",
     "source": "dini.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=dini.html"
+    "href": "/books/dini"
   },
   {
     "id": "children-1",
@@ -866,7 +866,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   },
   {
     "id": "children-2",
@@ -877,7 +877,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   },
   {
     "id": "children-3",
@@ -888,7 +888,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   },
   {
     "id": "children-4",
@@ -899,7 +899,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   },
   {
     "id": "children-5",
@@ -910,7 +910,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   },
   {
     "id": "children-6",
@@ -921,7 +921,7 @@ window.KITAP_CATALOG = [
     "category": "بالىلار كىتابلىرى",
     "source": "children.html",
     "image": "sample-book-cover.png",
-    "href": "/books?category=children.html"
+    "href": "/books/children"
   }
 ];
 

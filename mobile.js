@@ -4,14 +4,15 @@
   const MOBILE_QUERY = window.matchMedia("(max-width: 768px)");
   const STORE_PAGES_EXCLUDED = new Set(["admin.html", "reset-password.html", "book-staff.html"]);
   const ROOT_APP_PAGES = {
-    "account.html": "/account.html",
-    "cart.html": "/cart.html",
-    "favorites.html": "/favorites.html",
+    "account.html": "/account",
+    "cart.html": "/cart",
+    "favorites.html": "/favorites",
     "index.html": "/",
-    "my-books.html": "/my-books.html"
+    "my-books.html": "/my-books"
   };
 
   function pageName() {
+    if (window.KutadguRoutes) return window.KutadguRoutes.pageFile(location.pathname) || "index.html";
     return (location.pathname.split("/").pop() || "index.html").split(/[?#]/)[0];
   }
 
@@ -243,9 +244,9 @@
     nav.className = "mobile-bottom-nav";
     nav.setAttribute("aria-label", "تېلېفون تېز يول باشلاش");
     nav.innerHTML = `
-      <a href="/cart.html" data-mobile-page="cart.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>سېۋەت</span><span class="cart-count" data-kutadgu-count-state="pending"></span></a>
-      <a href="/favorites.html" data-mobile-page="favorites.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>ياقتۇرغانلىرىم</span></a>
-      <a href="/account.html" data-mobile-page="account.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>كىرىش / ئەزا</span></a>`;
+      <a href="/cart" data-mobile-page="cart.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>سېۋەت</span><span class="cart-count" data-kutadgu-count-state="pending"></span></a>
+      <a href="/favorites" data-mobile-page="favorites.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>ياقتۇرغانلىرىم</span></a>
+      <a href="/account" data-mobile-page="account.html"><span class="mobile-bottom-icon" aria-hidden="true"></span><span>كىرىش / ئەزا</span></a>`;
     const current = pageName();
     [...nav.querySelectorAll("[data-mobile-page]")]
       .find(item => item.dataset.mobilePage === current)

@@ -265,6 +265,8 @@ function applyBookSpecificSeo(html, book, canonicalHref) {
   const description = seo.metaDescription(book);
   const authorName = seo.storefrontAuthor(book);
   const image = publicCoverAbsoluteUrl(book);
+  /* A shared link shows who wrote the book as well as its name. */
+  const shareTitle = authorName ? `${title} - ${authorName}` : title;
   const jsonLd = seo.buildBookJsonLd(book, {
     canonical: canonicalHref,
     authorName,
@@ -279,7 +281,7 @@ function applyBookSpecificSeo(html, book, canonicalHref) {
     out = upsertNamedMeta(out, "name", "description", `<meta name="description" content="${escapeAttr(description)}">`);
   }
   out = upsertNamedMeta(out, "property", "og:locale", '<meta property="og:locale" content="ug">');
-  out = upsertNamedMeta(out, "property", "og:title", `<meta property="og:title" content="${escapeAttr(title)}">`);
+  out = upsertNamedMeta(out, "property", "og:title", `<meta property="og:title" content="${escapeAttr(shareTitle)}">`);
   if (description) {
     out = upsertNamedMeta(out, "property", "og:description", `<meta property="og:description" content="${escapeAttr(description)}">`);
   }
@@ -299,7 +301,7 @@ function applyBookSpecificSeo(html, book, canonicalHref) {
     "twitter:card",
     `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`
   );
-  out = upsertNamedMeta(out, "name", "twitter:title", `<meta name="twitter:title" content="${escapeAttr(title)}">`);
+  out = upsertNamedMeta(out, "name", "twitter:title", `<meta name="twitter:title" content="${escapeAttr(shareTitle)}">`);
   if (description) {
     out = upsertNamedMeta(out, "name", "twitter:description", `<meta name="twitter:description" content="${escapeAttr(description)}">`);
   }

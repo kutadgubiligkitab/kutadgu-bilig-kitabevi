@@ -59,12 +59,16 @@ function creditHref(role,id){
   if(!safeRole||!safeId)return "";
   return "/"+safeRole+"/"+safeId;
 }
-/* Works on every host: the catalog filters by the stored name (books.html?author=<name>). */
+/* Built from the name, which is all a page knows. The server moves it to /author/<name> (and the same for
+   translators and publishers); upgradeCreditLinks() puts that address into the page before anyone follows it.
+   Local and preview hosts have no such addresses, so they keep the file form. */
 function creditNameHref(role,name){
   const safeRole=normalizeRole(role);
   const clean=displayName(name);
   if(!safeRole||!clean||isOmittedCreditName(clean))return "";
-  return "/books.html?"+safeRole+"="+encodeURIComponent(clean);
+  const host=root&&root.location?String(root.location.hostname||""):"";
+  const local=/\.pages\.dev$|^localhost$|^127\.0\.0\.1$/i.test(host);
+  return (local?"/books.html?":"/books?")+safeRole+"="+encodeURIComponent(clean);
 }
 function parseCreditPath(pathname){
   const path=String(pathname||"").split("?")[0].split("#")[0].replace(/\/+$/,"")||"/";
@@ -431,6 +435,67 @@ function summaryText(role,total){
   return label?`${label} · جەمئىي ${shown} كىتاب`:"";
 }
 
+/* A book page knows people by name only. This asks for their permanent web names and puts
+   /author/<name> into the links, so a copied or shared link is the short one. A link that is
+   followed before the answer arrives still works: the server moves it. */
+const NAME_LINK_RE=/^\/books\?(author|translator|publisher)=([^&#]+)$/;
+const webNames=new Map();
+function nameLinks(scope){
+  return Array.from(scope.querySelectorAll('a[href^="/books?"]')).map(link=>{
+    const match=NAME_LINK_RE.exec(link.getAttribute("href")||"");
+    if(!match)return null;
+    let name="";
+    try{name=decodeURIComponent(match[2])}catch(err){return null}
+    return {link,role:match[1],name};
+  }).filter(Boolean);
+}
+function applyWebNames(scope){
+  nameLinks(scope).forEach(item=>{
+    const slug=webNames.get(item.name);
+    if(slug)item.link.setAttribute("href","/"+item.role+"/"+slug);
+  });
+}
+async function upgradeCreditLinks(scope,config,fetchImpl){
+  const wanted=Array.from(new Set(nameLinks(scope).map(item=>item.name).filter(name=>!webNames.has(name)))).slice(0,24);
+  if(wanted.length){
+    if(!config||!config.url||!config.anonKey)return;
+    /* Marked before asking, so a redraw does not ask again. */
+    wanted.forEach(name=>webNames.set(name,""));
+    try{
+      const response=await fetchImpl(String(config.url).replace(/\/+$/,"")+"/rest/v1/rpc/find_public_credit_slugs",{
+        method:"POST",
+        headers:{apikey:config.anonKey,Authorization:"Bearer "+config.anonKey,"Content-Type":"application/json"},
+        body:JSON.stringify({p_names:wanted})
+      });
+      if(response.ok){
+        const found=await response.json();
+        wanted.forEach(name=>{
+          const slug=found&&found[name];
+          if(typeof slug==="string"&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))webNames.set(name,slug);
+        });
+      }
+    }catch(err){/* The name links keep working as they are. */}
+  }
+  applyWebNames(scope);
+}
+function watchCreditLinks(){
+  const doc=root.document;
+  if(!doc||!root.location||!/^\/(book|series|volume-group)\//.test(root.location.pathname||""))return;
+  let queued=false;
+  const run=()=>{
+    queued=false;
+    upgradeCreditLinks(doc.body,root.KUTADGU_SUPABASE_CONFIG,(url,init)=>root.fetch(url,init));
+  };
+  const queue=()=>{if(!queued){queued=true;root.setTimeout(run,60)}};
+  const start=()=>{
+    new root.MutationObserver(queue).observe(doc.body,{childList:true,subtree:true});
+    queue();
+  };
+  if(doc.readyState==="loading")doc.addEventListener("DOMContentLoaded",start);
+  else start();
+}
+if(root.document&&root.MutationObserver)watchCreditLinks();
+
 const api={
   creditNameHref,
   ROLES,
@@ -456,6 +521,7 @@ const api={
   renderRoleValue,
   renderMetaRow,
   renderAuthorLine,
+  upgradeCreditLinks,
   collectCreditNames,
   planCreditSave,
   legacyColumnsForBookWrite,

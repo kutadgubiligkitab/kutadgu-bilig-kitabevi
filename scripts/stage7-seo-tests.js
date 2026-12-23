@@ -578,7 +578,7 @@ jobs.push(test("unresolved detail SEO never indexes placeholder or emits Book JS
   assert.strictEqual(robots.length, 1);
   assert.strictEqual(robots[0].content, "noindex, follow");
   assert.strictEqual(canonical.length, 1);
-  assert.strictEqual(canonical[0].href, "https://www.kutadgubilik.com/book.html");
+  assert.strictEqual(canonical[0].href, "https://www.kutadgubilik.com/book");
   assert.ok(!canonical[0].href.includes("id="));
   assert.strictEqual(fake.head.nodes.filter(n => n.id === "kutadguBookSchema").length, 0);
   seo.applyUnresolvedDetailDocument(fake);

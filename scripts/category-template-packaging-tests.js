@@ -20,7 +20,7 @@ test("the category function is a redirect handler and reads no templates", () =>
   const handler = read("api/category-listing.js");
   assert.doesNotMatch(handler, /readTemplate|applyCategoryDocument|loadCategoryBooks/);
   assert.match(handler, /res\.statusCode = 301/);
-  assert.match(handler, /\/books\?category=/);
+  assert.match(handler, /"\/books\/"/);
 });
 
 test("the category function config is scoped to the redirect handler only", () => {

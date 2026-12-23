@@ -107,7 +107,7 @@ async function run() {
     assert.match(out.body, /<title>تارىخىمىزدىكى خاقانلار - قۇتادغۇبىلىك كىتابخانىسى<\/title>/);
     assert.ok(out.body.includes('<link rel="canonical" href="https://www.kutadgubilik.com/book/217">'));
     assert.match(out.body, /<meta\s+name=["']robots["']\s+content=["']index,\s*follow["']/i);
-    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار"'));
+    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار - نۇرۇللا مۇئمىن يۇلغۇن"'));
     assert.ok(out.body.includes('property="og:url" content="https://www.kutadgubilik.com/book/217"'));
     assert.strictEqual((out.body.match(/id=["']kutadguBookSchema["']/gi) || []).length, 1);
     assert.strictEqual((out.body.match(/<div class="book-cover-box">/g) || []).length, 1);

@@ -7,7 +7,7 @@ let db=null;
 let recoveryReady=false;
 
 function returnTarget(){
-  return new URLSearchParams(location.search).get("next")==="admin"?"admin.html":"account.html";
+  return new URLSearchParams(location.search).get("next")==="admin"?"admin.html":"/account";
 }
 
 function recoveryParams(){
@@ -49,7 +49,7 @@ function isGenericOauthCallback(info){
 }
 
 function sendGenericOauthToAccount(info){
-  const dest=new URL("account.html",location.href);
+  const dest=new URL("/account",location.href);
   info.params.forEach((value,key)=>{if(key)dest.searchParams.set(key,value)});
   dest.hash=location.hash||"";
   location.replace(dest.pathname+dest.search+dest.hash);

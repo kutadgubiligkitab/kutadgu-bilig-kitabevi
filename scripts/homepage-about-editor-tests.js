@@ -12,7 +12,7 @@ function test(name, fn) {
 }
 
 test("about is reached from the header and the footer, not a homepage block", () => {
-  assert.match(html, /<a class="kt-about-link kt-desktop-only" href="\/about\.html">بىز ھەققىدە<\/a>/);
+  assert.match(html, /<a class="kt-about-link kt-desktop-only" href="\/about">بىز ھەققىدە<\/a>/);
   assert.match(html, /<footer class="kt-footer">/);
   assert.match(read("about.html"), /خىزمەت ۋاقتى/);
 });

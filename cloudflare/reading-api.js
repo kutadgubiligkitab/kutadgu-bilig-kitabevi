@@ -840,12 +840,27 @@ function htmlResult(status, html, cacheControl) {
   return { status, headers, body: html };
 }
 
-function sharePage(title, cover) {
+const SHARE_SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
+const SHARE_SITE_LOGO = "https://www.kutadgubilik.com/kutadgu-logo.png";
+
+/* What WhatsApp, Telegram and the like show for a shared reading link. */
+function sharePreviewTags(title, cover, url) {
+  const meta = (kind, name, value) => '<meta ' + kind + '="' + name + '" content="' + escapeHtml(value) + '">';
+  return meta("property", "og:site_name", SHARE_SITE_NAME)
+    + meta("property", "og:type", "book")
+    + meta("property", "og:title", title)
+    + meta("property", "og:url", url)
+    + meta("property", "og:image", cover || SHARE_SITE_LOGO)
+    + meta("name", "twitter:card", cover ? "summary_large_image" : "summary");
+}
+
+function sharePage(title, cover, url) {
   const safeTitle = escapeHtml(title);
   const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
   return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + safeTitle + '</title>'
+    + sharePreviewTags(title, cover, url)
     + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
     + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
     + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}</style></head><body>'
@@ -867,7 +882,8 @@ async function handleShare(request, env, deps) {
   if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
   const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)));
-  return htmlResult(200, sharePage(title, explicit), "public, max-age=300");
+  const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
+  return htmlResult(200, sharePage(title, explicit, shareUrl), "public, max-age=300");
 }
 
 module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

@@ -173,9 +173,9 @@ test("Google OAuth uses PKCE and same-origin account helper", () => {
   assert.match(member, /signOut\(\{scope:"local"\}\)/);
   assert.doesNotMatch(member, /exchangeCodeForSession/);
   assert.doesNotMatch(read("account.js"), /exchangeCodeForSession/);
-  assert.match(account, /member\.js\?v=36/);
+  assert.match(account, /member\.js\?v=37/);
   assert.doesNotMatch(account, /member\.js\?v=25/);
-  assert.match(read("shop.js"), /member\.js\?v=36/);
+  assert.match(read("shop.js"), /member\.js\?v=37/);
   assert.doesNotMatch(read("shop.js"), /member\.js\?v=25/);
   assert.match(index, /shop\.js\?v=167/);
 });
@@ -203,11 +203,11 @@ test("reset page does not treat generic SIGNED_IN or hash OAuth as recovery", ()
 
 test("reset-password.html loads reset-password.js v=10", () => {
   assert.match(read("reset-password.html"), /reset-password\.js\?v=10/);
-  assert.match(read("reset-password.html"), /supabase-config\.js\?v=22/);
-  assert.match(account, /supabase-config\.js\?v=22/);
+  assert.match(read("reset-password.html"), /supabase-config\.js\?v=23/);
+  assert.match(account, /supabase-config\.js\?v=23/);
   assert.doesNotMatch(account, /supabase-config\.js\?v=16/);
-  assert.match(index, /supabase-config\.js\?v=22/);
-  assert.match(read("admin-new.html"), /supabase-config\.js\?v=22/);
+  assert.match(index, /supabase-config\.js\?v=23/);
+  assert.match(read("admin-new.html"), /supabase-config\.js\?v=23/);
   assert.match(read("admin-new.html"), /admin\.js\?v=86/);
 });
 
@@ -215,8 +215,8 @@ test("account.html no longer pins stale auth assets", () => {
   const configPins = account.match(/supabase-config\.js\?v=\d+/g) || [];
   const memberPins = account.match(/member\.js\?v=\d+/g) || [];
   const accountPins = account.match(/account\.js\?v=\d+/g) || [];
-  assert.deepStrictEqual(configPins, ["supabase-config.js?v=22"]);
-  assert.deepStrictEqual(memberPins, ["member.js?v=36"]);
+  assert.deepStrictEqual(configPins, ["supabase-config.js?v=23"]);
+  assert.deepStrictEqual(memberPins, ["member.js?v=37"]);
   assert.deepStrictEqual(accountPins, ["account.js?v=8"]);
   assert.match(member, /provenMemberSession/);
   assert.match(member, /recoverProvenMemberSession/);

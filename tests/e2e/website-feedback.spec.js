@@ -55,8 +55,8 @@ test("guests are invited once and the footer link is present", async ({ page }) 
   await expect(page.locator("#feedbackForm")).toBeHidden();
   const links = page.locator("#feedbackInvite a");
   await expect(links).toHaveCount(2);
-  await expect(links.nth(0)).toHaveAttribute("href", "/account.html");
-  await expect(links.nth(1)).toHaveAttribute("href", "/account.html");
+  await expect(links.nth(0)).toHaveAttribute("href", "/account");
+  await expect(links.nth(1)).toHaveAttribute("href", "/account");
   expect(await page.locator("body").innerText()).not.toMatch(/account\.html\?/);
   const statusCount = await page.locator("text=پىكىر يوللاش ئۈچۈن ھېسابىڭىزغا كىرىڭ ياكى يېڭى ئەزا بولۇڭ.").count();
   expect(statusCount).toBe(1);

@@ -84,20 +84,26 @@ const categoryRoutes = vercel.rewrites
   .map((r) => r.source);
 
 (async () => {
-  // 1. Legacy .html redirects (vercel.json permanent rules). The Worker answers 308, as vercel does.
+  // 1. Legacy .html redirects. The Worker answers 301 with the clean address, in one step.
+  const routes = require(path.join(root, "kutadgu-routes.js"));
   for (const rule of exactRedirects) {
-    await check(rule.source, `308 ${rule.destination}`, async () => {
+    /* The previous admin address keeps its 308; it is not a public page. */
+    if (rule.source === "/admin-classic") continue;
+    /* vercel.json goes through the hub address first; the Worker goes straight to the final one. */
+    const hub = rule.destination.slice(1);
+    const want = hub === "adabiyat" ? "/books" : routes.CATEGORY_NAMES.includes(hub) ? "/books/" + hub : rule.destination;
+    await check(rule.source, `301 ${want}`, async () => {
       const res = await get(rule.source);
-      assert.equal(res.status, 308, `status ${res.status}`);
-      assert.equal(res.headers.get("location"), rule.destination, "location");
+      assert.equal(res.status, 301, `status ${res.status}`);
+      assert.equal(res.headers.get("location"), want, "location");
       return `${res.status} ${res.headers.get("location")}`;
     });
   }
 
-  // 2. Extensionless category routes and the category-listing hubs: 301 to the catalog filter.
+  // 2. Extensionless category routes and the category-listing hubs: 301 to /books/<name>.
   for (const source of categoryRoutes) {
     const slug = source.slice(1);
-    const want = slug === "adabiyat" ? "/books" : `/books?category=${slug}.html`;
+    const want = slug === "adabiyat" ? "/books" : `/books/${slug}`;
     await check(source, `301 ${want}`, async () => {
       const res = await get(source);
       assert.equal(res.status, 301, `status ${res.status}`);
@@ -106,15 +112,15 @@ const categoryRoutes = vercel.rewrites
     });
   }
 
-  // 3. Numbered stubs (romanlar-2.html, universal-2.html, ...) are static files; the Worker serves them.
+  // 3. Numbered stubs (romanlar-2.html, universal-2.html, ...) lead to their category.
   const stubs = fs.readdirSync(root).filter((f) => /^[a-z-]+-\d+\.html$/.test(f));
   for (const file of stubs) {
-    await check("/" + file, "200 static stub", async () => {
-      const requested = [];
-      const res = await get("/" + file, {}, requested);
-      assert.equal(res.status, 200, `status ${res.status}`);
-      assert.deepEqual(requested, ["/" + file], "served from the static asset store");
-      return "200 asset";
+    const want = routes.categoryPath(file.replace(/-\d+\.html$/, ""));
+    await check("/" + file, `301 ${want}`, async () => {
+      const res = await get("/" + file);
+      assert.equal(res.status, 301, `status ${res.status}`);
+      assert.equal(res.headers.get("location"), want, "location");
+      return `${res.status} ${res.headers.get("location")}`;
     });
   }
 

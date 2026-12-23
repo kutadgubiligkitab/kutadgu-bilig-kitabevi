@@ -122,14 +122,13 @@ test.describe("seo + admin", () => {
     const vercel = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "vercel.json"), "utf8"));
     const redirects = vercel.redirects || [];
     const legacy = redirects.find((r) => r.source === "/universal.html");
-    expect(legacy && legacy.destination).toBe("/books?category=universal.html");
+    expect(legacy && legacy.destination).toBe("/books/universal");
     expect(legacy.permanent).toBe(true);
     const handler = require("../../api/category-listing.js");
     const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end() {} };
     await handler({ url: "/api/category-listing?slug=universal", headers: {} }, res);
     expect(res.statusCode).toBe(301);
-    expect(new URL(res.headers.location, origin).pathname).toBe("/books");
-    expect(new URL(res.headers.location, origin).searchParams.get("category")).toBe("universal.html");
+    expect(new URL(res.headers.location, origin).pathname).toBe("/books/universal");
 
     const stub = await request.get(`${origin}/universal-2.html`, { maxRedirects: 0 });
     expect(stub.status()).toBe(200);
@@ -148,8 +147,8 @@ test.describe("seo + admin", () => {
     const pages = await request.get(`${origin}/sitemap-pages.xml`);
     expect(pages.status()).toBe(200);
     const pagesXml = await pages.text();
-    /* Category hubs are catalog filters now: the pages sitemap lists /books?category=<file>, not /universal. */
-    expect(pagesXml).toContain("https://www.kutadgubilik.com/books?category=universal.html</loc>");
+    /* Category hubs are catalog filters now: the pages sitemap lists /books/<name>, not /universal. */
+    expect(pagesXml).toContain("https://www.kutadgubilik.com/books/universal</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal</loc>");
     expect(pagesXml).not.toContain("https://www.kutadgubilik.com/universal.html");
     expect(pagesXml).toContain("https://www.kutadgubilik.com/privacy</loc>");
@@ -157,8 +156,7 @@ test.describe("seo + admin", () => {
 
     await page.goto("/universal.html", { waitUntil: "domcontentloaded" });
     /* The legacy hub file lands on the catalog filter; the catalog page owns its canonical. */
-    expect(new URL(page.url()).pathname).toBe("/books");
-    expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
+    expect(new URL(page.url()).pathname).toBe("/books/universal");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
     const shopPath = await page.evaluate(() => {
       const el = document.querySelector('script[src*="shop.js"]');
@@ -168,8 +166,8 @@ test.describe("seo + admin", () => {
     /* Numbered stubs are noindex pages that send visitors to the catalog filter (meta refresh + script). */
     const stubBody = await stub.text();
     expect(stubBody).toMatch(/<meta name="robots" content="noindex">/);
-    expect(stubBody).toContain("/books?category=universal.html");
+    expect(stubBody).toContain("/books/universal");
     await page.goto("/universal-2.html", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/books\?category=universal\.html/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/books\/universal/, { timeout: 20_000 });
   });
 });

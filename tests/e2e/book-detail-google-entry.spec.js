@@ -149,13 +149,13 @@ test.describe("book detail Google entry navigation", () => {
       const paths = await collectedNavPaths(page);
       expect(paths.some((p) => p === "/book/cart.html" || p === "/book/favorites.html" || p === "/book/account.html")).toBeFalsy();
       if (width <= 768) {
-        await expect(page.locator('.kt-bottom-nav a[href="/cart.html"]')).toBeVisible();
-        await expect(page.locator('.kt-bottom-nav a[href="/favorites.html"]')).toBeVisible();
-        await expect(page.locator('.kt-bottom-nav a[href="/account.html"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/cart"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/favorites"]')).toBeVisible();
+        await expect(page.locator('.kt-bottom-nav a[href="/account"]')).toBeVisible();
       } else {
-        await expect(page.locator('a[href="/cart.html"]').first()).toBeVisible();
-        await expect(page.locator('a[href="/favorites.html"]').first()).toBeVisible();
-        await expect(page.locator('a[href="/account.html"]').first()).toBeVisible();
+        await expect(page.locator('a[href="/cart"]').first()).toBeVisible();
+        await expect(page.locator('a[href="/favorites"]').first()).toBeVisible();
+        await expect(page.locator('a[href="/account"]').first()).toBeVisible();
       }
     });
   }

@@ -6,7 +6,7 @@
   Deploy: Vercel rewrites /sitemap.xml → /api/sitemap-index and
   /sitemap-books.xml → /api/sitemap-books and /sitemap-pages.xml →
   /api/sitemap-pages. The pages list (storefront pages plus every
-  /books?category= URL with active books) is generated from current data.
+  /books/<category> URL with active books) is generated from current data.
   robots.txt points at the index URL.
 */
 "use strict";
@@ -61,7 +61,7 @@ const PUBLIC_INFO_SLUGS = [
 ];
 
 // Category URLs are not static: they come from the current books data (see buildPagesSitemapXml).
-// The legacy /<category> routes redirect to /books?category=..., so they are never listed.
+// The legacy /<category> routes redirect to /books/<category>, so they are never listed.
 const PUBLIC_PAGE_PATHS = [
   "/",
   "/books",
@@ -309,7 +309,8 @@ function uniqueBookEntries(rows) {
 
 function locLooksPrivate(loc) {
   const path = String(loc || "");
-  return PRIVATE_PATH_MARKERS.some(marker => path.includes(marker));
+  return PRIVATE_PATH_MARKERS.some(marker => path.includes(marker))
+    || /\/(admin|account|reset-password|cart|favorites|my-books|book-staff)(?=$|[?#<])/.test(path);
 }
 
 function buildUrlsetXml(entries) {
@@ -466,7 +467,7 @@ async function fetchActiveCategorySources(fetchImpl) {
 }
 
 function categoryCatalogLoc(source) {
-  return `${SITE_ORIGIN}/books?category=${encodeURIComponent(source)}`;
+  return `${SITE_ORIGIN}/books/${source.replace(/\.html$/, "")}`;
 }
 
 async function buildPagesSitemapXml(fetchImpl) {

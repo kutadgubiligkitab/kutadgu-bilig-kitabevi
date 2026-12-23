@@ -60,7 +60,7 @@ test.describe("auth oauth vs recovery", () => {
 
   test("C generic OAuth hash on reset-password is not treated as recovery", async ({ page }) => {
     await page.goto("/reset-password.html#access_token=oauth-hash-token&token_type=bearer", { waitUntil: "domcontentloaded" });
-    await page.waitForURL((url) => new URL(url).pathname === "/account.html", { timeout: 10_000 });
+    await page.waitForURL((url) => new URL(url).pathname === "/account", { timeout: 10_000 });
     expect(new URL(page.url()).hash).toContain("access_token=oauth-hash-token");
     await expect(page.locator("#resetPasswordForm")).toHaveCount(0);
   });

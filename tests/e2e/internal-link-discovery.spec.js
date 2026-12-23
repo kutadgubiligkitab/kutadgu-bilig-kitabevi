@@ -22,9 +22,9 @@ test("homepage without JavaScript lists every category as a crawlable catalog li
   const page = await context.newPage();
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".kt-toc-title")).toHaveText("كىتاب تۈرلىرى");
-  const links = page.locator("#ktTocList a[href^='/books?category=']");
+  const links = page.locator("#ktTocList a[href^='/books/']");
   await expect(links).toHaveCount(18);
-  await expect(links.first()).toHaveAttribute("href", "/books?category=romanlar.html");
+  await expect(links.first()).toHaveAttribute("href", "/books/romanlar");
   await expect(links.first().locator(".kt-toc-name")).toHaveText("رومانلار");
   const hrefs = await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
   expect(new Set(hrefs).size).toBe(hrefs.length);

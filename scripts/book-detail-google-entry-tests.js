@@ -119,10 +119,10 @@ test("related query is not issued when recommendations are disabled", () => {
 });
 
 test("category CTA maps known sources to root clean hubs and rejects unsafe values", () => {
-  assert.strictEqual(routeApi.storefrontCategoryHref("universal.html"), "/universal");
-  assert.strictEqual(routeApi.storefrontCategoryHref("./romanlar.html"), "/romanlar");
-  assert.strictEqual(routeApi.storefrontCategoryHref("/book/universal.html"), "/universal");
-  assert.strictEqual(routeApi.storefrontCategoryHref("universal-3.html"), "/universal");
+  assert.strictEqual(routeApi.storefrontCategoryHref("universal.html"), "/books/universal");
+  assert.strictEqual(routeApi.storefrontCategoryHref("./romanlar.html"), "/books/romanlar");
+  assert.strictEqual(routeApi.storefrontCategoryHref("/book/universal.html"), "/books/universal");
+  assert.strictEqual(routeApi.storefrontCategoryHref("universal-3.html"), "/books/universal");
   assert.strictEqual(routeApi.storefrontCategoryHref("javascript:alert(1)"), "/#books");
   assert.strictEqual(routeApi.storefrontCategoryHref("https://evil.example/universal.html"), "/#books");
   assert.strictEqual(routeApi.storefrontCategoryHref(""), "/#books");
@@ -130,9 +130,9 @@ test("category CTA maps known sources to root clean hubs and rejects unsafe valu
 });
 
 test("cart favorites and account hrefs are root-safe from nested book URLs", () => {
-  assert.strictEqual(routeApi.storefrontAppHref("cart.html"), "/cart.html");
-  assert.strictEqual(routeApi.storefrontAppHref("favorites.html"), "/favorites.html");
-  assert.strictEqual(routeApi.storefrontAppHref("account.html"), "/account.html");
+  assert.strictEqual(routeApi.storefrontAppHref("cart.html"), "/cart");
+  assert.strictEqual(routeApi.storefrontAppHref("favorites.html"), "/favorites");
+  assert.strictEqual(routeApi.storefrontAppHref("account.html"), "/account");
   assert.strictEqual(routeApi.storefrontAppHref("index.html#books"), "/#books");
   assert.strictEqual(routeApi.storefrontAppHref("javascript:alert(1)", "/"), "/");
   assert.ok(!routeApi.storefrontAppHref("cart.html").includes("/book/"));
@@ -163,9 +163,9 @@ test("shop.js injects root-safe cart/favorites/account navigation", () => {
 });
 
 test("mobile injected cart/favorites/account links are root-relative", () => {
-  assert.match(mobile, /href="\/cart\.html"/);
-  assert.match(mobile, /href="\/favorites\.html"/);
-  assert.match(mobile, /href="\/account\.html"/);
+  assert.match(mobile, /href="\/cart"/);
+  assert.match(mobile, /href="\/favorites"/);
+  assert.match(mobile, /href="\/account"/);
   assert.match(mobile, /function storefrontAppHref/);
   assert.match(mobile, /function normalizeRootAppLinks/);
   assert.doesNotMatch(mobile, /cart\.href = "cart\.html"/);

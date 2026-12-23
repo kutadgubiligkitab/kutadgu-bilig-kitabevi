@@ -194,7 +194,7 @@ async function run() {
     });
     assert.strictEqual(inactive.robots, "noindex, follow");
     assert.strictEqual(inactive.canonical, "https://www.kutadgubilik.com/book/12");
-    assert.ok(!inactive.canonical.endsWith("/book.html"));
+    assert.ok(!inactive.canonical.endsWith("/book"));
   });
 
   await test("D: bare /book and unresolved legacy cases keep noindex + /book.html canonical", () => {
@@ -214,7 +214,7 @@ async function run() {
         visible: false
       });
       assert.strictEqual(state.robots, "noindex, follow", JSON.stringify(loc));
-      assert.strictEqual(state.canonical, "https://www.kutadgubilik.com/book.html", JSON.stringify(loc));
+      assert.strictEqual(state.canonical, "https://www.kutadgubilik.com/book", JSON.stringify(loc));
     }
     assert.strictEqual(seo.numericCleanBookIdFromLocation({ pathname: "/book/108", search: "?id=99" }), "108");
     assert.strictEqual(seo.numericCleanBookIdFromLocation({ pathname: "/book.html", search: "?id=108" }), "");
@@ -224,7 +224,7 @@ async function run() {
     assert.ok(!/meta[^>]*name=["']robots["']/i.test(bookShell));
     assert.ok(!/rel=["']canonical["']/i.test(bookShell));
     assert.ok(!bookShell.includes("noindex"));
-    assert.match(bookShell, /kutadgu-book-seo\.js\?v=7/);
+    assert.match(bookShell, /kutadgu-book-seo\.js\?v=8/);
     assert.match(bookShell, /shop\.js\?v=167/);
     assert.match(shop, /applyUnresolvedDetailDocument/);
   });
