@@ -8,6 +8,9 @@
   // Page choice of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
   // The upload page shows one summary line and a button. The button opens a full-screen picker.
+  // Double pages (admin-reading-split.js): when the PDF has landscape pages, the owner is offered «قوش بەتلەرنى ئايرىش»
+  // (on by itself when both halves are the same page) with a before/after preview. Only that choice is sent; the runner
+  // does the cutting. Thumbnails and the big view then show the pages as they will be.
   // Memory (iPhone Safari): the file is read in pieces (never whole), one page is drawn at a time, the picker adds pages
   // in batches as the owner scrolls, only thumbnails near the screen are drawn, far ones are freed, the blank scan keeps
   // no images, and the PDF worker is let go before the upload starts (it reopens by itself if needed again).
@@ -25,7 +28,12 @@
     range:"بەت نومۇرى (مەسىلەن 1-3, 8)",rangeBtn:"ئۆچۈرۈش",rangeBad:"بەت نومۇرى توغرا ئەمەس.",restoreAll:"ھەممىنى ئەسلىگە قايتۇرۇش",
     del:"ئۆچۈرۈش",undo:"ئەسلىگە",cover:"مۇقاۋا",setCover:"مۇقاۋا قىلىش",removed:"ئۆچۈرۈلىدۇ",page:"-بەت",close:"تاقاش",
     kept:"بەت قالىدۇ",gone:"بەت ئۆچۈرۈلىدۇ",none:"ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.",
-    tooLong:"بەت سانى بەك كۆپ: ئەڭ كۆپ 5000 بەت. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ."
+    tooLong:"بەت سانى بەك كۆپ: ئەڭ كۆپ 5000 بەت. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ.",
+    split:"قوش بەتلەرنى ئايرىش",splitLooking:"قوش بەتلەر تەكشۈرۈلۈۋاتىدۇ…",
+    splitFound:"بۇ PDF دا بىر ۋاراققا يانمۇيان ئىككى بەت بېسىلغان. ئىككى يېرىمى ئوخشاش بەتنىڭ بىر يېرىمىلا ساقلىنىدۇ.",
+    splitNotSame:"ياتقۇزۇلغان بەتلەرنىڭ ئىككى يېرىمى ئوخشاش ئەمەس، شۇڭا ئاپتوماتىك ئايرىلمىدى.",
+    splitRule:"ئىككى يېرىمى ئوخشىمايدىغان بەت كېسىلمەيدۇ، «تەكشۈرۈڭ» دەپ كۆرسىتىلىدۇ.",
+    before:"ئەسلى",after:"ئايرىلغاندا",check:"تەكشۈرۈڭ",uncut:"ئايرىلمايدۇ"
   };
 
   // "1-3, 8" -> [1,2,3,8] within 1..max; null when the text is not a page list. Arabic-Indic digits and ، are accepted.
@@ -123,25 +131,57 @@
    *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
    */
   async function open(host,opts){
-    const file=opts.file,onChange=opts.onChange||function(){};
+    const file=opts.file,onChange=opts.onChange||function(){},Split=root.KutadguReadingSplit;
     host.innerHTML='<p class="rp-wait" role="status">'+TXT.opening+'</p>';
     let pdf;
     try{pdf=await openDocument(file)}catch(e){host.innerHTML='<p class="rp-wait" role="alert">'+TXT.openFailed+'</p>';throw e}
     const total=pdf.numPages,gone=new Set(),cache=new Map(),blank=new Map(),near=new Map(),suspects=new Set(),reviewed=new Set();
     let coverPick=null,dead=false,chain=Promise.resolve(),observers=[],scanning=false,shown=false,added=0,scrollAt=0,saved=null;
+    // double pages: what each looked-at landscape page holds (null: not landscape), the crop shared by the book, the choice
+    const sheets=new Map(),previews=[];
+    let splitOn=false,splitSeen=false,detecting=!!Split,cropWindow={width:1,y0:0,y1:1};
 
     // one drawing at a time: parallel renders of large scans run a phone out of memory
     function queued(job){const next=chain.then(()=>dead?null:job());chain=next.catch(()=>{});return next}
     async function doc(){if(!pdf)pdf=await openDocument(file);return pdf}
     function drop(){const d=pdf;pdf=null;if(d){try{d.destroy()}catch(e){}}}
-    // Draws page n about `width` pixels wide (never larger than the canvas limit) and hands the canvas to `use`.
-    async function render(n,width,use){
-      const page=await (await doc()).getPage(n);
+    // What the double-page rules say about page n: null for a page that is not landscape. Looked at once, then remembered.
+    async function sheet(page,n){
+      if(sheets.has(n))return sheets.get(n);
       const base=page.getViewport({scale:1});
+      let found=null;
+      if(Split.isLandscape(base.width,base.height)){
+        const viewport=page.getViewport({scale:Split.ANALYSIS_WIDTH/base.width}),canvas=document.createElement("canvas");
+        canvas.width=Split.ANALYSIS_WIDTH;canvas.height=Math.max(1,Math.round(viewport.height));
+        try{
+          const ctx=canvas.getContext("2d",{willReadFrequently:true});
+          ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+          await page.render({canvasContext:ctx,viewport}).promise;
+          found=Split.analyze(Split.grayFromRGBA(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));
+        }finally{canvas.width=canvas.height=0}
+      }
+      sheets.set(n,found);
+      return found;
+    }
+    // the part of a cut page that stays: the book's crop, never tighter than this page's own content
+    function partOf(found){
+      const box=found.box;
+      if(!box)return Split.region(found,cropWindow);
+      const own=Split.bookWindow([box],1);
+      return Split.region(found,{width:Math.max(cropWindow.width,box[2]-box[0]),y0:Math.min(cropWindow.y0,own.y0),y1:Math.max(cropWindow.y1,own.y1)});
+    }
+    // Draws page n about `width` pixels wide (never larger than the canvas limit) and hands the canvas to `use`.
+    // With the split on, a double page is drawn as the single page it becomes (`whole` keeps it as it is in the PDF).
+    async function render(n,width,use,whole){
+      const page=await (await doc()).getPage(n);
+      const found=splitOn&&!whole?await sheet(page,n):null;
+      const full=page.getViewport({scale:1});
+      const part=found&&found.cut?partOf(found):[0,0,1,1];
+      const base={width:full.width*(part[2]-part[0]),height:full.height*(part[3]-part[1])};
       const scale=Math.min(width/base.width,Math.sqrt(MAX_CANVAS_PIXELS/(base.width*base.height)));
-      const viewport=page.getViewport({scale});
+      const viewport=page.getViewport({scale,offsetX:-part[0]*full.width*scale,offsetY:-part[1]*full.height*scale});
       const canvas=document.createElement("canvas");
-      canvas.width=Math.max(1,Math.round(viewport.width));canvas.height=Math.max(1,Math.round(viewport.height));
+      canvas.width=Math.max(1,Math.round(base.width*scale));canvas.height=Math.max(1,Math.round(base.height*scale));
       try{
         const ctx=canvas.getContext("2d",{willReadFrequently:width===THUMB_WIDTH});
         ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -153,7 +193,7 @@
         page.cleanup();
       }
     }
-    const picture=(n,width)=>render(n,width,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)));
+    const picture=(n,width,whole)=>render(n,width,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)),whole);
     // a page can be on screen twice: in the blank-page group at the top and in the full list
     const tilesOf=n=>host.querySelectorAll('.rp-tile[data-rp-page="'+n+'"]');
     const isNear=n=>(near.get(n)||0)>0;
@@ -185,6 +225,7 @@
         if(cache.get(n)!==entry){URL.revokeObjectURL(url);return null}
         entry.url=url;
         show(n,url);
+        if(splitOn)tilesOf(n).forEach(el=>paintTile(el,shownCover()));
         trim();
         return url;
       });
@@ -193,7 +234,7 @@
     }
     // Is page n blank? Looks at it without keeping an image.
     async function look(n){
-      if(!blank.has(n))await queued(()=>render(n,THUMB_WIDTH,()=>null));
+      if(!blank.has(n))await queued(()=>render(n,THUMB_WIDTH,()=>null,true));
       return blank.get(n)===true;
     }
     // Lets the PDF and its worker go (after whatever is being drawn now). They reopen when a page is needed again.
@@ -212,6 +253,10 @@
       '<button type="button" class="rp-cov" data-rp="cover">'+TXT.setCover+'</button></div>';
     host.innerHTML='<div class="rp-summary"><p class="rp-line" data-rp="summary" aria-live="polite"></p>'+
       '<button type="button" class="rp-btn" data-rp="pick">'+TXT.choose+'</button></div>'+
+      '<div class="rp-split" data-rp="splitbox" hidden><p class="rp-hint" data-rp="splitlooking" role="status">'+TXT.splitLooking+'</p>'+
+      '<div data-rp="splitchoice" hidden><label class="rf-confirm"><input type="checkbox" data-rp="split"><span>'+TXT.split+'</span></label>'+
+      '<p class="rp-hint" data-rp="splitnote"></p><div class="rp-preview" data-rp="preview" hidden></div>'+
+      '<button type="button" class="rp-btn" data-rp="splitcancel" hidden>'+TXT.cancel+'</button></div></div>'+
       '<div class="rp-screen" data-rp="screen" role="dialog" aria-modal="true" aria-label="'+TXT.choose+'" hidden>'+
       '<div class="rp-head"><button type="button" class="rp-btn" data-rp="pcancel">'+TXT.cancel+'</button><h3>'+TXT.choose+'</h3>'+
       '<button type="button" class="rp-btn rp-main" data-rp="pdone">'+TXT.done+'</button></div>'+
@@ -240,7 +285,9 @@
     function paintTile(el,cover){
       const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
       el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-suspect",maybe);
-      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
+      const found=splitOn?sheets.get(n):null,unsure=!!found&&!found.cut;
+      el.classList.toggle("is-check",unsure&&!off);
+      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:(unsure?TXT.check:"")));
       const act=el.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
       el.querySelector(".rp-cov").hidden=off||isCover;
     }
@@ -310,10 +357,83 @@
     }
     function settleSuspects(){suspects.forEach(n=>reviewed.add(n));removeSuspectTiles()}
 
+    // -- double pages
+    // a few pages from the start, the rest spread over the book
+    function samplePages(){
+      const out=[];
+      for(let n=1;n<=Math.min(4,total);n++)out.push(n);
+      for(let k=1;k<=8;k++){const n=Math.max(1,Math.round(total*k/9));if(out.indexOf(n)<0)out.push(n)}
+      if(out.indexOf(total)<0)out.push(total);
+      return out;
+    }
+    const snapshot=(n,part)=>queued(()=>render(n,420,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)),!part));
+    function pairHtml(n,cut){
+      return '<figure class="rp-pair'+(cut?"":" is-check")+'" data-rp-sample="'+n+'"><figcaption>'+n+TXT.page+(cut?"":" — "+TXT.check+"، "+TXT.uncut)+'</figcaption>'+
+        '<div><span><img alt="" data-rp="before"><small>'+TXT.before+'</small></span>'+
+        (cut?'<b aria-hidden="true">←</b><span><img alt="" data-rp="after"><small>'+TXT.after+'</small></span>':'')+'</div></figure>';
+    }
+    // up to three cut pages, and one that stays whole if there is one
+    async function drawPreview(){
+      const box=q("preview");
+      previews.splice(0).forEach(u=>URL.revokeObjectURL(u));
+      box.innerHTML="";box.hidden=!splitOn;
+      if(!splitOn)return;
+      const looked=Array.from(sheets.keys()).filter(n=>sheets.get(n)).sort((a,b)=>a-b);
+      const cut=looked.filter(n=>sheets.get(n).cut),uncut=looked.filter(n=>!sheets.get(n).cut);
+      const chosen=cut.slice(0,3).concat(uncut.slice(0,1)).sort((a,b)=>a-b);
+      box.innerHTML=chosen.map(n=>pairHtml(n,sheets.get(n).cut)).join("");
+      for(const n of chosen){
+        const wanted=sheets.get(n).cut?["before","after"]:["before"];
+        for(const which of wanted){
+          const url=await snapshot(n,which==="after").catch(()=>null);
+          const img=box.querySelector('[data-rp-sample="'+n+'"] [data-rp="'+which+'"]');
+          if(!url)continue;
+          if(dead||!splitOn||!img){URL.revokeObjectURL(url);return}
+          previews.push(url);img.src=url;
+        }
+      }
+    }
+    // the option, the preview and every page image follow the choice; the cover is looked for again
+    function setSplit(on){
+      splitOn=!!on&&splitSeen;
+      q("split").checked=splitOn;
+      q("splitcancel").hidden=!splitOn;
+      Array.from(cache.keys()).forEach(forget);
+      paint();onChange();
+      drawPreview();
+      findCover().then(()=>{if(shown)host.querySelectorAll(".rp-tile").forEach(el=>{if(nearTiles.has(el)||!observers.length)thumb(Number(el.getAttribute("data-rp-page")),false)})});
+    }
+    async function detectSplit(){
+      if(!Split)return;
+      let looked=0,same=0;
+      try{
+        for(const n of samplePages()){
+          if(dead)break;
+          const found=await queued(async()=>sheet(await (await doc()).getPage(n),n));
+          if(!found)continue;
+          if(!looked&&!dead)q("splitbox").hidden=false;
+          looked++;
+          if(found.cut)same++;
+        }
+      }catch(e){}
+      detecting=false;
+      if(dead)return;
+      splitSeen=looked>0;
+      q("splitbox").hidden=!splitSeen;
+      if(splitSeen){
+        const found=Array.from(sheets.values()).filter(f=>f&&f.cut);
+        const ratio=await queued(async()=>{const n=Array.from(sheets.keys()).find(k=>sheets.get(k));const v=(await (await doc()).getPage(n)).getViewport({scale:1});return v.width/2/v.height}).catch(()=>1);
+        cropWindow=Split.bookWindow(found.map(f=>f.box),ratio||1);
+        q("splitlooking").hidden=true;q("splitchoice").hidden=false;
+        q("splitnote").textContent=(same?TXT.splitFound:TXT.splitNotSame)+" "+TXT.splitRule;
+        setSplit(same>0);
+      }else onChange();
+    }
+
     // the default cover is the first kept page that is not blank: look until it is known
     let seeking=false;
     async function findCover(){
-      if(seeking||scanning)return;
+      if(seeking||scanning||dead)return;
       seeking=true;
       try{
         for(let n=1;n<=total&&!dead&&!coverPick;n++){
@@ -406,6 +526,7 @@
       else if(act==="cover"){coverPick=n;changed()}
       else if(act==="zoom")zoom(n);
       else if(act==="rescan")scanBlanks();
+      else if(act==="splitcancel")setSplit(false);
       else if(act==="review-remove"){suspects.forEach(p=>gone.add(p));settleSuspects();note("");changed()}
       else if(act==="review-done"){settleSuspects();note("");changed()}
       else if(act==="restore"){gone.clear();note("");changed()}
@@ -415,12 +536,14 @@
         pages.forEach(p=>gone.add(p));q("rangetext").value="";note("");changed();
       }
     };
+    host.onchange=ev=>{if(ev.target&&ev.target.getAttribute("data-rp")==="split")setSplit(ev.target.checked)};
     host.onkeydown=ev=>{
       if(ev.key==="Enter"&&ev.target.getAttribute("data-rp")==="rangetext"){ev.preventDefault();q("range").click()}
       else if(ev.key==="Escape"&&shown){ev.preventDefault();const zoomed=host.querySelector(".rp-zoom");if(zoomed)zoomed.querySelector('[data-rp="zclose"]').click();else closeScreen(false)}
     };
     paint();
-    findCover();
+    // «next» waits until it is known whether there are double pages (busy), so the choice is never sent half made
+    detectSplit().then(findCover);
 
     return {
       pageCount:total,doc:pdf,thumb:n=>thumb(n),
@@ -429,12 +552,14 @@
       coverPage:()=>coverPick,
       shownCover,
       resolveCover,
-      busy:()=>scanning,
+      busy:()=>scanning||detecting,
+      split:()=>splitOn,
       release,
       destroy(){
         dead=true;shown=false;stopObservers();
         Array.from(cache.keys()).forEach(forget);
-        host.onclick=null;host.onkeydown=null;host.innerHTML="";
+        previews.splice(0).forEach(u=>URL.revokeObjectURL(u));
+        host.onclick=null;host.onkeydown=null;host.onchange=null;host.innerHTML="";
         drop();
       }
     };

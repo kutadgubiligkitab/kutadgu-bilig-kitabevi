@@ -34,9 +34,14 @@ test("secrets only ever appear in env: blocks, never inside a run: script or a w
   }
 });
 test("least privilege and a shared lock on the bucket", () => {
+  assert.match(ret, /concurrency:\n  group: reading-bucket\n  cancel-in-progress: false/);
+  // production preparation: up to three books at once, one job per slot, on GitHub's free hosted runners
+  assert.match(prep, /matrix:\n        slot: \[1, 2, 3\]\n/);
+  assert.match(prep, /concurrency:\n      group: reading-prepare-slot-\$\{\{ matrix\.slot \}\}\n      cancel-in-progress: false/);
+  assert.match(prep, /fail-fast: false/);
+  assert.match(prep, /runs-on: ubuntu-24\.04\n    timeout-minutes: 90\n/);
   for (const src of [prep, ret]) {
     assert.match(src, /permissions:\n  contents: read/);
-    assert.match(src, /concurrency:\n  group: reading-bucket\n  cancel-in-progress: false/);
     assert.match(src, /timeout-minutes: \d+/);
     assert.doesNotMatch(src, /secrets: inherit|pull_request_target/);
   }

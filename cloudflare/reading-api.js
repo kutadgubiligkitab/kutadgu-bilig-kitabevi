@@ -11,6 +11,7 @@
 //   * The original PDFs and page images live in a PRIVATE bucket bound as READING. It is never routed by /__r2/.
 
 const images = require("../kutadgu-image-storage.js");
+const stockRules = require("../kutadgu-stock.js");
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -859,7 +860,8 @@ function sharePreviewTags(title, cover, url) {
     + meta("name", "twitter:card", cover ? "summary_large_image" : "summary");
 }
 
-function sharePage(title, cover, url) {
+// printedId: the store book whose printed copy is in stock (0: no line at all).
+function sharePage(title, cover, url, printedId) {
   const safeTitle = escapeHtml(title);
   const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
   return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
@@ -868,25 +870,32 @@ function sharePage(title, cover, url) {
     + sharePreviewTags(title, cover, url)
     + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
     + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
-    + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}</style></head><body>'
+    + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}'
+    + 'a.print{display:block;margin:20px auto 0;width:max-content;padding:6px 0;color:#8a6a1f;font-size:14px;font-weight:300;text-decoration:none}</style></head><body>'
     + coverHtml
     + '<h1>' + safeTitle + '</h1>'
     + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + (printedId ? '<a class="print" href="/book/' + printedId + '">باسما نۇسخىسى بار ›</a>' : "")
     + '</body></html>';
 }
 
-// The shop's own cover of an approved, active book (the same public read the storefront uses). "" when there is none.
-async function shopCover(fetchImpl, bookId) {
+// The shop's own record of an approved, active book (the same public read the storefront uses): its cover ("" when there
+// is none) and, when the printed copy can be bought, its id (0 otherwise).
+async function shopBook(fetchImpl, bookId) {
+  const none = { cover: "", printedId: 0 };
   const id = Number(bookId);
-  if (!Number.isSafeInteger(id) || id <= 0) return "";
+  if (!Number.isSafeInteger(id) || id <= 0) return none;
   try {
-    const res = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/books?select=image_url&id=eq." + id, {
+    const res = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/books?select=image_url,stock,stock_status&id=eq." + id, {
       headers: { apikey: images.SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + images.SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" }
     });
-    if (!res.ok) return "";
+    if (!res.ok) return none;
     const rows = await res.json();
-    return Array.isArray(rows) && rows[0] && typeof rows[0].image_url === "string" ? rows[0].image_url.trim() : "";
-  } catch (err) { return ""; }
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) return none;
+    const inStock = stockRules.storefrontStockInfo(row, { stockEnforcement: true }).canBuy;
+    return { cover: typeof row.image_url === "string" ? row.image_url.trim() : "", printedId: inStock ? id : 0 };
+  } catch (err) { return none; }
 }
 
 async function handleShare(request, env, deps) {
@@ -901,10 +910,11 @@ async function handleShare(request, env, deps) {
   if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
   // An edition may be set to show a page of its PDF, which is never shared: a shop book then shows its shop cover.
+  const book = await shopBook(fetchImpl, r.body.bookId);
   const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)))
-    || explicitShareCover(absoluteCover(await shopCover(fetchImpl, r.body.bookId), origin(request)));
+    || explicitShareCover(absoluteCover(book.cover, origin(request)));
   const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
-  return htmlResult(200, sharePage(title, explicit, shareUrl), "public, max-age=300");
+  return htmlResult(200, sharePage(title, explicit, shareUrl, book.printedId), "public, max-age=300");
 }
 
 module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

@@ -601,7 +601,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     // a shop book whose edition cover is a PDF page shares its shop cover instead; anything else keeps no cover
     {
       const shop = (rows) => async (url, init) => String(url).includes("/rest/v1/books?")
-        ? (assert.ok(String(url).endsWith("select=image_url&id=eq.690"), url), { ok: true, status: 200, json: async () => rows })
+        ? (assert.ok(String(url).endsWith("select=image_url,stock,stock_status&id=eq.690"), url), { ok: true, status: 200, json: async () => rows })
         : { ok: true, status: 200, json: async () => ({ editionId: "bk-690", version: "v1", title: "T", bookId: 690, cover: "/api/reading/asset/bk-690/v1/cover/cover.webp", pages: [] }) };
       let shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop([{ image_url: "https://www.kutadgubilik.com/__r2/book-covers/x.webp" }]) });
       assert.ok(shared.body.includes('class="cover" src="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'), "the shop cover is shared");
@@ -610,6 +610,12 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
       for (const rows of [[], [{ image_url: "" }], [{ image_url: "/api/reading/asset/bk-690/v1/p0001/fit.webp" }]]) {
         shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop(rows) });
         assert.ok(!shared.body.includes('class="cover"'), "no shop cover, no cover: " + JSON.stringify(rows));
+      }
+      // the quiet line to the printed book: only when a copy can be bought, never with a price or a box
+      for (const [row, shown] of [[{ stock: 5 }, true], [{ stock: 1, stock_status: "low_stock" }, true], [{ stock: null }, true],
+        [{ stock: 0 }, false], [{ stock: 5, stock_status: "out_of_stock" }, false], [null, false]]) {
+        shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop(row ? [row] : []) });
+        assert.strictEqual(shared.body.includes('<a class="print" href="/book/690">باسما نۇسخىسى بار ›</a>'), shown, JSON.stringify(row));
       }
     }
     sr = await api.handleShare(req("/read/nope"), {}, { fetchImpl: sb.fetchImpl });

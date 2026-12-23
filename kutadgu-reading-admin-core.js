@@ -221,14 +221,14 @@
   }
 
   // The page choice in one canonical form, to compare what was stored with what is chosen now. ownCover: the chosen page is
-  // the cover even where the shop image or a cover link would otherwise be shown.
-  function selectionOf(exclude,cover,ownCover){
-    return {exclude:Array.from(new Set((exclude||[]).map(Number))).sort((a,b)=>a-b),cover:cover==null?null:Number(cover),ownCover:!!ownCover};
+  // the cover even where the shop image or a cover link would otherwise be shown. split: double pages are cut apart.
+  function selectionOf(exclude,cover,ownCover,split){
+    return {exclude:Array.from(new Set((exclude||[]).map(Number))).sort((a,b)=>a-b),cover:cover==null?null:Number(cover),ownCover:!!ownCover,split:!!split};
   }
-  const sameSelection=(a,b)=>a.cover===b.cover&&a.ownCover===b.ownCover&&a.exclude.join(",")===b.exclude.join(",");
+  const sameSelection=(a,b)=>a.cover===b.cover&&a.ownCover===b.ownCover&&a.split===b.split&&a.exclude.join(",")===b.exclude.join(",");
   // Is this stored version exactly the chosen file with the chosen pages?
   function sameUpload(version,fileId,selection){
-    return !!version&&!!fileId&&version.fileId===fileId&&sameSelection(selectionOf(version.excludePages,version.coverPage,version.ownCover),selectionOf(selection.exclude,selection.cover,selection.ownCover));
+    return !!version&&!!fileId&&version.fileId===fileId&&sameSelection(selectionOf(version.excludePages,version.coverPage,version.ownCover,version.splitPages),selectionOf(selection.exclude,selection.cover,selection.ownCover,selection.split));
   }
 
   /**
@@ -236,7 +236,7 @@
    *   rpc(name,args)                        -> {data,error}   (Supabase RPC as the signed-in admin)
    *   http.post(path,{signal})              -> {status,body}  (Worker JSON POST, with its own time limit)
    *   http.putPart(path,blob,onBytes,signal) -> {status,body} (stops when nothing moves, or when signal aborts)
-   * opts.fileId and opts.selection ({exclude,cover,ownCover}) are bound to the upload. An unfinished upload is resumed only for
+   * opts.fileId and opts.selection ({exclude,cover,ownCover,split}) are bound to the upload. An unfinished upload is resumed only for
    * the same file; opts.decide({canResume,sameFile,sent,total,saved}) asks the owner: "resume" (same choice), "resume-saved"
    * (same file, the choice stored with the upload, e.g. after a reload lost it), "new" or "cancel".
    */
@@ -258,7 +258,7 @@
     };
     const fileId=opts.fileId||await fileIdentity(file,{signal});
     const picked=opts.selection||{};
-    let sel=selectionOf(picked.exclude,picked.cover,picked.ownCover);
+    let sel=selectionOf(picked.exclude,picked.cover,picked.ownCover,picked.split);
     let session=null;
     const open=await call("reading_admin_open_upload",{p_edition_id:editionId});
     if(open&&open.status==="open"){
@@ -269,12 +269,12 @@
       let choice=!open.fileId&&!parts.length?"new":null;
       if(!choice){
         const sent=parts.reduce((t,p)=>t+(p.bytes||0),0);
-        const saved=selectionOf(open.excludePages,open.coverPage,open.ownCover);
+        const saved=selectionOf(open.excludePages,open.coverPage,open.ownCover,open.splitPages);
         choice=opts.decide?await opts.decide({canResume,sameFile,sent,total:open.declaredBytes,saved}):(canResume?"resume":"new");
       }
       stopIfAborted(signal);
       if(choice==="cancel")throw aborted();
-      if(choice==="resume-saved"&&sameFile)sel=selectionOf(open.excludePages,open.coverPage,open.ownCover);
+      if(choice==="resume-saved"&&sameFile)sel=selectionOf(open.excludePages,open.coverPage,open.ownCover,open.splitPages);
       if((choice==="resume"&&canResume)||(choice==="resume-saved"&&sameFile)){
         session={uploadId:open.uploadId,versionId:open.versionId,partSize:open.partSize,done:new Map(parts.map(p=>[p.partNumber,p]))};
       }else{
@@ -289,7 +289,7 @@
     }
     if(opts.onSession)await opts.onSession({versionId:session.versionId,uploadId:session.uploadId});
     // the version exists and is still uploading: the file and the page choice are fixed to it now (repeating is harmless)
-    await call("reading_admin_bind_upload",{p_version_id:session.versionId,p_file_id:fileId,p_exclude:sel.exclude,p_cover_page:sel.cover,p_own_cover:sel.ownCover});
+    await call("reading_admin_bind_upload",{p_version_id:session.versionId,p_file_id:fileId,p_exclude:sel.exclude,p_cover_page:sel.cover,p_own_cover:sel.ownCover,p_split_pages:sel.split});
     const init=await post("/api/reading/upload/"+session.uploadId+"/init");
     if(init.status!==200)throw Object.assign(new Error("init"),{fatal:true,userMessage:errorText(init.body&&init.body.error)});
     const total=Math.ceil(file.size/session.partSize);

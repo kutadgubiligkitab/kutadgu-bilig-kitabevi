@@ -94,7 +94,7 @@ const noSleep = { sleep: async () => {} };
     const { deps: d, log, state } = deps(); const f = file(20 * MiB); state.open = await openFor(f, { excludePages: [2], coverPage: 3, ownCover: true });
     await core.uploadPdf({ editionId: "E", file: f, deps: d, selection: { exclude: [], cover: 1 }, decide: async () => "resume-saved", ...noSleep });
     assert.deepStrictEqual(log.parts, [3], "only the missing part is sent");
-    assert.deepStrictEqual([log.bound.p_version_id, log.bound.p_exclude, log.bound.p_cover_page, log.bound.p_own_cover], ["V0", [2], 3, true]);
+    assert.deepStrictEqual([log.bound.p_version_id, log.bound.p_exclude, log.bound.p_cover_page, log.bound.p_own_cover, log.bound.p_split_pages], ["V0", [2], 3, true, false]);
     assert.ok(!log.rpc.includes("reading_admin_begin_version"));
   });
   await test("the stored choice is never used for another file", async () => {
@@ -301,6 +301,42 @@ const noSleep = { sleep: async () => {} };
     const file = { name: "a.pdf", size: 10, type: "application/pdf", slice: () => ({}) };
     await core.uploadPdf({ editionId: "E", file, fileId: "s1-10-x", deps: { rpc, http }, selection: { exclude: [2], cover: 1 } });
     assert.deepStrictEqual(order, ["reading_admin_open_upload", "reading_admin_begin_version", "reading_admin_bind_upload", "init", "part", "complete"]);
+  });
+  await test("double pages: a doubled sheet is cut, different halves are not, and the choice is part of the upload", () => {
+    const split = require("../admin-reading-split.js");
+    const sheet = (left, right) => {
+      const w = 1200, h = 850, d = new Uint8Array(w * h).fill(255);
+      for (const [seed, x0] of [[left, 0], [right, 600]]) {
+        let s = seed * 7919;
+        const next = () => (s = (s * 48271) % 2147483647);
+        for (let y = 100; y < 740; y += 30) {
+          for (let at = x0 + 520; at > x0 + 100; ) {
+            const width = 18 + (next() % 40), height = 7 + (next() % 7);
+            for (let yy = y; yy < y + height; yy++) d.fill(0, yy * w + at - width, yy * w + at);
+            at -= width + 9;
+          }
+        }
+      }
+      return { d, w, h };
+    };
+    const same = split.analyze(sheet(3, 3));
+    assert.strictEqual(same.cut, true);
+    assert.ok(Math.abs(same.at - 0.5) < 0.005);
+    assert.deepStrictEqual(split.analyze(sheet(3, 4)), { cut: false, why: "different" });
+    const through = sheet(3, 3);
+    through.d.fill(0, 400 * 1200 + 300, 400 * 1200 + 900);
+    through.d.fill(0, 401 * 1200 + 300, 401 * 1200 + 900);
+    through.d.fill(0, 402 * 1200 + 300, 402 * 1200 + 900);
+    assert.deepStrictEqual(split.analyze(through), { cut: false, why: "no_gutter" });
+    assert.strictEqual(split.isLandscape(842, 595), true);
+    assert.strictEqual(split.isLandscape(595, 842), false);
+    const win = split.bookWindow([[0.07, 0.1, 0.99, 0.9], [0.01, 0.12, 0.93, 0.92]], 0.7);
+    for (const box of [[0.07, 0.1, 0.99, 0.9], [0.01, 0.12, 0.93, 0.92]]) {
+      const [x0, y0, x1, y1] = split.region({ at: 0.5, box }, win);
+      assert.ok(x0 <= 0.5 + box[0] / 2 + 1e-9 && x1 >= 0.5 + box[2] / 2 - 1e-9 && y0 <= box[1] && y1 >= box[3]);
+    }
+    assert.strictEqual(core.sameUpload({ fileId: "f", splitPages: true }, "f", { split: true }), true);
+    assert.strictEqual(core.sameUpload({ fileId: "f" }, "f", { split: true }), false);
   });
   await test("title and author suggestions: file name first, junk and broken text ignored", async () => {
     const pages = require("../admin-reading-pages.js");
