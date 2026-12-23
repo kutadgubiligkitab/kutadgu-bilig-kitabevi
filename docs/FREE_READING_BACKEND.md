@@ -199,7 +199,13 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   runner holds no `service_role` key. Rotate: generate a new token locally, insert **its SHA-256** (`printf %s "$T" | sha256sum`, so the token
   never enters a SQL console), update the GitHub secret, then set the old row `active=false`.
 * **Idle cost**: `reading_runner_pending(token)` lets the workflow stop before checkout/apt/pip when nothing is claimable.
-* **Concurrency in CI**: `reading-prepare` and `reading-retention` share the concurrency group `reading-bucket` (never overlapping).
+* **Concurrency in CI**: `reading-prepare` (production) runs three slots, `reading-prepare-slot-1..3`, so up to three books are
+  prepared at once on GitHub-hosted runners. A waiting book goes to one job only (`FOR UPDATE SKIP LOCKED`) and each attempt
+  writes under its own version and attempt folder. Retention is manual, keeps versions in progress and recent objects, and keeps
+  the group `reading-bucket`.
+* **Double pages**: with the admin choice «قوش بەتلەرنى ئايرىش» (`prep_params.splitPages`, STAGE167) a landscape page whose
+  two halves show the same page is cut to one (`split.py`; `admin-reading-split.js` runs the same rules for the preview).
+  Pages that cannot be cut are listed in `prep_report.split.review` and shown in the admin as «تەكشۈرۈڭ».
 
 Repository and GitHub Actions facts (checked through the GitHub API where possible):
 

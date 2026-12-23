@@ -1,6 +1,8 @@
 # Prepares uploaded reading PDFs (page images, blank detection, stable page ids). Runs only when a job is queued.
 # Triggers: the production Worker dispatches this workflow right after an upload is queued (workflow_dispatch, on main); the
-# schedule below is the backup. Each run drains every queued job (bounded by the runner's job cap and time budget).
+# schedule below is the backup. Each run starts three slots, so up to three books are prepared at the same time; each slot
+# drains the queue one book after another (bounded by the runner's job cap and time budget). The database gives a waiting
+# book to one job only, and every attempt writes its pages under its own version and attempt folder.
 # Needs repository secrets (see docs/FREE_READING_BACKEND.md): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, READING_RUNNER_TOKEN,
 # R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, READING_SOURCE_BUCKET (uploaded PDFs), READING_OUTPUT_BUCKET (pages).
 # Without them it stops before doing anything.
@@ -9,10 +11,6 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch: {}
-# One run at a time against the reading buckets (shared with reading-retention.yml). A queued tick waits instead of racing.
-concurrency:
-  group: reading-bucket
-  cancel-in-progress: false
 permissions:
   contents: read
 # Public configuration (the publishable key ships in every browser page, the account id and project URL are not secrets).
@@ -30,6 +28,14 @@ jobs:
     environment: reading-preview
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false        # one book's trouble never stops the others
+      matrix:
+        slot: [1, 2, 3]
+    # One job at a time per slot, three slots: never more than three preparations. A queued tick waits instead of racing.
+    concurrency:
+      group: reading-prepare-slot-${{ matrix.slot }}
+      cancel-in-progress: false
     steps:
       - name: Check configuration
         id: cfg
