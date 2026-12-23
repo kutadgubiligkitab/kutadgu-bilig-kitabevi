@@ -3,7 +3,7 @@
 const listing = require("../kutadgu-category-listing.js");
 
 // Extensionless category routes (/romanlar, /tarikhiy-romanlar, ...) no longer render their own
-// listing. They redirect to the catalog filter /books?category=<file>, the same target as the
+// listing. They redirect to the clean category address /books/<name>, the same target as the
 // legacy .html routes in vercel.json. /adabiyat is a hub with no catalog source, so it goes to /books.
 module.exports = async function categoryListing(req, res) {
   const slug = listing.parseCategorySlug(req);
@@ -15,7 +15,7 @@ module.exports = async function categoryListing(req, res) {
     res.end(listing.failureDocument(""));
     return;
   }
-  const target = slug === "adabiyat" ? "/books" : "/books?category=" + encodeURIComponent(slug + ".html");
+  const target = slug === "adabiyat" ? "/books" : "/books/" + encodeURIComponent(slug);
   res.statusCode = 301;
   res.setHeader("Location", target);
   res.setHeader("Cache-Control", "public, max-age=3600");

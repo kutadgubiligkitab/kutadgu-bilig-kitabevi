@@ -46,6 +46,7 @@ function send(res, status, headers, body) {
 const sitemap = require(path.join(root, "kutadgu-sitemap.js"));
 const seo = require(path.join(root, "kutadgu-book-seo.js"));
 const publicBook = require(path.join(root, "kutadgu-public-book.js"));
+const routes = require(path.join(root, "kutadgu-routes.js"));
 const PREVIEW_CLEAN_URL_BOOKS = require(path.join(__dirname, "preview-clean-url-books.js"));
 const PREVIEW_BOOK_SHELL = fs.readFileSync(path.join(root, "book-shell.html"), "utf8");
 const previewBooksById = new Map(PREVIEW_CLEAN_URL_BOOKS.map((book) => [String(book.id), book]));
@@ -121,7 +122,7 @@ const server = http.createServer((req, res) => {
   const hubSlug = hubSlugFromPathname(url.pathname);
   if (hubSlug && url.pathname.endsWith(".html")) {
     // Same target as vercel.json: the legacy hub file goes to the catalog filter.
-    const location = hubSlug === "books" ? `/books${url.search}` : `/books?category=${encodeURIComponent(hubSlug)}.html`;
+    const location = hubSlug === "books" ? `/books${url.search}` : routes.categoryPath(hubSlug) + url.search;
     send(res, 308, { Location: location }, "");
     return;
   }
@@ -202,7 +203,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (/^\/(author|translator|publisher)\/[^/]+\/?$/i.test(url.pathname)) {
+  // A name's own address (/author/<name>) uses the catalog page; an ID keeps the credit page.
+  if (!routes.creditFromPath(url.pathname) && /^\/(author|translator|publisher)\/[^/]+\/?$/i.test(url.pathname)) {
     const absCredit = path.join(root, "credit-books.html");
     fs.readFile(absCredit, (err, data) => {
       if (err) {
@@ -214,6 +216,9 @@ const server = http.createServer((req, res) => {
     return;
   }
   let rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
+  // The clean addresses the Worker serves: /cart, /books/<category>, /search.
+  const clean = routes.pageFile(url.pathname);
+  if (clean && clean.endsWith(".html") && !url.pathname.endsWith(".html")) rel = clean;
   // Same as vercel.json and the Worker: /admin opens the new admin page, /admin the previous one.
   if (ADMIN_PAGES.has(url.pathname)) rel = ADMIN_PAGES.get(url.pathname);
   if (hubSlug && !url.pathname.endsWith(".html")) rel = `${hubSlug}.html`;

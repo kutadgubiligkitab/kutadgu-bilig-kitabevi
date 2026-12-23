@@ -113,7 +113,7 @@ test("account.html does not load shop.js and member owns the safe badge", () => 
   assert.doesNotMatch(accountHtml, /shop\.js/);
   // The redesigned account page uses the static kt-header with kt-header-badges.js (same owner rule as shop.js).
   assert.match(accountHtml, /kt-header-badges\.js/);
-  assert.match(accountHtml, /member\.js\?v=36/);
+  assert.match(accountHtml, /member\.js\?v=37/);
   assert.match(member, /function shopOwnerAllowsLocalDisplay\(owner,uid\)\{/);
   assert.match(member, /function identityBootstrapPending\(\)\{/);
   assert.match(member, /function refreshSafeCartCount\(\)\{/);

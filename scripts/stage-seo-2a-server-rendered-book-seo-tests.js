@@ -97,7 +97,7 @@ async function run() {
     assert.ok(out.body.includes('content="تارىخىي رومان ھەققىدە قىسقىچە چۈشەندۈرۈش."'));
     assert.ok(out.body.includes('<link rel="canonical" href="https://www.kutadgubilik.com/book/217">'));
     assert.match(out.body, /<meta\s+name=["']robots["']\s+content=["']index, follow["']>/i);
-    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار"'));
+    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار - نۇرۇللا مۇئمىن يۇلغۇن"'));
     assert.ok(out.body.includes('property="og:url" content="https://www.kutadgubilik.com/book/217"'));
     assert.ok(out.body.includes('property="og:image" content="https://fxlojnqwyojqjskfggmh.supabase.co/storage/v1/object/public/book-covers/book/1789316012810.webp"'));
     const payload = jsonLd(out.body);

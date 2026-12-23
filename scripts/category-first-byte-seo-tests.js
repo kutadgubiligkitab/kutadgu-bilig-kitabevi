@@ -22,13 +22,13 @@ test("book pages use a crawlable category link (not a script-only link)", () => 
   const shell = read("book-shell.html");
   assert.match(shell, /<a id="ktCrumbCategory" href="\/books">/);
   const kt = read("kt-book.js");
-  assert.match(kt, /categoryLink\.href = "\/books\?category=" \+ encodeURIComponent\(source\)/);
+  assert.match(kt, /categoryLink\.href = categoryHref\(source\)/);
 });
 
 test("related-shelf 'view all' is a normal link to the category filter", () => {
   const shell = read("book-shell.html");
   assert.match(shell, /<a class="kt-shelf-all" id="ktRelatedAll" href="\/books">/);
-  assert.match(read("kt-book.js"), /all\.href = "\/books\?category=" \+ encodeURIComponent\(source\)/);
+  assert.match(read("kt-book.js"), /all\.href = categoryHref\(String\(row\.source\)\)/);
 });
 
 test("the category filter is read from the URL by the catalog", () => {

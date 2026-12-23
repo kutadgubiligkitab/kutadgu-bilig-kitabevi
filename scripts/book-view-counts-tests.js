@@ -231,12 +231,12 @@ test("failed or missing stats hide the counter and book page still renders", () 
 });
 
 test("book detail loads helper before analytics without changing frozen shop.js tracking", () => {
-  const helperPin = 'src="/kutadgu-book-views.js?v=6"';
+  const helperPin = 'src="/kutadgu-book-views.js?v=7"';
   const analyticsPin = 'src="/analytics.js?v=12"';
   assert.ok(shell.includes(helperPin));
   assert.ok(shell.includes(analyticsPin));
   assert.ok(shell.indexOf(helperPin) < shell.indexOf(analyticsPin));
-  assert.match(shop, /kutadgu-book-views\.js\?v=6/);
+  assert.match(shop, /kutadgu-book-views\.js\?v=7/);
   assert.match(read("index.html"), /shop\.js\?v=148/);
   assert.match(read("books.html"), /shop\.js\?v=147/);
   assert.match(shell, /shop\.js\?v=147/);

@@ -375,8 +375,7 @@ test.describe("book clean URLs — responsive", () => {
 
       // Legacy category routes redirect to the catalog filter (confirmed redirect decision).
       await H.openFresh(page, "/universal");
-      expect(new URL(page.url()).pathname).toBe("/books");
-      expect(new URL(page.url()).searchParams.get("category")).toBe("universal.html");
+      expect(new URL(page.url()).pathname).toBe("/books/universal");
       const catCard = page.locator(`a.kt-cover[href="${bookPath}"]`).first();
       await expect(catCard).toBeVisible({ timeout: 30_000 });
       const catHref = await catCard.getAttribute("href");

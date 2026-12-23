@@ -76,7 +76,7 @@ window.kutadguIsPasswordRecoveryType = function(search,hash){
 
 (function kutadguBounceRecoveryToResetPage(){
   try{
-    const file=(location.pathname.split("/").pop()||"index.html").split(/[?#]/)[0]||"index.html";
+    const file=((window.KutadguRoutes?window.KutadguRoutes.pageFile(location.pathname):location.pathname.split("/").pop())||"index.html").split(/[?#]/)[0]||"index.html";
     if(file==="reset-password.html")return;
     const search=location.search||"";
     const hash=location.hash||"";
@@ -228,7 +228,7 @@ window.KUTADGU_CONTACT_CONFIG = {
 
 (function kutadguLoadMaintenanceGuard(){
   try{
-    var file=(location.pathname.split("/").pop()||"").toLowerCase();
+    var file=((window.KutadguRoutes?window.KutadguRoutes.pageFile(location.pathname):location.pathname.split("/").pop())||"").toLowerCase();
     if(file==="admin.html"||file==="admin"||file==="admin-classic"||file==="admin-new.html"||file==="admin-quality-preview.html"||file==="reset-password.html"||file==="book-staff.html")return;
     document.documentElement.classList.add("kutadgu-maint-pending");
     if(!document.getElementById("kutadgu-maintenance-boot-style")){
@@ -239,7 +239,7 @@ window.KUTADGU_CONTACT_CONFIG = {
     }
     if(document.querySelector('script[data-kutadgu-maintenance="1"]'))return;
     var s=document.createElement("script");
-    s.src="/kutadgu-maintenance.js?v=3";
+    s.src="/kutadgu-maintenance.js?v=4";
     s.async=true;
     s.dataset.kutadguMaintenance="1";
     (document.head||document.documentElement).appendChild(s);
@@ -248,11 +248,11 @@ window.KUTADGU_CONTACT_CONFIG = {
 
 (function kutadguLoadAnnouncementBar(){
   try{
-    var file=(location.pathname.split("/").pop()||"").toLowerCase();
+    var file=((window.KutadguRoutes?window.KutadguRoutes.pageFile(location.pathname):location.pathname.split("/").pop())||"").toLowerCase();
     if(file==="admin.html"||file==="admin"||file==="admin-classic"||file==="admin-new.html"||file==="admin-quality-preview.html"||file==="reset-password.html"||file==="book-staff.html")return;
     if(document.querySelector('script[data-kutadgu-announcements="1"]'))return;
     var s=document.createElement("script");
-    s.src="/kutadgu-announcements.js?v=6";
+    s.src="/kutadgu-announcements.js?v=7";
     s.async=true;
     s.dataset.kutadguAnnouncements="1";
     (document.head||document.documentElement).appendChild(s);
@@ -263,7 +263,7 @@ window.KUTADGU_CONTACT_CONFIG = {
   try{
     if(typeof document==="undefined")return;
     if(window.KutadguStock)return;
-    var file=(location.pathname.split("/").pop()||"").toLowerCase();
+    var file=((window.KutadguRoutes?window.KutadguRoutes.pageFile(location.pathname):location.pathname.split("/").pop())||"").toLowerCase();
     if(file==="admin.html"||file==="admin"||file==="admin-classic"||file==="admin-new.html"||file==="admin-quality-preview.html"||file==="reset-password.html"||file==="book-staff.html")return;
     if(document.querySelector('script[data-kutadgu-stock="1"]'))return;
     var s=document.createElement("script");

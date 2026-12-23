@@ -77,7 +77,7 @@ test("/books routing follows current category convention only", () => {
   ["adabiyat", "universal", "tibb", "derslik", "terbiye", "dini", "children"].forEach((slug) => {
     const catRedirect = (vercel.redirects || []).find((r) => r.source === `/${slug}.html`);
     const catRewrite = (vercel.rewrites || []).find((r) => r.source === `/${slug}`);
-    const expected = slug === "adabiyat" ? "/adabiyat" : `/books?category=${slug}.html`;
+    const expected = slug === "adabiyat" ? "/adabiyat" : `/books/${slug}`;
     assert.strictEqual(catRedirect.destination, expected);
     assert.strictEqual(catRewrite.destination, `/api/category-listing?slug=${slug}`);
   });

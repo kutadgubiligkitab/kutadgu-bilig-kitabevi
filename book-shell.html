@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script src="/kt-theme-boot.js?v=3"></script>
+<script src="/kt-theme-boot.js?v=3"></script><script src="/kutadgu-routes.js?v=1"></script>
   <title>كىتاب - قۇتادغۇبىلىك كىتابخانىسى</title>
   <meta name="description" content="كىتاب تەپسىلاتى قۇتادغۇبىلىك كىتابخانىسىدا يۈكلىنىدۇ.">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
@@ -28,10 +28,10 @@
         <span class="kt-brand">قۇتادغۇبىلىك كىتابخانىسى</span>
       </a>
       <span class="kt-tag kt-desktop-only">ئىستانبۇل / تۈركىيە</span>
-      <a class="kt-about-link kt-desktop-only" href="/about.html">بىز ھەققىدە</a>
+      <a class="kt-about-link kt-desktop-only" href="/about">بىز ھەققىدە</a>
     </div>
 
-    <form class="kt-search" role="search" action="/books" method="get">
+    <form class="kt-search" role="search" action="/search" method="get">
       <label class="kt-sr" for="ktSearch">كىتاب، ئاپتور ياكى تېما ئىزدەش</label>
       <input id="ktSearch" name="q" type="search" autocomplete="off" enterkeyhint="search"
              placeholder="كىتاب، ئاپتور ياكى تېما ئىزدەش...">
@@ -47,15 +47,15 @@
       <button class="kt-icon kt-mobile-only" type="button" data-focus-search aria-label="ئىزدەش">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
       </button>
-      <a class="kt-icon kt-icon--labeled" href="/cart.html" aria-label="سېۋەت">
+      <a class="kt-icon kt-icon--labeled" href="/cart" aria-label="سېۋەت">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg><span class="kt-icon-label">سېۋەت</span>
         <span class="kt-cart-count cart-count" data-cart-count hidden>0</span>
       </a>
-      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites.html" aria-label="ياقتۇرغانلىرىم">
+      <a class="kt-icon kt-icon--labeled kt-fav-link" href="/favorites" aria-label="ياقتۇرغانلىرىم">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="kt-icon-label">ياقتۇرغانلىرىم</span>
         <span class="kt-fav-count" data-fav-count hidden>0</span>
       </a>
-      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account.html" aria-label="ھېساباتىم">
+      <a class="kt-icon kt-icon--labeled kt-desktop-only" href="/account" aria-label="ھېساباتىم">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg><span class="kt-icon-label">ھېساباتىم</span>
       </a>
       <button class="kt-icon kt-theme-toggle" type="button" data-theme-toggle aria-label="كېچىلىك ھالەت" aria-pressed="false">
@@ -129,10 +129,10 @@
 <footer class="kt-footer">
   <nav aria-label="ئاساسلىق ئۇلانمىلار">
     <a href="/books">بارلىق كىتابلار</a>
-    <a href="/about.html">بىز ھەققىدە</a>
-    <a href="/about.html#contact">ئالاقە</a>
-    <a href="/cart.html">سېۋەت</a>
-    <a href="/account.html">ھېساباتىم</a>
+    <a href="/about">بىز ھەققىدە</a>
+    <a href="/about#contact">ئالاقە</a>
+    <a href="/cart">سېۋەت</a>
+    <a href="/account">ھېساباتىم</a>
   </nav>
   <nav class="site-footer-links" aria-label="ئىشەنچ ۋە ئالاقە">
     <a href="/order-info">زاكاز قانداق بولىدۇ</a>
@@ -183,47 +183,47 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
     <span>ئىزدەش</span>
   </a>
-  <a href="/cart.html">
+  <a href="/cart">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a1 1 0 0 1-1 .8H7.6a1 1 0 0 1-1-.8L5.5 8z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/></svg>
     <span>سېۋەت</span>
     <span class="kt-cart-count cart-count" data-cart-count hidden>0</span>
   </a>
-  <a href="/favorites.html" class="kt-fav-link">
+  <a href="/favorites" class="kt-fav-link">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
     <span>ياقتۇرغانلىرىم</span>
     <span class="kt-fav-count" data-fav-count hidden>0</span>
   </a>
-  <a href="/account.html">
+  <a href="/account">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
     <span>ھېساباتىم</span>
   </a>
 </nav>
 
-<script defer src="/supabase-config.js?v=22"></script>
-<script defer src="/catalog.js?v=1"></script>
+<script defer src="/supabase-config.js?v=23"></script>
+<script defer src="/catalog.js?v=2"></script>
 <script defer src="/legacy-id-utils.js?v=5"></script>
 <script defer src="/catalog-visibility.js?v=3"></script>
 <script defer src="/catalog-bibliography.js?v=4"></script>
-<script defer src="/catalog-credits.js?v=1"></script>
+<script defer src="/catalog-credits.js?v=4"></script>
 <script defer src="/gallery-images.js?v=2"></script>
-<script defer src="/kutadgu-book-seo.js?v=7"></script>
+<script defer src="/kutadgu-book-seo.js?v=8"></script>
 <script defer src="/kutadgu-safe-url.js?v=1"></script>
 <script defer src="/kutadgu-search-rank.js?v=5"></script>
 <script defer src="/kutadgu-cover-availability.js?v=1"></script>
 <script defer src="/kutadgu-cover-variants.js?v=5"></script>
-<script defer src="/member.js?v=36"></script><script defer src="/shop.js?v=208"></script><script defer src="/kutadgu-currency.js?v=7"></script>
+<script defer src="/member.js?v=37"></script><script defer src="/shop.js?v=209"></script><script defer src="/kutadgu-currency.js?v=7"></script>
 <script defer src="/kt-skeleton.js?v=2"></script>
 <script defer src="/kt-related.js?v=1"></script>
-<script defer src="/kt-book.js?v=3"></script>
-<script defer src="/book-reviews.js?v=10"></script>
+<script defer src="/kt-book.js?v=4"></script>
+<script defer src="/book-reviews.js?v=11"></script>
 <script defer src="/kt-recent.js?v=1"></script>
 <script defer src="/kt-shelf.js?v=3"></script>
 <script src="/kt-cover-transition.js?v=1"></script>
 <link rel="stylesheet" href="/kt-tote.css?v=6">
-<script defer src="/kt-tote.js?v=8"></script>
+<script defer src="/kt-tote.js?v=9"></script>
 <script defer src="/kt-header-badges.js?v=2"></script>
 <script defer src="/kt-theme.js?v=2"></script>
-<script defer src="/kutadgu-analytics-core.js?v=8"></script>
+<script defer src="/kutadgu-analytics-core.js?v=16"></script>
 <script defer src="/posthog-config.js?v=1"></script>
 <script defer src="/posthog-analytics.js?v=1"></script>
 <script defer src="/analytics.js?v=12"></script>

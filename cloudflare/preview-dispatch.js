@@ -13,6 +13,7 @@ const verifiedVisits = require("./verified-visits.js");
 const currency = require("./currency.js");
 const shelfSsr = require("./shelf-ssr.js");
 const memberVisit = require("./member-last-visit.js");
+const routes = require("../kutadgu-routes.js");
 const assetlinks = require("../.well-known/assetlinks.json");
 const appleAppSiteAssociation = require("../.well-known/apple-app-site-association.json");
 
@@ -26,44 +27,25 @@ const PRODUCTION_HOSTS = Object.freeze([
   "www.kutadgubilik.com"
 ]);
 
+/* Old addresses are worked out in kutadgu-routes.js. This one only renames the previous admin address. */
 const HTML_REDIRECTS = Object.freeze({
-  "/index.html": "/",
-  "/adabiyat.html": "/adabiyat",
-  "/romanlar.html": "/books?category=romanlar.html",
-  "/tarikhiy-romanlar.html": "/books?category=tarikhiy-romanlar.html",
-  "/sheirlar.html": "/books?category=sheirlar.html",
-  "/hekayiler.html": "/books?category=hekayiler.html",
-  "/dastanlar.html": "/books?category=dastanlar.html",
-  "/dunya-edebiyati.html": "/books?category=dunya-edebiyati.html",
-  "/adabiyat-roman.html": "/adabiyat-roman",
-  "/uyghur-adabiyati.html": "/books?category=uyghur-adabiyati.html",
-  "/universal.html": "/books?category=universal.html",
-  "/tibb.html": "/books?category=tibb.html",
-  "/derslik.html": "/books?category=derslik.html",
-  "/terbiye.html": "/books?category=terbiye.html",
-  "/dini.html": "/books?category=dini.html",
-  "/children.html": "/books?category=children.html",
-  "/dictionary.html": "/books?category=dictionary.html",
-  "/grammar.html": "/books?category=grammar.html",
-  "/iqtisad.html": "/books?category=iqtisad.html",
-  "/taamlar.html": "/books?category=taamlar.html",
-  "/books.html": "/books",
-  "/order-info.html": "/order-info",
-  "/privacy.html": "/privacy",
-  "/returns.html": "/returns",
-  "/delete-account.html": "/delete-account",
-  "/feedback.html": "/feedback",
   // The previous admin address now leads to the admin page.
   "/admin-classic": "/admin"
 });
 
 const CLEAN_REWRITES = Object.freeze({
+  "/about": "/about.html",
+  "/account": "/account.html",
+  "/book-staff": "/book-staff.html",
   "/books": "/books.html",
+  "/cart": "/cart.html",
+  "/delete-account": "/delete-account.html",
+  "/favorites": "/favorites.html",
+  "/feedback": "/feedback.html",
+  "/my-books": "/my-books.html",
   "/order-info": "/order-info.html",
   "/privacy": "/privacy.html",
   "/returns": "/returns.html",
-  "/delete-account": "/delete-account.html",
-  "/feedback": "/feedback.html",
   "/scan": "/scan.html",
   // The admin address opens the admin page (admin-new.html).
   "/admin": "/admin-new.html",
@@ -72,18 +54,12 @@ const CLEAN_REWRITES = Object.freeze({
 
 const CATEGORY_SLUGS = new Set(sitemap.CATEGORY_HUB_SLUGS);
 
-// Extensionless category routes (/romanlar, ...) are permanent redirects to the catalog filter
-// /books?category=<file>. Same list and targets as the Vercel rewrites in vercel.json and
-// api/category-listing.js; /adabiyat is a hub with no catalog source and goes to /books.
-const LEGACY_CATEGORY_ROUTES = new Set([
-  "adabiyat", "romanlar", "tarikhiy-romanlar", "sheirlar", "hekayiler", "dastanlar",
-  "dunya-edebiyati", "adabiyat-roman", "uyghur-adabiyati", "universal", "tibb", "derslik",
-  "terbiye", "dini", "children", "dictionary", "grammar", "iqtisad", "taamlar"
-]);
-
-function legacyCategoryTarget(slug) {
-  return slug === "adabiyat" ? "/books" : "/books?category=" + encodeURIComponent(slug + ".html");
-}
+/* A moved address is permanent, but browsers ask again after a day, so a mistake can still be put right. */
+const MOVED_CACHE_CONTROL = "public, max-age=86400";
+const SITE_ORIGIN = "https://www.kutadgubilik.com";
+const SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
+const SUPABASE_URL = "https://fxlojnqwyojqjskfggmh.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE";
 
 function normalizeHost(hostname) {
   return String(hostname || "")
@@ -146,6 +122,9 @@ function classifyPath(pathname, search) {
     const extra = query && query.length > 1 ? (target.indexOf("?") === -1 ? query : "&" + query.slice(1)) : "";
     return { kind: "redirect", location: target + extra };
   }
+  const moved = routes.legacyRedirect(path, query);
+  if (moved && moved.location) return { kind: "moved", location: moved.location };
+  if (moved) return Object.assign({ kind: "credit-moved" }, moved);
   if (isLegacyBookQuery(path, query)) return { kind: "legacy-redirect" };
   const volumeGroup = path.match(/^\/(?:series|volume-group)\/([^/]+)\/?$/i);
   if (volumeGroup) return { kind: "volume-group", slug: volumeGroup[1] };
@@ -157,7 +136,11 @@ function classifyPath(pathname, search) {
   ) {
     return { kind: "book" };
   }
-  if (LEGACY_CATEGORY_ROUTES.has(path.slice(1))) return { kind: "category-moved", slug: path.slice(1) };
+  const catalogCategory = routes.pathCategory(path);
+  if (catalogCategory) return { kind: "catalog-category", slug: routes.categorySlug(catalogCategory) };
+  const credit = routes.creditFromPath(path);
+  if (credit) return { kind: "credit", role: credit.role, slug: credit.slug };
+  if (path === "/search") return { kind: "search" };
   if (path === "/api/category-listing") return { kind: "category" };
   const slug = path.charAt(0) === "/" ? path.slice(1) : path;
   if (slug && CATEGORY_SLUGS.has(slug)) return { kind: "category", slug };
@@ -248,7 +231,7 @@ function decoratePreviewHtml(body, request, env) {
   return images.injectPreviewBoot(images.rewritePreviewHtmlImages(body, source), source);
 }
 
-async function finishAsset(request, env, deps, filePath, statusOverride) {
+async function finishAsset(request, env, deps, filePath, statusOverride, transform) {
   const method = String(request.method || "GET").toUpperCase();
   const asset = await readAsset(request, env, deps, filePath);
   const status = statusOverride || asset.status;
@@ -265,6 +248,12 @@ async function finishAsset(request, env, deps, filePath, statusOverride) {
   const htmlFile = /\.html$/i.test(filePath);
   if (method !== "HEAD" && htmlFile) {
     let html = await asset.text();
+    if (status === 200 && transform) {
+      html = transform(html);
+      /* The text no longer matches the stored file, so it must not be kept or compared as that file. */
+      outHeaders.delete("etag");
+      outHeaders.set("Cache-Control", "no-cache");
+    }
     if (status === 200 && filePath === "/index.html") {
       try {
         const directory = await deps.listing.fetchPublicCategoryDirectory(deps.fetchImpl);
@@ -433,9 +422,9 @@ async function categoryRedirect(request, env, deps, slug) {
   const redirect = (directory.body.redirects || []).find((row) => row && row.slug === slug);
   if (!redirect || !redirect.target_slug) return null;
   const url = new URL(request.url);
-  return textResponse(308, null, env, {
-    Location: "/" + redirect.target_slug + url.search,
-    "Cache-Control": "public, max-age=0, must-revalidate"
+  return textResponse(301, null, env, {
+    Location: routes.categoryPath(redirect.target_slug) + url.search,
+    "Cache-Control": MOVED_CACHE_CONTROL
   }, undefined, hostOf(request));
 }
 
@@ -467,13 +456,125 @@ async function handleDynamicCategory(request, env, deps, slug) {
   if (redirect) return redirect;
   const category = directCategory(directory, slug);
   if (!category) return brandedNotFound(request, env, deps);
-  // Category pages are 301s to the catalog filter, including admin-created categories.
-  // The shared catalog shell only knows the built-in slugs, so rendering them here failed with 503.
+  // A category's own address is /books/<name>, including admin-created categories.
   return textResponse(301, null, env, {
-    Location: "/books?category=" + encodeURIComponent(category.source || `${slug}.html`),
-    "Cache-Control": "public, max-age=3600",
-    "X-Robots-Tag": "noindex, follow"
+    Location: routes.categoryPath(category.source || slug),
+    "Cache-Control": MOVED_CACHE_CONTROL
   }, undefined, hostOf(request));
+}
+
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/* Gives the shared catalog page the title, address and share preview of the page being asked for. */
+function applyPageHead(html, page) {
+  let out = String(html || "");
+  const content = (name, value) => {
+    out = out.replace(new RegExp('(<meta (?:name|property)="' + name + '" content=")[^"]*(")', "i"), (all, before, after) => before + escapeHtml(value) + after);
+  };
+  if (page.title) {
+    const full = page.title + " - " + SITE_NAME;
+    out = out.replace(/<title>[^<]*<\/title>/i, () => "<title>" + escapeHtml(full) + "</title>");
+    content("og:title", full);
+    content("twitter:title", full);
+    out = out.replace(/(<h1 class="kt-cat-title" id="catTitle">)[^<]*(<\/h1>)/i, (all, before, after) => before + escapeHtml(page.title) + after);
+  }
+  if (page.description) {
+    content("description", page.description);
+    content("og:description", page.description);
+    content("twitter:description", page.description);
+  }
+  if (page.url) {
+    content("og:url", page.url);
+    out = out.replace(/(<link rel="canonical" href=")[^"]*(")/i, (all, before, after) => before + escapeHtml(page.url) + after);
+  }
+  /* The structured data in the file describes «all books», not this page. */
+  if (page.title) out = out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/i, "");
+  const extra = (page.noindex ? '<meta name="robots" content="noindex, follow">' : "") + (page.meta || "");
+  return extra ? out.replace(/<\/head>/i, () => extra + "\n</head>") : out;
+}
+
+/* /books/<name> */
+async function handleCatalogCategory(request, env, deps, slug) {
+  const listing = deps.listing;
+  let directory = null;
+  try {
+    directory = await listing.fetchPublicCategoryDirectory(deps.fetchImpl);
+  } catch (err) {
+    directory = null;
+  }
+  let label = "";
+  if (directory && directory.status === 200 && directory.body) {
+    const redirect = await categoryRedirect(request, env, deps, slug);
+    if (redirect) return redirect;
+    const category = directCategory(directory, slug);
+    if (!category && routes.CATEGORY_NAMES.indexOf(slug) === -1) return brandedNotFound(request, env, deps);
+    label = (category && category.label) || (listing.CATEGORY_LABELS && listing.CATEGORY_LABELS[slug]) || "";
+  }
+  return finishAsset(request, env, deps, "/books.html", undefined, label ? (html) => applyPageHead(html, {
+    title: label,
+    description: "قۇتادغۇبىلىك كىتابخانىسىدىكى «" + label + "» تۈرىدىكى كىتابلار.",
+    url: SITE_ORIGIN + "/books/" + slug
+  }) : null);
+}
+
+/* A public read function; { ok: false } when it cannot be asked just now. */
+async function publicRpc(deps, name, args) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await (deps.fetchImpl || fetch)(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(args)
+    });
+    if (!response || !response.ok) return { ok: false };
+    return { ok: true, body: await response.json() };
+  } catch (err) {
+    return { ok: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* /author/<name>, /translator/<name>, /publisher/<name> */
+async function handleCredit(request, env, deps, route) {
+  const found = await publicRpc(deps, "find_public_credit", { p_slug: route.slug });
+  if (found.ok && !(found.body && found.body.name)) return brandedNotFound(request, env, deps);
+  return finishAsset(request, env, deps, "/books.html", undefined, (html) => {
+    if (!found.ok) return applyPageHead(html, { noindex: true });
+    const name = found.body.name;
+    return applyPageHead(html, {
+      title: name + " نىڭ كىتابلىرى",
+      description: "قۇتادغۇبىلىك كىتابخانىسىدىكى " + name + " نىڭ كىتابلىرى.",
+      url: SITE_ORIGIN + routes.creditPath(route.role, route.slug),
+      meta: '<meta name="kutadgu-credit" data-role="' + route.role + '" data-slug="' + route.slug + '" content="' + escapeHtml(name) + '">'
+    });
+  });
+}
+
+/* An old author link (?author=<name> or /author/<id>): look the name up, then move. */
+async function handleCreditMoved(request, env, deps, route) {
+  const to = (location) => textResponse(301, null, env, {
+    Location: location,
+    "Cache-Control": MOVED_CACHE_CONTROL
+  }, undefined, hostOf(request));
+  if (route.id) {
+    const found = await publicRpc(deps, "find_public_credit", { p_id: route.id });
+    if (!found.ok) return finishAsset(request, env, deps, "/credit-books.html");
+    const path = found.body && routes.creditPath(route.role, found.body.slug);
+    return to((path || "/books") + route.rest);
+  }
+  const found = await publicRpc(deps, "find_public_credit_slugs", { p_names: [route.name] });
+  if (!found.ok) return finishAsset(request, env, deps, "/books.html");
+  const path = found.body && routes.creditPath(route.role, found.body[route.name]);
+  if (path) return to(path + route.rest);
+  /* No single person by that name (for example two names written together): search for it instead. */
+  const params = new URLSearchParams(route.rest);
+  if (!params.get("q")) params.set("q", route.name);
+  return to("/search?" + params.toString());
 }
 
 async function handleCategory(request, env, deps, route) {
@@ -559,9 +660,9 @@ async function handleLegacy(request, env, deps) {
       "Cache-Control": "no-store"
     }, undefined, hostOf(request));
   }
-  return textResponse(308, null, env, {
+  return textResponse(301, null, env, {
     Location: location,
-    "Cache-Control": "public, max-age=0, must-revalidate"
+    "Cache-Control": MOVED_CACHE_CONTROL
   }, undefined, hostOf(request));
 }
 
@@ -692,7 +793,7 @@ function methodAllowed(kind, method) {
   if (kind === "reading-share") return method === "GET" || method === "HEAD";
   if (kind === "reading") return method === "GET" || method === "HEAD" || method === "POST" || method === "PUT";
   if (kind === "shared-cart-read" || kind === "shared-cart-page" || kind === "app-link") return method === "GET" || method === "HEAD";
-  if (kind === "redirect" || kind === "legacy-redirect" || kind === "ai-search" || kind === "r2-upload" || kind === "r2-hero-delete" || kind === "r2-series-cover-delete") {
+  if (kind === "redirect" || kind === "moved" || kind === "legacy-redirect" || kind === "ai-search" || kind === "r2-upload" || kind === "r2-hero-delete" || kind === "r2-series-cover-delete") {
     return true;
   }
   if (kind === "posthog") return method === "GET" || method === "POST" || method === "HEAD";
@@ -737,12 +838,17 @@ async function dispatch(request, env, deps) {
       "Cache-Control": "public, max-age=0, must-revalidate"
     }, undefined, hostOf(request));
   }
-  if (route.kind === "category-moved") {
+  if (route.kind === "moved") {
     return textResponse(301, null, env, {
-      Location: legacyCategoryTarget(route.slug),
-      "Cache-Control": "public, max-age=3600",
-      "X-Robots-Tag": "noindex, follow"
+      Location: route.location,
+      "Cache-Control": MOVED_CACHE_CONTROL
     }, undefined, hostOf(request));
+  }
+  if (route.kind === "credit-moved") return handleCreditMoved(request, env, source, route);
+  if (route.kind === "credit") return handleCredit(request, env, source, route);
+  if (route.kind === "catalog-category") return handleCatalogCategory(request, env, source, route.slug);
+  if (route.kind === "search") {
+    return finishAsset(request, env, source, "/books.html", undefined, (html) => applyPageHead(html, { noindex: true }));
   }
   if (route.kind === "legacy-redirect") return handleLegacy(request, env, source);
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);

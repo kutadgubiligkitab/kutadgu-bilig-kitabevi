@@ -89,8 +89,8 @@ test("storefront fail-open, textContent only, mount directly after header", () =
   assert.doesNotMatch(js, /lockCopyWidth/);
   assert.doesNotMatch(js, /padding-inline-end:3em/);
   assert.doesNotMatch(js, /translate3d\(-50%/);
-  assert.match(cfg, /kutadgu-announcements\.js\?v=6/);
-  assert.match(cfg, /kutadgu-maintenance\.js\?v=3/);
+  assert.match(cfg, /kutadgu-announcements\.js\?v=7/);
+  assert.match(cfg, /kutadgu-maintenance\.js\?v=4/);
 });
 
 test("filterActive respects enabled and start/end window", () => {

@@ -191,7 +191,7 @@
 
   function sharedCartUrl(origin,payload){
     const base=String(origin||"https://www.kutadgubilik.com").replace(/\/+$/,"");
-    return base+"/cart.html?share="+encodeURIComponent(String(payload||""));
+    return base+"/cart?share="+encodeURIComponent(String(payload||""));
   }
 
   function stripShareSearch(search){

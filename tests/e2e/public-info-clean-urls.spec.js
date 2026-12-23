@@ -140,14 +140,13 @@ test.describe("public info clean URLs", () => {
   test("category and book clean URLs remain intact", async ({ request, baseURL }) => {
     const origin = String(baseURL || "").replace(/\/$/, "");
     const hub = await request.get(`${origin}/universal`, { maxRedirects: 0 });
-    /* Category hubs now land on the redesigned catalog: a permanent redirect to /books, or the hub itself. */
+    /* Category hubs now land on the redesigned catalog: a permanent redirect to /books/<name>, or the hub itself. */
     if (hub.status() === 301) expect(hub.headers().location || "").toMatch(/\/books/);
     else expect(hub.status()).toBe(200);
     const hubHtml = await request.get(`${origin}/universal.html`, { maxRedirects: 0 });
     expect(hubHtml.status()).toBe(308);
     const hubTarget = new URL(hubHtml.headers().location || "", origin);
-    expect(hubTarget.pathname).toBe("/books");
-    expect(hubTarget.searchParams.get("category")).toBe("universal.html");
+    expect(hubTarget.pathname).toBe("/books/universal");
 
     const book = await request.get(`${origin}/book/122`, { maxRedirects: 0 });
     expect(book.status()).toBe(200);

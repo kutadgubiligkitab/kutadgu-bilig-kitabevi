@@ -66,7 +66,7 @@
     if (!document.body || !document.querySelector("header.kt-header")) return;
     if (document.querySelector("script[src*='book-reviews.js']")) return;
     var script = document.createElement("script");
-    script.src = "/book-reviews.js?v=9";
+    script.src = "/book-reviews.js?v=11";
     script.defer = true;
     document.body.appendChild(script);
   }

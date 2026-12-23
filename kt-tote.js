@@ -111,7 +111,7 @@
 
   /* The header cart icon; on a phone the bottom-nav cart when the header one is off screen. */
   function cartPoint() {
-    var candidates = document.querySelectorAll("header.kt-header a[href='/cart.html'], .kt-bottom-nav a[href='/cart.html']");
+    var candidates = document.querySelectorAll("header.kt-header a[href='/cart'], .kt-bottom-nav a[href='/cart']");
     for (var i = 0; i < candidates.length; i++) {
       var r = candidates[i].getBoundingClientRect();
       if (visible(r)) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

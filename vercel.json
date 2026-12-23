@@ -17,32 +17,32 @@
     },
     {
       "source": "/romanlar.html",
-      "destination": "/books?category=romanlar.html",
+      "destination": "/books/romanlar",
       "permanent": true
     },
     {
       "source": "/tarikhiy-romanlar.html",
-      "destination": "/books?category=tarikhiy-romanlar.html",
+      "destination": "/books/tarikhiy-romanlar",
       "permanent": true
     },
     {
       "source": "/sheirlar.html",
-      "destination": "/books?category=sheirlar.html",
+      "destination": "/books/sheirlar",
       "permanent": true
     },
     {
       "source": "/hekayiler.html",
-      "destination": "/books?category=hekayiler.html",
+      "destination": "/books/hekayiler",
       "permanent": true
     },
     {
       "source": "/dastanlar.html",
-      "destination": "/books?category=dastanlar.html",
+      "destination": "/books/dastanlar",
       "permanent": true
     },
     {
       "source": "/dunya-edebiyati.html",
-      "destination": "/books?category=dunya-edebiyati.html",
+      "destination": "/books/dunya-edebiyati",
       "permanent": true
     },
     {
@@ -52,57 +52,57 @@
     },
     {
       "source": "/uyghur-adabiyati.html",
-      "destination": "/books?category=uyghur-adabiyati.html",
+      "destination": "/books/uyghur-adabiyati",
       "permanent": true
     },
     {
       "source": "/universal.html",
-      "destination": "/books?category=universal.html",
+      "destination": "/books/universal",
       "permanent": true
     },
     {
       "source": "/tibb.html",
-      "destination": "/books?category=tibb.html",
+      "destination": "/books/tibb",
       "permanent": true
     },
     {
       "source": "/derslik.html",
-      "destination": "/books?category=derslik.html",
+      "destination": "/books/derslik",
       "permanent": true
     },
     {
       "source": "/terbiye.html",
-      "destination": "/books?category=terbiye.html",
+      "destination": "/books/terbiye",
       "permanent": true
     },
     {
       "source": "/dini.html",
-      "destination": "/books?category=dini.html",
+      "destination": "/books/dini",
       "permanent": true
     },
     {
       "source": "/children.html",
-      "destination": "/books?category=children.html",
+      "destination": "/books/children",
       "permanent": true
     },
     {
       "source": "/dictionary.html",
-      "destination": "/books?category=dictionary.html",
+      "destination": "/books/dictionary",
       "permanent": true
     },
     {
       "source": "/grammar.html",
-      "destination": "/books?category=grammar.html",
+      "destination": "/books/grammar",
       "permanent": true
     },
     {
       "source": "/iqtisad.html",
-      "destination": "/books?category=iqtisad.html",
+      "destination": "/books/iqtisad",
       "permanent": true
     },
     {
       "source": "/taamlar.html",
-      "destination": "/books?category=taamlar.html",
+      "destination": "/books/taamlar",
       "permanent": true
     },
     {
@@ -224,6 +224,14 @@
       "source": "/taamlar",
       "destination": "/api/category-listing?slug=taamlar"
     },
+    { "source": "/books/:category", "destination": "/books.html" },
+    { "source": "/search", "destination": "/books.html" },
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/account", "destination": "/account.html" },
+    { "source": "/book-staff", "destination": "/book-staff.html" },
+    { "source": "/cart", "destination": "/cart.html" },
+    { "source": "/favorites", "destination": "/favorites.html" },
+    { "source": "/my-books", "destination": "/my-books.html" },
     {
       "source": "/books",
       "destination": "/books.html"

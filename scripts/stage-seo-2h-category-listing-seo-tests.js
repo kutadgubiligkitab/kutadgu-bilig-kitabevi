@@ -152,13 +152,14 @@ test("trusted public hubs match sitemap and SEO helper, and /books is a separate
 // scripts/worker-routes-check.js (301 targets) and scripts/sitemap-check.js (sitemap contents).
 // The frozen-file and git-diff allow-list checks were retired too: this branch changes shop.js
 // deliberately (gift shelf), and the allow-list predates the redesign.
-test("category routes redirect to the catalog filter, and the sitemap lists its URLs", () => {
+test("category routes redirect to /books/<name>, and the sitemap lists its URLs", () => {
   const dispatch = fs.readFileSync(path.join(root, "cloudflare", "preview-dispatch.js"), "utf8");
-  assert.match(dispatch, /LEGACY_CATEGORY_ROUTES/);
-  assert.match(dispatch, /"\/books\?category=romanlar\.html"/);
+  assert.match(dispatch, /routes\.legacyRedirect/);
   assert.match(dispatch, /textResponse\(301/);
+  const routes = require(path.join(root, "kutadgu-routes.js"));
+  assert.deepStrictEqual(routes.legacyRedirect("/romanlar", ""), { location: "/books/romanlar" });
   const sitemap = fs.readFileSync(path.join(root, "kutadgu-sitemap.js"), "utf8");
-  assert.match(sitemap, /\/books\?category=/);
+  assert.match(sitemap, /\/books\/\$\{/);
   assert.match(sitemap, /buildPagesSitemapXml/);
 });
 

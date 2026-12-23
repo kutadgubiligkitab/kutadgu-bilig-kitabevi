@@ -180,5 +180,5 @@ test("migration files preserve analytics rows and do not apply Stage 100", () =>
   assert.doesNotMatch(html, /بۈگۈنكى خاتىرىلەنگەن زىيارەتچى/);
   assert.doesNotMatch(admin, /setVisitorCount/);
   assert.match(html, /admin\.js\?v=116/);
-  assert.match(html, /kutadgu-analytics-core\.js\?v=15/);
+  assert.match(html, /kutadgu-analytics-core\.js\?v=16/);
 });

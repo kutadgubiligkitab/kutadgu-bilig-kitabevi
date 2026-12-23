@@ -230,7 +230,7 @@ async function run() {
     assert.strictEqual(out.status, 200);
     assert.ok(out.body.includes('<link rel="canonical" href="https://www.kutadgubilik.com/book/217">'));
     assert.match(out.body, /<meta\s+name=["']robots["']\s+content=["']index,\s*follow["']/i);
-    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار"'));
+    assert.ok(out.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار - نۇرۇللا مۇئمىن يۇلغۇن"'));
     assert.ok(out.body.includes('property="og:url" content="https://www.kutadgubilik.com/book/217"'));
     assert.strictEqual(metaName(out.body, "description"), "تارىخىي رومان ھەققىدە قىسقىچە چۈشەندۈرۈش.");
     assert.ok(out.body.includes('property="og:description" content="تارىخىي رومان ھەققىدە قىسقىچە چۈشەندۈرۈش."'));

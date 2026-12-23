@@ -288,7 +288,9 @@
       var count = counts ? counts[cat.source] : null;
       var hasCount = typeof count === "number" && count > 0;
       /* Same target as the static links in index.html: the catalog filter, not a redirect. */
-      var href = (isStaticPreviewHost() ? "books.html" : "/books") + "?category=" + encodeURIComponent(cat.source);
+      var href = !isStaticPreviewHost() && window.KutadguRoutes
+        ? window.KutadguRoutes.categoryPath(cat.source)
+        : (isStaticPreviewHost() ? "books.html" : "/books") + "?category=" + encodeURIComponent(cat.source);
       var active = sp.get("category") === cat.source;
       list.appendChild(el("li", null, [
         el("a", active ? { href: href, "aria-current": "true" } : { href: href }, [
@@ -554,7 +556,7 @@
     $$('a[href="/books"], a[href^="/books?"]').forEach(function (a) {
       a.setAttribute("href", "books.html" + a.getAttribute("href").slice("/books".length));
     });
-    $$('form[action="/books"]').forEach(function (form) {
+    $$('form[action="/books"], form[action="/search"]').forEach(function (form) {
       form.setAttribute("action", "books.html");
     });
   }

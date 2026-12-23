@@ -103,7 +103,7 @@ function add(name, fn) {
 add("account.html Book Staff button is hidden UX only and links to /book-staff.html", () => {
   assert.match(accountHtml, /id="bookStaffEntry"/);
   assert.match(accountHtml, /bookStaffEntry[^>]*hidden|hidden[^>]*bookStaffEntry/);
-  assert.match(accountHtml, /href="\/book-staff\.html"/);
+  assert.match(accountHtml, /href="\/book-staff"/);
   assert.match(accountHtml, /📚 كىتاب قوشۇش/);
   assert.match(accountHtml, /يېڭى كىتاب ئۇچۇرىنى كىرگۈزۈپ باشقۇرغۇچىنىڭ تەستىقىغا يوللاڭ/);
   assert.doesNotMatch(accountHtml, /Full Admin|admin_users/);
@@ -113,7 +113,7 @@ add("account.html Book Staff button is hidden UX only and links to /book-staff.h
   assert.doesNotMatch(accountJs, /is_kutadgu_admin/);
   assert.match(accountHtml, /account\.js\?v=7/);
   assert.match(accountHtml, /member\.js\?v=31/);
-  assert.match(accountHtml, /supabase-config\.js\?v=22/);
+  assert.match(accountHtml, /supabase-config\.js\?v=23/);
 });
 
 add("staff page is private, separate from admin, and not in public chrome", () => {
@@ -124,7 +124,7 @@ add("staff page is private, separate from admin, and not in public chrome", () =
   assert.doesNotMatch(staffHtml, /admin\.html|admin\.js/);
   assert.doesNotMatch(staffHtml, /data-admin-section|Orders|Analytics|Pending review/);
   assert.match(staffHtml, /بۇ ھېسابقا كىتاب قوشۇش خادىمى ھوقۇقى بېرىلمىگەن/);
-  assert.match(staffHtml, /href="\/account\.html"/);
+  assert.match(staffHtml, /href="\/account"/);
   const index = read("index.html");
   assert.doesNotMatch(index, /book-staff\.html/);
   const footer = accountHtml.match(/site-footer[\s\S]*?<\/footer>/)[0];
@@ -489,12 +489,12 @@ add("non-admin Admin routing cannot signOut a Book Staff member session", () => 
   assert.match(deny, /show\("loginPanel"\)/);
   assert.doesNotMatch(staffJs, /is_kutadgu_admin/);
   assert.doesNotMatch(staffJs, /admin_users/);
-  assert.match(staffHtml, /href="\/account\.html"/);
+  assert.match(staffHtml, /href="\/account"/);
   assert.match(read("book-staff.html"), /book-staff\.js\?v=11/);
 });
 
 add("Google OAuth account pins from PR 155 remain on account.html", () => {
-  assert.match(accountHtml, /supabase-config\.js\?v=22/);
+  assert.match(accountHtml, /supabase-config\.js\?v=23/);
   assert.match(accountHtml, /member\.js\?v=31/);
   assert.match(memberJs, /auth:memberAuthOptions\(\)/);
   assert.match(memberJs, /signOut\(\{scope:"local"\}\)/);

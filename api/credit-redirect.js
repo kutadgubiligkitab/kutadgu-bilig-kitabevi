@@ -3,7 +3,7 @@
 /*
   /author/<id>, /publisher/<id>, /translator/<id> (production, via vercel.json).
   Looks up the stored name of the credit identity and sends a 301 to the catalog
-  name filter: /books.html?<role>=<name>. Unknown or unreadable IDs go to /books.html.
+  name filter: /books?<role>=<name>. Unknown or unreadable IDs go to /books.
 */
 
 const SUPABASE_URL = "https://fxlojnqwyojqjskfggmh.supabase.co";
@@ -40,7 +40,7 @@ module.exports = async function creditRedirect(req, res) {
   const role = String(queryParam(req, "role")).toLowerCase();
   const id = String(queryParam(req, "id")).toLowerCase();
   if (!ROLES.includes(role) || !UUID_RE.test(id)) {
-    send(res, 302, "/books.html", "no-store");
+    send(res, 302, "/books", "no-store");
     return;
   }
   let name = "";
@@ -48,12 +48,12 @@ module.exports = async function creditRedirect(req, res) {
     name = await storedName(id);
   } catch (err) {
     /* Temporary failure: send to the catalog without caching the answer. */
-    send(res, 302, "/books.html", "no-store");
+    send(res, 302, "/books", "no-store");
     return;
   }
   if (!name) {
-    send(res, 301, "/books.html", "public, max-age=3600");
+    send(res, 301, "/books", "public, max-age=3600");
     return;
   }
-  send(res, 301, "/books.html?" + role + "=" + encodeURIComponent(name), "public, max-age=3600");
+  send(res, 301, "/books?" + role + "=" + encodeURIComponent(name), "public, max-age=3600");
 };

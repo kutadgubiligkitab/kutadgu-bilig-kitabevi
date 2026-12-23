@@ -530,7 +530,7 @@ test("homepage recently-added view-all points to public catalog not my-books",()
   assert.match(shop,/class="home-featured-all" href="\/books"/);
   assert.doesNotMatch(shop,/class="home-featured-all" href="#books"/);
   assert.doesNotMatch(shop,/class="home-featured-all" href="my-books\.html"/);
-  assert.match(shop,/class="shop-selector-all-link" href="my-books\.html"/);
+  assert.match(shop,/class="shop-selector-all-link" href="\/my-books"/);
   assert.match(shop,/kutadgu-shop-owner-v1/);
   assert.match(shop,/function stampShopOwner\(\)/);
 });
@@ -639,7 +639,7 @@ test("storefront pages keep cart markup pin shop.js v=113",()=>{
   const shop=require("fs").readFileSync(require("path").join(__dirname,"..","shop.js"),"utf8");
   const account=require("fs").readFileSync(require("path").join(__dirname,"..","account.html"),"utf8");
   assert.match(html,/shop\.js\?v=167/);
-  assert.match(html,/kutadgu-shared-cart\.js\?v=3/);
+  assert.match(html,/kutadgu-shared-cart\.js\?v=4/);
   assert.doesNotMatch(html,/shop\.js\?v=138/);
   assert.match(html,/shop\.css\?v=55/);
   assert.match(html,/id="cartLayout"/);
@@ -655,7 +655,7 @@ test("storefront pages keep cart markup pin shop.js v=113",()=>{
   assert.match(html,/href="index.html#books"/);
   assert.match(fav,/shop\.js\?v=167/);
   assert.match(home,/shop\.js\?v=167/);
-  assert.match(shop,/member\.js\?v=36/);
+  assert.match(shop,/member\.js\?v=37/);
   assert.match(shop,/cart-item-cover/);
   assert.match(shop,/cart-item-toolbar/);
   assert.match(shop,/data-plus=/);

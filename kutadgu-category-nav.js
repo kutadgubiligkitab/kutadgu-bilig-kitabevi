@@ -39,7 +39,7 @@
 
   function leafFrom(row) {
     const slug = slugOf(row);
-    return { slug, label: text(row.label) || slug, href: "/" + slug };
+    return { slug, label: text(row.label) || slug, href: slug === "adabiyat" ? "/books" : "/books/" + slug };
   }
 
   function groupKeyOf(row) {
@@ -74,11 +74,11 @@
     })).filter((group) => group.leaves.length);
     const unmapped = rows.filter((row) => !used.has(slugOf(row))).map((row) => {
       const slug = slugOf(row);
-      return { slug, label: text(row.label) || slug, href: "/" + slug };
+      return { slug, label: text(row.label) || slug, href: slug === "adabiyat" ? "/books" : "/books/" + slug };
     });
     const all = rows.map((row) => {
       const slug = slugOf(row);
-      return { slug, label: text(row.label) || slug, href: "/" + slug };
+      return { slug, label: text(row.label) || slug, href: slug === "adabiyat" ? "/books" : "/books/" + slug };
     });
     return { groups, unmapped, all };
   }

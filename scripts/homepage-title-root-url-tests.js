@@ -103,7 +103,7 @@ test("visible Contact hours match JSON-LD Monday-Saturday and Sunday windows", (
   assert.doesNotMatch(about, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
   assert.match(cfg, /hours: "دۈشەنبە–شەنبە\\n08:30–20:00\\nيەكشەنبە\\n10:30–18:00"/);
   assert.doesNotMatch(cfg, /ھەپتىنىڭ 7 كۈنى تولۇق ئېچىلىدۇ/);
-  assert.match(html, /supabase-config\.js\?v=22/);
+  assert.match(html, /supabase-config\.js\?v=23/);
 });
 
 test("homepage logo points to /", () => {
@@ -131,7 +131,7 @@ test("vercel permanently redirects /index.html to / once", () => {
   assert.ok(!redirects.some((r) => r.source === "/" && r.destination === "/"));
   assert.ok(!vercel.cleanUrls);
   // Legacy category pages redirect to the catalog category (destination changed on purpose).
-  assert.ok(redirects.some((r) => r.source === "/universal.html" && r.destination === "/books?category=universal.html" && r.permanent === true));
+  assert.ok(redirects.some((r) => r.source === "/universal.html" && r.destination === "/books/universal" && r.permanent === true));
 });
 
 test("shop.js resets homepage title and only sets book titles on detail pages", () => {

@@ -10,8 +10,9 @@
     from catalog_identities, summary text from KutadguCredits.summaryText
   - category directory from list_public_book_categories (same as the homepage)
   - cart badge and header search focus come from kt-home.js
-  - URL parameters: q, category, sort, page, and author / translator / publisher
-    (the credit routes /author/<id> etc. are served as credit-books.html)
+  - Addresses: /books, /books/<category>, /search?q=, /author/<name> (and translator,
+    publisher), with q, category, sort and page as parameters. Static preview hosts keep
+    books.html?q=&category=&author= (the older credit routes by ID are served as credit-books.html).
   - Book links: /book/<id> in production, /book-shell.html?id=<id> on static
     preview hosts (*.pages.dev, localhost, 127.0.0.1).
 */
@@ -263,8 +264,46 @@
     return null;
   }
 
+  /* /author/<name> and the like: the page carries the person's name; otherwise it is looked up once. */
+  var namesBySlug = {};
+
+  function readNameFromPath() {
+    var R = window.KutadguRoutes;
+    var found = R && R.creditFromPath(location.pathname);
+    if (!found) return null;
+    var key = found.role + "/" + found.slug;
+    var meta = document.querySelector('meta[name="kutadgu-credit"]');
+    if (meta && meta.getAttribute("data-role") === found.role && meta.getAttribute("data-slug") === found.slug) {
+      namesBySlug[key] = meta.getAttribute("content") || "";
+    }
+    return { role: found.role, slug: found.slug, name: namesBySlug[key] || "" };
+  }
+
+  /* Runs next() once state.name has a name to filter by. */
+  function withName(next) {
+    var wanted = state.name;
+    if (!wanted || wanted.name) { next(); return; }
+    var settle = function (name) {
+      /* An address nobody owns matches no book. */
+      namesBySlug[wanted.role + "/" + wanted.slug] = name || wanted.slug;
+      if (state.name === wanted) {
+        state.name = { role: wanted.role, slug: wanted.slug, name: name || wanted.slug };
+        next();
+      }
+    };
+    fetch(SB.url + "/rest/v1/rpc/find_public_credit", {
+      method: "POST",
+      headers: sbHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ p_slug: wanted.slug })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) { settle(body && cleanText(body.name, 200)); }, function () { settle(""); });
+  }
+
   function readState() {
     var sp = new URLSearchParams(location.search);
+    var R = window.KutadguRoutes;
+    var pathCategory = (R && R.pathCategory(location.pathname)) || "";
     var shellCategory = document.body ? document.body.getAttribute("data-initial-category") || "" : "";
     var q = cleanText(sp.get("q"), 120);
     var sortRaw = sp.get("sort") || "";
@@ -273,17 +312,28 @@
     if (!(page >= 1)) page = 1;
     return {
       q: q,
-      source: normalizeSource(sp.get("category") || shellCategory),
+      source: normalizeSource(sp.get("category") || pathCategory || shellCategory),
       sort: sortSet ? sortRaw : defaultSort(q),
       sortSet: sortSet,
       page: Math.min(page, 10000),
       credit: readCredit(sp),
-      name: readNameFilter(sp)
+      name: readNameFilter(sp) || readNameFromPath()
     };
   }
 
+  /* The short address for a view on the live site; "" on preview hosts and older credit links. */
+  function cleanBase(s) {
+    var R = window.KutadguRoutes;
+    if (isPreview || !R || s.credit) return "";
+    if (s.name) return (s.name.slug && R.creditPath(s.name.role, s.name.slug)) || "/books";
+    if (s.source) return R.categoryPath(s.source);
+    return s.q ? "/search" : "/books";
+  }
+
   function baseHref(s) {
-    if (s.name) return "/books.html";
+    var clean = cleanBase(s);
+    if (clean) return clean;
+    if (s.name) return isPreview ? "/books.html" : "/books";
     if (s.credit && s.credit.fromPath && !isPreview) return "/" + s.credit.role + "/" + s.credit.id;
     if (isPreview) return MODE === "credit" ? "credit-books.html" : "books.html";
     return "/books";
@@ -291,15 +341,20 @@
 
   function hrefFor(s) {
     var params = new URLSearchParams();
+    var base = baseHref(s);
+    var R = window.KutadguRoutes;
     /* A credit given by path already lives in the base URL on production. */
     if (s.credit && !(s.credit.fromPath && !isPreview)) params.set(s.credit.role, s.credit.id);
-    if (s.name) params.set(s.name.role, s.name.name);
+    /* So does a name with its own address. */
+    if (s.name && base !== "/" + s.name.role + "/" + s.name.slug) params.set(s.name.role, s.name.name);
     if (s.q) params.set("q", s.q);
-    if (s.source) params.set("category", s.source);
+    if (s.source && !(R && base !== "/books" && base === R.categoryPath(s.source))) {
+      params.set("category", !isPreview && R ? R.categorySlug(s.source) || s.source : s.source);
+    }
     if (s.sortSet) params.set("sort", s.sort);
     if (s.page > 1) params.set("page", String(s.page));
     var qs = params.toString();
-    return baseHref(s) + (qs ? "?" + qs : "");
+    return base + (qs ? "?" + qs : "");
   }
 
   function withState(patch) {
@@ -1186,7 +1241,7 @@
       clearTimeout(inputTimer);
       state = readState();
       syncControls();
-      load(state, false);
+      withName(function () { load(state, false); });
     });
 
     window.addEventListener("resize", function () {
@@ -1200,7 +1255,7 @@
   function boot() {
     if (!els.list || !els.pills) return;
     if (els.sub) {
-      els.clear = el("a", { class: "kt-cat-clear", href: "/books.html", hidden: "" }, ["بارلىق كىتابلار"]);
+      els.clear = el("a", { class: "kt-cat-clear", href: isPreview ? "/books.html" : "/books", hidden: "" }, ["بارلىق كىتابلار"]);
       els.sub.parentNode.insertBefore(els.clear, els.sub.nextSibling);
     }
     state = readState();
@@ -1215,8 +1270,11 @@
         paintHeading(lastPaint.s, lastPaint.res, lastPaint.identity);
       }
     });
-    if (!adoptSsr(state)) drawLast(state);
-    load(state, false);
+    withName(function () {
+      syncControls();
+      if (!adoptSsr(state)) drawLast(state);
+      load(state, false);
+    });
   }
 
   if (document.readyState === "loading") {

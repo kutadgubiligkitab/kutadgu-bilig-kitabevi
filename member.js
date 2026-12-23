@@ -127,10 +127,10 @@ function loadSdk(){
 }
 function accountButton(){
   if(document.body?.dataset.accountPage==="true")return null;
-  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account, header.kt-header a[href='/account.html']");
+  const headerLink=document.querySelector(".kutadgu-public-header a[href='/account'], .kutadgu-public-header a[href='/account.html'], .kutadgu-public-header a[href='account.html'], header.kutadgu-public-header a.kutadgu-header-account, header.kt-header a[href='/account.html']");
   if(headerLink){
     headerLink.classList.add("member-account-button","kutadgu-header-account");
-    headerLink.setAttribute("href","/account.html");
+    headerLink.setAttribute("href","/account");
     return headerLink;
   }
   let button=document.querySelector(".member-account-button");
@@ -140,7 +140,7 @@ function accountButton(){
     host=document.createElement("div");host.className="member-standalone-floating";document.body.appendChild(host);
   }
   button=document.createElement("a");
-  button.className="member-account-button";button.href="/account.html";
+  button.className="member-account-button";button.href="/account";
   host.appendChild(button);
   return button;
 }
@@ -166,7 +166,7 @@ async function recordVisit(){
   const key=`kutadgu-last-visit-${userId}`;
   const now=Date.now(),last=Number(localStorage.getItem(key)||0);
   if(!userId||now-last<60000)return;
-  const page=`${location.pathname.split("/").pop()||"index.html"}${location.search||""}`;
+  const page=`${(window.KutadguRoutes?window.KutadguRoutes.pageFile(location.pathname):location.pathname.split("/").pop())||"index.html"}${location.search||""}`;
   let token="";
   let sessionUserId="";
   try{

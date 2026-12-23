@@ -39,8 +39,8 @@ test.describe("redesigned header and navigation", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator("nav.kt-bottom-nav")).toBeVisible();
-    await page.locator("nav.kt-bottom-nav a[href='/cart.html']").click();
-    await expect(page).toHaveURL(/cart\.html/);
+    await page.locator("nav.kt-bottom-nav a[href='/cart']").click();
+    await expect(page).toHaveURL(/\/cart$/);
   });
 
   test("desktop shows the header about link and hides the phone nav", async ({ page }) => {

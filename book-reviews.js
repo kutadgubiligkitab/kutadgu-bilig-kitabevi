@@ -149,7 +149,7 @@
         invite.appendChild(button);
       } else {
         const link = el("a", "", SIGN_IN_LABEL);
-        link.href = "/account.html";
+        link.href = "/account";
         invite.appendChild(link);
       }
       host.appendChild(invite);
@@ -161,7 +161,7 @@
     } else {
       const invite = el("p", "book-reviews-invite");
       const link = el("a", "", WRITE_SIGN_IN_LABEL);
-      link.href = "/account.html";
+      link.href = "/account";
       invite.appendChild(link);
       host.appendChild(invite);
     }
@@ -209,7 +209,7 @@
     if (state.signedIn) item.appendChild(buildReplyForm(row, state));
     else {
       const link = el("a", "book-reviews-reply-signin", REPLY_SIGN_IN);
-      link.href = "/account.html";
+      link.href = "/account";
       item.appendChild(link);
     }
     return item;
@@ -241,7 +241,7 @@
       const link = el("a", "book-reviews-heart");
       link.appendChild(heartIcon(false));
       link.appendChild(el("span", null, HEART_LABEL));
-      link.href = "/account.html";
+      link.href = "/account";
       link.setAttribute("aria-label", "ياقتۇرۇش ئۈچۈن كىرىڭ");
       return link;
     }
@@ -1278,7 +1278,7 @@
   function mountNoticeBell() {
     const doc = root.document;
     if (!doc) return;
-    const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account.html\"]");
+    const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account\"]");
     const member = currentMemberId();
     let bell = doc.querySelector(".book-review-notices");
     if (!account || !member) {
@@ -1465,7 +1465,7 @@
         refreshNotices();
       });
       const place = () => {
-        const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account.html\"]");
+        const account = doc.querySelector(".kutadgu-public-header a.kutadgu-header-account, a.member-account-button, header.kt-header a[href=\"/account\"]");
         const bell = doc.querySelector(".book-review-notices");
         placeNoticeBell(bell, account);
       };

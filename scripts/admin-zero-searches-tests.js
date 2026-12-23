@@ -232,7 +232,7 @@ test("header search still completes through the homepage field or the q paramete
   assert.match(header, /event\.preventDefault\(\)/);
   assert.match(header, /homeInput\.value = q/);
   assert.match(header, /btn\.click\(\)/);
-  assert.match(header, /\/\?q=/);
+  assert.match(header, /\/search\?q=/);
 });
 
 test("admin zero-search section is paginated and does not paint the summary top ten", () => {
@@ -256,7 +256,7 @@ test("admin zero-search section is paginated and does not paint the summary top 
   assert.match(html, /id="analyticsZeroSearchesCount"/);
   assert.match(html, /id="analyticsZeroSearchesNote"/);
   assert.match(html, /admin\.js\?v=119/);
-  assert.match(html, /kutadgu-analytics-core\.js\?v=15/);
+  assert.match(html, /kutadgu-analytics-core\.js\?v=16/);
   assert.match(admin, /ھەرىكەت تىزىملىكى ئۈچۈن سانلىق مەلۇمات فۇنكسىيەسى تېخى قاچىلانمىغان/);
   assert.match(admin, /كۆرسىتىلگەن سان نۆلگە ئالماشتۇرۇلمىدى/);
 });

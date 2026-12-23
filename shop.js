@@ -1191,36 +1191,36 @@ function storefrontAssetPath(src){
   return "/"+value.replace(/^\.\//,"");
 }
 const STOREFRONT_CATEGORY_HUBS={
-  "adabiyat.html":"/adabiyat",
-  "adabiyat-roman.html":"/adabiyat-roman",
-  "children.html":"/children",
-  "dastanlar.html":"/dastanlar",
-  "derslik.html":"/derslik",
-  "dini.html":"/dini",
-  "dunya-edebiyati.html":"/dunya-edebiyati",
-  "hekayiler.html":"/hekayiler",
-  "romanlar.html":"/romanlar",
-  "sheirlar.html":"/sheirlar",
-  "tarikhiy-romanlar.html":"/tarikhiy-romanlar",
-  "terbiye.html":"/terbiye",
-  "tibb.html":"/tibb",
-  "universal.html":"/universal",
-  "uyghur-adabiyati.html":"/uyghur-adabiyati",
-  "dictionary.html":"/dictionary",
-  "grammar.html":"/grammar",
-  "iqtisad.html":"/iqtisad",
-  "taamlar.html":"/taamlar"
+  "adabiyat.html":"/books",
+  "adabiyat-roman.html":"/books/adabiyat-roman",
+  "children.html":"/books/children",
+  "dastanlar.html":"/books/dastanlar",
+  "derslik.html":"/books/derslik",
+  "dini.html":"/books/dini",
+  "dunya-edebiyati.html":"/books/dunya-edebiyati",
+  "hekayiler.html":"/books/hekayiler",
+  "romanlar.html":"/books/romanlar",
+  "sheirlar.html":"/books/sheirlar",
+  "tarikhiy-romanlar.html":"/books/tarikhiy-romanlar",
+  "terbiye.html":"/books/terbiye",
+  "tibb.html":"/books/tibb",
+  "universal.html":"/books/universal",
+  "uyghur-adabiyati.html":"/books/uyghur-adabiyati",
+  "dictionary.html":"/books/dictionary",
+  "grammar.html":"/books/grammar",
+  "iqtisad.html":"/books/iqtisad",
+  "taamlar.html":"/books/taamlar"
 };
 const STOREFRONT_APP_PAGES={
-  "account.html":"/account.html",
+  "account.html":"/account",
   "books.html":"/books",
-  "cart.html":"/cart.html",
-  "favorites.html":"/favorites.html",
+  "cart.html":"/cart",
+  "favorites.html":"/favorites",
   "index.html":"/",
-  "my-books.html":"/my-books.html",
-  "order-info.html":"/order-info.html",
-  "privacy.html":"/privacy.html",
-  "returns.html":"/returns.html"
+  "my-books.html":"/my-books",
+  "order-info.html":"/order-info",
+  "privacy.html":"/privacy",
+  "returns.html":"/returns"
 };
 function storefrontKnownPageParts(raw){
   const t=String(raw||"").trim();
@@ -1258,6 +1258,7 @@ function storefrontAppHref(page,fallback="/"){
   return dest+parts.hash;
 }
 function storefrontPageFile(){
+  if(window.KutadguRoutes)return window.KutadguRoutes.pageFile(location.pathname);
   return (location.pathname||"/").split("/").pop().split(/[?#]/)[0]||"";
 }
 function isStorefrontHomepage(){
@@ -1299,7 +1300,7 @@ function noteStorefrontEngagement(action,bookId){
 function ensureBookViewCounts(){
   try{
     if(document.querySelector('script[src*="kutadgu-book-views.js"]'))return;
-    loadAssetScript("/kutadgu-book-views.js?v=6","kutadguBookViewsScript").catch(()=>{});
+    loadAssetScript("/kutadgu-book-views.js?v=7","kutadguBookViewsScript").catch(()=>{});
   }catch(err){}
 }
 const trackedBookViews=new Set();
@@ -3703,7 +3704,7 @@ function paintUnauthorizedDetail(){
     if(Seo.applyUnresolvedDetailDocument)Seo.applyUnresolvedDetailDocument(document);
     else{
       setHeadMeta('meta[name="robots"]',{name:"robots",content:"noindex, follow"});
-      setHeadMeta('link[rel="canonical"]',{tag:"link",rel:"canonical",href:siteOrigin()+"/book.html"});
+      setHeadMeta('link[rel="canonical"]',{tag:"link",rel:"canonical",href:siteOrigin()+"/book"});
       document.head.querySelector("#kutadguBookSchema")?.remove();
     }
   }
@@ -4262,7 +4263,7 @@ function renderHomeSections(){
   if(featureEnabled("recentlyViewed"))data.recent="يېقىندا كۆرۈلگەن كىتابلار";
   data.favorites="ياقتۇرغان كىتابلار";
   const labels={newest:"يېڭى قوشۇلغان كىتابلار",recommended:"تەۋسىيە قىلىنغان كىتابلار",recent:"يېقىندا كۆرۈلگەن كىتابلار",favorites:"ياقتۇرغان كىتابلار"};
-  host.innerHTML=`<div class="shop-selector"><button type="button" class="shop-selector-button" id="shopSelectorButton">كىتابلارنى تاللاش <span>⌄</span></button><div class="shop-selector-menu" id="shopSelectorMenu">${Object.keys(data).map(key=>`<button type="button" data-shop-tab="${key}">${labels[key]}</button>`).join("")}<a class="shop-selector-all-link" href="my-books.html">مېنىڭ كىتابلىرىم — ھەممىسىنى بىر يەردە كۆرۈش</a></div></div><div id="shopSelectedContent" class="shop-selected-content"></div>`;
+  host.innerHTML=`<div class="shop-selector"><button type="button" class="shop-selector-button" id="shopSelectorButton">كىتابلارنى تاللاش <span>⌄</span></button><div class="shop-selector-menu" id="shopSelectorMenu">${Object.keys(data).map(key=>`<button type="button" data-shop-tab="${key}">${labels[key]}</button>`).join("")}<a class="shop-selector-all-link" href="/my-books">مېنىڭ كىتابلىرىم — ھەممىسىنى بىر يەردە كۆرۈش</a></div></div><div id="shopSelectedContent" class="shop-selected-content"></div>`;
   const btn=host.querySelector("#shopSelectorButton"),menu=host.querySelector("#shopSelectorMenu"),content=host.querySelector("#shopSelectedContent");
   let requestId=0,controller=null;
   async function show(key){
@@ -4641,10 +4642,10 @@ function setupCatalogFilters(){
   let controls=document.createElement("div");controls.className="catalog-pagination-controls";grid.insertAdjacentElement("afterend",controls);
   const emptyFilterMarkup=isCreditListing
     ?'<strong>بۇ ئىزدەشكە ماس كىتاب يوق.</strong><br><button type="button" class="catalog-empty-reset">↺ سۈزگۈچنى تازىلاش</button>'
-    :'<strong>نەتىجە تېپىلمىدى.</strong><br><span>سۈزگۈچنى تازىلاڭ ياكى باشقا تۈرنى كۆرۈڭ.</span><br><button type="button" class="catalog-empty-reset">↺ سۈزگۈچنى تازىلاش</button> <a href="index.html#books">باشقا كىتابلارنى كۆرۈش</a>';
+    :'<strong>نەتىجە تېپىلمىدى.</strong><br><span>سۈزگۈچنى تازىلاڭ ياكى باشقا تۈرنى كۆرۈڭ.</span><br><button type="button" class="catalog-empty-reset">↺ سۈزگۈچنى تازىلاش</button> <a href="/#books">باشقا كىتابلارنى كۆرۈش</a>';
   const emptySectionMarkup=isCreditListing
     ?'<strong>بۇ نامغا تەۋە ئاممىۋى كىتاب يوق.</strong>'
-    :'<strong>بۇ بۆلۈمدە ھازىرچە كىتاب يوق.</strong><br><span>باشقا تۈرلەردىن كىتاب كۆرەلەيسىز.</span><br><a href="index.html#books">باشقا كىتابلارنى كۆرۈش</a>';
+    :'<strong>بۇ بۆلۈمدە ھازىرچە كىتاب يوق.</strong><br><span>باشقا تۈرلەردىن كىتاب كۆرەلەيسىز.</span><br><a href="/#books">باشقا كىتابلارنى كۆرۈش</a>';
   let empty=document.createElement("div");empty.className="catalog-filter-empty";empty.hidden=true;empty.innerHTML=emptySectionMarkup;controls.insertAdjacentElement("afterend",empty);
   if(!isCreditListing&&catalogStatus.error&&!remoteCatalog.configured){
     const notice=document.createElement("div");notice.className="catalog-data-notice";notice.textContent="تور سانلىق مەلۇماتى ۋاقىتلىق يۈكلەنمىدى؛ ساقلانغان كىتاب تىزىملىكى كۆرسىتىلدى.";bar.insertAdjacentElement("beforebegin",notice);
@@ -6994,7 +6995,7 @@ function loadMemberSystem(){
   if(window.KutadguMember)return;
   if(document.querySelector('script[data-kutadgu-member-script],script[src*="member.js"]'))return;
   const script=document.createElement("script");
-        script.src="/member.js?v=36";script.async=false;script.dataset.kutadguMemberScript="1";
+        script.src="/member.js?v=37";script.async=false;script.dataset.kutadguMemberScript="1";
   (document.body||document.documentElement).appendChild(script);
 }
 function refreshAfterMemberSync(){
@@ -7035,7 +7036,7 @@ function loadAssetScript(src,id){
 function whenPublicHeaderScript(){
   if(window.KutadguPublicHeader&&typeof window.KutadguPublicHeader.ensure==="function")return Promise.resolve();
   const existing=document.querySelector("script[src*='public-header.js']");
-  if(!existing)return loadAssetScript("/public-header.js?v=2","kutadguPublicHeaderScript");
+  if(!existing)return loadAssetScript("/public-header.js?v=7","kutadguPublicHeaderScript");
   return new Promise(resolve=>{
     let settled=false;
     const done=()=>{
@@ -7172,7 +7173,7 @@ function loadPremiumUX(){
   return loadAssetScript("/kutadgu-book-categories.js?v=2","kutadguBookCategoriesScript").then(()=>{
     const directory=window.KutadguBookCategories;
     const boot=directory&&directory.boot?directory.boot():null;
-    return loadAssetScript("/kutadgu-category-nav.js?v=5","kutadguCategoryNavScript").then(()=>boot);
+    return loadAssetScript("/kutadgu-category-nav.js?v=6","kutadguCategoryNavScript").then(()=>boot);
   }).then(()=>loadAssetScript("/premium-ux.js?v=25","kutadguPremiumUxScript"));
 }
 let staticShellReady=false;

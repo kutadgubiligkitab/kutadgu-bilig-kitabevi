@@ -268,7 +268,7 @@
     if(!PRODUCTION_HOSTS[name])return false;
     const cleanPath=String(path||"").split("?")[0].toLowerCase();
     if(/(^|\/)admin\.html$/.test(cleanPath))return false;
-    if(/(^|\/)book-staff\.html$/.test(cleanPath))return false;
+    if(/(^|\/)book-staff(\.html)?$/.test(cleanPath))return false;
     return true;
   }
 

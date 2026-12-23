@@ -16,6 +16,7 @@
   var OVERLAY_ID = "kutadgu-maintenance-overlay";
 
   function pageName() {
+    if (window.KutadguRoutes) return window.KutadguRoutes.pageFile(location.pathname).toLowerCase();
     var p = (location.pathname || "").replace(/\/+$/, "");
     var last = p.split("/").pop() || "";
     return last.toLowerCase();

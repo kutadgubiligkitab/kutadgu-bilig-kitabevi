@@ -404,7 +404,7 @@
     const documentRef = doc || (typeof document !== "undefined" ? document : null);
     if (!documentRef || !documentRef.head) return;
     const origin = productionOrigin();
-    const canonical = origin + "/book.html";
+    const canonical = origin + "/book";
     function upsert(selector, tagName, attrs) {
       let node = documentRef.head.querySelector(selector);
       if (!node) {

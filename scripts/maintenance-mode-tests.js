@@ -61,7 +61,7 @@ test("guard covers storefront and skips Admin + password recovery", () => {
 });
 
 test("supabase-config loads one centralized guard without mass HTML", () => {
-  assert.match(cfg, /kutadgu-maintenance\.js\?v=3/);
+  assert.match(cfg, /kutadgu-maintenance\.js\?v=4/);
   assert.match(cfg, /admin\.html/);
   assert.doesNotMatch(cfg, /service_role/);
 });

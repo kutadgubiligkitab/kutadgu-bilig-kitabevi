@@ -249,7 +249,7 @@ async function run() {
     assert.match(withDesc.body, /<title>تارىخىمىزدىكى خاقانلار - قۇتادغۇبىلىك كىتابخانىسى<\/title>/);
     assert.ok(withDesc.body.includes('<link rel="canonical" href="https://www.kutadgubilik.com/book/217">'));
     assert.match(withDesc.body, /<meta\s+name=["']robots["']\s+content=["']index,\s*follow["']/i);
-    assert.ok(withDesc.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار"'));
+    assert.ok(withDesc.body.includes('property="og:title" content="تارىخىمىزدىكى خاقانلار - نۇرۇللا مۇئمىن يۇلغۇن"'));
     assert.ok(withDesc.body.includes('property="og:url" content="https://www.kutadgubilik.com/book/217"'));
     assert.strictEqual(metaName(withDesc.body, "description"), "تارىخىي رومان ھەققىدە قىسقىچە چۈشەندۈرۈش.");
     const payload = jsonLd(withDesc.body);
