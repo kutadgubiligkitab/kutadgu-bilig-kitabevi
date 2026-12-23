@@ -1160,11 +1160,64 @@ test("9 delete guard: the edition's own published version does not block its own
   assert.strictEqual(s.source.store.size, 0, "its own files removed");
 });
 
-test("9 SQL/route: the Worker query excludes the edition itself and asks by published_version_id", () => {
-  const api = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
-  assert.match(api, /published_version_id=in\.\(/);
-  assert.match(api, /id=neq\./);
-  assert.match(api, /publishedRefs: function \(versionIds, editionId\)/);
+test("9 SQL/route: the check excludes the edition itself, asks by published_version_id and is service_role only", () => {
+  const stage = fs.readFileSync(path.join(__dirname, "..", "STAGE164_READING_PUBLISHED_REFS.sql"), "utf8");
+  assert.match(stage, /SECURITY DEFINER SET search_path = pg_catalog, public/);
+  assert.match(stage, /published_version_id = ANY \(p_version_ids\) AND e\.id <> p_edition_id/);
+  assert.match(stage, /REVOKE ALL ON FUNCTION public\.reading_admin_published_refs\(uuid\[\], uuid\) FROM PUBLIC, anon, authenticated;/);
+  assert.match(stage, /GRANT EXECUTE ON FUNCTION public\.reading_admin_published_refs\(uuid\[\], uuid\) TO service_role;/);
+  assert.ok(!/GRANT[^;]*ON (TABLE )?public\.reading_editions/i.test(stage), "no table grant");
+  const rollback = fs.readFileSync(path.join(__dirname, "..", "STAGE164_READING_PUBLISHED_REFS_ROLLBACK.sql"), "utf8");
+  assert.match(rollback, /DROP FUNCTION IF EXISTS public\.reading_admin_published_refs\(uuid\[\], uuid\);/);
+});
+
+/* The whole admin delete route against a fake Supabase that, like the live one, lets the service key reach the reading tables only
+   through functions: a direct table read answers 403. */
+async function deleteThroughRoute(refs) {
+  const s = setup();
+  const calls = [];
+  const env = { KUTADGU_HOST_MODE: "production", READING: s.target, READING_SOURCE: s.source, SUPABASE_SECRET_KEY: "test-service-value",
+    READING_BUCKET_NAME: "out", READING_SOURCE_BUCKET_NAME: "src" };
+  const answer = (status, body) => ({ ok: status >= 200 && status < 300, status: status, json: async () => body });
+  const fetchImpl = async (url, init) => {
+    const u = new URL(String(url));
+    const name = u.pathname.replace("/rest/v1/rpc/", "");
+    calls.push({ path: u.pathname, key: init.headers.apikey, args: init.body ? JSON.parse(init.body) : null });
+    if (u.pathname.indexOf("/rest/v1/rpc/") !== 0) return answer(403, { code: "42501" });
+    if (name === "reading_admin_books") return answer(200, []);
+    if (name === "reading_admin_published_refs") return refs(calls[calls.length - 1].args);
+    const r = await s.db.rpc(name, calls[calls.length - 1].args);
+    return answer(r.status || (r.ok ? 200 : 500), r.body);
+  };
+  const req = new Request("https://www.example.test/api/reading/admin/delete/" + EDITION, {
+    method: "POST", headers: { Authorization: "Bearer user-token", "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true })
+  });
+  const response = await api.handleReading(req, env, { fetchImpl: fetchImpl });
+  return { s: s, calls: calls, status: response.status };
+}
+const refsAnswer = (status, body) => ({ ok: status === 200, status: status, json: async () => body });
+
+test("9 route: delete asks reading_admin_published_refs and never reads reading_editions itself", async () => {
+  const r = await deleteThroughRoute(async () => refsAnswer(200, []));
+  assert.strictEqual(r.status, 200);
+  assert.ok(!r.s.db.editions.has(EDITION), "edition deleted");
+  const check = r.calls.filter((c) => c.path === "/rest/v1/rpc/reading_admin_published_refs");
+  assert.strictEqual(check.length, 1);
+  assert.strictEqual(check[0].key, "test-service-value");
+  assert.deepStrictEqual(check[0].args, { p_version_ids: [VERSION], p_edition_id: EDITION });
+  assert.deepStrictEqual(r.calls.filter((c) => /reading_editions/.test(c.path) && c.path.indexOf("/rpc/") === -1), [], "no direct table read");
+  const source = fs.readFileSync(path.join(__dirname, "..", "cloudflare", "reading-api.js"), "utf8");
+  assert.ok(!/rest\/v1\/reading_editions/.test(source), "the Worker must not read reading_editions directly");
+});
+
+test("9 route: a refused or failed check keeps the edition and its files", async () => {
+  for (const refs of [async () => refsAnswer(403, { code: "42501" }), async () => refsAnswer(200, [{ edition_key: "dg-other-1", published_version_id: VERSION }])]) {
+    const r = await deleteThroughRoute(refs);
+    assert.ok(r.status >= 400, String(r.status));
+    assert.ok(r.s.db.editions.has(EDITION));
+    assert.strictEqual(r.s.db.tombstones.length, 0);
+    assert.strictEqual(r.s.source.deleteCalls, 0);
+  }
 });
 
 // 10. Limits, lease renewal and resume (one-bucket publish of a large edition).
