@@ -455,7 +455,7 @@ function show(id){
     if(el)el.hidden=x!==id;
   });
 }
-const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system","reading"];
+const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system","reading","community","quotes"];
 const DEFAULT_ADMIN_SECTION="books";
 let applyingAdminSection=false;
 function parseAdminSectionHash(hash){
@@ -495,6 +495,8 @@ function showAdminSection(sectionId,opts){
     }
     if(id==="volume-groups"&&window.KutadguAdminVolumeGroups&&typeof window.KutadguAdminVolumeGroups.load==="function")window.KutadguAdminVolumeGroups.load();
     if(id==="reading"&&window.KutadguAdminReading&&typeof window.KutadguAdminReading.load==="function")window.KutadguAdminReading.load();
+    if(id==="community"&&window.KutadguAdminCommunity)window.KutadguAdminCommunity.loadReports();
+    if(id==="quotes"&&window.KutadguAdminCommunity)window.KutadguAdminCommunity.loadQuotes();
     if(id==="system")loadBookStaffAccounts();
   }
   if(options.updateHash===false||!dashboardAuthorized())return;
@@ -1962,6 +1964,7 @@ function clearPendingSubmissionPrivate(){
   if(window.KutadguAdminReviews&&typeof window.KutadguAdminReviews.clear==="function")window.KutadguAdminReviews.clear();
   if(window.KutadguAdminContentReports&&typeof window.KutadguAdminContentReports.clear==="function")window.KutadguAdminContentReports.clear();
   if(window.KutadguAdminFeedback&&typeof window.KutadguAdminFeedback.clear==="function")window.KutadguAdminFeedback.clear();
+  if(window.KutadguAdminCommunity)window.KutadguAdminCommunity.clear();
 }
 function showPendingReadFailure(context,message){
   if(!dashboardAuthorized())return;
@@ -3709,6 +3712,7 @@ function renderAdminOrderDetail(){
       <p id="adminOrderStatusMsg" class="admin-order-status-msg" hidden></p>
     </div>`;
   $("#adminOrderStatusSave")&&($("#adminOrderStatusSave").onclick=()=>saveAdminOrderStatus(order.id));
+  if(window.KutadguAdminCommunity)window.KutadguAdminCommunity.mountPickup(host,order);
 }
 function setAdminOrderStatusMsg(text,ok){
   const el=$("#adminOrderStatusMsg");if(!el)return;
@@ -8804,6 +8808,7 @@ function init(){
   window.__kutadguAdminDb=db;
   if(window.KutadguAdminVolumeGroups&&typeof window.KutadguAdminVolumeGroups.init==="function")window.KutadguAdminVolumeGroups.init({db,suggestionRows:()=>books});
   if(window.KutadguAdminReading&&typeof window.KutadguAdminReading.init==="function")window.KutadguAdminReading.init({db});
+  if(window.KutadguAdminCommunity)window.KutadguAdminCommunity.init({db});
   if(typeof window.kutadguForgetLegacySharedAuthStorage==="function")window.kutadguForgetLegacySharedAuthStorage();
   bindBookListUx();
   $("#loginForm").addEventListener("submit",login);

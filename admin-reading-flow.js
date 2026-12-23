@@ -668,6 +668,7 @@
     if(restore)acts.push('<button type="button" class="admin-secondary" data-row="show"'+need+'>'+TXT.show+'</button>');
     if(isPreview&&d.state!=="working")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
     if(visible)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
+    if(visible&&p.locked!==true&&root.KutadguAdminCommunity)acts.push('<button type="button" class="admin-secondary" data-row="notify">ئۇقتۇرۇش ئەۋەتىش</button>');
     const working=d.state==="working",unfinished=v.status==="uploading",failed=d.state==="failed";
     if(working)acts.push('<button type="button" class="admin-secondary" data-row="cancel">'+TXT.cancel+'</button>');
     const isLocked=p.locked===true;
@@ -818,6 +819,7 @@
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
       if(act==="view"){A.preview(b.getAttribute("data-v"));return}
+      if(act==="notify"){b.disabled=true;try{await root.KutadguAdminCommunity.notifyNewBook(id)}finally{b.disabled=false}return}
       if(act==="publish"&&!window.confirm(p.audience==="preview"?OPS_TXT.publishConfirm:OPS_TXT.publishNewConfirm))return;
       if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm.replace("TITLE",p.title||"")))return;
       if(act==="editpages"||act==="newpdf"){const card=handed.get(id);handed.delete(id);if(card)card.reopen(act==="newpdf");load();return}

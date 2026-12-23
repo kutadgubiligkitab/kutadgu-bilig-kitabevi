@@ -225,9 +225,9 @@ function keepCoverButtonLabel(){
 /* ---------- Sections and tabs ---------- */
 
 const SECTIONS={
-  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions","reading"]},
+  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions","reading","quotes"]},
   orders:{title:"زاكازلار",tabs:["orders"]},
-  members:{title:"ئەزالار",tabs:["customers","reviews","feedback"]},
+  members:{title:"ئەزالار",tabs:["customers","reviews","community","feedback"]},
   site:{title:"تور بەت مەزمۇنى",tabs:["storefront"]},
   stats:{title:"ستاتىستىكا",tabs:["insights"]},
   settings:{title:"تەڭشەكلەر",tabs:["system"]}
@@ -1087,12 +1087,18 @@ function setBadge(name,count){
   });
 }
 function bindBadges(){
+  // the members menu counts what waits there: book reviews, their replies and reported reading comments
+  let approvals=0,reports=0;
+  const paint=()=>{setBadge("members",approvals+reports);setBadge("community",reports)};
   document.addEventListener("kutadgu:admin-approval-counts",e=>{
     const d=e.detail;
     setBadge("submissions",d?d.submissions:0);
     setBadge("books",d?d.submissions:0);
-    setBadge("members",d?(Number(d.reviews)||0)+(Number(d.replies)||0):0);
+    approvals=d?(Number(d.reviews)||0)+(Number(d.replies)||0):0;
+    if(!d)reports=0;
+    paint();
   });
+  document.addEventListener("kutadgu:admin-community-counts",e=>{reports=Number(e.detail&&e.detail.openReports)||0;paint()});
 }
 
 function init(){
