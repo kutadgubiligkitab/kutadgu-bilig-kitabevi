@@ -161,7 +161,7 @@ window.confirm=function(message){
     text:rule.text!=null?rule.text:parts.text,
     actions:[
       {label:rule.yes||"ھەئە",value:true,kind:rule.danger?"danger":"primary"},
-      {label:rule.no||"ۋاز كېچىش",value:false}
+      {label:rule.no||"بىكار قىلىش",value:false}
     ],
     cancelValue:false
   }).then(ok=>{
@@ -184,8 +184,8 @@ window.KutadguAdminNew={
   addConfirmLabel(rule){if(rule&&typeof rule.match==="function")confirmLabels.push(rule)}
 };
 
-// Questions asked before something is added or uploaded answer «no» with «بىكار قىلىش».
-confirmLabels.push({match:m=>/كىرگۈزۈشتىن بۇرۇن|خادىمى قىلامسىز|مۇقاۋا باغلامسىز/.test(m),no:"بىكار قىلىش"});
+// «بىكار قىلىش» under the question «cancel this order?» would read as «yes, cancel it», so that one answers «ياق».
+confirmLabels.push({match:m=>/زاكازنى بىكار قىلىشنى/.test(m),no:"ياق"});
 
 /* ---------- No emojis and no stars anywhere on this page ---------- */
 
@@ -415,7 +415,7 @@ async function deleteFlow(book){
   const actions=[];
   if(!hidden)actions.push({label:"يوشۇرۇش",value:"hide"});
   actions.push({label:"ئۆچۈرۈش",value:"delete",kind:"danger"});
-  actions.push({label:"ۋاز كېچىش",value:"cancel"});
+  actions.push({label:"بىكار قىلىش",value:"cancel"});
   const pick=await openDialog({
     title:`«${name}» نى ئۆچۈرەمسىز؟`,
     text:"بۇ كىتاب تور بەتتىن ۋە ساندىن پۈتۈنلەي ئۆچىدۇ. قايتۇرغىلى بولمايدۇ."+(hidden?"":" پەقەت كۆرۈنمەس قىلماقچى بولسىڭىز «يوشۇرۇش» نى تاللاڭ."),
@@ -439,7 +439,7 @@ async function moreFlow(id){
       {label:"تەھرىرلەش",value:"edit",kind:"primary"},
       {label:hidden?"قايتا كۆرسىتىش":"يوشۇرۇش",value:"toggle"},
       {label:"ئۆچۈرۈش",value:"delete",kind:"danger"},
-      {label:"ۋاز كېچىش",value:"cancel"}
+      {label:"بىكار قىلىش",value:"cancel"}
     ],
     cancelValue:"cancel"
   });
@@ -550,7 +550,7 @@ async function bulkMenu(){
       {label:"تەۋسىيەنى ئېلىۋېتىش",value:"recommended_off"},
       {label:"يېڭى دەپ بەلگە قويۇش",value:"new_on"},
       {label:"يېڭى بەلگىسىنى ئېلىۋېتىش",value:"new_off"},
-      {label:"ۋاز كېچىش",value:"cancel"}
+      {label:"بىكار قىلىش",value:"cancel"}
     ],
     cancelValue:"cancel"
   });

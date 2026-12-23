@@ -370,7 +370,7 @@
       const box=row.querySelector(".volume-member-detach-box");
       if(!box||!member)return;
       const name=memberTitle(member);
-      box.innerHTML=`<p class="volume-member-detach-note">«${escapeHtml(name)}» تىزىمدا قالىدۇ. بۇ ئۆزگەرتىش ساقلىغاندىن كېيىن ئاندىن يېزىلىدۇ.</p><button type="button" class="volume-member-detach" data-member-remove-confirm aria-label="ئايرىشنى جەزملەش: ${escapeHtml(name)}">ئايرىشنى جەزملەش</button><button type="button" class="admin-secondary volume-member-detach-cancel" data-member-remove-cancel>ۋاز كېچىش</button>`;
+      box.innerHTML=`<p class="volume-member-detach-note">«${escapeHtml(name)}» تىزىمدا قالىدۇ. بۇ ئۆزگەرتىش ساقلىغاندىن كېيىن ئاندىن يېزىلىدۇ.</p><button type="button" class="volume-member-detach" data-member-remove-confirm aria-label="ئايرىشنى جەزملەش: ${escapeHtml(name)}">ئايرىشنى جەزملەش</button><button type="button" class="admin-secondary volume-member-detach-cancel" data-member-remove-cancel>بىكار قىلىش</button>`;
       box.querySelector("[data-member-remove-confirm]").onclick=()=>removeMember(id);
       box.querySelector("[data-member-remove-cancel]").onclick=()=>renderMembers();
     };

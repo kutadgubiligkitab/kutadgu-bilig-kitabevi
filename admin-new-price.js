@@ -171,7 +171,7 @@ async function save(){
   const dlg={
     title:`${n} كىتابنىڭ باھاسى ئۆزگىرىدۇ`,
     text:`${text}\nساقلىغاندىن كېيىن "ئالدىنقى ئۆزگەرتىشلەر" بەتتىن قايتۇرالايسىز.`,
-    actions:[{label:"ساقلاش",value:true,kind:"primary"},{label:"ۋاز كېچىش",value:false}],
+    actions:[{label:"ساقلاش",value:true,kind:"primary"},{label:"بىكار قىلىش",value:false}],
     cancelValue:false
   };
   if(Core.needsTypedCount(n))dlg.input={label:`جەزملەش ئۈچۈن كىتاب سانىنى (${n}) يېزىڭ`,expect:n};
@@ -242,7 +242,7 @@ async function undo(id,n){
   const yes=await ui.openDialog({
     title:"كونا باھاغا قايتۇرامسىز؟",
     text:`${n} كىتابنىڭ باھاسى ئۆزگىرىشتىن ئىلگىرىكى ھالىتىگە قايتىدۇ. بۇ ئارىلىقتا باھاسى يەنە ئۆزگەرگەن كىتابلارغا تېگىلمەيدۇ.`,
-    actions:[{label:"قايتۇرۇش",value:true,kind:"danger"},{label:"ۋاز كېچىش",value:false}],
+    actions:[{label:"قايتۇرۇش",value:true,kind:"danger"},{label:"بىكار قىلىش",value:false}],
     cancelValue:false
   });
   if(yes!==true)return;

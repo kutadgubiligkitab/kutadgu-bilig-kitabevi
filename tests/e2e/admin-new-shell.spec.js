@@ -262,7 +262,7 @@ test.describe("new admin page: in-page boxes", () => {
     await expect(page.locator("#knDialogTitle")).toHaveText("بۇ كىتابنى ئۆچۈرەمسىز؟");
     await expect(page.locator("#knDialogText")).toContainText("قايتۇرغىلى بولمايدۇ");
     expect(await page.evaluate(() => window.__ran)).toBe(0);
-    await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+    await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
     await expect(page.locator("#knDialog")).toBeHidden();
     expect(await page.evaluate(() => window.__ran)).toBe(0);
     await page.locator("#probe").click();

@@ -147,7 +147,7 @@ test("nothing is saved until the in-page box is confirmed, then one batch is sav
   await page.click("#knPrSave");
   await expect(page.locator("#knDialog")).toBeVisible();
   await expect(page.locator("#knDialogTitle")).toContainText("2");
-  await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+  await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
   expect(await calls(page)).toEqual([]);
   await page.click("#knPrSave");
   await page.locator("#knDialogActions button", { hasText: "ساقلاش" }).click();
@@ -164,7 +164,7 @@ test("nothing is saved until the in-page box is confirmed, then one batch is sav
   // the history tab shows the batch and offers the undo, which also asks first
   await expect(page.locator(".kn-pr-batch")).toHaveCount(1);
   await page.locator("[data-pr-undo]").click();
-  await page.locator("#knDialogActions button", { hasText: "ۋاز كېچىش" }).click();
+  await page.locator("#knDialogActions button", { hasText: "بىكار قىلىش" }).click();
   expect((await calls(page)).length).toBe(1);
   await page.locator("[data-pr-undo]").click();
   await page.locator("#knDialogActions button", { hasText: "قايتۇرۇش" }).click();
