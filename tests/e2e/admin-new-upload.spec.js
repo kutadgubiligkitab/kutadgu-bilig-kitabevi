@@ -122,7 +122,7 @@ for (const theme of ["light", "night"]) {
   });
 }
 
-test("a big photo used without cropping is made smaller on the phone first", async ({ page }) => {
+test("a big photo used without cropping is passed on exactly as chosen", async ({ page }) => {
   await boot(page);
   await page.locator("#knNewBook").click();
   const buf = await page.evaluate(async () => {
@@ -135,12 +135,12 @@ test("a big photo used without cropping is made smaller on the phone first", asy
   await page.locator("#bookCover").setInputFiles({ name: "big.jpg", mimeType: "image/jpeg", buffer: Buffer.from(buf) });
   await page.locator("#knCropPlain").click();
   await expect(page.locator("#knCrop")).toBeHidden();
-  await page.waitForFunction(() => { const f = document.getElementById("bookCover").files[0]; return f && /-small/.test(f.name); });
+  await page.waitForFunction(() => document.getElementById("bookCover").files.length === 1);
   const info = await page.evaluate(async () => {
     const f = document.getElementById("bookCover").files[0];
     const b = await createImageBitmap(f);
     return { w: b.width, h: b.height, size: f.size, name: f.name };
   });
-  expect(Math.max(info.w, info.h)).toBeLessThanOrEqual(1600);
-  expect(info.name).toContain("-small");
+  // the upload step still makes it 1600 wide, as it does for every picture
+  expect(info).toEqual({ w: 3200, h: 2400, size: buf.length, name: "big.jpg" });
 });

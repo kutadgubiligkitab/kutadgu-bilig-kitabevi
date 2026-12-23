@@ -4,7 +4,9 @@
      downloaded only on the first scan. The number goes into the ISBN field; nothing is saved by this.
    - a warning (never a block) when the number looks wrong (check digit / prefix) or when a book with the same
      ISBN already exists. Sets can share an ISBN, so this only informs.
-  The photo is read on the phone and is not sent anywhere. Saving is not touched.
+   - a chosen cover or inner page picture is also searched for the barcode (scanImages); the button accepts a
+     PDF too (its last and first 3 pages). A number already in the field is never replaced without asking.
+  Photos and PDFs are read on the device and are not sent anywhere. Saving is not touched.
 */
 (function(){
 "use strict";
@@ -76,7 +78,34 @@ function pickIsbn(symbols){
   const good=cands.find(d=>d.length===13&&/^97[89]/.test(d));
   return good||cands.find(d=>d.length===13)||cands.find(d=>d.length===10&&isbn10Ok(d))||"";
 }
-async function decodeFile(file){
+const PDFJS="/vendor/pdfjs/";
+const isPdf=f=>!!f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""));
+// the back cover of a scanned book is at the end of the file, the imprint page at the start
+async function decodePdf(file){
+  const lib=await import(PDFJS+"pdf.min.mjs");
+  lib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.mjs";
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
+    cMapUrl:PDFJS+"cmaps/",cMapPacked:true,standardFontDataUrl:PDFJS+"standard_fonts/"}).promise;
+  try{
+    const n=doc.numPages;
+    const pages=[...new Set([n,n-1,n-2,1,2,3].filter(p=>p>=1&&p<=n))];
+    for(const number of pages){
+      const page=await doc.getPage(number);
+      const base=page.getViewport({scale:1});
+      const viewport=page.getViewport({scale:2400/Math.max(base.width,base.height)});
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.round(viewport.width);canvas.height=Math.round(viewport.height);
+      await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+      const found=await decodePicture(canvas);
+      canvas.width=canvas.height=0;
+      if(isIsbnCode(found))return found;
+    }
+    return "";
+  }finally{try{await doc.destroy()}catch(e){}}
+}
+function isIsbnCode(d){return /^97[89]/.test(d)&&ean13Ok(d)}
+function decodeFile(file){return isPdf(file)?decodePdf(file):decodePicture(file)}
+async function decodePicture(file){
   const zbar=await loadLib();
   const bmp=await createImageBitmap(file);
   try{
@@ -152,6 +181,49 @@ function setField(value){
   el.dispatchEvent(new Event("input",{bubbles:true}));
   el.dispatchEvent(new Event("change",{bubbles:true}));
 }
+/* ---------- barcode in a chosen cover or page picture ---------- */
+
+let formEpoch=0; // moves on when the form is closed or cleared, so a late answer is dropped
+async function readImages(files){
+  for(const file of files){
+    try{const code=await decodeFile(file);if(isIsbnCode(code))return code}catch(e){}
+  }
+  return "";
+}
+async function askReplace(code,typed){
+  const ui=window.KnUi;
+  if(!ui||!ui.openDialog)return false;
+  return ui.openDialog({title:"ISBN نى ئالماشتۇرامسىز؟",text:"رەسىمدىن "+code+" ئوقۇلدى.\nھازىرقى نومۇر: "+typed,
+    actions:[{label:"ھەئە، ئالماشتۇرۇش",value:true,kind:"primary"},{label:"ياق، ئۆزگەرتمەڭ",value:false}],cancelValue:false});
+}
+async function useCode(code){
+  const el=$("#bookIsbn");
+  if(!el)return;
+  const typed=el.value.trim(),my=formEpoch;
+  if(!code){
+    if(!typed)setNote("رەسىمدىن ISBN باركودى تېپىلمىدى. نومۇرنى قولدا يېزىڭ.","warn");
+    return;
+  }
+  if(typed){
+    if(canonical(typed)===code||digitsOf(typed)===code)return;
+    if(!await askReplace(code,typed)||my!==formEpoch||el.value.trim()!==typed)return;
+  }
+  setField(code);
+  const r=await check();
+  if(my===formEpoch&&!(r&&r.bad)&&!note().textContent)setNote("ISBN رەسىمدىكى باركودتىن ئوقۇلدى: "+code,"ok");
+}
+// Reading starts at once, on the picture as chosen (cropping may cut the barcode off).
+// The answer is used when the returned function is called, after the crop screen has closed.
+function scanImages(files){
+  if(!$("#bookIsbn"))return async()=>{};
+  const my=formEpoch,job=readImages(files);
+  return async()=>{
+    if(my!==formEpoch)return;
+    const code=await job;
+    if(my===formEpoch)await useCode(code);
+  };
+}
+
 async function onPhoto(file,btn){
   if(!file)return;
   btn.disabled=true;
@@ -159,7 +231,7 @@ async function onPhoto(file,btn){
   try{
     const isbn=await decodeFile(file);
     if(!isbn){
-      setNote("بارکود تېپىلمىدى. بارکودنى بىر ئاز يېقىنراق، يورۇقراق ۋە توغرا ئېلىپ قايتا سىناڭ، ياكى نومۇرنى قولدا يېزىڭ.","warn");
+      setNote(isPdf(file)?"PDF نىڭ باش-ئاخىرقى بەتلىرىدىن ISBN باركودى تېپىلمىدى. نومۇرنى قولدا يېزىڭ.":"بارکود تېپىلمىدى. بارکودنى بىر ئاز يېقىنراق، يورۇقراق ۋە توغرا ئېلىپ قايتا سىناڭ، ياكى نومۇرنى قولدا يېزىڭ.","warn");
       return;
     }
     const value=isbn.length===10?isbn10to13(isbn):isbn;
@@ -176,6 +248,7 @@ async function onPhoto(file,btn){
 }
 const CAM_SVG='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg>';
 let photoMode=false;
+const onComputer=()=>!!(window.matchMedia&&window.matchMedia("(pointer: fine)").matches);
 function addScan(){
   const input=$("#bookIsbn");
   if(!input||document.getElementById("knIsbnScan"))return;
@@ -191,7 +264,7 @@ function addScan(){
   btn.innerHTML=CAM_SVG;
   wrap.appendChild(btn);
   const cam=document.createElement("input");
-  cam.type="file";cam.accept="image/*";cam.setAttribute("capture","environment");cam.hidden=true;cam.id="knIsbnCamera";
+  cam.type="file";cam.accept="image/*,application/pdf";cam.setAttribute("capture","environment");cam.hidden=true;cam.id="knIsbnCamera";
   wrap.appendChild(cam);
   const row=document.createElement("div");
   row.className="kn-isbn-tools";
@@ -205,6 +278,7 @@ function addScan(){
     if(!S||photoMode){openPhoto();return}
     S.open({
       title:"ISBN بارکودىنى سايىلەش",
+      photoLabel:onComputer()?"رەسىم ياكى PDF دىن ئوقۇش":undefined,
       onPhoto:openPhoto,
       onAccept:async isbn=>{
         setField(isbn);
@@ -215,7 +289,7 @@ function addScan(){
       },
       onError:reason=>{
         photoMode=true;
-        setNote(reason==="denied"?"كامېرا ئىجازىتى يوق. تېلېفون تەڭشىكىدىن ئىجازەت بېرىڭ، ياكى كامېرا سىنبەلگىسىنى بېسىپ سۈرەت ئېلىڭ.":"جانلىق كامېرا ئېچىلمىدى. كامېرا سىنبەلگىسىنى بېسىپ بارکودنىڭ سۈرىتىنى ئېلىڭ.","warn");
+        setNote(onComputer()?"كامېرا ئېچىلمىدى. كامېرا سىنبەلگىسىنى يەنە بىر بېسىپ رەسىم ياكى PDF تاللاڭ.":reason==="denied"?"كامېرا ئىجازىتى يوق. تېلېفون تەڭشىكىدىن ئىجازەت بېرىڭ، ياكى كامېرا سىنبەلگىسىنى بېسىپ سۈرەت ئېلىڭ.":"جانلىق كامېرا ئېچىلمىدى. كامېرا سىنبەلگىسىنى بېسىپ بارکودنىڭ سۈرىتىنى ئېلىڭ.","warn");
       }
     });
   }
@@ -225,12 +299,12 @@ function addScan(){
   input.addEventListener("change",()=>{check()});
   input.addEventListener("input",()=>{setNote("")});
   const form=$("#bookForm");
-  if(form)form.addEventListener("reset",()=>setNote(""));
+  if(form)form.addEventListener("reset",()=>{formEpoch++;setNote("")});
   const modal=$("#bookModal");
-  if(modal)new MutationObserver(()=>{seq++;setNote("")}).observe(modal,{attributes:true,attributeFilter:["hidden"]});
+  if(modal)new MutationObserver(()=>{seq++;formEpoch++;setNote("")}).observe(modal,{attributes:true,attributeFilter:["hidden"]});
 }
 
-window.KnIsbn={canonical,ean13Ok,isbn10Ok,check,decodeFile};
+window.KnIsbn={canonical,ean13Ok,isbn10Ok,check,decodeFile,readImages,askReplace,scanImages};
 
 function init(){addScan()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();

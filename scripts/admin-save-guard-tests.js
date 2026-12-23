@@ -125,7 +125,7 @@ test("save UI names the steps and does not retry a timed-out write", () => {
   assert.match(save, /saveStatusText\("uploadCover"\)/);
   assert.match(save, /saveStatusText\("saving"\)/);
   assert.match(save, /saveStatusText\("saved"\)/);
-  assert.match(slice(adminJs, "async function collectGalleryUrls(id){", "function coverByteLimit"), /STATUS\.gallery/);
+  assert.match(slice(adminJs, "async function collectGalleryUrls(id,", "function coverByteLimit"), /STATUS\.gallery/);
   const confirmFn = slice(adminJs, "async function confirmNearCoverMatch(matches){", "async function optimizeCover(file){");
   assert.match(confirmFn, /setSaveStatus\(saveStatusText\("confirm"\)/);
   assert.match(confirmFn, /ئوخشاش مۇقاۋا جەزملەنمىسى كۈتۈلىۋاتىدۇ/);
@@ -155,7 +155,7 @@ test("cover decode is shared and gallery failure stops the save", () => {
   const fp = slice(adminJs, "async function fingerprintSelectedCover(file,excludeId", "function duplicateCoverShaError");
   assert.match(fp, /coverSha256\(file\)/);
   assert.match(fp, /hooks\.bitmap\?coverDhashFromBitmap\(hooks\.bitmap\):await coverDhash\(file\)/);
-  const gallery = slice(adminJs, "async function collectGalleryUrls(id){", "function coverByteLimit");
+  const gallery = slice(adminJs, "async function collectGalleryUrls(id,", "function coverByteLimit");
   assert.match(gallery, /قوشۇمچە رەسىم /);
   assert.match(gallery, /يوللانمىدى\. ساقلاش توختىتىلدى/);
   assert.doesNotMatch(gallery, /continue/);

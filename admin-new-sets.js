@@ -37,6 +37,7 @@ let state=null;       // the open form
 let sets=[];          // the set list
 let keySeq=0;
 let busy=false;
+let stoppable=false;
 let openSeq=0;
 
 function newVolume(extra){
@@ -215,7 +216,7 @@ function volumeHtml(v,i){
       <div class="kn-vol-attached">${thumb(v.cover,"kn-cover")}<div><b>${esc(v.fixedTitle)}</b>
       <small>${esc(money(Core.money(v.price)))} · بار كىتاب، ئۇچۇرى ئۆزگەرمەيدۇ</small></div></div></div>`;
   }
-  const inner=v.gallery.map((g,j)=>`<span class="kn-inner">${thumb(g,"kn-inner-img")}<button type="button" data-act="drop-inner" data-j="${j}" aria-label="رەسىمنى ئۆچۈرۈش">×</button></span>`).join("");
+  const inner=v.gallery.map((g,j)=>`<span class="kn-inner">${thumb(g,"kn-inner-img")}<button type="button" data-act="drop-inner" data-j="${j}" aria-label="رەسىمنى ئۆچۈرۈش">×</button><small class="kn-inner-state">${esc(UPLOAD_TEXT[g.state]||"")}</small></span>`).join("");
   return `<div class="kn-card kn-vol" data-key="${v.key}">${head}
     <div class="kn-coverbox">
       ${thumb(v.cover,"kn-cover kn-cover-lg")}
@@ -233,7 +234,8 @@ function volumeHtml(v,i){
     <p class="kn-hint kn-isbn-note" data-isbn-note role="status"${v.note?"":" hidden"}>${esc(v.note||"")}</p>
     <div class="kn-inner-row">
       ${inner}
-      ${v.gallery.length<MAX_INNER?`<button type="button" class="kn-btn" data-act="inner-camera">ئىچكى بەت تارتىش</button><button type="button" class="kn-btn kn-btn-quiet" data-act="inner-pick">تاللاش</button>`:""}
+      ${v.gallery.length<MAX_INNER?`<button type="button" class="kn-btn" data-act="inner-camera">ئىچكى بەت تارتىش</button><button type="button" class="kn-btn" data-act="inner-pick">ئىچكى بەت تاللاش (${MAX_INNER-v.gallery.length} گىچە)</button>`:""}
+      ${v.gallery.some(g=>g.file&&!g.url)?`<button type="button" class="kn-btn" data-act="clear-inner">بىكار قىلىش</button>`:""}
     </div>
     ${overHtml(v)}
   </div>`;
@@ -350,10 +352,32 @@ function chooser(accept,camera,multiple,done){
   input.click();
 }
 
+// null: «بىكار قىلىش»; {retake:true}; or {file}
 async function cropped(file,title,retake){
-  if(!window.KnPhoto||!window.KnPhoto.cropOne)return file;
-  const res=await window.KnPhoto.cropOne(file,title,{click:retake});
-  return res&&res.file?res.file:null;
+  if(!window.KnPhoto||!window.KnPhoto.cropOne)return {file};
+  return window.KnPhoto.cropOne(file,title,{click:retake});
+}
+// the ISBN barcode of the pictures as chosen; an entered number is only replaced after a yes
+function volumeBarcode(key,files){
+  const mine=state,tools=window.KnIsbn;
+  if(!tools||!tools.readImages)return async()=>{};
+  const job=tools.readImages(files);
+  const current=()=>state===mine&&mine.volumes.find(x=>x.key===key);
+  return async()=>{
+    const code=await job;
+    let v=current();
+    if(!v)return;
+    const typed=Core.isbnDigits(v.isbn);
+    if(!code){if(!typed)showNote(v,"رەسىمدىن ISBN باركودى تېپىلمىدى. نومۇرنى قولدا يېزىڭ.");return}
+    if(typed){
+      if(typed===code||tools.canonical(typed)===code)return;
+      if(!await tools.askReplace(code,v.isbn))return;
+      v=current();
+      if(!v||Core.isbnDigits(v.isbn)!==typed)return;
+    }
+    await takeIsbn(key,code);
+    if(!v.note)showNote(v,"ISBN رەسىمدىكى باركودتىن ئوقۇلدى: "+code);
+  };
 }
 function setCover(v,file){
   if(v.cover){release(v.cover);if(v.cover.key)state.dropped.push(v.cover.key)}
@@ -362,25 +386,41 @@ function setCover(v,file){
 function pickCover(key,camera){
   const mine=state;
   chooser("image/*",camera,false,async files=>{
-    const file=await cropped(files[0],"مۇقاۋىنى كېسىش",()=>pickCover(key,true));
+    const useIsbn=volumeBarcode(key,[files[0]]);
+    const res=await cropped(files[0],"مۇقاۋىنى كېسىش",()=>pickCover(key,true));
     const v=state===mine&&mine.volumes.find(x=>x.key===key);
-    if(!file||!v)return;
-    setCover(v,file);
+    if(!res||!res.file||!v)return;
+    setCover(v,res.file);
     changed();renderVolumes();
+    useIsbn();
   });
 }
 function pickInner(key,camera){
   const mine=state;
   chooser("image/*",camera,!camera,async files=>{
-    for(const original of files){
-      const v=state===mine&&mine.volumes.find(x=>x.key===key);
-      if(!v||v.gallery.length>=MAX_INNER)break;
-      const file=await cropped(original,"ئىچكى بەتنى كېسىش",()=>pickInner(key,true));
-      if(!file)break;
-      v.gallery.push({file,url:""});
-      v.galleryChanged=true;
-      changed();renderVolumes();
+    let v=state===mine&&mine.volumes.find(x=>x.key===key);
+    if(!v)return;
+    const left=MAX_INNER-v.gallery.length;
+    if(left<=0)return;
+    if(files.length>left){
+      ui().showMessage("ئەڭ كۆپ "+MAX_INNER+" دانە قوشۇمچە رەسىم. پەقەت "+left+" دانىسى ئېلىنىدۇ.");
+      files=files.slice(0,left);
     }
+    const useIsbn=volumeBarcode(key,files);
+    let chosen=[];
+    for(let i=0;i<files.length;i++){
+      const title=files.length>1?"ئىچكى بەت "+(i+1)+" / "+files.length:"ئىچكى بەتنى كېسىش";
+      const res=await cropped(files[i],title,()=>pickInner(key,true));
+      if(!res){chosen=[];break} // «بىكار قىلىش» drops the whole selection
+      if(res.retake)break;
+      if(res.file)chosen.push(res.file);
+    }
+    v=state===mine&&mine.volumes.find(x=>x.key===key);
+    if(!v||!chosen.length)return;
+    chosen.slice(0,MAX_INNER-v.gallery.length).forEach(file=>v.gallery.push({file,url:""}));
+    v.galleryChanged=true;
+    changed();renderVolumes();
+    useIsbn();
   });
 }
 
@@ -411,10 +451,10 @@ function takeIsbn(key,code){
   const input=document.querySelector(`#knSetBody [data-key="${key}"] [data-vol="isbn"]`);
   if(input)input.value=code;
   changed();
-  checkIsbn(v);
+  return checkIsbn(v);
 }
 function scanPhoto(key){
-  chooser("image/*",true,false,async files=>{
+  chooser("image/*,application/pdf",true,false,async files=>{
     const v=state&&state.volumes.find(x=>x.key===key);
     if(!v)return;
     showNote(v,"بارکود ئوقۇلۇۋاتىدۇ...");
@@ -551,6 +591,11 @@ function bindBody(){
     else if(act==="inner-pick")pickInner(v.key,false);
     else if(act==="scan")scan(v.key);
     else if(act==="follow"){v.over={};changed();renderVolumes()}
+    else if(act==="clear-inner"){
+      v.gallery.filter(img=>img.file&&!img.url).forEach(release);
+      v.gallery=v.gallery.filter(img=>!(img.file&&!img.url));
+      v.galleryChanged=true;changed();renderVolumes();
+    }
     else if(act==="drop-inner"){
       const [img]=v.gallery.splice(Number(btn.dataset.j),1);
       release(img);if(img&&img.key)state.dropped.push(img.key);
@@ -711,15 +756,45 @@ async function uploadAll(form){
     try{job.img.dhash=await visualHash(job.img.file)}catch(e){job.img.dhash=""}
   }
   let n=0;
+  jobs.forEach(job=>{job.img.state="waiting"});
+  showUploadStates();
   for(const job of jobs){
+    if(form.stopUpload)throw new Error("upload_stopped");
     setStatus("رەسىم يوللىنىۋاتىدۇ "+(++n)+" / "+jobs.length);
+    job.img.state="uploading";showUploadStates();
     const done=await withTimeout(upload(form.requestId,job.position,job.img.file));
     job.img.url=done.url;job.img.key=done.key;
+    job.img.state="done";showUploadStates();
   }
+  if(form.stopUpload)throw new Error("upload_stopped");
+}
+
+const UPLOAD_TEXT={waiting:"كۈتۈۋاتىدۇ",uploading:"يوللىنىۋاتىدۇ",done:"يوللاندى"};
+function showUploadStates(){
+  if(!state)return;
+  state.volumes.forEach(v=>{
+    const card=document.querySelector(`#knSetBody .kn-vol[data-key="${v.key}"]`);
+    if(card)card.querySelectorAll(".kn-inner-state").forEach((el,j)=>{el.textContent=UPLOAD_TEXT[v.gallery[j]&&v.gallery[j].state]||""});
+  });
+}
+function clearUploadStates(form){
+  form.volumes.forEach(v=>v.gallery.forEach(g=>{delete g.state}));
+  showUploadStates();
+}
+// «بىكار قىلىش» while the pictures upload: the save stops before the set is written
+async function askStopUpload(){
+  const form=state;
+  const ok=await ui().openDialog({title:"راستتىنلا توختىتامسىز؟",text:"يۈرۈشلۈك ساقلانمايدۇ.",
+    actions:[{label:"ھەئە، توختىتىش",value:true,kind:"danger"},{label:"ياق، داۋاملاشتۇرۇش",value:false}],cancelValue:false});
+  if(!ok||state!==form||!busy)return;
+  if(!stoppable){ui().showMessage("يۈرۈشلۈك يېزىلىۋاتىدۇ، ئەمدى توختىتىلمايدۇ.");return}
+  form.stopUpload=true;
+  setStatus("توختىتىلىۋاتىدۇ...");
 }
 
 function lockForm(on){
   busy=on;
+  stoppable=false;
   ["#knSetSave","#knSetCancel","#knSetBack","#knSetOn"].forEach(s=>{const el=$(s);if(el)el.disabled=on});
   const body=$("#knSetBody");if(body)body.classList.toggle("is-busy",on);
 }
@@ -740,6 +815,10 @@ async function save(){
     close();return;
   }
   lockForm(true);
+  stoppable=true;
+  form.stopUpload=false;
+  const cancelButton=$("#knSetCancel");
+  if(cancelButton)cancelButton.disabled=false;
   try{
     if(!form.groupId&&!form.askedSameName){
       await loadSets().catch(()=>{});
@@ -752,6 +831,8 @@ async function save(){
       form.askedSameName=true;
     }
     await uploadAll(form);
+    stoppable=false;
+    if(cancelButton)cancelButton.disabled=true;
     setStatus("ساقلىنىۋاتىدۇ...");
     const payload=Core.buildPayload(form,categoryOf);
     await putDraft();
@@ -759,12 +840,13 @@ async function save(){
     if(res.error)throw res.error;
     await finished(form,res.data);
   }catch(error){
-    if(String(error&&error.message||"").includes("idempotency_payload_mismatch"))await alreadySaved(form);
+    if(String(error&&error.message)==="upload_stopped")setStatus("توختىتىلدى. يۈرۈشلۈك ساقلانمىدى.");
+    else if(String(error&&error.message||"").includes("idempotency_payload_mismatch"))await alreadySaved(form);
     else if(Core.refused(error)){const text=Core.saveError(error);setStatus(text);focusProblem(text)}
     else if(String(error&&error.message)==="timeout"||/fetch|network|load failed|abort/i.test(String(error&&error.message||error))){
       setStatus("تور ئۈزۈلدى. «ساقلاش» نى قايتا بېسىڭ، ئىككى قېتىم قوشۇلۇپ قالمايدۇ.");
     }else setStatus(plain(error));
-  }finally{lockForm(false)}
+  }finally{clearUploadStates(form);lockForm(false)}
 }
 
 // an earlier try was stored although its answer never arrived: show what is stored
@@ -812,7 +894,7 @@ const dirty=()=>!!(state&&state.touched);
 
 // discard=true: the cancel button; false: the back arrow keeps a new set as a draft
 async function leave(discard){
-  if(busy)return;
+  if(busy){if(discard&&stoppable&&state)await askStopUpload();return}
   if(!state){close();return}
   const form=state;
   if(!dirty()){close();return}

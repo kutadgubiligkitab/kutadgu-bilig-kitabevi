@@ -218,6 +218,7 @@ let lastImportMissingQueue=[];
 let xlsxLoading=null;
 let galleryDraft=[];
 let saveInFlight=false;
+let saveStoppable=false;
 let saveAttempt=0;
 function releaseBookDescriptionValidation(token){
   if(bookDescriptionValidation!==token)return false;
@@ -243,8 +244,33 @@ function abandonBookEditor(){
     restoreBookSaveBtnLabel();
   }
 }
+function clearGalleryStates(){
+  galleryDraft.forEach(item=>{delete item.state});
+  renderGalleryDraft();
+}
+// «بىكار قىلىش» during a save: possible only while the pictures are still on their way
+function askStopSave(){
+  const attempt=saveAttempt;
+  const stop=()=>{
+    if(attempt!==saveAttempt||!saveInFlight)return;
+    if(!saveStoppable){alert("كىتاب يېزىلىۋاتىدۇ، ئەمدى توختىتىلمايدۇ.");return}
+    // the running save sees a newer attempt and ends; what was typed stays on the screen
+    saveAttempt++;
+    saveInFlight=false;
+    const submit=$("#bookForm button[type='submit']");
+    if(submit){submit.disabled=false;restoreBookSaveBtnLabel()}
+    clearGalleryStates();
+    setSaveStatus("توختىتىلدى. كىتاب ساقلانمىدى.");
+  };
+  const ui=window.KutadguAdminNew;
+  if(!ui||!ui.openDialog){if(confirm("راستتىنلا توختىتامسىز؟"))stop();return}
+  ui.openDialog({title:"راستتىنلا توختىتامسىز؟",text:"كىتاب ساقلانمايدۇ.",
+    actions:[{label:"ھەئە، توختىتىش",value:true,kind:"danger"},{label:"ياق، داۋاملاشتۇرۇش",value:false}],cancelValue:false})
+    .then(ok=>{if(ok)stop()});
+}
 function closeBookModal(){
-  if(saveInFlight||originalCorrectInFlight||originalResetInFlight||priceRollbackInFlight)return;
+  if(saveInFlight){if(saveStoppable)askStopSave();return}
+  if(originalCorrectInFlight||originalResetInFlight||priceRollbackInFlight)return;
   abandonBookEditor();
   modal(false);
 }
@@ -656,6 +682,15 @@ function disableBibColumns(cols){
   if(spec&&Bib.disableOptionalColumns)window.KUTADGU_BOOKS_SCHEMA=Bib.disableOptionalColumns(spec,cols);
   applyBooksSchema();
 }
+// the number as typed, then its other form (10 or 13 digits) when it has one
+function isbnForms(value){
+  const n=normalizeIsbn(value);
+  const forms=Bib.isbnForms?Bib.isbnForms(n):[];
+  return forms.length?forms:(n?[n]:[]);
+}
+function isbnMatchKey(value){
+  return (Bib.isbnMatchKey&&Bib.isbnMatchKey(normalizeIsbn(value)))||normalizeIsbn(value);
+}
 function searchOrFilter(term,includeIsbn){
   const t=searchSafe(term);
   if(!t)return "";
@@ -666,6 +701,7 @@ function searchOrFilter(term,includeIsbn){
     const digits=normalizeIsbn(t);
     if(digits&&digits!==t)parts.push(postgrestIlike("isbn",digits));
     if(digits)parts.push(`isbn.eq.${digits}`);
+    isbnForms(t).slice(1).forEach(form=>parts.push(postgrestIlike("isbn",form)));
   }
   return parts.join(",");
 }
@@ -839,7 +875,7 @@ function mapImportRow(raw){
     title,
     author,
     isbn,
-    isbnKey:normalizeIsbn(isbn),
+    isbnKey:isbnMatchKey(isbn),
     publisher,
     description,
     image_url:cover,
@@ -1827,6 +1863,7 @@ function pendingSubmissionSearchFilter(){
   ];
   const digits=normalizeIsbn(term);
   if(digits&&digits!==term)parts.push(postgrestIlike("isbn",digits));
+  isbnForms(term).slice(1).forEach(form=>parts.push(postgrestIlike("isbn",form)));
   return parts.join(",");
 }
 function pendingRowMatchesTerm(row,term){
@@ -1839,7 +1876,8 @@ function pendingRowMatchesTerm(row,term){
   const digits=normalizeIsbn(term).toLocaleLowerCase("en");
   if(!digits)return false;
   const stored=normalizeIsbn(row&&row.isbn).toLocaleLowerCase("en");
-  return isbn.includes(digits)||stored.includes(digits);
+  if(isbn.includes(digits)||stored.includes(digits))return true;
+  return isbnForms(term).some(form=>stored.includes(form.toLocaleLowerCase("en")));
 }
 function comparePendingSubmissions(a,b){
   const ta=pendingSubmittedAt(a);
@@ -3810,7 +3848,7 @@ async function findCreateConflicts({title,author,isbn,excludeId,signal}){
   }
   const isbnN=normalizeIsbn(isbn);
   if(isbnN&&isbnColumn){
-    let query=db.from("books").select("id,title,author,price,is_active,isbn").or(`isbn.eq.${isbnN},isbn.eq."${isbnN}"`).limit(8);
+    let query=db.from("books").select("id,title,author,price,is_active,isbn").or([`isbn.eq.${isbnN},isbn.eq."${isbnN}"`].concat(isbnForms(isbnN).slice(1).map(form=>`isbn.ilike.${form}`)).join(",")).limit(8);
     if(excludeId)query=query.neq("id",excludeId);
     query=applySaveAbort(query,signal);
     const {data,error}=await query;
@@ -5231,7 +5269,26 @@ function resetGalleryDraft(urls){
   setGalleryPickStatus(0);
   renderGalleryDraft();
 }
+// the new admin page shows the same pictures under its photo buttons
+function announceGalleryDraft(){
+  document.dispatchEvent(new CustomEvent("kutadgu:gallery-draft",{detail:{
+    busy:saveInFlight,
+    items:galleryDraft.map(item=>({preview:item.preview||item.url||"",isNew:!!item.file,state:item.state||""}))
+  }}));
+}
+// nothing is removed while a save is sending the pictures
+function removeGalleryDraft(i){
+  if(saveInFlight||!galleryDraft[i])return;
+  galleryDraft.splice(i,1);
+  renderGalleryDraft();
+}
+function clearNewGalleryDraft(){
+  if(saveInFlight)return;
+  galleryDraft=galleryDraft.filter(item=>!item.file);
+  renderGalleryDraft();
+}
 function renderGalleryDraft(){
+  announceGalleryDraft();
   const host=$("#bookGalleryList");
   const statusEl=$("#bookGalleryStatus");
   const max=galleryLib().MAX_GALLERY_IMAGES||4;
@@ -5250,19 +5307,17 @@ function renderGalleryDraft(){
       </div>
     </article>`).join("");
   host.querySelectorAll("[data-gallery-remove]").forEach(btn=>btn.onclick=()=>{
-    const i=Number(btn.dataset.galleryRemove);
-    galleryDraft.splice(i,1);
-    renderGalleryDraft();
+    removeGalleryDraft(Number(btn.dataset.galleryRemove));
   });
   host.querySelectorAll("[data-gallery-up]").forEach(btn=>btn.onclick=()=>{
     const i=Number(btn.dataset.galleryUp);
-    if(i<=0)return;
+    if(i<=0||saveInFlight)return;
     const swap=galleryDraft[i-1];galleryDraft[i-1]=galleryDraft[i];galleryDraft[i]=swap;
     renderGalleryDraft();
   });
   host.querySelectorAll("[data-gallery-down]").forEach(btn=>btn.onclick=()=>{
     const i=Number(btn.dataset.galleryDown);
-    if(i>=galleryDraft.length-1)return;
+    if(i>=galleryDraft.length-1||saveInFlight)return;
     const swap=galleryDraft[i+1];galleryDraft[i+1]=galleryDraft[i];galleryDraft[i]=swap;
     renderGalleryDraft();
   });
@@ -5411,21 +5466,30 @@ async function uploadGalleryFile(id,file){
   const prepared=await coverImageApi().prepareStorageUpload(optimized);
   return uploadPreparedBookImage(objectKey,prepared);
 }
-async function collectGalleryUrls(id){
+async function collectGalleryUrls(id,stillWanted){
   if(!presentBookCols.has("gallery_images"))return [];
-  const uploads=galleryDraft.filter(item=>item&&item.file);
+  const list=galleryDraft.slice();
+  const uploads=list.filter(item=>item&&item.file);
+  uploads.forEach(item=>{item.state="waiting"});
+  if(uploads.length)renderGalleryDraft();
   const urls=[];
   let n=0;
-  for(const item of galleryDraft){
+  for(const item of list){
+    if(stillWanted&&!stillWanted())return urls;
     if(item.file){
       n++;
       setSaveStatus((SaveGuard.STATUS&&SaveGuard.STATUS.gallery?SaveGuard.STATUS.gallery(n,uploads.length):"")||("قوشۇمچە رەسىم يوللىنىۋاتىدۇ: "+n+" / "+uploads.length));
+      item.state="uploading";
+      renderGalleryDraft();
       try{
         const uploadOne=()=>uploadGalleryFile(id,item.file);
         const url=SaveGuard.withTimeout
           ?await SaveGuard.withTimeout(uploadOne,SaveGuard.STORAGE_UPLOAD_MS,"gallery")
           :await uploadOne();
         urls.push(url);
+        if(stillWanted&&!stillWanted())return urls;
+        item.state="done";
+        renderGalleryDraft();
       }catch(err){
         const why=SaveGuard.isSaveTimeout&&SaveGuard.isSaveTimeout(err)?"يوللاش ۋاقتى ئېشىپ كەتتى.":uyError(err);
         const wrapped=new Error("قوشۇمچە رەسىم "+n+" / "+uploads.length+" يوللانمىدى. ساقلاش توختىتىلدى. "+why);
@@ -5867,11 +5931,13 @@ async function saveBook(e){
   const submit=$("#bookForm button[type='submit']");
   const attempt=++saveAttempt;
   saveInFlight=true;
+  saveStoppable=true; // nothing is written while the pictures are prepared and uploaded
   submit.disabled=true;
   submit.textContent="ساقلىنىۋاتىدۇ...";
   function releaseSaveUi(){
     if(attempt!==saveAttempt)return;
     saveInFlight=false;
+    clearGalleryStates();
     if(submit){
       submit.disabled=false;
       restoreBookSaveBtnLabel();
@@ -5944,7 +6010,8 @@ async function saveBook(e){
     if(imageUrl&&Safe.isSafeCoverUrl&&!Safe.isSafeCoverUrl(imageUrl)){
       throw new Error(Safe.COVER_URL_ERROR||"مۇقاۋا URL بىخەتەر ئەمەس.");
     }
-    const galleryUrls=await collectGalleryUrls(storageId);
+    const galleryUrls=await collectGalleryUrls(storageId,()=>attempt===saveAttempt);
+    if(attempt!==saveAttempt)return;
     const row={
       title,
       author,
@@ -6001,6 +6068,7 @@ async function saveBook(e){
       }
     }
     applyCreditColumns(row,creditPlan);
+    saveStoppable=false; // from here the book itself is written
     setSaveStatus(saveStatusText("saving")||"كىتاب ساقلىنىۋاتىدۇ...");
     if(pendingSave){
       Object.assign(row,pendingReview.values);
@@ -6210,7 +6278,7 @@ async function deleteBook(id){
   const {error}=await db.from("books").delete().eq("id",id);
   if(error){
     alert(isBookHasCommittedStockError(error)
-      ?"بۇ كىتابنى ھازىر ئۆچۈرگىلى بولمايدۇ؛ ئۇنىڭ سانى جەزملەنگەن زاكازدا تۇتۇلغان."
+      ?"بۇ كىتاب ئىلگىرى سېتىلغان، شۇڭا ئۆچۈرگىلى بولمايدۇ. خېرىدارلارغا كۆرۈنمىسۇن دېسىڭىز، ئۇنى يوشۇرۇپ قويۇڭ."
       :"ئۆچۈرۈش مەغلۇپ بولدى:\n"+uyError(error));
     return;
   }
@@ -8888,7 +8956,7 @@ if(window.__kutadguExposeAnalyticsRender){
 
 window.__kutadguAdminTest={
   reloadBooks:()=>loadBooks(),
-  loadAdminSuggestionRows,clearAdminSuggestionState,rememberAdminSuggestionRow,persistSavedId,suggestionCatalogRows,parseCsvText,rowsToObjects,mapImportRow,normalizeIsbn,isbnLooksValid,formatIsbn,parseBoolCell,parseNumberCell,resolveCategory,searchSafe,searchOrFilter,postgrestIlike,selectedIdList,assertSelectedIds,writeBookRow,applyBooksSchema,ignoredImportColumns,PAGE_SIZE,IMPORT_BATCH,presentBookCols,OPTIONAL_BOOK_COLS,rowToInsert,rowToUpdate,normalizeGalleryField,planGallerySelection:()=>(window.KutadguGallery||{}).planGallerySelection,canonicalBookId,persistBookRow,persistPendingSubmission,pendingEditPayload,readPendingReviewFields,fillPendingReviewFields,applyPendingEditChrome,openPendingSubmissionEdit,isPendingSubmissionRow,restoreBookSaveBtnLabel,planCurrentSave,logSavePlan,findCreateConflicts,renderCreateConflict,applyListFilters,listFilters,matchedStatusChip,STATUS_CHIP_PRESETS,statusBadgesHtml,loadExistingForImport,selectedImportCoverFiles,ImportCovers,CoverRepair,lookupCoverRepairBook,coverOnlyPayload:()=>CoverRepair.coverOnlyPayload,ImportIntake,openCoverRepairFromQueue,parseMaintenanceFlag,renderMaintenanceCard,  clampAnnounceInterval,isMissingAnnounceTable,toDatetimeLocal,fromDatetimeLocal,loadHeroAdminCard,bindHeroAdminUi,ADMIN_SECTIONS,DEFAULT_ADMIN_SECTION,parseAdminSectionHash,showAdminSection,dashboardAuthorized,openQuickEdit,closeQuickEdit,saveQuickEdit,applyBulk,applyProblemChip,refreshPreviewBooks,Prod,Price,Orig,Hist,selectedIds,Mfa,loadMfaCard,bindMfaCard,bindMfaGate,openAuthorizedDashboard,routeSession,Idle,showIdleLock,tickAdminIdle,headerPresent,mapCanonicalImportField,openBulkPriceModal,runBulkPricePreview,confirmBulkPrice,readBulkPriceSettings,fetchBulkPriceTargetBooks,finalizeBulkPriceHighRisk,openBulkResetModal,runBulkResetPreview,confirmBulkReset,readBulkResetSettings,fetchBulkResetTargetBooks,finalizeBulkResetHighRisk,orderStatusKey,countsTowardOrderStats,COUNTED_ORDER_STATUSES,orderStatsCount,orderStatsRevenue,memberOrderSummary,ORDER_STATUSES,ORDER_STATUS_LABELS,ADMIN_ORDER_PAGE_SIZE,ADMIN_ORDER_SELECT,isAllowedOrderStatus,orderStatusLabel,shouldConfirmOrderStatus,orderUpdateSucceeded,isAal2OrderUpdateError,formatOrderUpdateError,aal2RequiredOrderUpdateMessage,aalUnknownOrderUpdateMessage,orderUpdateEmptyMessage,isInsufficientStockError,insufficientStockOrderUpdateMessage,isBookHasCommittedStockError,isOrderStockCommitted,orderStockCommittedLabel,normalizeAdminAal,isAdminAal2,isBelowAal2,knownAdminAal,readAdminAalFromInspect,readAdminAalFromMfaResult,resolveAdminOrderAal,decideAdminOrderStatusUpdate,orderBelongsToStatusFilter,parseOrderItems,patchOrdersStatus,esc,money,detectOptionalColorPrintColumn,enableColorPrintColumn,disableColorPrintColumn,isMissingColorPrintColumnError,detectOptionalInteriorPrintTypeColumn,enableInteriorPrintTypeColumn,disableInteriorPrintTypeColumn,isMissingInteriorPrintTypeColumnError,PENDING_SUBMISSION_SELECT,loadPendingSubmissions,renderPendingSubmissions,reviewStaffSubmission,logout,clearPendingSubmissionPrivate,formatStaffSubmissionError,pendingSubmissionCountLabel,BOOK_STAFF_PROFILE_SELECT,loadBookStaffAccounts,renderBookStaffAccounts,addBookStaffAccount,setBookStaffActive,formatBookStaffError,normalizeBookStaffEmail,openEdit,openNew,galleryDraftFiles:()=>galleryDraft.filter(x=>x&&x.file).map(x=>x.file),currentCreditPlan,creditFieldValues,bookDescriptionSavePlan,setEditingBookForTest,bookSaveValidationPending:()=>!!bookDescriptionValidation
+  loadAdminSuggestionRows,clearAdminSuggestionState,rememberAdminSuggestionRow,persistSavedId,suggestionCatalogRows,parseCsvText,rowsToObjects,mapImportRow,normalizeIsbn,isbnLooksValid,formatIsbn,parseBoolCell,parseNumberCell,resolveCategory,searchSafe,searchOrFilter,postgrestIlike,selectedIdList,assertSelectedIds,writeBookRow,applyBooksSchema,ignoredImportColumns,PAGE_SIZE,IMPORT_BATCH,presentBookCols,OPTIONAL_BOOK_COLS,rowToInsert,rowToUpdate,normalizeGalleryField,planGallerySelection:()=>(window.KutadguGallery||{}).planGallerySelection,canonicalBookId,persistBookRow,persistPendingSubmission,pendingEditPayload,readPendingReviewFields,fillPendingReviewFields,applyPendingEditChrome,openPendingSubmissionEdit,isPendingSubmissionRow,restoreBookSaveBtnLabel,planCurrentSave,logSavePlan,findCreateConflicts,renderCreateConflict,applyListFilters,listFilters,matchedStatusChip,STATUS_CHIP_PRESETS,statusBadgesHtml,loadExistingForImport,selectedImportCoverFiles,ImportCovers,CoverRepair,lookupCoverRepairBook,coverOnlyPayload:()=>CoverRepair.coverOnlyPayload,ImportIntake,openCoverRepairFromQueue,parseMaintenanceFlag,renderMaintenanceCard,  clampAnnounceInterval,isMissingAnnounceTable,toDatetimeLocal,fromDatetimeLocal,loadHeroAdminCard,bindHeroAdminUi,ADMIN_SECTIONS,DEFAULT_ADMIN_SECTION,parseAdminSectionHash,showAdminSection,dashboardAuthorized,openQuickEdit,closeQuickEdit,saveQuickEdit,applyBulk,applyProblemChip,refreshPreviewBooks,Prod,Price,Orig,Hist,selectedIds,Mfa,loadMfaCard,bindMfaCard,bindMfaGate,openAuthorizedDashboard,routeSession,Idle,showIdleLock,tickAdminIdle,headerPresent,mapCanonicalImportField,openBulkPriceModal,runBulkPricePreview,confirmBulkPrice,readBulkPriceSettings,fetchBulkPriceTargetBooks,finalizeBulkPriceHighRisk,openBulkResetModal,runBulkResetPreview,confirmBulkReset,readBulkResetSettings,fetchBulkResetTargetBooks,finalizeBulkResetHighRisk,orderStatusKey,countsTowardOrderStats,COUNTED_ORDER_STATUSES,orderStatsCount,orderStatsRevenue,memberOrderSummary,ORDER_STATUSES,ORDER_STATUS_LABELS,ADMIN_ORDER_PAGE_SIZE,ADMIN_ORDER_SELECT,isAllowedOrderStatus,orderStatusLabel,shouldConfirmOrderStatus,orderUpdateSucceeded,isAal2OrderUpdateError,formatOrderUpdateError,aal2RequiredOrderUpdateMessage,aalUnknownOrderUpdateMessage,orderUpdateEmptyMessage,isInsufficientStockError,insufficientStockOrderUpdateMessage,isBookHasCommittedStockError,isOrderStockCommitted,orderStockCommittedLabel,normalizeAdminAal,isAdminAal2,isBelowAal2,knownAdminAal,readAdminAalFromInspect,readAdminAalFromMfaResult,resolveAdminOrderAal,decideAdminOrderStatusUpdate,orderBelongsToStatusFilter,parseOrderItems,patchOrdersStatus,esc,money,detectOptionalColorPrintColumn,enableColorPrintColumn,disableColorPrintColumn,isMissingColorPrintColumnError,detectOptionalInteriorPrintTypeColumn,enableInteriorPrintTypeColumn,disableInteriorPrintTypeColumn,isMissingInteriorPrintTypeColumnError,PENDING_SUBMISSION_SELECT,loadPendingSubmissions,renderPendingSubmissions,reviewStaffSubmission,logout,clearPendingSubmissionPrivate,formatStaffSubmissionError,pendingSubmissionCountLabel,BOOK_STAFF_PROFILE_SELECT,loadBookStaffAccounts,renderBookStaffAccounts,addBookStaffAccount,setBookStaffActive,formatBookStaffError,normalizeBookStaffEmail,openEdit,openNew,galleryDraftFiles:()=>galleryDraft.filter(x=>x&&x.file).map(x=>x.file),removeGalleryDraft,clearNewGalleryDraft,currentCreditPlan,creditFieldValues,bookDescriptionSavePlan,setEditingBookForTest,bookSaveValidationPending:()=>!!bookDescriptionValidation
 };
 })();
 // Custom file pickers: show the chosen file name (or the Uyghur "not chosen" text) next to the Uyghur button.

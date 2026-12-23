@@ -3,7 +3,8 @@
   The crop code (admin-new-crop-core.js, admin-new-crop.js) is downloaded only when a photo is chosen
   or a photo button is touched, so the admin opens as fast as before.
   A cropped picture is put back into the same file box the old code reads, so saving and uploading
-  (including the R2 path) are untouched.
+  (including the R2 path) are untouched. A picture used without cropping is passed on exactly as chosen.
+  Up to four inner pages can be chosen at once; they are shown in order under the photo buttons.
 */
 (function(){
 "use strict";
@@ -22,7 +23,7 @@ function loadScript(src){
 function loadCrop(){
   if(window.KnCrop)return Promise.resolve(window.KnCrop);
   if(!loading){
-    loading=loadScript("admin-new-crop-core.js?v=1").then(()=>loadScript("admin-new-crop.js?v=2")).then(()=>window.KnCrop).catch(e=>{loading=null;throw e});
+    loading=loadScript("admin-new-crop-core.js?v=1").then(()=>loadScript("admin-new-crop.js?v=3")).then(()=>window.KnCrop).catch(e=>{loading=null;throw e});
   }
   return loading;
 }
@@ -38,7 +39,7 @@ function putFiles(input,files){
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
 
-/* A photo used without cropping is made smaller on the phone first (long side 1600), so drafts and uploads stay light. */
+/* When the crop screen cannot open, a big photo is made smaller first (long side 1600). */
 async function shrink(file){
   try{
     if(!file||typeof createImageBitmap!=="function"||/heic|heif/i.test((file.type||"")+file.name))return file;
@@ -62,9 +63,55 @@ async function cropOne(file,title,camera){
   let KnCrop;
   try{KnCrop=await loadCrop()}catch(e){return {file:await shrink(file),plain:true,failed:true}}
   const res=await KnCrop.open(file,{title,onRetake:camera?()=>camera.click():null});
-  if(res&&res.plain&&res.file)res.file=await shrink(res.file);
+  if(res&&res.failed&&res.file)res.file=await shrink(res.file);
   return res;
 }
+
+// the barcode is looked for in the pictures as chosen; the answer is used after cropping
+function barcode(files){
+  return window.KnIsbn&&window.KnIsbn.scanImages?window.KnIsbn.scanImages(files):()=>{};
+}
+
+/* ---------- inner pages: pick several, see them, remove them ---------- */
+
+const MAX_INNER=(window.KutadguGallery&&window.KutadguGallery.MAX_GALLERY_IMAGES)||4;
+const STATE_TEXT={waiting:"كۈتۈۋاتىدۇ",uploading:"يوللىنىۋاتىدۇ",done:"يوللاندى"};
+let inner=[];
+const freeSlots=()=>Math.max(0,MAX_INNER-inner.length);
+const bridge=()=>window.__kutadguAdminTest||{};
+
+function renderStrip(saving){
+  const strip=$("#knInnerStrip"),cancel=$("#knInnerCancel"),pick=$("#knGalleryPickBtn");
+  if(!strip)return;
+  const hidden=!!($('[data-book-col="gallery_images"]')&&$('[data-book-col="gallery_images"]').hidden);
+  strip.innerHTML="";
+  inner.forEach((item,i)=>{
+    const fig=document.createElement("figure");
+    fig.className="kn-inner-fig";
+    const img=document.createElement("img");
+    img.src=item.preview;img.alt="ئىچكى بەت "+(i+1);
+    const x=document.createElement("button");
+    x.type="button";x.textContent="×";x.disabled=saving;
+    x.setAttribute("aria-label","ئىچكى بەت "+(i+1)+" نى ئۆچۈرۈش");
+    x.addEventListener("click",()=>{if(bridge().removeGalleryDraft)bridge().removeGalleryDraft(i)});
+    const caption=document.createElement("figcaption");
+    caption.textContent=(i+1)+(STATE_TEXT[item.state]?" · "+STATE_TEXT[item.state]:"");
+    fig.append(img,x,caption);
+    strip.appendChild(fig);
+  });
+  strip.hidden=hidden||!inner.length;
+  if(cancel)cancel.hidden=hidden||saving||!inner.some(item=>item.isNew);
+  if(pick){
+    pick.hidden=hidden||!freeSlots();
+    pick.textContent="ئىچكى بەت تاللاش ("+freeSlots()+" گىچە)";
+  }
+  const cam=$("#knGalleryCamBtn");
+  if(cam)cam.hidden=hidden||!freeSlots();
+}
+document.addEventListener("kutadgu:gallery-draft",e=>{
+  inner=(e.detail&&e.detail.items)||[];
+  renderStrip(!!(e.detail&&e.detail.busy));
+});
 
 function bindCover(){
   const input=$("#bookCover");
@@ -75,9 +122,11 @@ function bindCover(){
     const file=input.files&&input.files[0];
     if(!isImage(file))return;
     e.stopImmediatePropagation();
+    const useIsbn=barcode([file]);
     const res=await cropOne(file,"مۇقاۋىنى كېسىش",camera);
     if(!res||res.retake){input.value="";return}
     putFiles(input,[res.file]);
+    useIsbn();
   },true);
 }
 
@@ -87,18 +136,28 @@ function bindGallery(){
   const camera=$("#knGalleryCamera");
   input.addEventListener("change",async e=>{
     if(input.dataset.knCropped==="1"){input.dataset.knCropped="";return}
-    const files=Array.from(input.files||[]);
+    let files=Array.from(input.files||[]);
     if(!files.length||!files.every(isImage))return;
     e.stopImmediatePropagation();
     input.value="";
-    const out=[];
+    const left=freeSlots();
+    if(!left){alert("ئەڭ كۆپ "+MAX_INNER+" دانە قوشۇمچە رەسىم قوشقىلى بولىدۇ.");return}
+    if(files.length>left){
+      alert("ئەڭ كۆپ "+MAX_INNER+" دانە قوشۇمچە رەسىم. پەقەت "+left+" دانىسى ئېلىنىدۇ.");
+      files=files.slice(0,left);
+    }
+    const useIsbn=barcode(files);
+    let out=[];
     for(let i=0;i<files.length;i++){
       const title=files.length>1?"ئىچكى بەت "+(i+1)+" / "+files.length:"ئىچكى بەتنى كېسىش";
       const res=await cropOne(files[i],title,camera);
-      if(res&&res.file)out.push(res.file);
-      if(res&&res.retake)break;
+      if(!res){out=[];break} // «بىكار قىلىش» drops the whole selection
+      if(res.retake)break;
+      if(res.file)out.push(res.file);
     }
-    if(out.length)putFiles(input,out);
+    if(!out.length)return;
+    putFiles(input,out);
+    useIsbn();
   },true);
 }
 
@@ -127,19 +186,27 @@ function addButtons(){
   if(!side||$("#knCoverCamBtn"))return;
   const row=document.createElement("div");
   row.className="kn-photo-row";
-  row.innerHTML='<button type="button" class="kn-btn kn-btn-primary" id="knCoverCamBtn">مۇقاۋا تارتىش</button><button type="button" class="kn-btn kn-btn-primary" id="knGalleryCamBtn">ئىچكى بەت تارتىش</button>';
+  row.innerHTML='<button type="button" class="kn-btn kn-btn-primary" id="knCoverCamBtn">مۇقاۋا تارتىش</button><button type="button" class="kn-btn kn-btn-primary" id="knGalleryCamBtn">ئىچكى بەت تارتىش</button><button type="button" class="kn-btn" id="knGalleryPickBtn">ئىچكى بەت تاللاش ('+MAX_INNER+' گىچە)</button>';
   side.insertBefore(row,side.firstChild);
+  const strip=document.createElement("div");
+  strip.id="knInnerStrip";strip.className="kn-inner-strip";strip.hidden=true;
+  const cancel=document.createElement("button");
+  cancel.type="button";cancel.id="knInnerCancel";cancel.className="kn-btn";cancel.textContent="بىكار قىلىش";cancel.hidden=true;
+  cancel.setAttribute("aria-label","يېڭى تاللانغان ئىچكى بەتلەرنى بىكار قىلىش");
+  cancel.addEventListener("click",()=>{if(bridge().clearNewGalleryDraft)bridge().clearNewGalleryDraft()});
+  row.after(strip,cancel);
+  $("#knGalleryPickBtn").addEventListener("click",()=>{const g=$("#bookGallery");if(g){g.value="";g.click()}});
   const c1=makeCamera("knCoverCamera","#bookCover"),c2=makeCamera("knGalleryCamera","#bookGallery");
   side.appendChild(c1);side.appendChild(c2);
   $("#knCoverCamBtn").addEventListener("click",()=>c1.click());
   $("#knGalleryCamBtn").addEventListener("click",()=>c2.click());
-  ["#knCoverCamBtn","#knGalleryCamBtn","#bookCoverPickBtn","#bookGalleryPickBtn"].forEach(sel=>{
+  ["#knCoverCamBtn","#knGalleryCamBtn","#knGalleryPickBtn","#bookCoverPickBtn","#bookGalleryPickBtn"].forEach(sel=>{
     const b=$(sel);
     if(b)b.addEventListener("pointerdown",()=>{loadCrop().catch(()=>{})},{passive:true});
   });
   // the inner-page button only makes sense when the gallery part of the form exists
   const block=document.querySelector('[data-book-col="gallery_images"]');
-  const sync=()=>{const g=$("#knGalleryCamBtn");if(g)g.hidden=!!(block&&block.hidden)};
+  const sync=()=>renderStrip(false);
   sync();
   if(block)new MutationObserver(sync).observe(block,{attributes:true,attributeFilter:["hidden"]});
 }

@@ -56,7 +56,11 @@
       filtered = list.filter(function (b) { return String(b.id) === want; });
     } else if (lookup && lookup.kind === "isbn") {
       const key = lookup.value;
-      filtered = list.filter(function (b) { return norm(b.isbn) === key; });
+      const lib = (typeof globalThis !== "undefined" && globalThis.KutadguBibliography) ||
+        (typeof require === "function" ? require("./catalog-bibliography.js") : null);
+      filtered = list.filter(function (b) {
+        return norm(b.isbn) === key || !!(lib && lib.sameIsbn && lib.sameIsbn(norm(b.isbn), key));
+      });
     } else {
       return { ok: false, reason: "invalid", matches: [] };
     }

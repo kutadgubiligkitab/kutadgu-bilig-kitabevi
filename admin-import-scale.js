@@ -29,12 +29,20 @@
     return out;
   }
 
+  function bibliography() {
+    if (typeof globalThis !== "undefined" && globalThis.KutadguBibliography) return globalThis.KutadguBibliography;
+    return typeof require === "function" ? require("./catalog-bibliography.js") : null;
+  }
+
   function isbnLookupTokens(isbn, normalizeIsbn) {
     const raw = String(isbn || "").trim();
     if (!raw) return [];
     const tokens = [raw];
     const digits = typeof normalizeIsbn === "function" ? normalizeIsbn(raw) : raw.replace(/\D/g, "");
     if (digits && digits !== raw) tokens.push(digits);
+    // the other form (10 or 13 digits) of the same number
+    const lib = bibliography();
+    if (lib && lib.isbnForms) lib.isbnForms(digits).slice(1).forEach((t) => tokens.push(t));
     return uniqueNonEmpty(tokens);
   }
 
@@ -115,7 +123,10 @@
         if (k && !existingTitle.has(k)) existingTitle.set(k, b);
       }
       if (isbnColumn) {
-        const nk = typeof normalizeIsbn === "function" ? normalizeIsbn(b.isbn) : "";
+        const lib = bibliography();
+        const nk = typeof normalizeIsbn === "function"
+          ? (lib && lib.isbnMatchKey ? lib.isbnMatchKey(normalizeIsbn(b.isbn)) : normalizeIsbn(b.isbn))
+          : "";
         if (nk) {
           const list = existingIsbn.get(nk) || [];
           if (!list.some((x) => String(x.id) === String(b.id))) list.push(b);

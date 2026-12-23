@@ -86,7 +86,8 @@
     if (!query) return 0;
     var isbnQ = isbnDigits(rawQuery);
     var isbnB = isbnDigits(book && book.isbn);
-    if (isbnQ && isbnB && isbnQ === isbnB) return SCORE.isbnExact;
+    var bib = root && root.KutadguBibliography;
+    if (isbnQ && isbnB && (isbnQ === isbnB || (bib && bib.sameIsbn && bib.sameIsbn(isbnQ, isbnB)))) return SCORE.isbnExact;
     var title = fieldLevel(book && book.title, query);
     if (title === 3) return SCORE.titleExact;
     if (title === 2) return SCORE.titlePrefix;
