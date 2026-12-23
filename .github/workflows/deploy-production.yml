@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (e3aaf6e)'
+        description: 'Type the first 7 characters of the commit to deploy (54356fb)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: e3aaf6e2609c41c001c7dd38b56c43b12a99afb0
+  EXPECTED_SHA: 54356fb5238407b7cdbfa666556cd84e37ac0681
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: e3aaf6e2609c41c001c7dd38b56c43b12a99afb0
+          ref: 54356fb5238407b7cdbfa666556cd84e37ac0681
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Reading delete button fix: PR #533 (e3aaf6e)"
+            --message "Reading upload queue and page progress: PR #536 (54356fb)"
 
       - name: Record the new production version
         env:
