@@ -107,7 +107,8 @@ test.describe("books-only orders use the server quote", () => {
 
     shelf[0].price = 130;
     await page.locator("#whatsappOrder").click();
-    await expect(page.locator(".shop-toast").last()).toContainText("زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.");
+    await expect(page.locator(".shop-toast").last()).toContainText("كىتاب باھاسى ياكى سانى ئۆزگەردى. يېڭى جەمئىي باھا:");
+    await expect(page.locator(".shop-toast").last()).toContainText("داۋاملاشتۇرۇش ئۈچۈن قايتا بېسىڭ.");
     await expect(page.locator(".cart-total strong")).toContainText("260");
     expect(await popup(page)).toMatchObject({ sent: [], closed: 1 });
     expect(await page.evaluate(() => window.__saved)).toEqual([]);

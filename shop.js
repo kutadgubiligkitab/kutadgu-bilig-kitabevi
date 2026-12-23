@@ -6439,7 +6439,7 @@ async function orderWithWhatsApp(){
     if(changed){
       preparedOrder=null;
       preparedOrderSignature="";
-      giveUp(`باھا ياكى ئامبار ئۆزگەردى. يېڭى جەمئىي: ${money(Number(fresh.quote.total))}. قايتا بېسىڭ. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.`);
+      giveUp(`كىتاب باھاسى ياكى سانى ئۆزگەردى. يېڭى جەمئىي باھا: ${money(Number(fresh.quote.total))}. داۋاملاشتۇرۇش ئۈچۈن قايتا بېسىڭ.`);
       if(document.querySelector("#cartItems"))cartPage();
       void refreshCartBooks();
       return;
