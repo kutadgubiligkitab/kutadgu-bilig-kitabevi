@@ -315,7 +315,8 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   display: grid;
   grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
   gap: 16px;
-  padding: 13px 0;
+  padding: 8px 0;
+  align-items: baseline;
   border-bottom: 1px solid rgb(var(--gold-rgb) / 0.24);
 }
 
@@ -328,11 +329,14 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   gap: 6px;
 }
 
+/* The pill sits after the name on the same line, and drops under it only when the two do not fit. */
 .kt-book-main .book-credit-person {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
 }
 
 .kt-book-main .book-credit-name {
@@ -505,14 +509,60 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   .kt-book-main .book-meta-row {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 14px;
-    padding: 11px 0;
-    align-items: baseline;
+    padding: 8px 0;
   }
   .kt-book-main .book-meta-value { text-align: end; }
-  .kt-book-main .book-credit-person { align-items: flex-end; }
+  .kt-book-main .book-credit-person { justify-content: flex-end; }
 
   .kt-book-related {
     margin-top: 28px;
+  }
+}
+
+/* A list wide enough for two columns: author, translator and publisher on the right, the book's particulars
+   on the left. The width of the list itself decides, because it shares its row with the cover from 769px.
+   A book with only one of the two kinds keeps a single full-width column. */
+.kt-book-main .book-detail-info { container-type: inline-size; }
+
+@container (min-width: 590px) {
+  .kt-book-main .book-meta:has(.book-credit-name):not(:has(> .book-meta-row:last-child .book-credit-name)) {
+    display: grid;
+    /* the particulars are short, so their column takes only what a label and an ISBN need */
+    grid-template-columns: minmax(0, 1fr) 232px;
+    grid-auto-flow: row dense;
+    align-content: start;
+    column-gap: 18px;
+    padding-inline: 16px;
+  }
+
+  .kt-book-main .book-meta:has(.book-credit-name):not(:has(> .book-meta-row:last-child .book-credit-name)) > .book-meta-row {
+    grid-column: 2;
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .kt-book-main .book-meta:has(.book-credit-name):not(:has(> .book-meta-row:last-child .book-credit-name)) > .book-meta-row:has(.book-credit-name) {
+    grid-column: 1;
+  }
+
+  /* Two or three names take two or three rows of the other column, so that column stays tight. */
+  .kt-book-main .book-meta > .book-meta-row:has(.book-credit-person + .book-credit-person) { grid-row: span 2; }
+  .kt-book-main .book-meta > .book-meta-row:has(.book-credit-person + .book-credit-person + .book-credit-person) { grid-row: span 3; }
+
+  /* no line under the last row of the right-hand column, as under the last row of the list */
+  .kt-book-main .book-meta > .book-meta-row:has(.book-credit-name):not(:has(~ .book-meta-row .book-credit-name)) { border-bottom: 0; }
+
+  /* the value sits next to its label */
+  .kt-book-main .book-meta .book-meta-value { text-align: start; }
+  .kt-book-main .book-meta .book-credit-person { justify-content: flex-start; }
+}
+
+/* Beside the cover on a small tablet the list is too narrow for two columns: a slimmer label column
+   leaves room for the name and its pill. */
+@media (min-width: 769px) {
+  @container (max-width: 589.98px) {
+    .kt-book-main .book-meta { padding-inline: 16px; }
+    .kt-book-main .book-meta-row { grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
   }
 }
 
