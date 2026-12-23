@@ -34,6 +34,7 @@ async function requireProductionAuthority(page) {
 }
 
 async function mockBooks(page, { fail = false, books = [bookRow()] } = {}) {
+  await H.mockCartQuote(page, books);
   await H.stubNumericBookDocuments(page, books.map((row) => row.id));
   await page.route("**/rest/v1/books**", async (route) => {
     if (fail) {
@@ -184,6 +185,7 @@ test.describe("static demo production safety", () => {
     const ids = await page.evaluate(() => window.kutadguShop.cart().map((row) => String(row.id)));
     expect(ids).not.toContain(DEMO_ID);
     expect(ids).toContain(REAL_ID);
+    await expect(page.locator("#cartItems")).toHaveAttribute("data-cart-quote", "ready");
     const order = await page.evaluate(() => window.kutadguShop.buildOrderText(false));
     expect(order).toBeTruthy();
     expect(JSON.stringify(order)).not.toContain(DEMO_TITLE);

@@ -88,7 +88,7 @@ test("authoritative refresh reuses existing hydrate and then re-renders cartPage
 });
 
 test("stale snapshot is not authoritative for WhatsApp / totals", () => {
-  const order = sliceBetween(shop, "function buildOrderText(requireCustomer=true){", "function getOrBuildOrder(");
+  const order = sliceBetween(shop, "function orderPreflight(){", "function getOrBuildOrder(");
   assert.match(order, /cartHydrationPending\(\)/);
   assert.match(order, /b:find\(line\.id\)\|\|null/);
   assert.match(order, /__cartDisplayPreview/);

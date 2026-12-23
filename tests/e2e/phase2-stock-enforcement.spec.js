@@ -59,6 +59,7 @@ const BOOKS = [
 ];
 
 async function mockBooks(page, books = BOOKS) {
+  await H.mockCartQuote(page, books);
   await H.stubNumericBookDocuments(page, books.map((row) => row.id));
   await page.route("**/rest/v1/books**", async (route) => {
     const req = route.request();
@@ -207,6 +208,7 @@ test.describe("Phase 2 storefront stock enforcement", () => {
     await H.waitForShop(page);
     await H.waitForHydratedCartTitle(page, "ئامبار بىر كىتاب");
     await expect.poll(async () => Number((await H.readCart(page))[0]?.qty)).toBe(1);
+    await expect(page.locator("#cartItems")).toHaveAttribute("data-cart-quote", "ready");
     const order = await page.evaluate(() => window.kutadguShop.buildOrderText(false));
     expect(order).not.toBeNull();
     expect(order.items[0].qty).toBe(1);

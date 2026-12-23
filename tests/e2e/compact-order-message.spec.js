@@ -47,6 +47,7 @@ async function seedCart(page) {
 }
 
 async function mockBooks(page, books = BOOKS) {
+  await H.mockCartQuote(page, books);
   await page.route("**/rest/v1/books**", async (route) => {
     const method = route.request().method();
     if (method === "HEAD") {
@@ -209,7 +210,7 @@ test.describe("compact order message", () => {
       if (method !== "GET" && method !== "HEAD") writes.push(method + " " + route.request().url());
       return route.fulfill({ status: 201, contentType: "application/json", body: "[]" });
     });
-    await page.route("**/rest/v1/rpc/create_member_order**", async (route) => {
+    await page.route(/\/rest\/v1\/rpc\/create_member_(volume_)?order/, async (route) => {
       writes.push(route.request().method() + " " + route.request().url());
       return route.fulfill({ status: 201, contentType: "application/json", body: "[]" });
     });

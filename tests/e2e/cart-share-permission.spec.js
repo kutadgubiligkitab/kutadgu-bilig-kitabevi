@@ -27,6 +27,11 @@ function bookRow() {
   };
 }
 
+/* The books-only carts here are priced by a stand-in for the server quote. */
+test.beforeEach(async ({ page }) => {
+  await H.mockCartQuote(page, [bookRow()]);
+});
+
 async function seedCart(page, userId) {
   await page.addInitScript(({ cart, display, ownerId, token }) => {
     localStorage.setItem("kutadgu-cart-v1", cart);

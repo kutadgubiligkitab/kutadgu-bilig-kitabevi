@@ -222,6 +222,8 @@ test.describe("missing set prices", () => {
     await expect(page.locator("#checkoutCard")).toBeHidden();
     expect(calls.quote).toBe(0);
 
+    // Books only from here on, so the server prices what is left.
+    await H.mockCartQuote(page, [bookRow({ id: 658, title: "ئادەتتىكى كىتاب", price: 120, stock: 3 })]);
     await page.locator(".cart-volume-set .remove-cart").click();
     await expect(page.locator(".cart-volume-set")).toHaveCount(0);
     await expect(page.locator(".cart-total strong")).toHaveText("120 ₺");

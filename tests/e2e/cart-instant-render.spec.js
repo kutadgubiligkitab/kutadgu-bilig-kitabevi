@@ -185,6 +185,7 @@ async function mockDelayedMemberShop(page, { userId, cartItems = [], delayMs = 2
 }
 
 async function mockBooks(page, { delayMs = 0, books = [bookRow()] } = {}) {
+  await H.mockCartQuote(page, books);
   await page.route("**/rest/v1/books**", async (route) => {
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     const req = route.request();
@@ -260,6 +261,7 @@ test.describe("cart instant display snapshot", () => {
     await page.locator("#customerName").fill("Playwright Test", { force: true });
     await page.locator("#customerPhone").fill("5550000111", { force: true });
     await page.locator("#customerAddress").fill("Test street 1", { force: true });
+    await expect(page.locator("#cartItems")).toHaveAttribute("data-cart-quote", "ready");
     const order = await page.evaluate(() => window.kutadguShop.buildOrderText(false));
     expect(order).toBeTruthy();
     expect(order.text).toContain(LIVE_TITLE);

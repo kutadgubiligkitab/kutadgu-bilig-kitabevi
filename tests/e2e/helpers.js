@@ -711,8 +711,10 @@ async function installReadSafeNetwork(page, opts = {}) {
       }
       return route.continue();
     }
+    // A price quote only reads. Let a spec's own mock answer it, whichever was registered first; else it goes live.
+    if (url.includes("/rest/v1/rpc/quote_book_volume_cart")) return route.fallback();
     if (url.includes("/auth/v1/")) return route.continue();
-    if (/\/rest\/v1\/(analytics_events|orders|books|profiles|admin_users|store_settings|store_announcements|store_announcement_settings|store_homepage_about|store_shop_hours|rpc\/create_member_order)/.test(url)) {
+    if (/\/rest\/v1\/(analytics_events|orders|books|profiles|admin_users|store_settings|store_announcements|store_announcement_settings|store_homepage_about|store_shop_hours|rpc\/create_member_order|rpc\/create_member_volume_order)/.test(url)) {
       return route.fulfill({
         status: 201,
         contentType: "application/json",
@@ -757,6 +759,39 @@ async function installCatalogRpcBridge(context) {
     if (!page) return rejectCatalogBridge(route, null);
     return bridgeDiscoveryUnitIds(page, route);
   });
+}
+
+/* Answers quote_book_volume_cart for a books-only cart from mocked rows, the way the database does.
+   Change a row (or set state.fail) to stand for a price or stock change between two requests. */
+async function mockCartQuote(page, books) {
+  const state = { calls: [], fail: null, quotes: [] };
+  await page.route("**/rest/v1/rpc/quote_book_volume_cart**", async (route) => {
+    const lines = JSON.parse(route.request().postData() || "{}").p_items || [];
+    if (lines.some((line) => line.kind !== "book")) return route.fallback();
+    state.calls.push(lines);
+    const reject = (message) => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "P0001", message }) });
+    if (state.fail) return reject(state.fail);
+    const items = [];
+    for (const line of lines) {
+      const book = books.find((entry) => String(entry.id) === String(line.book_id));
+      if (!book) return reject("book_not_found");
+      if (book.stock < line.qty) return reject("insufficient_stock");
+      items.push({ kind: "book", book_id: book.id, title: book.title, author: book.author, price: book.price, qty: line.qty, line_total: Math.round(book.price * line.qty * 100) / 100 });
+    }
+    const total = Math.round(items.reduce((sum, item) => sum + item.line_total, 0) * 100) / 100;
+    const quote = {
+      schema_version: 1,
+      items,
+      total,
+      total_qty: items.reduce((sum, item) => sum + item.qty, 0),
+      price_source: "catalog",
+      fingerprint: items.map((item) => `${item.book_id}:${item.qty}:${item.price}`).join("|"),
+      expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString()
+    };
+    state.quotes.push(quote);
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(quote) });
+  });
+  return state;
 }
 
 async function waitForShop(page) {
@@ -1227,6 +1262,7 @@ module.exports = {
   installCategoryDirectoryFixture,
   installFixedStorefrontCatalog,
   installReadSafeNetwork,
+  mockCartQuote,
   installCatalogRpcBridge,
   installCarouselCatalogStub,
   installAnnouncementFixtures,

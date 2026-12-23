@@ -2506,6 +2506,51 @@ function volumeStorefront(){
   const api=window.KutadguVolumeStorefront;
   return api&&api.enabled&&api.enabled()?api:null;
 }
+/* The server quote prices every order, books only too; unlike the set features it does not depend on the multi-volume switch. */
+function quoteApi(){return window.KutadguVolumeGroups||null}
+async function ensureQuoteApi(){
+  if(!quoteApi())await ensureVolumeGroups();
+  return quoteApi();
+}
+const QUOTE_TIMEOUT_MS=15000;
+/* The quote behind the figures on screen. Kept after it expires: every send asks the server again and compares with it. */
+let shownQuote=null;
+function quoteBookLines(){
+  return cartLines().filter(line=>!setOnlyInfo(line.id)).map(line=>({id:String(line.id),qty:line.qty}));
+}
+/* A line the quote cannot take would silently drop out of the order, so such a cart is not quoted at all. */
+function quoteCovers(lines){return lines.every(line=>/^[1-9]\d*$/.test(line.id)&&line.qty>=1&&line.qty<=99)}
+function quoteSignature(bookLines,setLines){
+  return JSON.stringify([bookLines.map(line=>[String(line.id),line.qty]),setLines.map(line=>[String(line.group_id),line.qty])]);
+}
+function rememberShownQuote(signature,quote){if(quote)shownQuote={signature,quote}}
+function shownQuoteFor(signature){return shownQuote&&shownQuote.signature===signature?shownQuote.quote:null}
+/* The quote to show or to build a message from for this cart, if there is one. */
+function currentQuote(bookLines,setLines){
+  const signature=quoteSignature(bookLines,setLines);
+  rememberShownQuote(signature,quoteApi()?.cachedQuoteFor(bookLines,setLines));
+  return shownQuoteFor(signature);
+}
+function forgetQuote(){
+  shownQuote=null;
+  quoteApi()?.invalidateQuote?.();
+}
+function quoteErrorCode(error){
+  const blob=String(error&&[error.message,error.details,error.hint].filter(Boolean).join(" ")||error||"");
+  const known=["insufficient_stock","volume_sold_as_set_only","too_many_items","book_not_found"].find(code=>blob.includes(code));
+  return known||"unavailable";
+}
+function quoteErrorMessage(code){
+  if(code==="insufficient_stock")return "ئامبار يېتىشمىدى. سانىنى ئازايتىپ ياكى كىتابنى ئۆچۈرۈپ قايتا سىناڭ.";
+  if(code==="too_many_items")return "سېۋەتكە كۆپ بولغاندا 50 خىل كىتاب سالغىلى بولىدۇ.";
+  if(code==="book_not_found")return "سېۋەتتە ھازىرچە تەمىنلەنمەيدىغان كىتاب بار";
+  if(code==="volume_sold_as_set_only")return SET_ONLY_NOTE;
+  return "باھانى جەزملەشتۈرەلمىدۇق. قايتا سىناڭ.";
+}
+/* The server knows something newer about stock or visibility than this page: read the cart books again and repaint. */
+function refreshCartBooks(){
+  return hydrateBooksByIds(quoteBookLines().map(line=>line.id)).then(()=>{if(document.querySelector("#cartItems"))cartPage()});
+}
 const volumeGroupCache=new Map();
 const volumeGroupReadFailed=new Set();
 let volumeGroupHydration=null;
@@ -2514,6 +2559,7 @@ let volumeCartPrime=null;
 let volumeCartPrimeGen=0;
 let volumeCartPaintQueued=false;
 let volumeQuoteFailureSignature="";
+let volumeQuoteFailureCode="";
 function volumeGroupState(groupId){
   const id=String(groupId||"");
   if(!id)return "failed";
@@ -2531,9 +2577,8 @@ function clearVolumeCartReadFailures(){
   volumeCartPaintQueued=false;
 }
 function retryVolumeCartReads(){
-  const api=volumeGroups();
   clearVolumeCartReadFailures();
-  if(api&&typeof api.invalidateQuote==="function")api.invalidateQuote();
+  forgetQuote();
   if(!document.querySelector("#cartItems"))return;
   volumeCartPaintQueued=true;
   primeVolumeCart().finally(()=>{volumeCartPaintQueued=false}).then(()=>{if(document.querySelector("#cartItems"))cartPage()});
@@ -2635,13 +2680,13 @@ async function hydrateSetCartGroups(){
   return volumeGroupHydration;
 }
 function primeVolumeCart(){
-  const api=volumeGroups();
   const sets=setCartState().lines;
-  if(!api||!sets.length||setCartUnsupported().length)return Promise.resolve(null);
+  const books=quoteBookLines();
+  if((!sets.length&&(!books.length||!quoteCovers(books)))||setCartUnsupported().length)return Promise.resolve(null);
   if(volumeCartPrime)return volumeCartPrime;
-  const signature=api.cartSignature(sellableCart(),sets);
+  const signature=quoteSignature(books,sets);
   const gen=++volumeCartPrimeGen;
-  volumeCartPrime=hydrateSetCartGroups().then(()=>{
+  volumeCartPrime=hydrateSetCartGroups().then(async()=>{
     if(setCartState().lines.some(line=>volumeGroupState(line.group_id)==="failed")){
       const err=new Error("volume_group_unavailable");
       err.code="volume_group_unavailable";
@@ -2652,16 +2697,23 @@ function primeVolumeCart(){
       err.code="volume_group_pending";
       throw err;
     }
-    if(setCartLines().some(line=>line.group&&!api.setAvailable(line.group,line.qty)))return null;
-    return api.requestQuote(sellableCart(),sets);
+    if(setCartLines().some(line=>line.group&&!volumeGroups()?.setAvailable(line.group,line.qty)))return null;
+    const api=await ensureQuoteApi();
+    if(!api)throw new Error("volume_quote_unavailable");
+    return api.requestQuote(books,sets);
   }).then(quote=>{
     if(gen!==volumeCartPrimeGen)return quote;
     volumeQuoteFailureSignature="";
+    volumeQuoteFailureCode="";
+    rememberShownQuote(signature,quote);
     return quote;
   }).catch(error=>{
     if(gen!==volumeCartPrimeGen)return null;
     if(error&&(error.code==="volume_group_unavailable"||error.code==="volume_group_pending"))return null;
     volumeQuoteFailureSignature=signature;
+    volumeQuoteFailureCode=quoteErrorCode(error);
+    if(volumeQuoteFailureCode==="insufficient_stock"||volumeQuoteFailureCode==="book_not_found")void refreshCartBooks();
+    else if(volumeQuoteFailureCode==="volume_sold_as_set_only")loadSetOnly();
     return null;
   }).finally(()=>{if(gen===volumeCartPrimeGen)volumeCartPrime=null});
   return volumeCartPrime;
@@ -5236,14 +5288,21 @@ function cartPage(){
   const orderable=preview?[]:items.filter(x=>isStorefrontVisible(x.b)&&stockInfo(x.b).canBuy&&!x.b.__cartDisplayPreview);
   const volumeApi=volumeGroups();
   const setState=volumeApi?setCartState():{lines:[],unsupported:[]};
-  const volumeQuote=volumeApi&&setItems.length?volumeApi.cachedQuoteFor(sellableCart(),setState.lines):null;
-  const quoteSignature=volumeApi&&setItems.length?volumeApi.cartSignature(sellableCart(),setState.lines):"";
+  const quoteLines=quoteBookLines();
+  const booksOnly=!setItems.length&&!unsupportedSets.length;
+  /* Books only are priced by the server too, once every line can be ordered. */
+  const wantsQuote=setItems.length?!!volumeApi:booksOnly&&!preview&&items.length>0&&orderable.length===items.length&&quoteCovers(quoteLines);
+  const volumeQuote=wantsQuote?currentQuote(quoteLines,setState.lines):null;
+  const signature=wantsQuote?quoteSignature(quoteLines,setState.lines):"";
+  const quotedBooks=new Map((volumeQuote&&Array.isArray(volumeQuote.items)?volumeQuote.items:[]).filter(item=>String(item.kind)==="book").map(item=>[String(item.book_id),item]));
   const setGroupPending=setItems.some(x=>volumeGroupState(x.group_id)==="pending");
   const setGroupFailed=setItems.some(x=>volumeGroupState(x.group_id)==="failed");
   const setUnavailable=setItems.some(x=>x.group&&!volumeApi?.setAvailable(x.group,x.qty));
-  const quoteFailed=!!quoteSignature&&volumeQuoteFailureSignature===quoteSignature;
+  const quoteFailed=!!signature&&volumeQuoteFailureSignature===signature;
   const readFailed=setGroupFailed||quoteFailed;
-  const quotePending=!!setItems.length&&!volumeQuote&&!readFailed&&!unsupportedSets.length&&!setUnavailable;
+  const quotePending=wantsQuote&&!volumeQuote&&!readFailed&&!unsupportedSets.length&&!setUnavailable;
+  /* A books-only checkout form stays on screen while the price is confirmed; a set cart waits as before. */
+  const setQuotePending=quotePending&&setItems.length>0;
   const setBlocked=setUnavailable;
   function knownFallbackSetPrice(group){
     if(!volumeApi||!group)return null;
@@ -5258,12 +5317,12 @@ function cartPage(){
     total=orderable.reduce((s,x)=>s+(x.b.price||0)*x.qty,0)+setItems.reduce((s,x)=>s+knownFallbackSetPrice(x.group)*x.qty,0);
   }
   const amountLabel=quotePending?"جەزملەۋاتىدۇ…":(readFailed?"—":money(total));
-  const qtyLabel=quotePending?"جەزملەۋاتىدۇ…":(readFailed&&!setItems.some(x=>x.group)?"—":String(totalQty));
+  const qtyLabel=setQuotePending?"جەزملەۋاتىدۇ…":(readFailed&&setItems.length&&!setItems.some(x=>x.group)?"—":String(totalQty));
   let checkout=document.querySelector("#checkoutCard");
   const layout=document.querySelector("#cartLayout");
   const aside=document.querySelector("#cartAside");
   const summaryHost=document.querySelector("#cartSummaryHost");
-  const blocked=preview||(held.length>0&&!items.length&&!setItems.length)||unsupportedSets.length>0||setBlocked||quotePending||readFailed||priceUnresolved||items.some(x=>!isStorefrontVisible(x.b)||!stockInfo(x.b).canBuy||x.b.__cartDisplayPreview);
+  const blocked=preview||(held.length>0&&!items.length&&!setItems.length)||unsupportedSets.length>0||setBlocked||setQuotePending||readFailed||priceUnresolved||items.some(x=>!isStorefrontVisible(x.b)||!stockInfo(x.b).canBuy||x.b.__cartDisplayPreview);
   if(quotePending){
     host.setAttribute("aria-busy","true");
     host.setAttribute("data-cart-quote","pending");
@@ -5296,6 +5355,9 @@ function cartPage(){
     const out=visible&&!stock.canBuy;
     const itemState=out?" is-stock-out":(visible&&stock.key==="low"?" is-stock-low":"");
     const plusDisabled=preview||!visible||!stock.canBuy||(Number.isFinite(stock.qty)&&stock.qty>0&&x.qty>=stock.qty);
+    const quoted=quotedBooks.get(String(x.b.id));
+    const unitPrice=quoted?Number(quoted.price):x.b.price;
+    const linePrice=quoted?Number(quoted.line_total):(x.b.price||0)*x.qty;
     return `<div class="cart-item${visible?"":" cart-item-unavailable"}${itemState}">
       <div class="cart-item-cover${out?" is-stock-out":""}">
         ${wrapCoverHtml(x.b,coverImgHtml(x.b,{width:100,height:127,loading:index<2?"eager":"lazy"}))}
@@ -5306,13 +5368,13 @@ function cartPage(){
         <div class="cart-stock">${visible?stockBadge(x.b):`<span class="stock-badge stock-out">ھازىرچە تەمىنلەنمەيدۇ</span>`}${visible&&stock.canBuy&&Number.isFinite(stock.qty)&&x.qty>stock.qty?`<span class="stock-badge stock-low">ئامبار سانى يېتەرسىز</span>`:""}</div>
         ${out?`<p class="cart-stock-remove-hint">بۇ كىتاب تۈگەپ كەتتى. زاكاز قىلىشتىن بۇرۇن ئۇنى سېۋەتتىن ئۆچۈرۈڭ.</p>`:""}
         <div class="cart-item-toolbar">
-          <div class="cart-unit-price">بىرلىك باھاسى: ${money(x.b.price)}</div>
+          <div class="cart-unit-price">بىرلىك باھاسى: ${money(unitPrice)}</div>
           <div class="qty-control">
             <button type="button" aria-label="ئازايتىش" data-minus="${x.b.id}"${preview||!visible?" disabled aria-disabled=\"true\"":""}>−</button>
             <span class="cart-qty-value">${x.qty}</span>
             <button type="button" aria-label="كۆپەيتىش" data-plus="${x.b.id}"${plusDisabled?" disabled aria-disabled=\"true\"":""}>+</button>
           </div>
-          <div class="cart-line-price"><small>جەمئىي</small><strong>${visible?money((x.b.price||0)*x.qty):"—"}</strong></div>
+          <div class="cart-line-price"><small>جەمئىي</small><strong>${visible?money(linePrice):"—"}</strong></div>
           <button type="button" class="remove-cart" data-remove="${x.b.id}">ئۆچۈرۈش</button>
         </div>
       </div>
@@ -5386,7 +5448,7 @@ function cartPage(){
          <div class="cart-summary-row"><span>جەمئىي كىتاب سانى</span><strong>${qtyLabel}</strong></div>
        </div>
        <p class="cart-shipping-note">بۇ سومما پەقەت كىتاب باھاسى. توشۇش ھەققى مەنزىل، ئېغىرلىق ۋە يەتكۈزۈش ئۇسۇلىغا قاراپ WhatsApp تا جەزملىنىدۇ.</p>
-       ${readFailed&&!preview?`<div class="catalog-error-state" role="alert" data-cart-quote-error="true"><p>باھا ياكى يۈرۈشلۈك ئۇچۇرى ۋاقىتلىق يۈكلەنمىدى.</p><button type="button" class="catalog-retry-btn" data-set-quote-retry="1">قايتا سىناش</button></div>`:""}
+       ${readFailed&&!preview?`<div class="catalog-error-state" role="alert" data-cart-quote-error="true"><p>${setItems.length&&volumeQuoteFailureCode==="unavailable"||setGroupFailed?"باھا ياكى يۈرۈشلۈك ئۇچۇرى ۋاقىتلىق يۈكلەنمىدى.":escapeHtml(quoteErrorMessage(volumeQuoteFailureCode))}</p><button type="button" class="catalog-retry-btn" data-set-quote-retry="1">قايتا سىناش</button></div>`:""}
        ${setBlocked&&!preview&&!quotePending&&!readFailed?`<p class="cart-stock-block-note" role="status">سېۋەتتە تۈگەپ كەتكەن ياكى تەمىنلەنمەيدىغان كىتاب بار. زاكاز قىلىشتىن بۇرۇن ئۇنى ئۆچۈرۈڭ.</p>`:""}
        <div class="cart-total"><span>جەمئىي باھا</span><strong>${amountLabel}</strong></div>
        <div class="cart-summary-actions">
@@ -5526,14 +5588,14 @@ function makeOrderId(){
 }
 
 let preparedOrder=null,preparedOrderSignature="";
-function currentOrderSignature(customer){
-  const api=typeof volumeGroups==="function"?volumeGroups():null;
-  const sets=api&&typeof setCartState==="function"?setCartState().lines:[];
-  const quote=api&&sets.length?api.cachedQuoteFor(sellableCart(),sets):null;
+function currentOrderSignature(customer,sendQuote){
+  const sets=typeof setCartState==="function"?setCartState().lines:[];
+  const quote=sendQuote||quoteApi()?.cachedQuoteFor(quoteBookLines(),sets);
+  /* The fingerprint alone, not the expiry: the same cart at the same price keeps its order number across sends. */
   return JSON.stringify({
     cart:cart(),
     sets,
-    quote:quote?{fingerprint:quote.fingerprint,expires_at:quote.expires_at}:null,
+    quote:quote?quote.fingerprint:null,
     customer
   });
 }
@@ -5579,7 +5641,8 @@ function orderEstimateLines(total){
 function orderItemAmount(n){return orderMessageAmount(n,false)}
 function orderGrandAmount(n){return orderMessageAmount(n,true)}
 
-function buildOrderText(requireCustomer=true){
+/* What must hold before an order message is built or sent. Returns the cart's lines, or null after telling the visitor why. */
+function orderPreflight(){
   if(cartHydrationPending()){toast("كىتاب ئۇچۇرى يۈكلىنىۋاتىدۇ؛ سەل ساقلاڭ.");return null}
   let items=cartLines().map(line=>({...line,b:find(line.id)||null})).filter(x=>!setOnlyInfo(x.id));
   const api=typeof volumeGroups==="function"?volumeGroups():null;
@@ -5603,20 +5666,27 @@ function buildOrderText(requireCustomer=true){
     toast("سېۋەتتىكى سان نۆۋەتتىكى ئامباردىن ئېشىپ كەتتى");
     return null;
   }
+  if(!quoteCovers(quoteBookLines())){toast("كىتاب ئۇچۇرى تېخى جەزملەنمىدى؛ سەل ساقلاڭ.");return null}
+  return {items,sets};
+}
+
+function buildOrderText(requireCustomer=true,sendQuote=null){
+  const ready=orderPreflight();if(!ready)return null;
+  const {sets}=ready;
 
   let form=document.querySelector("#checkoutForm");
   if(requireCustomer&&form&&!form.reportValidity())return null;
 
   let c=saveCustomerData();
-  const quote=api&&sets.length?api.cachedQuoteFor(sellableCart(),sets):null;
-  if(sets.length&&!quote){
-    if(typeof primeVolumeCart==="function")primeVolumeCart().then(()=>{if(document.querySelector("#cartItems"))cartPage()});
+  /* Titles, prices and totals all come from the server quote, the same one the saved order is checked against. */
+  const quote=sendQuote||quoteApi()?.cachedQuoteFor(quoteBookLines(),sets);
+  if(!quote||!Array.isArray(quote.items)){
+    primeVolumeCart().then(()=>{if(document.querySelector("#cartItems"))cartPage()});
     toast("باھا ۋە ئامبار جەزملەۋاتىدۇ؛ تاماملانغاندىن كېيىن قايتا بېسىڭ");
     return null;
   }
-  const authoritativeItems=quote&&Array.isArray(quote.items)?quote.items:null;
-  let total=quote?Number(quote.total)||0:items.reduce((s,x)=>s+(x.b.price||0)*x.qty,0);
-  let totalQty=quote?Number(quote.total_qty)||0:items.reduce((s,x)=>s+x.qty,0);
+  let total=Number(quote.total)||0;
+  let totalQty=Number(quote.total_qty)||0;
   let orderId=makeOrderId();
 
   let lines=[
@@ -5626,16 +5696,13 @@ function buildOrderText(requireCustomer=true){
     ""
   ];
 
-  (authoritativeItems||items).forEach((x,i)=>{
+  quote.items.forEach((x,i)=>{
     if(x.kind==="set"){
       const componentCount=Array.isArray(x.components)?x.components.length:0;
       lines.push(`${i+1}. ${x.title||"تولۇق يۈرۈشلۈك"} — تولۇق يۈرۈشلۈك × ${Number(x.qty)||1} (${componentCount} قىسىم، ${Number(x.physical_qty)||componentCount} دانە كىتاب) · ${orderItemAmount(x.line_total)}`);
       return;
     }
-    const title=x.b?x.b.title:x.title;
-    const qty=x.qty;
-    const subtotal=x.b?(Number(x.b.price)||0)*qty:x.line_total;
-    lines.push(`${i+1}. ${title} — ${qty} دانە · ${orderItemAmount(subtotal)}`);
+    lines.push(`${i+1}. ${x.title} — ${x.qty} دانە · ${orderItemAmount(x.line_total)}`);
   });
 
   lines.push(
@@ -5659,25 +5726,18 @@ function buildOrderText(requireCustomer=true){
     total,
     totalQty,
     customer:c,
-    items:authoritativeItems?authoritativeItems.map(x=>({...x})):items.map(x=>({
-      book_id:x.b.id,
-      title:x.b.title,
-      author:x.b.author,
-      price:Number(x.b.price)||0,
-      qty:x.qty,
-      line_total:(Number(x.b.price)||0)*x.qty
-    })),
-    quote:quote?JSON.parse(JSON.stringify(quote)):null
+    items:quote.items.map(x=>({...x})),
+    quote:JSON.parse(JSON.stringify(quote))
   };
 }
 
-function getOrBuildOrder(requireCustomer=true){
+function getOrBuildOrder(requireCustomer=true,sendQuote=null){
   const form=document.querySelector("#checkoutForm");
   if(requireCustomer&&form&&!form.reportValidity())return null;
   const customer=saveCustomerData();
-  const signature=currentOrderSignature(customer);
+  const signature=currentOrderSignature(customer,sendQuote);
   if(preparedOrder&&preparedOrderSignature===signature)return preparedOrder;
-  const order=buildOrderText(false);if(!order)return null;
+  const order=buildOrderText(false,sendQuote);if(!order)return null;
   preparedOrder=order;preparedOrderSignature=signature;
   return order;
 }
@@ -6314,40 +6374,116 @@ function renderContactSection(){
   host.innerHTML=cards.join("");
 }
 
+/* A quote asked for now, never the cached one. */
+async function freshOrderQuote(){
+  const api=await ensureQuoteApi();
+  if(!api)throw new Error("volume_quote_unavailable");
+  const books=quoteBookLines(),sets=setCartState().lines;
+  const signature=quoteSignature(books,sets);
+  api.invalidateQuote();
+  let timer;
+  const timeout=new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(new Error("volume_quote_timeout")),QUOTE_TIMEOUT_MS)});
+  try{return {signature,quote:await Promise.race([api.requestQuote(books,sets),timeout])}}
+  finally{clearTimeout(timer)}
+}
+
+/* Whether the server's figures differ from what the visitor was shown. */
+function orderPriceChanged(shown,quote){
+  if(shown)return shown.fingerprint!==quote.fingerprint;
+  /* Nothing quoted on screen (the book page's WhatsApp button): compare with the prices the pages show. */
+  return (quote.items||[]).some(item=>{
+    if(String(item.kind)==="book"){
+      const book=find(String(item.book_id));
+      return !book||Number(book.price)!==Number(item.price);
+    }
+    const group=volumeGroupCache.get(String(item.group_id));
+    const price=group?volumeGroups()?.groupSetPrice(group):null;
+    return price!=null&&Number(price)!==Number(item.price);
+  });
+}
+
+let orderSendBusy=false;
 async function orderWithWhatsApp(){
-  let o=getOrBuildOrder(true);if(!o)return;
-  const bookIds=[...new Set(cart().map(line=>canonicalId(line.id)).filter(id=>id&&/^\d+$/.test(String(id))))];
-  trackEvent("whatsapp_order_click",{bookId:bookIds[0]||"",bookIds,items:bookIds.length||o.items?.length||cart().length,total:o.total||0});
-  const url=whatsappOrderUrl(o.text);
-  const member=window.KutadguMember;
+  if(orderSendBusy)return;
+  if(!orderPreflight())return;
+  const form=document.querySelector("#checkoutForm");
+  if(form&&!form.reportValidity())return;
+  orderSendBusy=true;
+  /* Opened inside the click, so the browser allows it; closed again unless the order goes through. */
   const popup=window.open("about:blank","_blank");
   if(popup)popup.opener=null;
-  let signedIn=false;
-  try{
-    if(member?.ready)await member.ready;
-    signedIn=typeof member?.getUser==="function"&&!!member.getUser();
-    const history=await savePreparedOrderHistory(o);
-    if(signedIn&&!history?.saved)throw new Error(String(history?.reason||"order_history_not_saved"));
-    if(popup)popup.location.href=url;
-    else location.href=url;
-  }catch(err){
+  const giveUp=message=>{
     if(popup&&typeof popup.close==="function")popup.close();
-    const blob=String(err&&(err.message||err.details||err.hint)||err||"");
-    if(/insufficient_stock/i.test(blob))toast("ئامبار سانى يەتمىدى، ئەزا زاكاز تارىخى يېزىلمىدى.");
-    else if(/expired_quote/i.test(blob)){
-      volumeGroups()?.invalidateQuote?.();
-      toast("باھا جەزملەش ۋاقتى ئۆتتى. WhatsApp تېكىستىنى يېڭىلاپ قايتا يوللاڭ؛ ئەزا زاكاز تارىخى يېزىلمىدى.");
+    if(message)toast(message);
+  };
+  try{
+    /* Read before asking: the answer must not replace what it is compared with. */
+    const shownBefore=shownQuote;
+    let fresh;
+    try{fresh=await freshOrderQuote()}
+    catch(error){
+      const code=quoteErrorCode(error);
+      giveUp(`${quoteErrorMessage(code)} زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.`);
+      forgetQuote();
+      if(code==="volume_sold_as_set_only")loadSetOnly();
       if(document.querySelector("#cartItems"))cartPage();
-    }else if(/stale_quote/i.test(blob)){
-      volumeGroups()?.invalidateQuote?.();
-      toast("توپلام تەركىبى ياكى باھاسى ئۆزگەردى. WhatsApp تېكىستىنى يېڭىلاپ قايتا يوللاڭ؛ ئەزا زاكاز تارىخى يېزىلمىدى.");
+      void refreshCartBooks();
+      return;
+    }
+    if(fresh.signature!==quoteSignature(quoteBookLines(),setCartState().lines)){
+      giveUp("سېۋەت ئۆزگىرىپ كەتتى. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى. قايتا بېسىڭ.");
+      return;
+    }
+    const changed=orderPriceChanged(shownBefore&&shownBefore.signature===fresh.signature?shownBefore.quote:null,fresh.quote);
+    rememberShownQuote(fresh.signature,fresh.quote);
+    if(changed){
+      preparedOrder=null;
+      preparedOrderSignature="";
+      giveUp(`باھا ياكى ئامبار ئۆزگەردى. يېڭى جەمئىي: ${money(Number(fresh.quote.total))}. قايتا بېسىڭ. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.`);
       if(document.querySelector("#cartItems"))cartPage();
+      void refreshCartBooks();
+      return;
     }
-    else if(/volume_sold_as_set_only/i.test(blob)){
-      toast(`${SET_ONLY_NOTE}؛ ئەزا زاكاز تارىخى يېزىلمىدى.`);
-      loadSetOnly();
+    let o=getOrBuildOrder(true,fresh.quote);
+    if(!o){giveUp();return}
+    /* A reused message keeps its order number; it is saved against the quote just received (same figures, new expiry). */
+    o.quote=JSON.parse(JSON.stringify(fresh.quote));
+    const bookIds=[...new Set(cart().map(line=>canonicalId(line.id)).filter(id=>id&&/^\d+$/.test(String(id))))];
+    trackEvent("whatsapp_order_click",{bookId:bookIds[0]||"",bookIds,items:bookIds.length||o.items?.length||cart().length,total:o.total||0});
+    const url=whatsappOrderUrl(o.text);
+    const member=window.KutadguMember;
+    let signedIn=false;
+    try{
+      if(member?.ready)await member.ready;
+      signedIn=typeof member?.getUser==="function"&&!!member.getUser();
+      const history=await savePreparedOrderHistory(o);
+      if(signedIn&&!history?.saved)throw new Error(String(history?.reason||"order_history_not_saved"));
+      if(popup)popup.location.href=url;
+      else location.href=url;
+    }catch(err){
+      const blob=String(err&&(err.message||err.details||err.hint)||err||"");
+      let refresh=true;
+      if(/insufficient_stock/i.test(blob))giveUp("ئامبار سانى يەتمىدى. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.");
+      else if(/expired_quote/i.test(blob))giveUp("باھا جەزملەش ۋاقتى ئۆتتى. قايتا بېسىڭ. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.");
+      else if(/stale_quote/i.test(blob))giveUp("باھا ياكى ئامبار ئۆزگەردى. سېۋەتتىكى يېڭى باھانى كۆرۈپ قايتا بېسىڭ. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.");
+      else if(/volume_sold_as_set_only/i.test(blob)){
+        giveUp(`${SET_ONLY_NOTE}. زاكاز ساقلانمىدى، WhatsApp ئېچىلمىدى.`);
+        loadSetOnly();
+      }else{
+        refresh=false;
+        giveUp("زاكاز تارىخى يېزىلمىدى. WhatsApp ئېچىلمىدى. قايتا سىناڭ.");
+        console.warn("Order history save failed",err);
+      }
+      if(refresh){
+        forgetQuote();
+        preparedOrder=null;
+        preparedOrderSignature="";
+        if(document.querySelector("#cartItems"))cartPage();
+        void refreshCartBooks();
+      }
     }
-    else console.warn("Order history save failed",err);
+  }finally{
+    orderSendBusy=false;
   }
 }
 
@@ -6995,7 +7131,7 @@ function loadMemberSystem(){
   if(window.KutadguMember)return;
   if(document.querySelector('script[data-kutadgu-member-script],script[src*="member.js"]'))return;
   const script=document.createElement("script");
-        script.src="/member.js?v=37";script.async=false;script.dataset.kutadguMemberScript="1";
+        script.src="/member.js?v=38";script.async=false;script.dataset.kutadguMemberScript="1";
   (document.body||document.documentElement).appendChild(script);
 }
 function refreshAfterMemberSync(){
