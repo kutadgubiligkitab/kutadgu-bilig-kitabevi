@@ -64,3 +64,15 @@ for (const theme of ["day", "night"]) {
     }
   });
 }
+
+test("a shop book's row shows the shop cover; the edition's own cover stays only without one", async ({ page }) => {
+  const rows = [
+    { ...BOOKS[0], bookId: 690, cover: "https://www.kutadgubilik.com/pdf-page.webp" },
+    { ...BOOKS[1], bookId: 691, cover: "https://www.kutadgubilik.com/pdf-only.webp" }
+  ];
+  await installAdmin(page, { books: rows, catalog: [{ id: 690, image_url: "https://www.kutadgubilik.com/shop-690.webp" }, { id: 691, image_url: "" }] });
+  await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
+  const thumbs = page.locator("#readingQueue .rf-item img.rf-thumb");
+  await expect(thumbs.nth(0)).toHaveAttribute("src", /shop-690\.webp/);
+  await expect(thumbs.nth(1)).toHaveAttribute("src", /pdf-only\.webp/);
+});

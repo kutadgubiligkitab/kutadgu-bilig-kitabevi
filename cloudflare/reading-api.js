@@ -875,6 +875,20 @@ function sharePage(title, cover, url) {
     + '</body></html>';
 }
 
+// The shop's own cover of an approved, active book (the same public read the storefront uses). "" when there is none.
+async function shopCover(fetchImpl, bookId) {
+  const id = Number(bookId);
+  if (!Number.isSafeInteger(id) || id <= 0) return "";
+  try {
+    const res = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/books?select=image_url&id=eq." + id, {
+      headers: { apikey: images.SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + images.SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" }
+    });
+    if (!res.ok) return "";
+    const rows = await res.json();
+    return Array.isArray(rows) && rows[0] && typeof rows[0].image_url === "string" ? rows[0].image_url.trim() : "";
+  } catch (err) { return ""; }
+}
+
 async function handleShare(request, env, deps) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const method = String(request.method || "GET").toUpperCase();
@@ -886,7 +900,9 @@ async function handleShare(request, env, deps) {
   if (!r.ok) return htmlResult(502, "", "no-store");
   if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
-  const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)));
+  // An edition may be set to show a page of its PDF, which is never shared: a shop book then shows its shop cover.
+  const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)))
+    || explicitShareCover(absoluteCover(await shopCover(fetchImpl, r.body.bookId), origin(request)));
   const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
   return htmlResult(200, sharePage(title, explicit, shareUrl), "public, max-age=300");
 }

@@ -6,7 +6,7 @@
   The Worker asks the same public database functions the pages ask, and writes the first books
   into the HTML with the small (480 px) covers, so covers can show before any script runs.
   - The data is kept at the edge for 60 s (Cache API); the HTML itself keeps its normal headers.
-  - Prices are written in lira only. No currency work happens here, so nothing depends on the visitor.
+  - Prices are written in lira only. No conversion happens here; only a yes/no place for the estimate depends on the visitor.
   - If anything fails, the page is returned unchanged and loads the way it always did.
   - /books uses one shared shuffled order that changes every 5 minutes (fixed seed); the page script
     adopts that seed, so page 2 and later continue the same order.
@@ -16,6 +16,7 @@ const visitOrder = require("../kutadgu-visit-order.js");
 const storefront = require("../kutadgu-volume-storefront.js");
 const seriesRoutes = require("../kutadgu-series-routes.js");
 const coverVariants = require("../kutadgu-cover-variants.js");
+const currency = require("./currency.js");
 
 const SB_URL = "https://fxlojnqwyojqjskfggmh.supabase.co";
 const SB_KEY = "sb_publishable_lqxWeLH9m7hGbPMUfVY0pA_bdcK-PzE";
@@ -272,10 +273,11 @@ function applyHome(html, data) {
   return out === html ? html : out.replace("</head>", preloads + "</head>");
 }
 
-/* A plain yes/no for visitors outside Turkey (the page keeps a place for the estimate). Never a currency. */
+/* A plain yes/no for visitors who get a currency estimate (the page keeps a place for it). Never a currency. */
 function markReserve(html, request) {
   const country = String((request && request.cf && request.cf.country) || "").toUpperCase();
-  if (!country || country === "TR" || country === "XX" || country === "T1") return html;
+  const code = currency.currencyForCountry(country);
+  if (!code || code === "TRY") return html;
   return html.replace("<html ", "<html data-kc-reserve=\"1\" ");
 }
 

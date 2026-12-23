@@ -598,6 +598,20 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
       assert.ok(!sr.body.includes('class="cover"'), id + ": a page image is never shown as the share cover");
       assert.ok(!/\/p\d+\/(fit|zoom)\.webp|\/api\/reading\//.test(sr.body), id + ": no reading-asset URL in the page");
     }
+    // a shop book whose edition cover is a PDF page shares its shop cover instead; anything else keeps no cover
+    {
+      const shop = (rows) => async (url, init) => String(url).includes("/rest/v1/books?")
+        ? (assert.ok(String(url).endsWith("select=image_url&id=eq.690"), url), { ok: true, status: 200, json: async () => rows })
+        : { ok: true, status: 200, json: async () => ({ editionId: "bk-690", version: "v1", title: "T", bookId: 690, cover: "/api/reading/asset/bk-690/v1/cover/cover.webp", pages: [] }) };
+      let shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop([{ image_url: "https://www.kutadgubilik.com/__r2/book-covers/x.webp" }]) });
+      assert.ok(shared.body.includes('class="cover" src="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'), "the shop cover is shared");
+      assert.ok(shared.body.includes('property="og:image" content="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'));
+      assert.ok(!shared.body.includes("/api/reading/"), "still no reading asset");
+      for (const rows of [[], [{ image_url: "" }], [{ image_url: "/api/reading/asset/bk-690/v1/p0001/fit.webp" }]]) {
+        shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop(rows) });
+        assert.ok(!shared.body.includes('class="cover"'), "no shop cover, no cover: " + JSON.stringify(rows));
+      }
+    }
     sr = await api.handleShare(req("/read/nope"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 404, "an unpublished or unknown edition is not shown");
     sr = await api.handleShare(req("/read/%E0%A4%A"), {}, { fetchImpl: sb.fetchImpl });

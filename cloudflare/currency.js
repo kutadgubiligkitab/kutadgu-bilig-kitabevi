@@ -50,7 +50,7 @@ const WANTED = Object.keys(CURRENCIES).filter((c) => c !== "TRY");
 function currencyForCountry(country) {
   const c = String(country || "").toUpperCase();
   if (!/^[A-Z]{2}$/.test(c) || c === "XX" || c === "T1") return "";
-  return COUNTRY_CURRENCY[c] || "USD";
+  return COUNTRY_CURRENCY[c] || "TRY";   // a country with no currency of its own here sees lira, like Turkey
 }
 
 const BOT = /bot|crawl|spider|slurp|bing|yandex|baidu|duckduck|facebookexternalhit|preview|lighthouse|headless/i;
@@ -67,7 +67,7 @@ function answer(store, country, userAgent, now) {
   let code = currencyForCountry(country);
   if (!code) return off;
   if (code === "TRY") {
-    // Turkey sees lira only by default; the dollar and euro rates are given so the switch can preview them
+    // Turkey and countries without a listed currency see lira by default; the dollar and euro rates are given for the switch
     const tr = { enabled: true, local: "TRY", rates: {}, asof: store.fetched_at };
     ["USD", "EUR"].forEach((c) => { if (store.rates[c] > 0) tr.rates[c] = store.rates[c]; });
     return tr.rates.USD || tr.rates.EUR ? tr : off;

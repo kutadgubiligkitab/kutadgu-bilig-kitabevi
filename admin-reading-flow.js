@@ -685,18 +685,19 @@
       '</span><span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
-  // Edition covers are not stored on the edition: when the edition has no cover of its own, use the linked book's catalog cover.
-  async function fillMissingCovers(list){
+  // A shop book is shown with its shop cover, as in the reading section. The edition's own cover (which can be a page of
+  // the PDF) stays only when the book has no shop cover, and for editions that are not shop books.
+  async function useShopCovers(list){
     const A=api();
-    const missing=(list||[]).filter(function(p){return p&&!p.cover&&p.bookId});
-    if(!missing.length||!A||!A.db)return;
-    const ids=Array.from(new Set(missing.map(function(p){return String(p.bookId)})));
+    const linked=(list||[]).filter(function(p){return p&&p.bookId});
+    if(!linked.length||!A||!A.db)return;
+    const ids=Array.from(new Set(linked.map(function(p){return String(p.bookId)})));
     try{
       const r=await A.db.from("books").select("id,image_url").in("id",ids);
       if(r.error||!Array.isArray(r.data))return;
       const byId={};
       r.data.forEach(function(b){if(b&&b.image_url)byId[String(b.id)]=b.image_url});
-      missing.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
+      linked.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
     }catch(e){}
   }
   // The database gives each edition's cover as an unsigned asset path, which the image route refuses. The server signs those paths
@@ -767,7 +768,7 @@
       if(mine!==seq)return;
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       const next=rowsOf(r.data);
-      await fillMissingCovers(next);
+      await useShopCovers(next);
       await signAdminCovers(next);
       const title=one?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       let notice="";
