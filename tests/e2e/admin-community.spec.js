@@ -1,0 +1,101 @@
+const { test, expect } = require("./playwright-test");
+const { installAdmin } = require("./admin-reading-mock");
+
+const EDITION = "11111111-1111-4111-8111-111111111111";
+const report = (id, extra) => Object.assign({
+  id, author: "تۇرسۇن", body: "<img src=x onerror=window.__xss=1> ناچار سۆز", reason: "abuse", status: "open",
+  createdAt: "2026-12-20T10:00:00Z", editionKey: "bk-460", title: "باھادىرنامە", commentExists: true, authorExists: true, authorBanned: false
+}, extra || {});
+
+const answers = () => ({
+  reading_admin_community_counts: { openReports: 2 },
+  reading_admin_reports: [report("r1"), report("r2", { reason: "blocked" })],
+  reading_admin_bans: [{ userId: "u9", name: "ئەزا", createdAt: "2026-12-20T10:00:00Z" }],
+  reading_admin_words: [{ id: 1, word: "siktir*" }],
+  reading_admin_resolve_report: { result: "removed" },
+  reading_admin_word_add: { added: 2 },
+  reading_admin_quotes: { items: [{ id: 3, body: "بىلىم بەخت", source: "قۇتادغۇبىلىك" }], today: { body: "بىلىم بەخت", source: "قۇتادغۇبىلىك" } },
+  reading_admin_quote_save: { id: 4 },
+  reading_admin_new_book_preview: { ready: true, title: "يېڭى كىتاب", body: "«سىناق ئەسەر بىر» ھەقسىز ئوقۇشقا قوشۇلدى.", devices: 3, sentAt: null },
+  reading_admin_new_book_send: { result: "queued" }
+});
+const called = (page, name) => page.evaluate((n) => window.__calls.filter((c) => c.name === n).map((c) => c.args), name);
+const open = async (page, hash, extra) => {
+  await installAdmin(page, { answers: Object.assign(answers(), extra || {}) });
+  await page.goto("/admin-new.html#" + hash, { waitUntil: "domcontentloaded" });
+};
+const dialog = (page) => page.locator("#knDialog");
+
+test.describe("new admin: reading community", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("reported comments: shown as text, counted on the menu, nothing happens on «بىكار قىلىش»", async ({ page }) => {
+    await open(page, "community");
+    const cards = page.locator("#knCommunityHost .cm-report");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText("<img src=x");
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+    await expect(cards.nth(1)).toContainText("ئەزا بۇ يازغۇچىنى توسقان");
+    await expect(page.locator('.kn-bar [data-kn-badge="members"]')).toHaveText("2");
+    await cards.first().locator('[data-cm="remove"]').click();
+    await dialog(page).getByRole("button", { name: "بىكار قىلىش" }).click();
+    expect(await called(page, "reading_admin_resolve_report")).toEqual([]);
+    for (const [action, label] of [["remove", "ئۆچۈرۈش"], ["ban", "توسۇش"], ["dismiss", "ساقلاپ قېلىش"]]) {
+      await cards.first().locator('[data-cm="' + action + '"]').click();
+      await dialog(page).getByRole("button", { name: label, exact: true }).click();
+      await expect.poll(async () => (await called(page, "reading_admin_resolve_report")).at(-1)).toEqual({ p_report_id: "r1", p_action: action });
+    }
+  });
+
+  test("blocked words can be added, and the add form has «بىكار قىلىش»", async ({ page }) => {
+    await open(page, "community");
+    const fold = page.locator('#knCommunityHost [data-cm-fold="words"]');
+    await fold.locator("summary").click();
+    await fold.locator("textarea").fill("سۆز1, سۆز2");
+    await fold.getByRole("button", { name: "بىكار قىلىش" }).click();
+    await expect(fold.locator("textarea")).toHaveValue("");
+    expect(await called(page, "reading_admin_word_add")).toEqual([]);
+    await fold.locator("summary").click();
+    await fold.locator("textarea").fill("سۆز1, سۆز2");
+    await fold.getByRole("button", { name: "قوشۇش" }).click();
+    await expect.poll(() => called(page, "reading_admin_word_add")).toEqual([{ p_words: "سۆز1, سۆز2" }]);
+    await expect(page.locator("#knCommunityHost [data-cm-status]")).toHaveText("2 سۆز قوشۇلدى.");
+  });
+
+  test("daily quote: add, edit, cancel", async ({ page }) => {
+    await open(page, "quotes");
+    const host = page.locator("#knQuotesHost");
+    await expect(host.locator("[data-quote]")).toHaveCount(1);
+    await host.locator('[data-cm="quote-edit"]').click();
+    await expect(host.locator("textarea")).toHaveValue("بىلىم بەخت");
+    await host.getByRole("button", { name: "بىكار قىلىش" }).click();
+    await expect(host.locator("textarea")).toHaveValue("");
+    await host.locator("textarea").fill("يېڭى سۆز");
+    await host.locator('input[name="source"]').fill("مەنبە");
+    await host.getByRole("button", { name: "ساقلاش" }).click();
+    await expect.poll(() => called(page, "reading_admin_quote_save")).toEqual([{ p_id: null, p_body: "يېڭى سۆز", p_source: "مەنبە" }]);
+    await host.locator('[data-cm="quote-delete"]').click();
+    await dialog(page).getByRole("button", { name: "بىكار قىلىش" }).click();
+    expect(await called(page, "reading_admin_quote_delete")).toEqual([]);
+  });
+
+  test("new-book notification: preview first, sent only after confirming", async ({ page }) => {
+    await open(page, "reading");
+    const button = page.locator('#readingQueue li[data-edition="' + EDITION + '"] [data-row="notify"]');
+    await button.click();
+    await expect(dialog(page)).toContainText("سىناق ئەسەر بىر");
+    await expect(dialog(page)).toContainText("تېلېفون سانى: 3");
+    await dialog(page).getByRole("button", { name: "بىكار قىلىش" }).click();
+    expect(await called(page, "reading_admin_new_book_send")).toEqual([]);
+    await button.click();
+    await dialog(page).getByRole("button", { name: "ئەۋەتىش" }).click();
+    await expect.poll(() => called(page, "reading_admin_new_book_send")).toEqual([{ p_edition_id: EDITION }]);
+  });
+
+  test("with no phone to receive it there is no send button", async ({ page }) => {
+    await open(page, "reading", { reading_admin_new_book_preview: { ready: true, title: "يېڭى كىتاب", body: "x", devices: 0, sentAt: null } });
+    await page.locator('#readingQueue li[data-edition="' + EDITION + '"] [data-row="notify"]').click();
+    await expect(dialog(page)).toContainText("تېلېفون تېخى يوق");
+    await expect(dialog(page).getByRole("button")).toHaveText(["بىكار قىلىش"]);
+  });
+});

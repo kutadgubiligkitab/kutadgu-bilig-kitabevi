@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=3"></script>
   <link rel="stylesheet" href="admin.css?v=84">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=32">
+  <link rel="stylesheet" href="admin-new.css?v=34">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -80,6 +80,7 @@
             <button type="button" class="kn-tab" data-kn-tab="volume-groups" role="tab">يۈرۈشلۈك</button>
             <button type="button" class="kn-tab" data-kn-tab="submissions" role="tab">تەستىق<b class="kn-badge" data-kn-badge="submissions" hidden></b></button>
             <button type="button" class="kn-tab" data-kn-tab="reading" role="tab">ھەقسىز ئوقۇش</button>
+            <button type="button" class="kn-tab" data-kn-tab="quotes" role="tab">بۈگۈنكى سۆز</button>
           </div>
           <div class="kn-pane" data-kn-pane="books">
             <button type="button" class="kn-btn kn-btn-primary kn-btn-block kn-add" id="knNewBook">يېڭى كىتاب قوشۇش</button>
@@ -105,6 +106,7 @@
           <div class="kn-pane" data-kn-pane="volume-groups" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
           <div class="kn-pane" data-kn-pane="submissions" hidden><div class="kn-card kn-soon">بۇ بۆلەك تېخى تەييارلىنىۋاتىدۇ. ھازىرچە كونا باشقۇرۇش بېتىنى ئىشلىتىڭ.</div></div>
           <div class="kn-pane" data-kn-pane="reading" hidden><div id="knReadingHost"></div></div>
+          <div class="kn-pane" data-kn-pane="quotes" hidden><div id="knQuotesHost"></div></div>
         </section>
         <section class="kn-screen" data-kn-screen="orders" hidden>
           <div class="kn-pane" data-kn-pane="orders">
@@ -128,6 +130,7 @@
           <div class="kn-tabs" role="tablist" aria-label="ئەزا بۆلەكلىرى">
             <button type="button" class="kn-tab" data-kn-tab="customers" role="tab">ئەزالار</button>
             <button type="button" class="kn-tab" data-kn-tab="reviews" role="tab">ئىنكاس ۋە ئەرزلەر<b class="kn-badge" data-kn-badge="members" hidden></b></button>
+            <button type="button" class="kn-tab" data-kn-tab="community" role="tab">خەۋەر قىلىنغانلار<b class="kn-badge" data-kn-badge="community" hidden></b></button>
             <button type="button" class="kn-tab" data-kn-tab="feedback" role="tab">پىكىرلەر</button>
           </div>
           <div class="kn-pane" data-kn-pane="customers">
@@ -149,6 +152,7 @@
             </div>
           </div>
           <div class="kn-pane" data-kn-pane="reviews" hidden></div>
+          <div class="kn-pane" data-kn-pane="community" hidden><div id="knCommunityHost"></div></div>
           <div class="kn-pane" data-kn-pane="feedback" hidden></div>
         </section>
         <section class="kn-screen" data-kn-screen="site" hidden>
@@ -1407,7 +1411,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=2"></script>
-<script defer src="admin-new.js?v=11"></script>
+<script defer src="admin-new.js?v=12"></script>
 <script defer src="supabase-config.js?v=23"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=2"></script>
@@ -1458,9 +1462,10 @@
 <script defer src="kutadgu-search-rank.js?v=5"></script>
 <script defer src="admin-reading-split.js?v=2"></script>
 <script defer src="admin-reading-pages.js?v=7"></script>
-<script defer src="admin-reading-flow.js?v=26"></script>
+<script defer src="admin-community.js?v=1"></script>
+<script defer src="admin-reading-flow.js?v=27"></script>
 <script defer src="admin-reading.js?v=7"></script>
-<script defer src="admin.js?v=142"></script>
+<script defer src="admin.js?v=143"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

@@ -1,0 +1,72 @@
+// node scripts/send-push-tests.mjs — the notification sender with a fake database and a fake Expo.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, handlePush } from "../supabase/functions/send-push/core.js";
+
+function world({ messages = [], ids, due = [], send, receipts = {} }) {
+  const calls = [];
+  const posts = [];
+  const rpc = async (name, args) => {
+    calls.push([name, args]);
+    if (name === "reading_sender_check") return args.p_secret === "right";
+    if (name === "reading_sender_claim") return { ids: ids ?? [...new Set(messages.map((m) => m.outboxId))], messages };
+    if (name === "reading_sender_receipts") return due;
+    return { result: "ok" };
+  };
+  const fetchFn = async (url, init) => {
+    const body = JSON.parse(init.body);
+    posts.push({ url, body });
+    if (url === EXPO_SEND_URL) {
+      const data = send ? send(body) : body.map((_, i) => ({ status: "ok", id: `t${i}` }));
+      return data ? { ok: true, json: async () => ({ data }) } : { ok: false, json: async () => ({}) };
+    }
+    assert.equal(url, EXPO_RECEIPTS_URL);
+    return { ok: true, json: async () => ({ data: receipts }) };
+  };
+  return { calls, posts, run: (extra = {}) => handlePush({ method: "POST", secret: "right", rpc, fetchFn, ...extra }) };
+}
+const msg = (outboxId, token) => ({ outboxId, token, title: "T", body: "B", data: { type: "reply" } });
+const args = (w, name) => w.calls.find((c) => c[0] === name)?.[1];
+
+let w = world({ messages: [msg(1, "a")] });
+assert.equal((await w.run({ secret: "wrong" })).status, 401);
+assert.equal((await w.run({ secret: null })).status, 401);
+assert.equal((await w.run({ method: "GET" })).status, 405);
+assert.equal(w.posts.length, 0, "nothing leaves without the secret");
+
+w = world({ messages: [msg(1, "a"), msg(1, "b"), msg(2, "c")],
+  send: () => [{ status: "ok", id: "t1" }, { status: "error", details: { error: "DeviceNotRegistered" } }, { status: "ok", id: "t3" }] });
+assert.equal((await w.run()).status, 200);
+assert.deepEqual(w.posts[0].body[0], { to: "a", title: "T", body: "B", data: { type: "reply" }, sound: "default" });
+assert.deepEqual(args(w, "reading_sender_finish"), { p_ids: [1, 2], p_tickets: [{ ticketId: "t1", token: "a" }, { ticketId: "t3", token: "c" }], p_bad_tokens: ["b"], p_failed: [] });
+
+// Expo unreachable: the message goes back to the queue
+w = world({ messages: [msg(7, "a")], send: () => null });
+await w.run();
+assert.deepEqual(args(w, "reading_sender_finish").p_failed, [7]);
+
+// more than 100 phones go in parts; a message that reached any phone is not repeated
+const many = Array.from({ length: 150 }, (_, i) => msg(1, `p${i}`));
+let part = 0;
+w = world({ messages: many, send: (body) => (part++ === 0 ? body.map((_, i) => ({ status: "ok", id: `x${i}` })) : null) });
+await w.run();
+assert.deepEqual(w.posts.map((p) => p.body.length), [100, 50]);
+assert.deepEqual(args(w, "reading_sender_finish").p_failed, []);
+
+// a message nobody has a phone for is closed, not left waiting
+w = world({ messages: [], ids: [9] });
+await w.run();
+assert.deepEqual(args(w, "reading_sender_finish"), { p_ids: [9], p_tickets: [], p_bad_tokens: [], p_failed: [] });
+assert.equal(w.posts.length, 0);
+
+// receipts remove phones Apple no longer knows
+w = world({ due: [{ ticketId: "t1", token: "a" }, { ticketId: "t2", token: "b" }, { ticketId: "t3", token: "c" }],
+  receipts: { t1: { status: "ok" }, t2: { status: "error", details: { error: "DeviceNotRegistered" } } } });
+await w.run();
+assert.deepEqual(args(w, "reading_sender_receipts_done"), { p_ticket_ids: ["t1", "t2"], p_bad_tokens: ["b"] });
+assert.equal(args(w, "reading_sender_finish"), undefined);
+
+// the function folder is never served by the website
+assert.match(fs.readFileSync(new URL("../.assetsignore", import.meta.url), "utf8"), /^supabase$/m);
+console.log("send-push: PASS");
