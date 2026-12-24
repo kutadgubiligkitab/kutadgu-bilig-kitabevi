@@ -321,6 +321,26 @@ const noSleep = { sleep: async () => {} };
     assert.strictEqual(core.sameUpload({ fileId: "f", splitPages: true }, "f", { split: true }), true);
     assert.strictEqual(core.sameUpload({ fileId: "f" }, "f", { split: true }), false);
   });
+  await test("shop-book link: titles match across spelling variants, and only unlinked reading books of their own are offered", () => {
+    const link = require("../admin-reading-link.js"), same = (a, b) => link.normalizeTitle(a) === link.normalizeTitle(b);
+    for (const [a, b] of [
+      ["  ئانا   يۇرت ", "ئانا يۇرت"], ["«ئانا-يۇرت!»", "ئانا يۇرت"], ["ئانا يۇرت", "انا يۇرت"], ["ئېلىم", "ىلىم"],
+      ["يىپەك", "يېپەك"], ["كۈز", "كۇز"], ["ھاياتلىق", "هاياتلىق"], ["ەقىل", "هقىل"], ["كىتاب", "کىتاب"], ["ئىز", "ئېز"],
+      ["ﻛﯩﺘﺎﺏ", "كىتاب"], ["تارىخ ۳. قىسىم", "تارىخ 3 قىسىم"], ["ئەلـــم", "ئەلم"], ["قۇتادغۇ\u200cبىلىك", "قۇتادغۇبىلىك"]
+    ]) assert.ok(same(a, b), a + " = " + b);
+    for (const [a, b] of [["تارىخ 2. قىسىم", "تارىخ 3. قىسىم"], ["ئانا يۇرت", "ئانا تىل"], ["ئانا يۇرت", "ئانا يۇرتۇم"], ["ئانا يۇرت", "يۇرت"]]) assert.ok(!same(a, b), a + " != " + b);
+    const list = [{ editionId: "a", kind: "digital", bookId: null, title: "انا يۇرت" }, { editionId: "b", kind: "digital", bookId: 5, title: "ئانا يۇرت" },
+      { editionId: "c", kind: "book", bookId: 6, title: "ئانا يۇرت" }, { editionId: "d", kind: "digital", bookId: null, title: "ئانا تىل" }];
+    assert.deepStrictEqual(link.findMatches("ئانا يۇرت", list).map((e) => e.editionId), ["a"]);
+    for (const none of ["", "...", null]) assert.deepStrictEqual(link.findMatches(none, [{ kind: "digital", bookId: null, title: "!" }]), []);
+    const books = [{ id: 1, title: "ئانا يۇرتۇم" }, { id: 2, title: "ئانا يۇرت" }, { id: 3, title: "باشقا" }];
+    assert.deepStrictEqual(link.searchBooks("انايۇرت", books).map((b) => b.id), [2, 1]);
+    assert.deepStrictEqual(link.searchBooks(" ", books), []);
+    // linking goes through the one admin function and nothing else writes
+    const src = fs.readFileSync(path.join(root, "admin-reading-link.js"), "utf8");
+    assert.ok(!/\.(insert|update|upsert|delete)\(/.test(src));
+    assert.deepStrictEqual([...new Set([...src.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]))].sort(), ["reading_admin_books", "reading_admin_link_book"]);
+  });
   await test("cover crop: the frame finds white and grey strips, leaves a cover with text whole, and is dragged by corner, side or inside", () => {
     const crop = require("../admin-reading-crop.js");
     const picture = (w, h, paint) => {

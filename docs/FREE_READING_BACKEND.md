@@ -212,6 +212,13 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   address as the edition's `cover_url`, which wins over the generated cover. The preparer and the pages are unchanged. A
   public edition's cover is never changed by an upload, shop books keep their shop picture, and share pages treat a cropped
   cover like a generated one (not shown).
+* **Shop-book link** (Stage 170; `admin-reading-link.js`): a reading book of kind `digital` may carry one shop book in
+  `reading_editions.book_id`, set or removed only by `reading_admin_link_book` (admin with the second factor; it changes
+  nothing else). The public list then gives that `bookId` while the shop book is approved, so the print-copy line follows
+  the usual stock rule. The app shows the shop book's title, author, cover and description for a linked reading book. The
+  admin offers the link after a new shop book or set is saved (same title after spelling variants are folded; never
+  without a press) and on the reading book's row. A linked shop book cannot be deleted until it is unlinked. Editions of
+  kind `book` were made from a shop book and keep it. Rollback: `STAGE170_READING_LINK_SHOP_BOOK_ROLLBACK.sql`.
 
 Repository and GitHub Actions facts (checked through the GitHub API where possible):
 

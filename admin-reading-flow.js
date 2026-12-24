@@ -705,6 +705,9 @@
     if(isPreview&&d.state!=="working")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
     if(visible)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     if(visible&&p.locked!==true&&root.KutadguAdminCommunity)acts.push('<button type="button" class="admin-secondary" data-row="notify">ئۇقتۇرۇش ئەۋەتىش</button>');
+    // A reading book that is not from the shop can be linked to its printed copy, and unlinked again (Stage 170).
+    const link=root.KutadguReadingLink;
+    if(link&&p.kind==="digital")acts.push('<button type="button" class="admin-secondary" data-row="'+(p.bookId?"unlink":"link")+'">'+(p.bookId?link.TXT.unlink:link.TXT.manual)+'</button>');
     const working=d.state==="working",unfinished=v.status==="uploading",failed=d.state==="failed";
     if(working)acts.push('<button type="button" class="admin-secondary" data-row="cancel">'+TXT.cancel+'</button>');
     const isLocked=p.locked===true;
@@ -714,6 +717,7 @@
     if(failed&&!d.canRetry&&handed.has(p.editionId))acts.push('<button type="button" class="admin-primary" data-row="editpages">'+TXT.editPages+'</button><button type="button" class="admin-secondary" data-row="newpdf">'+TXT.newPdf+'</button>');
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
+      (link&&p.bookId?'<small class="rf-shoplink">'+esc(link.TXT.shopBook+": "+(p.shopTitle||"№"+p.bookId))+'</small>':'')+
       (failed&&v.status==="failed"?'<small class="rf-failnote">'+esc(Core.failureText(v.error,!d.canRetry)+(d.canRetry?"":" "+TXT.newPdf+"."))+'</small>':'')+progressHtml(p)+'</span>'+
       '<span class="rf-item-chips"><span class="rf-chip" data-tone="'+(unfinished?"warn":(hiddenReady||newWaiting?"busy":d.tone))+'">'+esc(unfinished?TXT.chipUnfinished:chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
@@ -730,11 +734,15 @@
     if(!linked.length||!A||!A.db)return;
     const ids=Array.from(new Set(linked.map(function(p){return String(p.bookId)})));
     try{
-      const r=await A.db.from("books").select("id,image_url").in("id",ids);
+      const r=await A.db.from("books").select("id,image_url,title").in("id",ids);
       if(r.error||!Array.isArray(r.data))return;
       const byId={};
-      r.data.forEach(function(b){if(b&&b.image_url)byId[String(b.id)]=b.image_url});
-      linked.forEach(function(p){if(byId[String(p.bookId)])p.cover=byId[String(p.bookId)]});
+      r.data.forEach(function(b){if(b)byId[String(b.id)]=b});
+      linked.forEach(function(p){
+        const b=byId[String(p.bookId)];if(!b)return;
+        p.shopTitle=b.title;
+        if(b.image_url)p.cover=b.image_url;
+      });
     }catch(e){}
   }
   // The database gives each edition's cover as an unsigned asset path, which the image route refuses. The server signs those paths
@@ -759,7 +767,7 @@
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:200});
     const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId));
     // what a row's buttons depend on; a page count alone only moves the bar
-    const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title].join("|")}).join("\n");
+    const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
     function schedule(){
       clearTimeout(timer);
       const busy=rows.filter(p=>["working","publishing"].includes(Core.describe(p).state)&&p.version&&p.version.status!=="uploading");
@@ -783,7 +791,7 @@
       });
       schedule();
     }
-    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old)p.cover=old.cover});return next}
+    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.shopTitle=old.shopTitle}});return next}
     // Text being typed (a lock note, the notice) and ticks survive a redraw of the list.
     const keyOf=el=>{const li=el.closest("li");return (li?li.getAttribute("data-edition"):"")+"/"+(el.getAttribute("data-row")||el.getAttribute("data-notice"))};
     function typed(){
@@ -855,6 +863,11 @@
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
       if(act==="view"){A.preview(b.getAttribute("data-v"));return}
+      if(act==="link"||act==="unlink"){
+        const L=root.KutadguReadingLink;
+        if(await (act==="link"?L.openPicker(p):L.openUnlink(p))){message=act==="link"?L.TXT.linked:L.TXT.unlinked;await load(id)}
+        return;
+      }
       if(act==="notify"){b.disabled=true;try{await root.KutadguAdminCommunity.notifyNewBook(id)}finally{b.disabled=false}return}
       if(act==="publish"&&!window.confirm(p.audience==="preview"?OPS_TXT.publishConfirm:OPS_TXT.publishNewConfirm))return;
       if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm.replace("TITLE",p.title||"")))return;
@@ -888,5 +901,7 @@
     return {load:()=>load()};
   }
 
-  root.KutadguReadingFlow={createFlow,createList,TXT};
+  // the covers of rows from the reading list, as the list itself shows them
+  const showCovers=async list=>{await useShopCovers(list);await signAdminCovers(list)};
+  root.KutadguReadingFlow={createFlow,createList,TXT,coverImg,showCovers};
 })(typeof self!=="undefined"?self:this);
