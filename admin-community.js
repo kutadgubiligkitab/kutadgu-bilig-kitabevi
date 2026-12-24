@@ -15,6 +15,7 @@
     remove:{label:"ئۆچۈرۈش",kind:"danger",ask:"بۇنى ئۆچۈرەمسىز؟",text:"ئۇ ئەپتە كۆرۈنمەيدۇ."},
     ban:{label:"توسۇش",kind:"danger",ask:"بۇ ئەزانى يېزىشتىن توسامسىز؟",text:"خەۋەر قىلىنغان مەزمۇن ئۆچۈرۈلىدۇ. ئەزا يېڭى تېما ۋە ئىنكاس يازالمايدۇ."},
     dismiss:{label:"ساقلاپ قېلىش",kind:"",ask:"ساقلاپ قالامسىز؟",text:"خەۋەر يېپىلىدۇ، مەزمۇن ئۆز پېتى قالىدۇ."},
+    restore:{label:"ئەسلىگە قايتۇرۇش",kind:"",ask:"ئەسلىگە قايتۇرامسىز؟",text:"يوشۇرۇلغان مەزمۇن قايتا ھەممىگە كۆرۈنىدۇ، خەۋەرلەر يېپىلىدۇ."},
     remove_photo:{label:"رەسىمنى ئۆچۈرۈش",kind:"danger",ask:"ئەزانىڭ رەسىمىنى ئۆچۈرەمسىز؟",text:"ئورنىغا ئىسمىنىڭ بىرىنچى ھەرپى كۆرۈنىدۇ."},
     clear_bio:{label:"تونۇشتۇرۇشنى ئۆچۈرۈش",kind:"danger",ask:"ئەزانىڭ قىسقا تونۇشتۇرۇشىنى ئۆچۈرەمسىز؟",text:"تونۇشتۇرۇش بوش قالىدۇ."}
   };
@@ -53,18 +54,26 @@
   function photoUrl(path){
     try{return path?state.db.storage.from("reading-avatars").getPublicUrl(path).data.publicUrl:""}catch(e){return ""}
   }
+  // the picture of a reported post, so it can be judged before deciding
+  function postImageUrl(path){
+    try{return path?state.db.storage.from("reading-post-images").getPublicUrl(path).data.publicUrl:""}catch(e){return ""}
+  }
   function reportHtml(x){
-    const act=name=>'<button type="button" class="kn-btn kn-btn-danger" data-cm="'+name+'">'+ACTIONS[name].label+'</button>';
-    const kind=x.kind||"comment",photo=photoUrl(x.photo);
+    const act=name=>'<button type="button" class="kn-btn'+(ACTIONS[name].kind==="danger"?" kn-btn-danger":"")+'" data-cm="'+name+'">'+ACTIONS[name].label+'</button>';
+    const kind=x.kind||"comment",photo=photoUrl(x.photo),picture=postImageUrl(x.image);
     const acts=x.status!=="open"?'<span class="cm-done">'+esc(RESOLVED[x.status]||"")+'</span>':
       (x.commentExists?act("remove"):'')+
       (x.photo?act("remove_photo"):'')+
       (x.hasBio?act("clear_bio"):'')+
       (x.authorExists&&!x.authorBanned?act("ban"):'')+
-      '<button type="button" class="kn-btn" data-cm="dismiss">'+ACTIONS.dismiss.label+'</button>';
+      // a hidden text is put back; a visible one is simply kept
+      act(x.hidden?"restore":"dismiss");
     return '<li class="kn-card cm-report" data-id="'+esc(x.id)+'">'+
       '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(KINDS[kind]||kind)+'</span>'+(x.title&&x.title!==KINDS[kind]?'<span>'+esc(x.title)+'</span>':'')+
-      '<span>'+esc(when(x.createdAt))+'</span></p>'+(photo?'<img class="cm-photo" src="'+esc(photo)+'" alt="">':'')+
+      '<span>'+esc(when(x.createdAt))+'</span></p>'+
+      (x.hidden&&x.status==="open"?'<p class="cm-hidden">خەۋەر كۆپ بولغانلىقتىن يوشۇرۇلغان. قارار قىلغۇچە باشقىلارغا كۆرۈنمەيدۇ.</p>':'')+
+      (photo?'<img class="cm-photo" src="'+esc(photo)+'" alt="">':'')+
+      (picture?'<a class="cm-picture" href="'+esc(picture)+'" target="_blank" rel="noopener"><img src="'+esc(picture)+'" alt="يازمىنىڭ رەسىمى"></a>':'')+
       '<p class="cm-body" dir="auto">'+esc(x.body)+'</p>'+
       '<p class="cm-reason">سەۋەب: '+esc(REASONS[x.reason]||x.reason)+'</p>'+
       '<div class="cm-actions">'+acts+'</div></li>';

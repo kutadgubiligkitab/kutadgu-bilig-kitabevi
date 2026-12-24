@@ -64,6 +64,27 @@ test.describe("new admin: reading community", () => {
     }
   });
 
+  test("a post hidden by reports: its picture, «ئەسلىگە قايتۇرۇش» and «ئۆچۈرۈش», each with «بىكار قىلىش»", async ({ page }) => {
+    await open(page, "community", { reading_admin_reports: [
+      report("h1", { kind: "post", title: "سۆھبەت يازمىسى", hidden: true, image: "p/a.jpg" }),
+      report("v1", { kind: "reply", title: "سۆھبەت ئىنكاسى", hidden: false })
+    ] });
+    const cards = page.locator("#knCommunityHost .cm-report");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first().locator(".cm-hidden")).toContainText("يوشۇرۇلغان");
+    await expect(cards.first().locator(".cm-picture img")).toHaveAttribute("src", /post=p\/a\.jpg/);
+    await expect(cards.first().locator('[data-cm="dismiss"]')).toHaveCount(0);
+    await expect(cards.nth(1).locator('[data-cm="restore"], .cm-hidden, .cm-picture')).toHaveCount(0);
+    await cards.first().locator('[data-cm="restore"]').click();
+    await dialog(page).getByRole("button", { name: "بىكار قىلىش" }).click();
+    expect(await called(page, "reading_admin_resolve_report")).toEqual([]);
+    for (const [action, label] of [["restore", "ئەسلىگە قايتۇرۇش"], ["remove", "ئۆچۈرۈش"]]) {
+      await cards.first().locator('[data-cm="' + action + '"]').click();
+      await dialog(page).getByRole("button", { name: label, exact: true }).click();
+      await expect.poll(async () => (await called(page, "reading_admin_resolve_report")).at(-1)).toEqual({ p_report_id: "h1", p_action: action });
+    }
+  });
+
   test("blocked words can be added, and the add form has «بىكار قىلىش»", async ({ page }) => {
     await open(page, "community");
     const fold = page.locator('#knCommunityHost [data-cm-fold="words"]');

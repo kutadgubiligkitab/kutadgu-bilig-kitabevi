@@ -252,6 +252,7 @@ jobs.push(test("preview config does not bind the production domain", () => {
     "/V*/*",
     "/c/*",
     "/read/*",
+    "/post/*",
     "/__r2",
     "/__r2/*",
     "/kbg",

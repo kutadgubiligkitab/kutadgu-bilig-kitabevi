@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, handlePush } from "../supabase/functions/send-push/core.js";
 
-function world({ messages = [], ids, due = [], send, receipts = {}, orphans }) {
+function world({ messages = [], ids, due = [], send, receipts = {}, orphans, postOrphans }) {
   const calls = [];
   const posts = [];
   const rpc = async (name, args) => {
@@ -16,6 +16,7 @@ function world({ messages = [], ids, due = [], send, receipts = {}, orphans }) {
       if (orphans instanceof Error) throw orphans;
       return orphans ?? [];
     }
+    if (name === "reading_sender_post_orphans") return postOrphans ?? [];
     return { result: "ok" };
   };
   const fetchFn = async (url, init) => {
@@ -79,6 +80,15 @@ assert.deepEqual([answer.status, answer.body.removed, removed], [200, 1, ["k/one
 w = world({ messages: [msg(1, "a")], orphans: new Error("missing") });
 answer = await w.run({ removeFiles: async () => assert.fail("nothing to remove") });
 assert.deepEqual([answer.status, answer.body.sent.accepted, answer.body.removed], [200, 1, 0]);
+
+// post pictures that no post shows are removed from their own folder
+const gone = { avatars: [], posts: [] };
+w = world({ orphans: ["k/a.jpg"], postOrphans: ["p/1.jpg", "p/2.jpg"] });
+const cleaned = await w.run({ removeFiles: async (n) => gone.avatars.push(...n), removePostFiles: async (n) => gone.posts.push(...n) });
+assert.deepEqual([cleaned.body.removed, gone], [3, { avatars: ["k/a.jpg"], posts: ["p/1.jpg", "p/2.jpg"] }]);
+// a failure there stops nothing
+w = world({ postOrphans: ["p/1.jpg"] });
+assert.equal((await w.run({ removePostFiles: async () => { throw new Error("down"); } })).status, 200);
 
 // the function folder is never served by the website
 assert.match(fs.readFileSync(new URL("../.assetsignore", import.meta.url), "utf8"), /^supabase$/m);
