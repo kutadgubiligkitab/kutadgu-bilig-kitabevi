@@ -450,3 +450,14 @@ Live apply: migration `stage142_reading_audience`. Non-reading objects unchanged
 - A locked edition is listed with `locked: true`. Its manifest and page windows return 423 `edition_locked`, its page images are refused by the asset functions, and its cover stays served.
 - Reader counts are stored as one hash per edition, hashed session and UTC day in `private.reading_view_sessions`; `public.reading_view_stats` keeps the total. `readerCount` appears in the public list only above 50.
 - `GET /api/reading/notice` serves the admin notice from its own endpoint and never adds fields to the editions list.
+
+## Stage 175: book requests, offline reading, reading time of a page
+
+* **Book requests**: members send a title (and optionally an author) from the app (`reading_request_add`, five a day). The admin's
+  «كىتاب تەلەپلىرى» block (`admin-reading-requests.js`) lists them grouped by spelling, most asked first. Closing one as added
+  notifies everyone who asked.
+* **Offline reading**: `GET /api/reading/download/:edition` (sizes) and `POST …/pages` (signed links, 20 pages a call) take the
+  member's own token. At most three different books a day (Istanbul day); a book downloaded before never counts again. Both rules
+  live in the database (`reading_download_pages`).
+* **Reading position**: `reading_progress_sync` takes the time the page was read, so the newest place wins.
+* Undo: `STAGE175_REQUESTS_OFFLINE_REMINDER_ROLLBACK.sql`.

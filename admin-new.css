@@ -854,3 +854,20 @@ body.kn #readingQueue .rf-item-actions button.rf-rec[aria-pressed="true"]{backgr
 }
 body.kn .cm-closed{margin:0 0 8px;color:#7a5a12;font-weight:700;font-size:14px}
 html[data-theme="night"] body.kn .cm-closed{color:#E4C36A}
+
+/* «كىتاب تەلەپلىرى»: folded until opened; a row's three buttons stay on one line */
+body.kn .rq{border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card);padding:0 12px;margin:0 0 12px}
+body.kn .rq summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:700;cursor:pointer}
+body.kn .rq summary b:not(:empty){min-width:24px;padding:0 7px;border-radius:12px;background:#1F3A5F;color:#F6F2E9;font-size:13px;line-height:24px;text-align:center}
+body.kn .rq-list{list-style:none;margin:0;padding:0 0 4px}
+body.kn .rq-item{padding:12px}
+body.kn .rq-title{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0}
+body.kn .rq-meta{margin:4px 0 8px;font-size:13px;color:#6f675b}
+body.kn .rq-actions{display:flex;flex-wrap:nowrap;gap:6px}
+body.kn .rq-actions .kn-btn{flex:0 1 auto;min-width:0;min-height:38px;padding:0 10px;font-size:13px;white-space:nowrap}
+body.kn .rq-panel{margin-top:10px;padding-top:10px;border-top:1px solid var(--kn-line)}
+body.kn .rq-panel input[type=search]{box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;margin-bottom:8px;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card);color:inherit;font:inherit}
+body.kn .rq-pick{margin:0 0 8px;font-weight:700}
+body.kn .rq-choices{list-style:none;margin:0 0 8px;padding:0;max-height:320px;overflow:auto}
+body.kn .rq-choice{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:44px;padding:6px 10px;margin-bottom:4px;border:1px solid var(--kn-line);border-radius:10px;background:transparent;text-align:right;font:inherit;color:inherit;cursor:pointer}
+body.kn .rq-choice small{color:#6f675b}

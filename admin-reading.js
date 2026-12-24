@@ -104,6 +104,8 @@
     if(!state.queue&&qhost){state.queue=Flow.createList(qhost,{})}
     if(!fhost.__flow){fhost.__flow=Flow.createFlow(fhost,{})}
     if(state.queue)state.queue.load();
+    // what members asked for, above the list
+    if(root.KutadguReadingRequests)root.KutadguReadingRequests.load($("#readingRequests"),rpc);
   }
   function load(){mountFlow()}
   // Book editor: the same compact row for this book's reading edition (status + show/hide), no separate panel.
