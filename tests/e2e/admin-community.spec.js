@@ -93,6 +93,21 @@ test.describe("new admin: reading community", () => {
     }
   });
 
+  test("a long text is sent short and read whole on request, in reports and in topics", async ({ page }) => {
+    const whole = "بىرىنچى قۇر\n".repeat(400) + "ئاخىرقى قۇر";
+    await open(page, "community", { reading_admin_report_cards: [card("p1", { kind: "post", body: "بىرىنچى قۇر", long: true }), card("c1")], reading_admin_text: { found: true, text: whole } });
+    const cards = page.locator("#knCommunityHost .cm-report");
+    await expect(cards.nth(1).locator('[data-cm="full"]')).toHaveCount(0);
+    const full = cards.first().locator('[data-cm="full"]');
+    await full.click();
+    await expect(cards.first().locator(".cm-body")).toHaveText(whole);
+    expect(await called(page, "reading_admin_text")).toEqual([{ p_kind: "post", p_target: "p1" }]);
+    await expect(full).toHaveText("قىسقارتىش");
+    await full.click();
+    await expect(cards.first().locator(".cm-body")).toHaveText("بىرىنچى قۇر");
+    await actionsOnOneLine(cards.first().locator(".cm-actions"));
+  });
+
   test("forum rules: loaded, cancelled without saving, saved only after confirming", async ({ page }) => {
     await open(page, "forum", { reading_admin_posts: { items: [], more: false } });
     const fold = page.locator('#knForumHost [data-cm-fold="rules"]');

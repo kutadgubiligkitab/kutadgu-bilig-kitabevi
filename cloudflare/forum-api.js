@@ -20,7 +20,9 @@ const SITE = "https://www.kutadgubilik.com";
 const SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
 const TOPICS = {
   books: "كىتاب ھەققىدە", history: "تارىخ", language: "تىل ۋە ئەدەبىيات", other: "باشقا",
-  verse: "ئايەت ۋە ھەدىس", sayings: "پايدىلىق سۆزلەر"
+  verse: "ئايەت ۋە ھەدىس", sayings: "پايدىلىق سۆزلەر",
+  poem: "شېئىر", article: "ماقالە", review: "ئوبزور", opinion: "كۆز قاراش", creative: "ئەدەبىي ئىجادىيەت",
+  recommend: "كىتاب تەۋسىيەسى", free: "ئىختىيارىي يازما"
 };
 
 const configured = (env) => !!(env && env.GOOGLE_VISION_API_KEY && env.SUPABASE_SECRET_KEY);
@@ -183,7 +185,9 @@ function postPage(post) {
     + (post.question ? " · سوئال" : "") + "</p><p class=\"text\">" + text + "</p>"
     + (post.source ? '<p class="source">مەنبەسى: ' + escapeHtml(post.source) + "</p>" : "")
     + (picture ? '<img class="picture" src="' + escapeHtml(picture) + '" alt="">' : "")
-    + (post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
+    + (post.recommendation && post.recommendation.title
+      ? '<p class="source">كىتاب: ' + escapeHtml(post.recommendation.title + (post.recommendation.author ? " — " + post.recommendation.author : "")) + "</p>"
+      : post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
     + "</article>"
     + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
     + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'

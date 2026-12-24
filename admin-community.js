@@ -26,7 +26,8 @@
     selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى"};
   const MODES={off:"تاقاق",admin:"پەقەت باشقۇرغۇچى",all:"ھەممىگە"};
   const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى"};
-  const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا"};
+  const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا",
+    poem:"شېئىر",article:"ماقالە",review:"ئوبزور",opinion:"كۆز قاراش",creative:"ئەدەبىي ئىجادىيەت",recommend:"كىتاب تەۋسىيەسى",free:"ئىختىيارىي يازما"};
   const FAILED="مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ.";
   const CANCEL="بىكار قىلىش";
 
@@ -91,9 +92,24 @@
       (x.banned?'<p class="cm-hidden">يازغۇچى توسۇلغان: '+esc(untilText(x.banned.until))+'</p>':'')+
       (photo?'<img class="cm-photo" src="'+esc(photo)+'" alt="">':'')+
       (picture?'<a class="cm-picture" href="'+esc(picture)+'" target="_blank" rel="noopener"><img src="'+esc(picture)+'" alt="يازمىنىڭ رەسىمى"></a>':'')+
-      '<p class="cm-body" dir="auto">'+esc(x.body)+'</p>'+
+      '<p class="cm-body" dir="auto">'+esc(x.body)+'</p>'+(x.long?fullButton:'')+
       '<ul class="cm-reasons">'+(x.reasons||[]).map(reasonHtml).join("")+'</ul>'+
       '<div class="cm-actions">'+reportActions(x)+'</div></li>';
+  }
+  // long texts are sent short; this reads all of one, and shortens it again
+  const fullButton='<button type="button" class="kn-btn kn-btn-quiet cm-full" data-cm="full" aria-expanded="false">تولۇق ئوقۇش</button>';
+  async function toggleFull(button,host){
+    const card=button.closest("li"),body=card.querySelector(".cm-body");
+    if(button.getAttribute("aria-expanded")==="true"){
+      body.textContent=body.dataset.short;body.classList.remove("is-full");
+      button.setAttribute("aria-expanded","false");button.textContent="تولۇق ئوقۇش";return;
+    }
+    button.disabled=true;
+    const r=await rpc("reading_admin_text",{p_kind:card.getAttribute("data-post")?"post":card.getAttribute("data-kind"),p_target:card.getAttribute("data-post")||card.getAttribute("data-target")});
+    button.disabled=false;
+    if(r.error||!r.data||!r.data.found){say(host,errorText(r.error));return}
+    body.dataset.short=body.textContent;body.textContent=r.data.text;body.classList.add("is-full");
+    button.setAttribute("aria-expanded","true");button.textContent="قىسقارتىش";
   }
   // «توسۇش»: how long, or not at all
   async function askBan(name,kind){
@@ -162,6 +178,7 @@
       loadReports();return;
     }
     if(what==="words-cancel"){host.querySelector("[data-cm-words-form]").reset();host.querySelector('[data-cm-fold="words"]').open=false;return}
+    if(what==="full"){toggleFull(b,host);return}
     let call=null;
     if(ACTIONS[what]){
       const li=b.closest("[data-target]");
@@ -208,7 +225,7 @@
     return '<li class="kn-card cm-report" data-post="'+esc(x.id)+'">'+
       '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(TOPICS[x.topic]||x.topic)+'</span><span>'+esc(when(x.createdAt))+'</span>'+
       '<span>ئىنكاس: '+(Number(x.replyCount)||0)+'</span></p>'+
-      '<p class="cm-body" dir="auto">'+esc(x.text)+'</p>'+
+      '<p class="cm-body" dir="auto">'+esc(x.text)+'</p>'+fullButton+
       (x.hidden?'<p class="cm-hidden">يوشۇرۇلغان.</p>':'')+
       (x.closed?'<p class="cm-closed">بۇ تېمىغا ئىنكاس يېزىش تاقالدى</p>':'')+
       '<div class="cm-actions"><button type="button" class="kn-btn" data-cm="'+(x.closed?"post-open":"post-close")+'">'+
@@ -285,6 +302,7 @@
     const b=ev.target.closest("[data-cm]");if(!b||b.disabled)return;
     const host=ev.currentTarget,what=b.getAttribute("data-cm");
     if(what==="posts-more"){b.disabled=true;await loadForum(true);b.disabled=false;return}
+    if(what==="full"){toggleFull(b,host);return}
     if(what==="rules-cancel"){state.rulesDirty=false;drawSettings(host);host.querySelector('[data-cm-fold="rules"]').open=false;return}
     if(what==="mode"){
       const key=b.closest("[data-feature]").getAttribute("data-feature"),mode=b.getAttribute("data-mode");
