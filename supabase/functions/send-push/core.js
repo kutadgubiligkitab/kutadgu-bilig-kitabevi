@@ -77,12 +77,26 @@ async function checkReceipts({ rpc, fetchFn }) {
   return { checked: done.length, errors };
 }
 
+// Photo files nothing points at any more (replaced, removed, or of a deleted account). A failure here never stops a send.
+async function removeOrphans({ rpc, removeFiles, log }) {
+  if (!removeFiles) return 0;
+  try {
+    const names = (await rpc("reading_sender_orphans", {})) ?? [];
+    if (names.length) await removeFiles(names);
+    return names.length;
+  } catch (error) {
+    log({ fn: "send-push", cleanup: error instanceof Error ? error.message : "failed" });
+    return 0;
+  }
+}
+
 /** `secret` is the x-push-secret header. Only the database knows it, so only its own minute job can start a send. */
-export async function handlePush({ method, secret, rpc, fetchFn, log = () => {} }) {
+export async function handlePush({ method, secret, rpc, fetchFn, removeFiles, log = () => {} }) {
   if (method !== "POST") return { status: 405, body: { ok: false } };
   if (!secret || (await rpc("reading_sender_check", { p_secret: secret })) !== true) return { status: 401, body: { ok: false } };
   const sent = await sendQueued({ rpc, fetchFn });
   const receipts = await checkReceipts({ rpc, fetchFn });
+  const removed = await removeOrphans({ rpc, removeFiles, log });
   if (sent.failed || sent.refused || Object.keys(receipts.errors ?? {}).length) log({ fn: "send-push", sent, receipts });
-  return { status: 200, body: { ok: true, sent, receipts } };
+  return { status: 200, body: { ok: true, sent, receipts, removed } };
 }

@@ -47,6 +47,23 @@ test.describe("new admin: reading community", () => {
     }
   });
 
+  test("reported posts and members show their own actions", async ({ page }) => {
+    await open(page, "community", { reading_admin_reports: [
+      report("p1", { kind: "post", title: "سۆھبەت يازمىسى" }),
+      report("m1", { kind: "member", title: "ئەزا بېتى", commentExists: false, photo: "k/photo.jpg", hasBio: true })
+    ] });
+    const cards = page.locator("#knCommunityHost .cm-report");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText("سۆھبەت يازمىسى");
+    await expect(cards.first().locator('[data-cm="remove_photo"]')).toHaveCount(0);
+    await expect(cards.nth(1).locator('[data-cm="remove"]')).toHaveCount(0);
+    for (const [action, label] of [["remove_photo", "رەسىمنى ئۆچۈرۈش"], ["clear_bio", "تونۇشتۇرۇشنى ئۆچۈرۈش"]]) {
+      await cards.nth(1).locator('[data-cm="' + action + '"]').click();
+      await dialog(page).getByRole("button", { name: label, exact: true }).click();
+      await expect.poll(async () => (await called(page, "reading_admin_resolve_report")).at(-1)).toEqual({ p_report_id: "m1", p_action: action });
+    }
+  });
+
   test("blocked words can be added, and the add form has «بىكار قىلىش»", async ({ page }) => {
     await open(page, "community");
     const fold = page.locator('#knCommunityHost [data-cm-fold="words"]');

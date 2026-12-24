@@ -10,12 +10,15 @@
 
   const REASONS={spam:"ئېلان ياكى ئەخلەت ئۇچۇر",abuse:"ھاقارەت ياكى پاراكەندىچىلىك",hate:"ئۆچمەنلىك سۆزى",sexual:"ئەدەپسىز مەزمۇن",
     violence:"زوراۋانلىق ياكى تەھدىت",privacy:"شەخسىي ئۇچۇر",other:"باشقا",blocked:"ئەزا بۇ يازغۇچىنى توسقان"};
-  const RESOLVED={removed:"ئىنكاس ئۆچۈرۈلدى",banned:"يازغۇچى توسۇلدى",dismissed:"ساقلاپ قېلىندى"};
+  const RESOLVED={removed:"ئۆچۈرۈلدى",banned:"يازغۇچى توسۇلدى",dismissed:"ساقلاپ قېلىندى"};
   const ACTIONS={
-    remove:{label:"ئۆچۈرۈش",kind:"danger",ask:"بۇ ئىنكاسنى ئۆچۈرەمسىز؟",text:"ئىنكاس ئەپتە كۆرۈنمەيدۇ."},
-    ban:{label:"توسۇش",kind:"danger",ask:"بۇ ئەزانى ئىنكاس يېزىشتىن توسامسىز؟",text:"بۇ ئىنكاس ئۆچۈرۈلىدۇ، ئەزا يېڭى ئىنكاس يازالمايدۇ."},
-    dismiss:{label:"ساقلاپ قېلىش",kind:"",ask:"ئىنكاسنى ساقلاپ قالامسىز؟",text:"خەۋەر يېپىلىدۇ، ئىنكاس ئۆز پېتى قالىدۇ."}
+    remove:{label:"ئۆچۈرۈش",kind:"danger",ask:"بۇنى ئۆچۈرەمسىز؟",text:"ئۇ ئەپتە كۆرۈنمەيدۇ."},
+    ban:{label:"توسۇش",kind:"danger",ask:"بۇ ئەزانى يېزىشتىن توسامسىز؟",text:"خەۋەر قىلىنغان مەزمۇن ئۆچۈرۈلىدۇ. ئەزا يېڭى تېما ۋە ئىنكاس يازالمايدۇ."},
+    dismiss:{label:"ساقلاپ قېلىش",kind:"",ask:"ساقلاپ قالامسىز؟",text:"خەۋەر يېپىلىدۇ، مەزمۇن ئۆز پېتى قالىدۇ."},
+    remove_photo:{label:"رەسىمنى ئۆچۈرۈش",kind:"danger",ask:"ئەزانىڭ رەسىمىنى ئۆچۈرەمسىز؟",text:"ئورنىغا ئىسمىنىڭ بىرىنچى ھەرپى كۆرۈنىدۇ."},
+    clear_bio:{label:"تونۇشتۇرۇشنى ئۆچۈرۈش",kind:"danger",ask:"ئەزانىڭ قىسقا تونۇشتۇرۇشىنى ئۆچۈرەمسىز؟",text:"تونۇشتۇرۇش بوش قالىدۇ."}
   };
+  const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى"};
   const FAILED="مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ.";
   const CANCEL="بىكار قىلىش";
 
@@ -46,14 +49,22 @@
     document.dispatchEvent(new CustomEvent("kutadgu:admin-community-counts",{detail:{openReports:Number(r.data.openReports)||0}}));
   }
 
-  // ---- reported comments, stopped members, blocked words ----
+  // ---- reported comments, posts and members; stopped members; blocked words ----
+  function photoUrl(path){
+    try{return path?state.db.storage.from("reading-avatars").getPublicUrl(path).data.publicUrl:""}catch(e){return ""}
+  }
   function reportHtml(x){
+    const act=name=>'<button type="button" class="kn-btn kn-btn-danger" data-cm="'+name+'">'+ACTIONS[name].label+'</button>';
+    const kind=x.kind||"comment",photo=photoUrl(x.photo);
     const acts=x.status!=="open"?'<span class="cm-done">'+esc(RESOLVED[x.status]||"")+'</span>':
-      (x.commentExists?'<button type="button" class="kn-btn kn-btn-danger" data-cm="remove">'+ACTIONS.remove.label+'</button>':'')+
-      (x.authorExists&&!x.authorBanned?'<button type="button" class="kn-btn kn-btn-danger" data-cm="ban">'+ACTIONS.ban.label+'</button>':'')+
+      (x.commentExists?act("remove"):'')+
+      (x.photo?act("remove_photo"):'')+
+      (x.hasBio?act("clear_bio"):'')+
+      (x.authorExists&&!x.authorBanned?act("ban"):'')+
       '<button type="button" class="kn-btn" data-cm="dismiss">'+ACTIONS.dismiss.label+'</button>';
     return '<li class="kn-card cm-report" data-id="'+esc(x.id)+'">'+
-      '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(x.title)+'</span><span>'+esc(when(x.createdAt))+'</span></p>'+
+      '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(KINDS[kind]||kind)+'</span>'+(x.title&&x.title!==KINDS[kind]?'<span>'+esc(x.title)+'</span>':'')+
+      '<span>'+esc(when(x.createdAt))+'</span></p>'+(photo?'<img class="cm-photo" src="'+esc(photo)+'" alt="">':'')+
       '<p class="cm-body" dir="auto">'+esc(x.body)+'</p>'+
       '<p class="cm-reason">سەۋەب: '+esc(REASONS[x.reason]||x.reason)+'</p>'+
       '<div class="cm-actions">'+acts+'</div></li>';
@@ -105,7 +116,7 @@
       if(!(await ask(a.ask,a.text,a.label,a.kind)))return;
       call=()=>rpc("reading_admin_resolve_report",{p_report_id:b.closest("[data-id]").getAttribute("data-id"),p_action:what});
     }else if(what==="unban"){
-      if(!(await ask("توسۇشنى ئېلىۋېتەمسىز؟","ئەزا قايتا ئىنكاس يازالايدۇ.","توسۇشنى ئېلىش")))return;
+      if(!(await ask("توسۇشنى ئېلىۋېتەمسىز؟","ئەزا قايتا يازالايدۇ.","توسۇشنى ئېلىش")))return;
       call=()=>rpc("reading_admin_unban",{p_user_id:b.closest("[data-user]").getAttribute("data-user")});
     }else if(what==="word-delete"){
       const li=b.closest("[data-word]");
