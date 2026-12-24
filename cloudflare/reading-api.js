@@ -12,6 +12,7 @@
 
 const images = require("../kutadgu-image-storage.js");
 const stockRules = require("../kutadgu-stock.js");
+const forum = require("./forum-api.js");
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -835,6 +836,7 @@ async function handleReading(request, env, deps) {
   }
   try {
     if (decoded.length === 1 && decoded[0] === "notice") return await handleNotice(request, env, deps);
+    if (decoded.length === 1 && decoded[0] === "post-image") return await forum.handlePostImage(request, env, deps, forumHelpers);
     if (decoded.length === 3 && decoded[0] === "editions" && decoded[2] === "view") return await handleView(request, env, deps, decoded[1]);
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
@@ -843,6 +845,13 @@ async function handleReading(request, env, deps) {
   } catch (err) {
     return fail(500, "internal_error");
   }
+}
+
+const forumHelpers = { json, fail, rpc, serviceRpc, bearer };
+
+// ---- /post/<id>: the page of a shared «سۆھبەت» post ---------------------------------------------------------------------
+function handlePostShare(request, env, deps) {
+  return forum.handlePostShare(request, env, deps, forumHelpers);
 }
 
 // ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
@@ -953,4 +962,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, explicit, shareUrl, book.printedId), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

@@ -1,11 +1,13 @@
 -- Behaviour of Stage 172 on a throwaway database that already holds Stages 168, 169 and 172. Never run on the live project.
 \set ON_ERROR_STOP 1
 BEGIN;
-INSERT INTO auth.users(id, email) SELECT ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'm' || n || '@x.test' FROM generate_series(1, 6) n;
+INSERT INTO auth.users(id) SELECT ('00000000-0000-4000-8000-00000000000' || n)::uuid FROM generate_series(1, 6) n;
 INSERT INTO public.reading_member_profiles(user_id, display_name, rules_accepted_at)
-  SELECT id, 'ئەزا ' || right(id::text, 1), now() FROM auth.users;
+  SELECT id, 'ئەزا ' || right(id::text, 1), now() FROM auth.users WHERE id::text LIKE '00000000-0000-4000-8000-00000000000_';
 INSERT INTO public.admin_users VALUES ('00000000-0000-4000-8000-000000000006');
-CREATE FUNCTION pg_temp.as_user(n integer) RETURNS void LANGUAGE sql AS $$ SELECT set_config('test.uid', CASE WHEN n IS NULL THEN '' ELSE '00000000-0000-4000-8000-00000000000' || n END, true) $$;
+CREATE FUNCTION pg_temp.as_user(n integer) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('test.uid', CASE WHEN n IS NULL THEN '' ELSE '00000000-0000-4000-8000-00000000000' || n END, true),
+         set_config('request.jwt.claims', CASE WHEN n IS NULL THEN '' ELSE json_build_object('sub', '00000000-0000-4000-8000-00000000000' || n, 'aal', 'aal2')::text END, true) $$;
 CREATE FUNCTION pg_temp.check(ok boolean, what text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF ok IS NOT TRUE THEN RAISE EXCEPTION 'FAILED: %', what; END IF; END $$;
 CREATE FUNCTION pg_temp.code(q text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; RETURN 'ok'; EXCEPTION WHEN others THEN RETURN SQLSTATE; END $$;
 

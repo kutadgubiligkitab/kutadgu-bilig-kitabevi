@@ -759,6 +759,9 @@ body.kn .cm-words .kn-empty{border:0}
 body.kn .cm-pickup{margin-top:10px}
 body.kn #knDialogText{white-space:pre-line}
 body.kn .cm-photo{width:96px;height:96px;border-radius:50%;object-fit:cover;margin:0 0 8px}
+body.kn .cm-picture{display:block;width:max-content;max-width:100%;margin:0 0 8px}
+body.kn .cm-picture img{display:block;max-width:220px;max-height:220px;border-radius:8px;object-fit:contain}
+body.kn .cm-hidden{margin:0 0 8px;color:#9a3b2f;font-weight:700;font-size:14px}
 body.kn .au-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 body.kn .au-name{flex:1;min-width:140px;font-weight:600;overflow-wrap:anywhere}
 body.kn .au-head .cm-reason{margin:0}

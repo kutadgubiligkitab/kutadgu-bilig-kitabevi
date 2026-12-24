@@ -58,7 +58,7 @@ async function installAdmin(page, options) {
           if (name === "reading_admin_notice") return { data: { active: false, body: "" }, error: null };
           return { data: null, error: null };
         },
-        storage: { from() { return { upload: async () => ({ error: null }), getPublicUrl() { return { data: { publicUrl: "" } }; } }; } }
+        storage: { from(bucket) { return { upload: async () => ({ error: null }), getPublicUrl(path) { return { data: { publicUrl: bucket === "reading-post-images" ? "/sample-book-cover.png?post=" + path : "" } }; } }; } }
       };
     }
     let value;
