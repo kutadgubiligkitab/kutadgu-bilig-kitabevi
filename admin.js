@@ -205,6 +205,8 @@ const ORDER_STATUSES=["prepared","confirmed","processing","shipped","completed",
 const ORDER_STATUS_SET=new Set(ORDER_STATUSES);
 const ORDER_STATUS_LABELS={prepared:"تەييارلاندى",confirmed:"جەزملەشتۈرۈلدى",processing:"تەييارلىنىۋاتىدۇ",shipped:"كارگوغا بېرىلدى",completed:"تاماملاندى",cancelled:"بىكار قىلىندى"};
 let isbnColumn=true,migrationWarned=false;
+// «بالىلار كىتابى» (Stage 176): shown only when the column is there.
+let kidsColumn=false;
 let generatedAlwaysId=false;
 const presentBookCols=new Set();
 let listTotal=0,listPage=0,listRequest=0;
@@ -310,6 +312,7 @@ const listFilters={
   active:"",
   recommended:"",
   isNew:"",
+  kids:"",
   quality:"",
   problem:"",
   sort:"created_at.desc"
@@ -1547,6 +1550,7 @@ async function routeSession(){
   await detectOptionalCoverSha256Column();
   await detectOptionalColorPrintColumn();
   await detectOptionalInteriorPrintTypeColumn();
+  await detectOptionalKidsColumn();
   if(gen!==routeGen)return;
   if(adminShouldHoldIdleLock()){
     enforceAdminIdleLock();
@@ -1585,6 +1589,8 @@ function applyListFilters(query){
   if(listFilters.recommended==="no")query=query.eq("is_recommended",false);
   if(listFilters.isNew==="yes")query=query.eq("is_new",true);
   if(listFilters.isNew==="no")query=query.eq("is_new",false);
+  if(kidsColumn&&listFilters.kids==="yes")query=query.eq("is_kids",true);
+  if(kidsColumn&&listFilters.kids==="no")query=query.eq("is_kids",false);
   if(listFilters.quality){
     if(Quality.applyQualityFilter)query=Quality.applyQualityFilter(query,listFilters.quality);
   }
@@ -2482,7 +2488,7 @@ function pendingEditPayload(row,imageUrl,galleryUrls,opts){
   if(!(opts&&opts.keepStoredDescription))payload.description=row.description||null;
   if(imageUrl&&!isSampleDemoCoverUrl(imageUrl))payload.image_url=imageUrl;
   if(presentBookCols.has("gallery_images"))payload.gallery_images=normalizeGalleryField(galleryUrls,imageUrl)||[];
-  ["is_active","is_available","is_new","is_recommended","submission_status","submitted_by","submitted_at","sales_count","id"].forEach(key=>delete payload[key]);
+  ["is_active","is_available","is_new","is_recommended","is_kids","submission_status","submitted_by","submitted_at","sales_count","id"].forEach(key=>delete payload[key]);
   return payload;
 }
 async function persistPendingSubmission(bookId,payload,signal){
@@ -4164,6 +4170,7 @@ function clearForm(){
   $("#bookIsActive").checked=true;
   $("#bookIsNew").checked=false;
   $("#bookIsRecommended").checked=false;
+  if($("#bookIsKids"))$("#bookIsKids").checked=false;
   resetGiftOfferForCreate();
   $("#bookIsbn").value="";
   setStockInputValue($("#bookStock"),null);
@@ -4251,6 +4258,7 @@ async function openEdit(id){
   $("#bookIsActive").checked=b.is_active!==false;
   $("#bookIsNew").checked=b.is_new===true;
   $("#bookIsRecommended").checked=b.is_recommended===true;
+  if($("#bookIsKids"))$("#bookIsKids").checked=b.is_kids===true;
   beginGiftOfferLoad(b.id);
   const coverPreview=Safe.isSafeCoverUrl&&Safe.isSafeCoverUrl(b.image_url)?b.image_url:"";
   $("#bookCoverPreview").src=coverPreview;
@@ -5115,6 +5123,16 @@ async function detectOptionalGalleryColumn(){
   document.querySelectorAll('[data-book-col="gallery_images"]').forEach(el=>{
     el.hidden=!presentBookCols.has("gallery_images");
   });
+}
+async function detectOptionalKidsColumn(){
+  if(!db)return;
+  try{
+    const {error}=await db.from("books").select("is_kids").limit(1);
+    kidsColumn=!error;
+  }catch(err){
+    console.warn(err);
+  }
+  document.querySelectorAll("[data-kids-col]").forEach(el=>{el.hidden=!kidsColumn});
 }
 async function detectOptionalStockColumn(){
   if(!db)return;
@@ -6038,6 +6056,7 @@ async function saveBook(e){
       is_new:$("#bookIsNew").checked,
       is_recommended:$("#bookIsRecommended").checked
     };
+    if(kidsColumn&&$("#bookIsKids"))row.is_kids=$("#bookIsKids").checked;
     if(!descriptionPlan.keepStored)row.description=descriptionPlan.text.trim();
     if(coverHash&&coverVisualHash&&presentBookCols.has("cover_sha256")&&presentBookCols.has("cover_dhash")){row.cover_sha256=coverHash;row.cover_dhash=coverVisualHash;}
     const coverPlan=Bib.canonicalOptionalForSave
@@ -8663,6 +8682,7 @@ function bindBookListUx(){
   $("#adminFilterActive")&&($("#adminFilterActive").onchange=()=>{listFilters.active=$("#adminFilterActive").value;listPage=0;refreshBookList()});
   $("#adminFilterRecommended")&&($("#adminFilterRecommended").onchange=()=>{listFilters.recommended=$("#adminFilterRecommended").value;listPage=0;syncStatusFilterUi();refreshBookList()});
   $("#adminFilterNew")&&($("#adminFilterNew").onchange=()=>{listFilters.isNew=$("#adminFilterNew").value;listPage=0;syncStatusFilterUi();refreshBookList()});
+  $("#adminFilterKids")&&($("#adminFilterKids").onchange=()=>{listFilters.kids=$("#adminFilterKids").value;listPage=0;refreshBookList()});
   document.querySelectorAll("[data-status-filter]").forEach(btn=>{
     btn.onclick=()=>applyStatusChip(btn.dataset.statusFilter);
   });

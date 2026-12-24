@@ -56,4 +56,11 @@ function makeScan(pages) {
     draw: i ? `0 0 0 rg 60 ${700 - i * 50} 300 22 re f\n` : cover })));
 }
 
-module.exports = { makePdf, makeSheets, makeScan };
+// A square children's book: a frame drawn close to every edge, so that anything cut off shows.
+function makeSquare(pages, width = 600, height = 600) {
+  const frame = `0.45 0.1 0.1 rg 0 0 ${width} 24 re f 0 ${height - 24} ${width} 24 re f 0 0 24 ${height} re f ${width - 24} 0 24 ${height} re f\n`;
+  return assemble(Array.from({ length: pages || 3 }, (_, i) => ({ width, height,
+    draw: frame + `0 0 0 rg 90 ${height - 120 - i * 40} ${width - 180} 22 re f\n` })));
+}
+
+module.exports = { makePdf, makeSheets, makeScan, makeSquare };

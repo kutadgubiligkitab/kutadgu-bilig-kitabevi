@@ -305,7 +305,7 @@ const noSleep = { sleep: async () => {} };
   await test("double pages: every landscape page is cut in the middle, the left half is kept, and the choice is part of the upload", () => {
     const split = require("../admin-reading-split.js");
     assert.deepStrictEqual(split.LEFT_HALF, [0, 0, 0.5, 1]);
-    assert.deepStrictEqual([[842, 595], [501, 500], [500, 500], [595, 842]].map(([w, h]) => split.isLandscape(w, h)), [true, true, false, false]);
+    assert.deepStrictEqual([[842, 595], [500, 400], [1000, 990], [501, 500], [500, 500], [595, 842]].map(([w, h]) => split.isLandscape(w, h)), [true, true, false, false, false, false], "square books are not cut");
     assert.deepStrictEqual(split.a5Page(420.945, 595.276), [420.945, 595.276]);
     for (const [w, h] of [[435.12, 595.2], [396, 612], [500, 400], [200, 600]]) {
       const [pw, ph] = split.a5Page(w, h);
@@ -317,7 +317,8 @@ const noSleep = { sleep: async () => {} };
     assert.match(py, /^LEFT_HALF = \(0\.0, 0\.0, 0\.5, 1\.0\)/m);
     assert.match(py, /^A5 = 148\.0 \/ 210\.0/m);
     assert.match(py, /^TOLERANCE = 0\.01/m);
-    assert.match(py, /return width > height/);
+    assert.match(py, /^DOUBLE_RATIO = 1\.1$/m);
+    assert.match(py, /return width > height \* DOUBLE_RATIO/);
     assert.strictEqual(core.sameUpload({ fileId: "f", splitPages: true }, "f", { split: true }), true);
     assert.strictEqual(core.sameUpload({ fileId: "f" }, "f", { split: true }), false);
   });

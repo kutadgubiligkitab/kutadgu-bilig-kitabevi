@@ -805,6 +805,16 @@ body .rf-zoomview .rf-zoomx{position:absolute;top:calc(8px + env(safe-area-inset
 /* the row's buttons: small, one line on a desktop, «ئۆچۈرۈش» alone at the far end */
 body.kn #readingQueue .rf-item-actions button{min-height:36px;padding:0 10px;font-size:13px;line-height:1.3;border-radius:9px;white-space:nowrap}
 body.kn #readingQueue .rf-item-actions .rf-lock-note{min-height:36px;height:36px;padding:0 8px;font-size:13px;border-radius:9px;box-sizing:border-box}
+/* Stage 176: a row's buttons never wrap; where the screen is too narrow for them, their line scrolls sideways */
+body.kn .rf-item-actions{flex-wrap:nowrap;overflow-x:auto}
+body.kn .rf-item-actions>*{flex:none}
+body.kn .rf-item-actions .rf-lockline{display:flex;align-items:center;gap:6px}
+body.kn .rf-item-actions .rf-lockline .rf-lock-note{width:150px}
+body.kn .rf-item-ask{grid-column:1 / -1;min-width:0}
+body.kn .rf-item-chips .rf-kids{background:#f6ead0;color:#7a5a12}
+body.kn #readingQueue .rf-tools select.rf-kidsfilter{flex:0 0 auto;width:auto;font-size:14px}
+body.kn .rf-kidsfilter{min-height:40px;padding:0 10px;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card);color:var(--kn-text);font:inherit}
+body.kn .rl-switches .kn-switch input:disabled{opacity:.45;cursor:default}
 /* !important: admin.css paints every .admin-danger solid red that way */
 body.kn #readingQueue .rf-item-actions button.rf-del:not(:disabled){background:transparent!important;border:1px solid #b4584b!important;color:#9c3b2e!important;margin-inline-start:auto}
 html[data-theme="night"] body.kn #readingQueue .rf-item-actions button.rf-del:not(:disabled){color:#f0a89c!important}
@@ -848,9 +858,16 @@ body.kn #readingQueue .rf-item-actions button.rf-rec[aria-pressed="true"]{backgr
   body.kn #readingQueue .rf-item-actions button{padding:0 8px;font-size:12.5px}
   body.kn #readingQueue .rf-item-actions .rf-lockline{flex:1 1 130px;max-width:240px;gap:5px}
   body.kn #readingQueue .rf-item-actions .rf-lockline .rf-lock-note{flex:1 1 0;width:0;min-width:64px}
-  /* the rights tick is a sentence, not a button: it has its own line above them */
-  body.kn #readingQueue .rf-item-actions:has(.rf-confirm){flex-wrap:wrap}
-  body.kn #readingQueue .rf-item-actions .rf-confirm{order:-1;flex:1 0 100%;max-width:none;margin:0}
+  /* the rights tick has its own line above them (Stage 176: outside the buttons' line) */
+  body.kn #readingQueue .rf-item-ask{grid-column:2 / 4;grid-row:2}
+  body.kn #readingQueue .rf-item:has(>.rf-item-ask) .rf-item-actions{grid-row:3}
+  body.kn #readingQueue .rf-item-ask .rf-confirm{margin:0}
+}
+/* Stage 176 added «تەھرىرلەش»: on the narrowest desktop the buttons draw closer still */
+@media (min-width:1100px) and (max-width:1279px){
+  body.kn #readingQueue .rf-item-actions{gap:4px}
+  body.kn #readingQueue .rf-item-actions button{padding:0 5px;font-size:12px}
+  body.kn #readingQueue .rf-item-actions .rf-lockline .rf-lock-note{min-width:44px}
 }
 body.kn .cm-closed{margin:0 0 8px;color:#7a5a12;font-weight:700;font-size:14px}
 html[data-theme="night"] body.kn .cm-closed{color:#E4C36A}

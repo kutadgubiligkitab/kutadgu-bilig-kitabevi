@@ -8,10 +8,13 @@ preview (admin-reading-split.js): change both together.
 LEFT_HALF = (0.0, 0.0, 0.5, 1.0)    # x0, y0, x1, y1 as fractions of the page
 A5 = 148.0 / 210.0                  # width / height
 TOLERANCE = 0.01                    # a half this close to A5 (an A4 sheet: 0.3% off) is left exactly as it is
+# A sheet with two book pages side by side is clearly wider than it is tall (two A5 pages: 1.41). A square page of a
+# children's book, also one scanned a little wider than tall, is one page and is never cut.
+DOUBLE_RATIO = 1.1
 
 
 def is_landscape(width, height):
-    return width > height
+    return width > height * DOUBLE_RATIO
 
 
 def a5_page(width, height):

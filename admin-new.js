@@ -569,6 +569,7 @@ const FILTER_FIELDS=[
   ["adminFilterActive","كۆرۈنۈش ھالىتى"],
   ["adminFilterRecommended","تەۋسىيە"],
   ["adminFilterNew","يېڭى بەلگىسى"],
+  ["adminFilterKids","بالىلار كىتابى"],
   ["adminFilterQuality","مەزمۇن تولۇقلۇقى"],
   ["adminSort","تەرتىپ"]
 ];
@@ -608,7 +609,7 @@ function moveFilters(){
 
 function activeFilterCount(){
   let n=0;
-  ["adminFilterSource","adminFilterActive","adminFilterRecommended","adminFilterNew","adminFilterQuality"].forEach(id=>{
+  ["adminFilterSource","adminFilterActive","adminFilterRecommended","adminFilterNew","adminFilterKids","adminFilterQuality"].forEach(id=>{
     const el=document.getElementById(id);
     if(el&&el.value)n++;
   });

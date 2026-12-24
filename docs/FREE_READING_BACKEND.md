@@ -205,7 +205,9 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   the group `reading-bucket`.
 * **Double pages**: with the admin choice «قوش بەتلەرنى ئايرىش» (`prep_params.splitPages`, STAGE167) every landscape page
   is cut in the middle and its left half becomes the book page, padded with white to A5 where it has another shape
-  (`split.py`; `admin-reading-split.js` holds the same rule for the preview). Nothing is compared or trimmed. The old
+  (`split.py`; `admin-reading-split.js` holds the same rule for the preview). Nothing is compared or trimmed. Stage 176:
+  «landscape» means wider than 1.1 times the height, so a square children's page (also one scanned a little wide) is one
+  page and is never cut; a wide picture book that is one page per sheet is uploaded with the choice unticked. The old
   `prep_report.split.review` list is no longer written or shown.
 * **Cover crop** (digital editions only; `admin-reading-crop.js`): the admin page renders the framed part of the cover page
   from the PDF (longest side 1600px), uploads it as `book-covers/reading-crop/p<page>s<split>-<file>-<id>.jpg` and saves its
