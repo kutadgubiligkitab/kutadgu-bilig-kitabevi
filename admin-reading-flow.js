@@ -19,7 +19,7 @@
     queueNext:"كېيىنكى ھۆججەت:",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",total:"جەمئىي N كىتاب",pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
     autoFilled:"نامى ۋە ئاپتورى ھۆججەتتىن ئاپتوماتىك تولدۇرۇلدى. تەكشۈرۈپ، خاتا بولسا تۈزىتىڭ.",
@@ -31,7 +31,7 @@
     resumeOtherFile:"تاماملانمىغان بىر يۈكلەش بار، ئەمما ئۇ باشقا ھۆججەتكە تەۋە. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
     resumeSaved:"بۇ PDF نىڭ تاماملانمىغان بىر يۈكلىشى بار (PCT% يوللانغان)، ئەمما بەت ياكى مۇقاۋا تاللىشى ھازىرقىغا ئوخشىمايدۇ. «داۋاملاشتۇرۇش» ئالدىنقى تاللاشنى ئىشلىتىدۇ (NUM بەت ئۆچۈرۈلگەن). «يېڭىدىن باشلاش» ھازىرقى تاللاشنى ئىشلىتىدۇ ۋە كونا يۈكلەشنى تاشلايدۇ.",
     coverShop:"خېرىدارلار كۆرىدىغان مۇقاۋا: دۇكاندىكى كىتاب رەسىمى",coverLink:"خېرىدارلار كۆرىدىغان مۇقاۋا: سىز يازغان ئادرېستىكى رەسىم",
-    coverOwn:"خېرىدارلار كۆرىدىغان مۇقاۋا: PDF نىڭ تاللانغان بېتى",crop:"كېسىش",cropShop:"دۇكاندىكى كىتابقا كېسىلگەن مۇقاۋا ئىشلىتىلمەيدۇ.",coverFailed:"كېسىلگەن مۇقاۋا يوللانمىدى. قايتا سىناڭ ياكى «بىكار قىلىش» نى بېسىڭ.",useOwnCover:"بۇنىڭ ئورنىغا PDF نىڭ تاللانغان بېتىنى مۇقاۋا قىلىش",
+    coverOwn:"خېرىدارلار كۆرىدىغان مۇقاۋا: PDF نىڭ تاللانغان بېتى",zoom:"مۇقاۋىنى چوڭ كۆرۈش",zoomClose:"تاقاش",crop:"كېسىش",cropShop:"دۇكاندىكى كىتابقا كېسىلگەن مۇقاۋا ئىشلىتىلمەيدۇ.",coverFailed:"كېسىلگەن مۇقاۋا يوللانمىدى. قايتا سىناڭ ياكى «بىكار قىلىش» نى بېسىڭ.",useOwnCover:"بۇنىڭ ئورنىغا PDF نىڭ تاللانغان بېتىنى مۇقاۋا قىلىش",
     editPages:"بەت تاللاشنى ئۆزگەرتىش",newPdf:"PDF نى قايتا يوللاش",
     busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     waitTurn:"نۆۋەت كۈتۈلۈۋاتىدۇ. ئالدىنقى كىتاب يوللانغاندىن كېيىن باشلىنىدۇ — بۇ بەتنى تاقىماڭ.",close:"تاقاش",
@@ -51,6 +51,8 @@
   const sending=new Map();
   // Books already on the server, whose PDF and page choice are still in this page: a permanent failure can be corrected.
   const handed=new Map();
+  // the reading list shows 20 books at a time; a book just sent is shown on whichever page holds it
+  const PER_PAGE=20;let follow=null;
   // One PDF is sent at a time; the others wait for their turn in the order they were sent.
   const line={busy:false,wait:[]};
   function takeTurn(signal){
@@ -112,7 +114,7 @@
       '<section data-rf="step2" hidden><p class="rf-help" data-rf="bigfile" hidden>'+TXT.bigFile+'</p><div class="rp" data-rf="pages"></div>'+
       '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button><button type="button" class="admin-secondary" data-rf="leave">'+TXT.cancel+'</button></div></section>'+
       '<section data-rf="step3" hidden>'+
-      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption>'+
+      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><button type="button" class="rf-zoom" data-rf="zoomcover" aria-label="'+TXT.zoom+'"><img data-rf="coverimg" alt=""></button><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption>'+
       '<button type="button" class="admin-secondary" data-rf="cropcover" hidden>'+TXT.crop+'</button></figure>'+
       '<p class="rf-help" data-rf="cropnote" hidden>'+TXT.cropShop+'</p>'+
       '<label class="rf-confirm" data-rf="owncoverbox" hidden><input type="checkbox" data-rf="owncover"><span>'+TXT.useOwnCover+'</span></label>'+
@@ -460,7 +462,7 @@
         if(signal.aborted||mine!==S.runSeq)return;
         S.ctl=null;S.busy=false;await keepAwake(false);
         // the list row takes over: it shows the pages, and its own cancel, publish and delete
-        release();handed.set(p.editionId,card);
+        release();handed.set(p.editionId,card);follow=p.editionId;
         if(started)place.remove();else setStatus(TXT.dispatchOff,{tone:"warn",close:true});
         A.afterChange();
       }catch(err){
@@ -568,6 +570,17 @@
       const act=b.getAttribute("data-rf");
       if(act==="pick"){const rows=q("matchlist").__rows||[];const row=rows.find(r=>String(r.id)===b.getAttribute("data-id"));if(row)pick(row)}
       else if(act==="unpick")unpick();
+      else if(act==="zoomcover"||act==="coverimg"){
+        // a page of the PDF is drawn again at full size; a shop picture or a link is already what it is
+        const pages=S.pages,shown=q("coverimg").getAttribute("src")||"";
+        if(pages&&pages.largeCover&&/^(blob|data):/.test(shown)){
+          pages.largeCover().then(blob=>{
+            if(S.pages!==pages||S.step!==3)return;
+            const big=blob?URL.createObjectURL(blob):"";
+            zoomCover(big||shown,big?()=>URL.revokeObjectURL(big):null);
+          }).catch(()=>zoomCover(shown));
+        }else zoomCover(shown);
+      }
       else if(act==="cropcover"){const pages=S.pages;if(pages)pages.openCrop().then(()=>{if(S.pages===pages&&S.step===3)showDetails()}).catch(()=>{})}
       else if(act==="cancel")cancel();
       else if(act==="leave")leave();
@@ -600,7 +613,7 @@
     publish:"ئېلان قىلىش",del:"ئۆچۈرۈش",
     publishConfirm:"بۇ ئەسەرنى ئېلان قىلامسىز؟ خېرىدارلار سىز كۆرگەن نۇسخىنى كۆرەلەيدۇ.",
     publishNewConfirm:"يېڭى نۇسخىنى ئېلان قىلامسىز؟ خېرىدارلار كونا نۇسخىنىڭ ئورنىغا مۇشۇ نۇسخىنى كۆرىدۇ.",
-    deleteConfirm:"\"TITLE\" ناملىق سىناق ئەسەرنى ئۆچۈرەمسىز؟ بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.",
+    deleted:"ئەسەر ئۆچۈرۈلدى.",deletedLater:"ئەسەر ئۆچۈرۈلدى. قېلىپ قالغان ھۆججەتلەر كېيىن ئاپتوماتىك تازىلىنىدۇ.",
     failed:"مەشغۇلات مەغلۇپ بولدى. بەتنى يېڭىلاپ، قايتا سىناڭ.",network:"تور ئۇلىنىشى ئۈزۈلدى. تورنى تەكشۈرۈپ، قايتا سىناڭ.",
     codes:{
       forbidden:"ھوقۇق يوق ياكى كىرىش تەكشۈرۈشى تاماملانمىدى. بەتنى يېڭىلاپ، ئىككى باسقۇچلۇق كود بىلەن قايتا كىرىڭ.",
@@ -620,7 +633,7 @@
       inventory_mismatch:"ئېلان قىلىش خاتىرىسى سەھىپىلەر بىلەن ماس كەلمىدى. ئەسەر ئوچۇق قىلىنمىدى. PDF نى قايتا يۈكلەڭ.",
       inventory_missing:"ئېلان قىلىش خاتىرىسى يوق. ئەسەرنى يوشۇرۇپ، PDF نى قايتا يۈكلەڭ.",
       checksum_mismatch:"سەھىپىنىڭ مەزمۇنى ئۆزگەرگەن. ئەسەر ئوچۇق قىلىنمىدى. PDF نى قايتا يۈكلەڭ.",
-      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى، ئەمما ھۆججەتلىرىنىڭ بىر قىسمى قېلىپ قالدى. «ئۆچۈرۈش» نى قايتا بېسىڭ.",
+      storage_cleanup_incomplete:"ئەسەر ئۆچۈرۈلدى. قېلىپ قالغان ھۆججەتلەر كېيىن ئاپتوماتىك تازىلىنىدۇ.",
       lease_lost:"ئېلان قىلىش ۋاقتى توشۇپ، ئىش توختاپ قالدى. قايتا بېسىڭ، قالغان يېرىدىن داۋاملىشىدۇ.",
       stale_job:"بۇ كىتابنىڭ نۇسخىسى ئۆزگىرىپتۇ. بەتنى يېڭىلاپ، قايتا سىناڭ.",
       state_changed:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ، قايتا سىناڭ.",
@@ -702,7 +715,6 @@
     if((canPublish||restore)&&!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
     if(canPublish)acts.push('<button type="button" class="admin-primary" data-row="publish" data-v="'+esc(v.id)+'"'+need+'>'+OPS_TXT.publish+'</button>');
     if(restore)acts.push('<button type="button" class="admin-secondary" data-row="show"'+need+'>'+TXT.show+'</button>');
-    if(isPreview&&d.state!=="working")acts.push('<button type="button" class="admin-danger" data-row="delete-preview">'+OPS_TXT.del+'</button>');
     if(visible)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
     if(visible&&p.locked!==true&&root.KutadguAdminCommunity)acts.push('<button type="button" class="admin-secondary" data-row="notify">ئۇقتۇرۇش ئەۋەتىش</button>');
     // A reading book that is not from the shop can be linked to its printed copy, and unlinked again (Stage 170).
@@ -715,7 +727,10 @@
       '<button type="button" class="admin-secondary" data-row="lock" data-locked="'+(isLocked?"0":"1")+'">'+(isLocked?TXT.unlock:TXT.lock)+'</button></span>');
     if(d.canRetry)acts.push('<button type="button" class="admin-secondary" data-row="retry" data-v="'+esc(v.id)+'">'+TXT.retry+'</button>');
     if(failed&&!d.canRetry&&handed.has(p.editionId))acts.push('<button type="button" class="admin-primary" data-row="editpages">'+TXT.editPages+'</button><button type="button" class="admin-secondary" data-row="newpdf">'+TXT.newPdf+'</button>');
-    return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+coverImg(p.cover,"rf-thumb")+
+    // every book can be deleted: last in the line, away from the others
+    acts.push('<button type="button" class="admin-danger rf-del" data-row="delete">'+OPS_TXT.del+'</button>');
+    const thumb=safeImg(p.cover)?'<button type="button" class="rf-zoom" data-zoom="row" aria-label="'+esc(TXT.zoom)+'">'+coverImg(p.cover,"rf-thumb")+'</button>':coverImg("","rf-thumb");
+    return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+thumb+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
       (link&&p.bookId?'<small class="rf-shoplink">'+esc(link.TXT.shopBook+": "+(p.shopTitle||"№"+p.bookId))+'</small>':'')+
       (failed&&v.status==="failed"?'<small class="rf-failnote">'+esc(Core.failureText(v.error,!d.canRetry)+(d.canRetry?"":" "+TXT.newPdf+"."))+'</small>':'')+progressHtml(p)+'</span>'+
@@ -763,8 +778,8 @@
     }catch(e){}
   }
   function createList(host,opts){
-    const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="";
-    const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:200});
+    const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
+    const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
     const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId));
     // what a row's buttons depend on; a page count alone only moves the bar
     const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
@@ -813,8 +828,12 @@
       if(mine!==seq)return;
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       const next=rowsOf(r.data);
-      await useShopCovers(next);
-      await signAdminCovers(next);
+      // the page to show: the one just asked for, the one holding a book just sent, never past the end
+      let at=page,sent=follow&&!one?next.findIndex(p=>p.editionId===follow):-1;
+      if(sent>=0)at=Math.floor(sent/PER_PAGE)+1;
+      at=Math.min(at,Math.max(1,Math.ceil(next.length/PER_PAGE)));
+      // covers are fetched for the books on that page only
+      await showCovers(one?next:next.slice((at-1)*PER_PAGE,at*PER_PAGE));
       const title=one?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       let notice="";
       if(!one){
@@ -825,12 +844,26 @@
           '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
       }
       if(mine!==seq)return;
-      rows=next;
+      rows=next;page=at;
+      if(sent>=0)follow=null;
+      const shown=one?rows:rows.slice((page-1)*PER_PAGE,page*PER_PAGE);
+      const total=!one&&rows.length?'<p class="rf-total">'+esc(TXT.total.replace("N",rows.length))+'</p>':"";
       const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
       const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
-      host.innerHTML=notice+title+said+(rows.length?'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':'<p class="admin-help">'+TXT.noQueue+'</p>');
+      host.innerHTML=notice+title+total+said+(rows.length?'<ul class="rf-queue">'+shown.map(rowHtml).join("")+'</ul>':'<p class="admin-help">'+TXT.noQueue+'</p>')+(one?"":pagerHtml());
       restore(kept);
+      if(scrollUp){
+        scrollUp=false;
+        const top=host.querySelector(".rf-queue-title");if(top)top.scrollIntoView({block:"start"});
+      }
       schedule();
+    }
+    function pagerHtml(){
+      const pages=Math.ceil(rows.length/PER_PAGE);
+      if(pages<2)return "";
+      const button=(n,label,now)=>'<button type="button" class="'+(now?"admin-primary":"admin-secondary")+'" data-page="'+n+'"'+(now?' aria-current="page"':"")+'>'+label+'</button>';
+      return '<nav class="rf-pager" aria-label="'+esc(TXT.pages)+'">'+(page>1?button(page-1,TXT.prevPage):"")+
+        Array.from({length:pages},(x,i)=>button(i+1,String(i+1),i+1===page)).join("")+(page<pages?button(page+1,TXT.nextPage):"")+'</nav>';
     }
     // Stops a book that is waiting, being prepared or half sent. What customers see never changes.
     async function cancelRow(p){
@@ -845,6 +878,15 @@
       message=left==="removed"?TXT.cancelledClean:(left==="kept"?TXT.cancelledKept:TXT.cancelled);
       return null;
     }
+    host.addEventListener("error",ev=>{
+      const img=ev.target;if(!img||!img.classList||!img.classList.contains("rf-thumb"))return;
+      const box=root.document.createElement("span");box.className="rf-thumb rf-nocover";box.setAttribute("aria-hidden","true");
+      (img.closest(".rf-zoom")||img).replaceWith(box);
+    },true);
+    host.addEventListener("click",ev=>{
+      const z=ev.target.closest&&ev.target.closest('[data-zoom="row"]');if(!z)return;
+      const img=z.querySelector("img");if(img)zoomCover(img.getAttribute("src"));
+    });
     host.addEventListener("change",ev=>{
       const c=ev.target;if(!c||c.getAttribute("data-row")!=="confirm")return;
       const li=c.closest("li");if(li)li.querySelectorAll("[data-needs-confirm]").forEach(b=>{b.disabled=!c.checked});
@@ -859,6 +901,12 @@
         status.textContent=res.error?TXT.noticeFail:TXT.noticeSaved;
         return;
       }
+      const turn=ev.target.closest&&ev.target.closest("[data-page]");
+      if(turn){
+        const n=Number(turn.getAttribute("data-page"));
+        if(n!==page){page=n;scrollUp=true;message="";await load()}
+        return;
+      }
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;
       const li=b.closest("li"),id=li.getAttribute("data-edition"),act=b.getAttribute("data-row");
       const p=rows.find(x=>x.editionId===id);if(!p)return;
@@ -870,7 +918,19 @@
       }
       if(act==="notify"){b.disabled=true;try{await root.KutadguAdminCommunity.notifyNewBook(id)}finally{b.disabled=false}return}
       if(act==="publish"&&!window.confirm(p.audience==="preview"?OPS_TXT.publishConfirm:OPS_TXT.publishNewConfirm))return;
-      if(act==="delete-preview"&&!window.confirm(OPS_TXT.deleteConfirm.replace("TITLE",p.title||"")))return;
+      if(act==="delete"){
+        const L=root.KutadguReadingLink;
+        let late=false;
+        const gone=await L.openDelete(p,async()=>{
+          const said=(await callAdminOps("delete",id))||null;
+          // the book is gone even when a few files are left: the scheduled pass removes those
+          if(said===OPS_TXT.codes.storage_cleanup_incomplete){late=true;return null}
+          return said;
+        });
+        if(gone){handed.delete(id);message=late?OPS_TXT.deletedLater:OPS_TXT.deleted}
+        await load(gone?undefined:id);
+        return;
+      }
       if(act==="editpages"||act==="newpdf"){const card=handed.get(id);handed.delete(id);if(card)card.reopen(act==="newpdf");load();return}
       if(act==="cancel"&&!(await askStop()))return;
       b.disabled=true;message="";
@@ -890,8 +950,6 @@
           if(res.error)err=Core.dbErrorText(res.error);
         }else if(act==="publish"){
           err=(await publishVersion(id,b.getAttribute("data-v"),p.audience==="preview",p.permissionConfirmed))||null;
-        }else if(act==="delete-preview"){
-          err=(await callAdminOps("delete",id))||null;
         }else if(act==="retry"){
           const rr=await A.rpc("reading_admin_retry_preparation",{p_version_id:b.getAttribute("data-v")});
           if(rr.error)err=Core.dbErrorText(rr.error);else await kick();
@@ -901,7 +959,26 @@
     return {load:()=>load()};
   }
 
+  // A cover on its own, as large as the screen allows. Closed by the X, a tap on the dark ground, or Esc: nothing changes.
+  function zoomCover(url,onClose){
+    const src=/^(blob:|data:image\/)/.test(String(url||""))?String(url):safeImg(url),doc=root.document;
+    if(!src||!doc||doc.querySelector(".rf-zoomview"))return;
+    const back=doc.activeElement,view=doc.createElement("div");
+    view.className="rf-zoomview";view.setAttribute("role","dialog");view.setAttribute("aria-modal","true");view.setAttribute("aria-label",TXT.zoom);view.dir="rtl";
+    view.innerHTML='<button type="button" class="rf-zoomx" aria-label="'+esc(TXT.zoomClose)+'">\u00d7</button><img alt="" src="'+esc(src)+'">';
+    const close=()=>{
+      doc.removeEventListener("keydown",keys,true);view.remove();
+      if(onClose)onClose();
+      if(back&&back.isConnected&&back.focus)back.focus({preventScroll:true});
+    };
+    const keys=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close()}};
+    view.addEventListener("click",e=>{if(e.target.tagName!=="IMG")close()});
+    doc.addEventListener("keydown",keys,true);
+    doc.body.appendChild(view);
+    view.firstChild.focus();
+  }
+
   // the covers of rows from the reading list, as the list itself shows them
   const showCovers=async list=>{await useShopCovers(list);await signAdminCovers(list)};
-  root.KutadguReadingFlow={createFlow,createList,TXT,coverImg,showCovers};
+  root.KutadguReadingFlow={createFlow,createList,TXT,coverImg,showCovers,zoomCover};
 })(typeof self!=="undefined"?self:this);

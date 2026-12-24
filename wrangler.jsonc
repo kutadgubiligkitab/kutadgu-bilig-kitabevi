@@ -202,6 +202,10 @@
         {
           "binding": "READING_SOURCE",
           "bucket_name": "kutadgu-reading-production"
+        },
+        {
+          "binding": "READING_PREVIEW",
+          "bucket_name": "kutadgu-reading-preview"
         }
       ],
       "kv_namespaces": [{ "binding": "RATES" }],

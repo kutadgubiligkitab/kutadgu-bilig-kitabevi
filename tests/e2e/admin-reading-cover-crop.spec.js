@@ -16,7 +16,7 @@ async function start(page, options) {
   const o = options || {};
   const uploads = [];
   const submit = Object.assign({ editionId: EDITION, audience: "preview", permissionConfirmed: true, cover: null, title: "My New Book", author: "", version: null }, o.submit || {});
-  await installAdmin(page, { books: [], catalog: o.catalog, answers: {
+  await installAdmin(page, { books: o.books || [], catalog: o.catalog, answers: {
     reading_admin_submit: submit,
     reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
     reading_admin_bind_upload: {}, reading_admin_update_digital: {},
@@ -263,5 +263,58 @@ test.describe("new admin: cropping the cover of a new reading book", () => {
     await page.screenshot({ path: process.env.CROP_SHOT || "test-results/cover-crop-phone.png" });
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test.describe("new admin: looking at the cover large", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("step 3: a tap opens the cover as large as it is stored, the cropped one after «كېسىش», and closing changes nothing", async ({ page }) => {
+    await start(page);
+    await choose(page);
+    await f(page, "next").click();
+    const shown = f(page, "coverimg");
+    const view = page.locator(".rf-zoomview");
+    const size = () => view.locator("img").evaluate((img) => (img.complete && img.naturalWidth ? { w: img.naturalWidth, h: img.naturalHeight } : null));
+    await expect(f(page, "zoomcover")).toHaveCSS("cursor", "zoom-in");
+    await expect.poll(() => picture(shown)).toBeGreaterThan(0.6);
+    // the small picture keeps its size inside the tap target
+    expect((await shown.boundingBox()).width).toBeGreaterThan(125);
+    await shown.click();
+    // drawn again from the page, not the small picture blown up
+    await expect.poll(async () => Math.max(...Object.values((await size()) || { w: 0 }))).toBeGreaterThan(900);
+    expect((await size()).w / (await size()).h).toBeCloseTo(500 / 750, 2);
+    const box = await view.locator("img").boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual(800);
+    await view.locator(".rf-zoomx").click();
+    await expect(view).toHaveCount(0);
+    await f(page, "cropcover").click();
+    await ready(page);
+    await dialog(page).getByRole("button", { name: "ساقلاش" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect.poll(() => picture(shown)).toBeLessThan(0.6);
+    await shown.click();
+    await expect.poll(async () => { const s = await size(); return s ? Math.round((s.w / s.h) * 100) : 0; }).toBe(Math.round((400 / 690) * 100));
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+    await expect(shown).toBeVisible();
+    await expect.poll(() => picture(shown)).toBeLessThan(0.6);
+  });
+});
+
+test.describe("new admin: the list follows a book just sent", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("after sending, the list shows the page that holds the new book", async ({ page }) => {
+    const row = (i) => progress({ editionId: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), title: "Book " + i });
+    const books = Array.from({ length: 25 }, (x, i) => (i === 22 ? progress() : row(i + 1)));
+    await start(page, { books });
+    const current = page.locator('#readingQueue .rf-pager [aria-current="page"]');
+    await expect(current).toHaveText("1");
+    await choose(page);
+    await f(page, "next").click();
+    await send(page);
+    await expect(current).toHaveText("2");
+    await expect(page.locator('#readingQueue li[data-edition="' + EDITION + '"]')).toBeVisible();
   });
 });

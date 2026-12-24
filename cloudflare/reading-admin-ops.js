@@ -1,5 +1,6 @@
 "use strict";
-// Admin publish, delete and cleanup retry for free-reading editions. Runs only on the production Worker.
+// Admin publish, delete and cleanup retry for free-reading editions. Publish and the delete of any book run only on the
+// production Worker; the preview Worker may delete its own preview editions.
 //
 // Access: the Worker checks the caller is an admin with AAL2 (reading-api.js, using the caller's own token), then calls the database
 // with the server-side service key. Every database function used here is service_role only (STAGE148), so a browser token cannot call them.
@@ -15,8 +16,9 @@
 //   4. the public list must include the edition; if not, revert to preview (confirmed by reading the state again) and stop
 //   5. delete the preview files that remain (resumable: missing originals are fine), check none of the inventory is left, record done
 //   6. release the lease
-// Delete (live): refuses public and protected editions; the database writes a tombstone and deletes the row in one transaction;
-// then the preview files under its versions are removed. A repeat delete returns the same tombstone. Failed cleanup is retried by id.
+// Delete (live, Stage 171): any edition. The database writes a tombstone and deletes the row in one transaction; then every
+// stored file is removed (cleanupDeleted). A repeat delete returns the same tombstone. Unfinished cleanups are retried by id
+// and by the scheduled pass. deletePreviewEdition (preview editions only) stays for the preview Worker and a cancelled upload.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROTECTED_EDITION_KEYS = ["dg-e52331f985"];
@@ -559,7 +561,113 @@ async function deletePreviewEdition(editionId, deps, options) {
   return cleanupTombstone(deps, body.cleanupId, versionIds, editionId);
 }
 
-/** Retries the file cleanup of a deleted preview edition, by tombstone id. */
+// ---- delete any reading book (Stage 171) -----------------------------------------------------------------------------------
+
+// A cover cut by the admin's crop tool, stored in the covers bucket. The 16 characters name the PDF it came from.
+const CROP_KEY_RE = /\/__r2\/(book-covers\/reading-crop\/p\d+s[01]-([0-9a-f]{16})-[0-9a-f]{8}\.jpg)$/;
+const CROP_PREFIX = "book-covers/reading-crop/";
+
+/** Removes everything under the prefix and checks that nothing is left. Returns how many files it found. */
+async function emptyPrefix(store, prefix) {
+  const list = await listAll(store, prefix);
+  if (!list.length) return 0;
+  await deleteKeys(store, list.map(function (o) { return o.key; }));
+  if ((await listAll(store, prefix)).length) throw new Error("files left");
+  return list.length;
+}
+
+/** Every crop of the deleted book's PDF that no other reading book and no shop book shows. */
+async function removeCropCovers(covers, coverUrl, kept) {
+  const m = CROP_KEY_RE.exec(String(coverUrl || ""));
+  if (!m || !covers) return 0;
+  const used = (Array.isArray(kept) ? kept : []).map(String);
+  const gone = (await listAll(covers, CROP_PREFIX)).map(function (o) { return o.key; }).filter(function (key) {
+    return key.indexOf("-" + m[2] + "-") !== -1 && !used.some(function (url) { return url.slice(-key.length) === key; });
+  });
+  if (gone.length) await deleteKeys(covers, gone);
+  return gone.length;
+}
+
+/**
+ * Removes every stored file of a deleted edition: page images and covers of all its versions, its PDFs, from every bucket the
+ * Worker has, and its cropped cover. Safe to repeat. keepOpen leaves the record unfinished for a later pass (a preparation was
+ * still running and may write once more).
+ */
+async function cleanupDeleted(deps, cleanupId, c, options) {
+  const versionIds = Array.isArray(c.versionIds) ? c.versionIds.filter(function (v) { return UUID_RE.test(String(v)); }) : [];
+  const prefixes = versionIds.map(pagesPrefix);
+  if (UUID_RE.test(String(c.editionId || ""))) prefixes.push("reading-source/" + c.editionId + "/");
+  const stores = [deps.source, deps.target, deps.preview].filter(function (s, i, all) { return s && typeof s.list === "function" && all.indexOf(s) === i; });
+  let files = 0;
+  let incomplete = false;
+  for (const store of stores) {
+    for (const prefix of prefixes) {
+      try { files += await emptyPrefix(store, prefix); } catch (err) { incomplete = true; }
+    }
+  }
+  try { files += await removeCropCovers(deps.covers, c.coverUrl, c.keptCovers); } catch (err) { incomplete = true; }
+  const editionId = c.editionId || null;
+  if (incomplete) {
+    await deps.rpc("reading_storage_cleanup_failed", { p_cleanup_id: cleanupId, p_error: "files_left" });
+    logOutcome(deps, "delete", editionId, "partial", "files_left");
+    return fail("storage_cleanup_incomplete", "storage", { cleanupId: cleanupId });
+  }
+  if (options && options.keepOpen) {
+    logOutcome(deps, "delete", editionId, "ok", "later_pass files " + files);
+    return { ok: true, status: "deleted", editionId: editionId, files: files, cleanupId: cleanupId, pending: true };
+  }
+  const done = await deps.rpc("reading_storage_cleanup_done", { p_cleanup_id: cleanupId });
+  if (!done.ok) {
+    logOutcome(deps, "delete", editionId, "partial", "not_recorded");
+    return fail("storage_cleanup_incomplete", "record", { cleanupId: cleanupId });
+  }
+  logOutcome(deps, "delete", editionId, "ok", "files " + files);
+  return { ok: true, status: "deleted", editionId: editionId, files: files, cleanupId: cleanupId };
+}
+
+/** Deletes one edition, whatever its audience or status. Idempotent: a repeat finishes the file cleanup of the first call. */
+async function deleteEdition(editionId, deps) {
+  if (!UUID_RE.test(String(editionId || ""))) return fail("invalid_request", "input");
+  // A version that another edition publishes must never lose its files. A book already deleted has no state left to check.
+  const st = await loadState(deps, editionId);
+  if (!st.error) {
+    const blocked = await refusedByPublished(deps, editionId, Array.isArray(st.state.versionIds) ? st.state.versionIds : []);
+    if (blocked) {
+      logOutcome(deps, "delete", editionId, "refused", blocked.code);
+      return blocked;
+    }
+  }
+  const r = await deps.rpc("reading_admin_delete_edition", { p_edition_id: editionId });
+  if (!r.ok) {
+    const code = rpcFailureCode(r);
+    if (code === "not_found" || code === "publish_busy" || code === "forbidden") return fail(code, "db");
+    logOutcome(deps, "delete", editionId, "failed", "db");
+    return fail("delete_failed", "db");
+  }
+  const body = r.body || {};
+  // an upload that was still open: drop its unfinished parts (the bucket also expires them by itself)
+  for (const u of Array.isArray(body.uploads) ? body.uploads : []) {
+    if (!u || String(u.key || "").indexOf("reading-source/") !== 0 || !deps.source.resumeMultipartUpload) continue;
+    try { await deps.source.resumeMultipartUpload(u.key, u.uploadId).abort(); } catch (err) { /* already finished or expired */ }
+  }
+  const g = await deps.rpc("reading_storage_cleanup_get", { p_cleanup_id: body.cleanupId });
+  if (!g.ok || !g.body) return fail("storage_cleanup_incomplete", "read", { cleanupId: body.cleanupId });
+  if (g.body.state === "done") return { ok: true, status: "already_deleted", editionId: editionId, cleanupId: body.cleanupId, files: 0 };
+  return cleanupDeleted(deps, body.cleanupId, g.body, { keepOpen: body.busy === true });
+}
+
+/** The scheduled pass: finishes cleanups that are at least two hours old (longer than a preparation may run). */
+async function sweepCleanups(deps) {
+  const r = await deps.rpc("reading_storage_cleanup_pending", { p_minutes: 120 });
+  if (!r.ok || !Array.isArray(r.body)) return { ok: false, cleaned: 0 };
+  let cleaned = 0;
+  for (const id of r.body) {
+    if ((await retryStorageCleanup(id, deps)).ok) cleaned += 1;
+  }
+  return { ok: true, cleaned: cleaned };
+}
+
+/** Retries the file cleanup of a deleted edition, by tombstone id. */
 async function retryStorageCleanup(cleanupId, deps) {
   if (!UUID_RE.test(String(cleanupId || ""))) return fail("invalid_request", "input");
   const g = await deps.rpc("reading_storage_cleanup_get", { p_cleanup_id: cleanupId });
@@ -567,7 +675,7 @@ async function retryStorageCleanup(cleanupId, deps) {
   const c = g.body;
   if (PROTECTED_EDITION_KEYS.indexOf(c.editionKey) !== -1) return fail("public_edition_protected", "cleanup");
   if (c.state === "done") return { ok: true, status: "already_cleaned", cleanupId: cleanupId, files: 0 };
-  return cleanupTombstone(deps, cleanupId, Array.isArray(c.versionIds) ? c.versionIds : [], null);
+  return cleanupDeleted(deps, cleanupId, c, null);
 }
 
 module.exports = {
@@ -577,6 +685,8 @@ module.exports = {
   checkVersionFiles: checkVersionFiles,
   planDelete: planDelete,
   retryStorageCleanup: retryStorageCleanup,
+  deleteEdition: deleteEdition,
+  sweepCleanups: sweepCleanups,
   buildPlan: buildPlan,
   pagesPrefix: pagesPrefix,
   sha256Hex: sha256Hex,

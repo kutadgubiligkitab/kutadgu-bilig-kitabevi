@@ -589,7 +589,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.ok(html.includes('class="cover" src="https://img.example/c.webp"'), "the explicit cover is shown");
     assert.ok(!html.includes("/api/reading/"), "no page or asset URL in the page");
     assert.ok(!/\.pdf/i.test(html), "no PDF reference");
-    assert.strictEqual(sr.headers.get("cache-control"), "public, max-age=300");
+    assert.strictEqual(sr.headers.get("cache-control"), "public, max-age=60");
     sr = await api.handleShare(req("/read/bk-2"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 200);
     assert.ok(!sr.body.includes('class="cover"'), "a generated cover is made from a page, so it is never shared");
@@ -621,6 +621,8 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     }
     sr = await api.handleShare(req("/read/nope"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 404, "an unpublished or unknown edition is not shown");
+    assert.ok(sr.body.includes("بۇ كىتاب ئەمدى يوق") && sr.body.includes('dir="rtl"'), "an old link gets a calm page in Uyghur");
+    assert.strictEqual(sr.headers.get("cache-control"), "no-store");
     sr = await api.handleShare(req("/read/%E0%A4%A"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 404, "a malformed id is refused");
     sr = await api.handleShare(new Request("https://www.kutadgubilik.com/read/bk-1", { method: "POST" }), {}, { fetchImpl: sb.fetchImpl });
