@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (6c1701d)'
+        description: 'Type the first 7 characters of the commit to deploy (942b196)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 6c1701d6d0fd5e345cd016bc3ae1b4b36fc29bc4
+  EXPECTED_SHA: 942b1963d2466912dd009b3eb2022ad371f5086f
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 6c1701d6d0fd5e345cd016bc3ae1b4b36fc29bc4
+          ref: 942b1963d2466912dd009b3eb2022ad371f5086f
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 178 step 2: forum writing: PR #574 (6c1701d)"
+            --message "Stage 178 step 3: forum community: PR #576 (942b196)"
 
       - name: Record the new production version
         env:
