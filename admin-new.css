@@ -755,6 +755,16 @@ body.kn .cm-body{margin:0 0 8px;line-height:1.8;white-space:pre-wrap;overflow-wr
 body.kn .cm-reason,body.kn .cm-today,body.kn .cm-done{margin:0 0 10px;color:var(--kn-muted);font-size:14px}
 body.kn .cm-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 body.kn .cm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--kn-line)}
+/* the buttons of one report, topic or switch always stay on one line */
+body.kn .cm-report .cm-actions,body.kn .cm-feature .cm-actions{flex-wrap:nowrap;gap:6px;overflow-x:auto}
+body.kn .cm-report .cm-actions>*,body.kn .cm-feature .cm-actions>*{flex:0 0 auto;white-space:nowrap}
+body.kn .cm-report .cm-actions .kn-btn,body.kn .cm-feature .cm-actions .kn-btn{padding-inline:10px;font-size:13.5px}
+body.kn .cm-reasons{margin:0 0 10px;padding-inline-start:18px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+body.kn .cm-reasons span{color:var(--kn-muted);font-size:12.5px}
+body.kn .cm-feature{padding:8px 0;border-bottom:1px solid var(--kn-line)}
+body.kn .cm-feature>span{display:block;margin-bottom:6px;font-weight:700}
+body.kn .cm-check{display:flex;align-items:center;gap:8px;margin:10px 0;min-height:32px}
+body.kn .cm-check input{width:22px;height:22px;margin:0}
 body.kn .cm-words{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;max-height:320px;overflow:auto}
 body.kn .cm-words li{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--kn-line);border-radius:999px}
 body.kn .cm-words .kn-empty{border:0}
