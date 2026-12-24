@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, handlePush } from "../supabase/functions/send-push/core.js";
 
-function world({ messages = [], ids, due = [], send, receipts = {} }) {
+function world({ messages = [], ids, due = [], send, receipts = {}, orphans }) {
   const calls = [];
   const posts = [];
   const rpc = async (name, args) => {
@@ -12,6 +12,10 @@ function world({ messages = [], ids, due = [], send, receipts = {} }) {
     if (name === "reading_sender_check") return args.p_secret === "right";
     if (name === "reading_sender_claim") return { ids: ids ?? [...new Set(messages.map((m) => m.outboxId))], messages };
     if (name === "reading_sender_receipts") return due;
+    if (name === "reading_sender_orphans") {
+      if (orphans instanceof Error) throw orphans;
+      return orphans ?? [];
+    }
     return { result: "ok" };
   };
   const fetchFn = async (url, init) => {
@@ -66,6 +70,15 @@ w = world({ due: [{ ticketId: "t1", token: "a" }, { ticketId: "t2", token: "b" }
 await w.run();
 assert.deepEqual(args(w, "reading_sender_receipts_done"), { p_ticket_ids: ["t1", "t2"], p_bad_tokens: ["b"] });
 assert.equal(args(w, "reading_sender_finish"), undefined);
+
+// unused photo files are removed; if that fails, the send still succeeds
+const removed = [];
+w = world({ messages: [msg(1, "a")], orphans: ["k/one.jpg"] });
+let answer = await w.run({ removeFiles: async (names) => removed.push(...names) });
+assert.deepEqual([answer.status, answer.body.removed, removed], [200, 1, ["k/one.jpg"]]);
+w = world({ messages: [msg(1, "a")], orphans: new Error("missing") });
+answer = await w.run({ removeFiles: async () => assert.fail("nothing to remove") });
+assert.deepEqual([answer.status, answer.body.sent.accepted, answer.body.removed], [200, 1, 0]);
 
 // the function folder is never served by the website
 assert.match(fs.readFileSync(new URL("../.assetsignore", import.meta.url), "utf8"), /^supabase$/m);

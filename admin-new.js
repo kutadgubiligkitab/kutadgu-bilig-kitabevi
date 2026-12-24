@@ -225,7 +225,7 @@ function keepCoverButtonLabel(){
 /* ---------- Sections and tabs ---------- */
 
 const SECTIONS={
-  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions","reading","quotes"]},
+  books:{title:"كىتابلار",tabs:["books","categories","volume-groups","submissions","reading","quotes","authors"]},
   orders:{title:"زاكازلار",tabs:["orders"]},
   members:{title:"ئەزالار",tabs:["customers","reviews","community","feedback"]},
   site:{title:"تور بەت مەزمۇنى",tabs:["storefront"]},
