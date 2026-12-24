@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: aad50442dfb57319f21160f7b613908e472c8dd8
+  EXPECTED_SHA: 9c3be8a9b3acfc6a1ad96bc32342d1b0ecc4ed6d
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
