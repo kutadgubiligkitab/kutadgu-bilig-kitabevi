@@ -671,14 +671,18 @@ html[data-theme="night"] body.kn .rf-item-chips .rf-chip:not([data-tone="ok"]):n
   /* the tabs take what «new book» leaves of the first row */
   body.kn [data-kn-screen="books"]:has(>[data-kn-pane="books"]:not([hidden]))>.kn-tabs{order:-4;flex:1 1 calc(100% - 240px);margin:0 0 10px}
   body.kn [data-kn-screen="books"]>[data-kn-pane="books"]:not([hidden]){display:contents}
-  /* six tabs stay in view beside the new-book button on a narrow computer */
+  /* seven tabs stay in view beside the new-book button on a narrow computer */
   body.kn [data-kn-screen="books"]>.kn-tabs{gap:4px}
-  body.kn [data-kn-screen="books"]>.kn-tabs>.kn-tab{padding:0 11px}
+  body.kn [data-kn-screen="books"]>.kn-tabs>.kn-tab{padding:0 9px}
   body.kn [data-kn-pane="books"]:not([hidden])>*:not([hidden]){flex:0 0 100%;min-width:0}
   body.kn [data-kn-pane="books"]:not([hidden])>#knNewBook{order:-3;flex:0 0 auto;width:auto;margin:0 0 10px auto}
   body.kn [data-kn-pane="books"]:not([hidden])>.kn-search{order:-2;flex:1 1 140px}
   body.kn [data-kn-pane="books"]:not([hidden])>.kn-tools{order:-1;flex:0 0 auto;display:flex;flex-wrap:nowrap}
   body.kn [data-kn-pane="books"]:not([hidden])>.kn-tools .kn-btn{white-space:nowrap}
+}
+
+@media (min-width:1024px) and (max-width:1199px){
+  body.kn [data-kn-screen="books"]>.kn-tabs>.kn-tab{font-size:14px}
 }
 
 /* ---------- Side by side where there is room, so phone screens are shorter ---------- */
