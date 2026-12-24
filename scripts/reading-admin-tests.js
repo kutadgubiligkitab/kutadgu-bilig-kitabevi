@@ -257,7 +257,7 @@ const noSleep = { sleep: async () => {} };
   await test("one rendering path: the page has only the compact form and list; no old panel code, ids or styles remain", () => {
     const html = read("admin-new.html"), flow = read("admin-reading-flow.js"), ui = read("admin-reading.js"), css = read("admin.css");
     const card = html.slice(html.indexOf('id="readingCard"'), html.indexOf("</section>", html.indexOf('id="readingCard"')));
-    assert.deepStrictEqual([...card.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]), ["readingFlow", "readingQueue"]);
+    assert.deepStrictEqual([...card.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]), ["readingFlow", "readingRequests", "readingQueue"]);
     assert.ok(!/<details|reading-all|readingEditor|readingList|readingDigitalForm/.test(card));
     for (const dead of ["openEditionPanel", "createDigital", "versionRow", "publish-confirmed", "data-rd", "reading-version", "reading-step", "reading-advanced", "reading-extra", "rf-menu", "maintain", "createQueue"]) {
       assert.ok(!flow.includes(dead) && !ui.includes(dead), "dead code: " + dead);

@@ -901,5 +901,78 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.deepStrictEqual(calls.find((c) => c.name === "reading_admin_set_notice").args, { p_active: true, p_body: "سالام" });
   }
 
+  // --- Stage 175: keeping a book on the phone: a member only, signed page links by batch, the database's three-a-day answer
+  {
+    api.__resetGateMemo();
+    const at = 1700000000000;
+    const calls = [];
+    let answer = { manifest: { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: "/api/reading/asset/bk-1/v3/p1/cover.webp", bookId: null, pageCount: 2, dailyLimit: false,
+      pages: [{ id: "p1", number: 1, blank: false, fit: { w: 1170, h: 1600, bytes: 100 }, zoom: { w: 1945, h: 2660, bytes: 300 } }, { id: "p2", number: 2, blank: true, fit: { w: 1170, h: 1600, bytes: 10 }, zoom: null }] },
+      pages: { result: "ok", version: "v3", ids: ["p1", "p2"] } };
+    let status = 200;
+    const fetchImpl = async (url, init) => {
+      const name = String(url).split("/rpc/")[1];
+      calls.push({ name, args: JSON.parse(init.body), auth: init.headers.Authorization });
+      return { ok: status < 400, status, json: async () => (name === "reading_download_manifest" ? answer.manifest : answer.pages) };
+    };
+    const env = cfg({ READING: fakeBucket({}) });
+    const get = (path, token) => api.handleReading(req(path, token ? { headers: { Authorization: "Bearer " + token } } : undefined), env, { fetchImpl, now: () => at });
+    const post = (body, token) => api.handleReading(req("/api/reading/download/bk-1/pages", { method: "POST", headers: token ? { Authorization: "Bearer " + token } : {}, body: typeof body === "string" ? body : JSON.stringify(body) }), env, { fetchImpl, now: () => at });
+
+    let r = await get("/api/reading/download/bk-1");
+    assert.strictEqual(r.status, 401, "a guest is refused");
+    assert.strictEqual((await post({ ids: ["p1"] })).status, 401);
+    assert.strictEqual(calls.length, 0, "without a token nothing is asked");
+
+    r = await get("/api/reading/download/bk-1", "MEMBER");
+    let j = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers.get("cache-control"), "private, no-store");
+    assert.strictEqual(calls[0].auth, "Bearer MEMBER", "the member's own token decides");
+    assert.deepStrictEqual(j.pages[0], { id: "p1", number: 1, blank: false, fit: { width: 1170, height: 1600, bytes: 100 }, zoom: { width: 1945, height: 2660, bytes: 300 } });
+    assert.strictEqual(j.pages[1].zoom, null);
+    assert.strictEqual(j.dailyLimit, false);
+    assert.strictEqual(j.direction, "rtl");
+    assert.match(j.cover.uri, /cover\.webp\?exp=\d+&sig=[0-9a-f]{64}$/);
+    assert.ok(!/\/(fit|zoom)\.webp/.test(JSON.stringify(j.pages)), "the manifest carries no page links");
+
+    r = await post({ ids: ["p1", "p2"] }, "MEMBER");
+    j = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(calls[1].args, { p_edition_key: "bk-1", p_page_ids: ["p1", "p2"] });
+    assert.strictEqual(j.version, "v3");
+    assert.deepStrictEqual(j.pages.map((p) => p.id), ["p1", "p2"]);
+    for (const u of [j.pages[0].fit, j.pages[0].zoom]) {
+      const q = new URL(u);
+      const s = await api.__signAssets(SIGN_KEY, "bk-1", "v3", "p1", at);
+      assert.strictEqual(q.searchParams.get("sig"), s.sig, "signed as online pages are: short-lived, one page");
+      assert.strictEqual(Number(q.searchParams.get("exp")), s.exp);
+    }
+
+    const before = calls.length;
+    for (const bad of [{}, { ids: [] }, { ids: "p1" }, { ids: ["../x"] }, { ids: [1] }, { ids: Array.from({ length: 21 }, (_, i) => "p" + i) }, "not json"]) {
+      assert.strictEqual((await post(bad, "MEMBER")).status, 400, JSON.stringify(bad));
+    }
+    assert.strictEqual(calls.length, before);
+
+    for (const [result, code, error] of [["limit", 429, "daily_limit"], ["locked", 423, "edition_locked"], ["gone", 404, "not_found"], ["odd", 502, "backend_error"]]) {
+      answer = { ...answer, pages: { result } };
+      r = await post({ ids: ["p1"] }, "MEMBER");
+      assert.strictEqual(r.status, code, result);
+      assert.strictEqual((await r.json()).error, error);
+    }
+    answer = { manifest: { locked: true }, pages: null };
+    assert.strictEqual((await get("/api/reading/download/bk-1", "MEMBER")).status, 423);
+    answer = { manifest: null, pages: null };
+    assert.strictEqual((await get("/api/reading/download/bk-1", "MEMBER")).status, 404);
+    status = 401;
+    assert.strictEqual((await get("/api/reading/download/bk-1", "OLD")).status, 401, "an expired token asks the member to sign in");
+    status = 200;
+
+    assert.strictEqual((await get("/api/reading/download/bk-1/pages", "MEMBER")).status, 404, "pages are asked by POST");
+    assert.strictEqual((await api.handleReading(req("/api/reading/download/bk-1", { headers: { Authorization: "Bearer M" } }), cfg({}), { fetchImpl })).status, 503, "no storage, nothing served");
+    assert.strictEqual((await api.handleReading(req("/api/reading/download/bk-1", { headers: { Authorization: "Bearer M" } }), { ...env, READING_DISABLED: "1" }, { fetchImpl })).status, 503, "the switch turns it off too");
+  }
+
 console.log("reading api tests: PASS");
 })().catch((e) => { console.error(e); process.exit(1); });

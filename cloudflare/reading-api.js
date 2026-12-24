@@ -594,6 +594,70 @@ async function handlePublic(request, env, deps, parts, method) {
   return fail(404, "not_found");
 }
 
+// ---- Stage 175: keeping a book on the phone ---------------------------------------------------------------------------------
+// Signed-in members only. The member's own token goes to the database, which decides: whether the book may be downloaded, that
+// there is a member at all, and the three different books a day. The pages themselves are served by the asset route with the same
+// short-lived signed URLs as online reading, so no permanent file address exists.
+//   GET  /api/reading/download/:edition         what the book is and how big each page is (no links)
+//   POST /api/reading/download/:edition/pages   { ids: [...up to 20] } -> a signed link for each of those pages
+const DOWNLOAD_BATCH_MAX = 20;
+function downloadRefused(r) {
+  if (r.status === 401 || r.status === 403) return fail(401, "sign_in_required");
+  return fail(502, "backend_error");
+}
+async function handleDownload(request, env, deps, parts, method) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const now = (deps && deps.now) ? deps.now() : Date.now();
+  const base = origin(request);
+  const secret = urlSecretOf(env);
+  if (!secret) return fail(503, "reading_signing_unconfigured");
+  if (!readingBucket(env)) return fail(503, "reading_storage_unconfigured");
+  const manifest = parts.length === 2 && (method === "GET" || method === "HEAD");
+  const pages = parts.length === 3 && parts[2] === "pages" && method === "POST";
+  if (!manifest && !pages) return fail(404, "not_found");
+  if (!ID_RE.test(parts[1])) return fail(404, "not_found");
+  const token = bearer(request);
+  if (!token) return fail(401, "sign_in_required");
+
+  if (manifest) {
+    const r = await rpc(fetchImpl, "reading_download_manifest", { p_edition_key: parts[1] }, token);
+    if (!r.ok) return downloadRefused(r);
+    const m = r.body;
+    if (!m) return fail(404, "not_found");
+    if (m.locked === true) return fail(423, "edition_locked");
+    const out = await signedSummary(summaryOf(m, base), m.editionId, m.version, base, secret, now);
+    out.direction = "rtl";
+    out.dailyLimit = m.dailyLimit === true;
+    out.pages = (m.pages || []).map(function (p) {
+      return {
+        id: p.id, number: p.number, blank: !!p.blank,
+        fit: { width: p.fit.w, height: p.fit.h, bytes: p.fit.bytes },
+        zoom: p.zoom ? { width: p.zoom.w, height: p.zoom.h, bytes: p.zoom.bytes } : null
+      };
+    });
+    return json(200, out, { "Cache-Control": "private, no-store" });
+  }
+
+  let body = null;
+  try { body = await request.json(); } catch (err) { body = null; }
+  const ids = body && Array.isArray(body.ids) ? body.ids : null;
+  if (!ids || !ids.length || ids.length > DOWNLOAD_BATCH_MAX || !ids.every(function (v) { return typeof v === "string" && ID_RE.test(v); })) return fail(400, "bad_pages");
+  const r = await rpc(fetchImpl, "reading_download_pages", { p_edition_key: parts[1], p_page_ids: ids }, token);
+  if (!r.ok) return downloadRefused(r);
+  const result = r.body && r.body.result;
+  if (result === "limit") return fail(429, "daily_limit");
+  if (result === "locked") return fail(423, "edition_locked");
+  if (result === "gone") return fail(404, "not_found");
+  if (result !== "ok") return fail(502, "backend_error");
+  const m = { editionId: parts[1], version: r.body.version };
+  const out = [];
+  for (const id of r.body.ids || []) {
+    const suffix = await suffixFor(secret, m, id, now);
+    out.push({ id: id, fit: assetUrl(base, m.editionId, m.version, id, "fit") + suffix, zoom: assetUrl(base, m.editionId, m.version, id, "zoom") + suffix });
+  }
+  return json(200, { version: m.version, pages: out }, { "Cache-Control": "private, no-store" });
+}
+
 // ---- staff: resumable multipart upload ---------------------------------------------------------------------------------
 
 async function uploadState(fetchImpl, uploadId, token) {
@@ -839,6 +903,7 @@ async function handleReading(request, env, deps) {
     if (decoded.length === 1 && decoded[0] === "post-image") return await forum.handlePostImage(request, env, deps, forumHelpers);
     if (decoded.length === 3 && decoded[0] === "editions" && decoded[2] === "view") return await handleView(request, env, deps, decoded[1]);
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
+    if (decoded[0] === "download") return await handleDownload(request, env, deps, decoded, method);
     if (decoded[0] === "upload" || decoded[0] === "preview" || decoded[0] === "prepare") return await handleStaff(request, env, deps, decoded, method);
     if (decoded[0] === "admin") return await handleAdmin(request, env, deps, decoded, method);
     return fail(404, "not_found");
