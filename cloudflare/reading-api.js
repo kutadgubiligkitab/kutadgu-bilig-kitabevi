@@ -829,7 +829,7 @@ async function handleReading(request, env, deps) {
 const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
 // Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
 // and every cover the service makes from a page is left out, whatever its path.
-const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
+const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|book-covers\/reading-crop\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
 function explicitShareCover(url) {
   if (!url || !/^https:\/\//i.test(url)) return null;
   return READING_ASSET_RE.test(url) ? null : url;

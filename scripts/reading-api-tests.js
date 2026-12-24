@@ -575,7 +575,8 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
       "bk-2": { editionId: "bk-2", version: "v1", title: "Gen", cover: "/api/reading/asset/bk-2/v1/cover/cover.webp?exp=1&sig=ab", pages: [] },
       "bk-3": { editionId: "bk-3", version: "v1", title: "Page1", cover: "https://www.kutadgubilik.com/p0001/fit.webp", pages: [] },
       "bk-4": { editionId: "bk-4", version: "v1", title: "Page1Signed", cover: "/api/reading/asset/bk-4/v1/p0001/fit.webp?exp=1&sig=ab", pages: [] },
-      "bk-5": { editionId: "bk-5", version: "v1", title: "Zoom", cover: "https://www.kutadgubilik.com/api/reading/asset/bk-5/v1/p0002/zoom.webp", pages: [] }
+      "bk-5": { editionId: "bk-5", version: "v1", title: "Zoom", cover: "https://www.kutadgubilik.com/api/reading/asset/bk-5/v1/p0002/zoom.webp", pages: [] },
+      "bk-6": { editionId: "bk-6", version: "v1", title: "Cropped", cover: "https://www.kutadgubilik.com/__r2/book-covers/reading-crop/p1s0-0123456789abcdef-aaaaaaaa.jpg", pages: [] }
     } });
     let sr = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 200);
@@ -592,7 +593,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     sr = await api.handleShare(req("/read/bk-2"), {}, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 200);
     assert.ok(!sr.body.includes('class="cover"'), "a generated cover is made from a page, so it is never shared");
-    for (const id of ["bk-3", "bk-4", "bk-5"]) {
+    for (const id of ["bk-3", "bk-4", "bk-5", "bk-6"]) {
       sr = await api.handleShare(req("/read/" + id), {}, { fetchImpl: sb.fetchImpl });
       assert.strictEqual(sr.status, 200, id);
       assert.ok(!sr.body.includes('class="cover"'), id + ": a page image is never shown as the share cover");

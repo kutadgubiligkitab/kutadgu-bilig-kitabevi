@@ -8,6 +8,7 @@
   // Page choice of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
   // The upload page shows one summary line and a button. The button opens a full-screen picker.
+  // Cover crop (admin-reading-crop.js): the cover page can be cut to the cover itself. Only the cover picture changes.
   // Double pages (admin-reading-split.js): when the PDF has landscape pages, «قوش بەتلەرنى ئايرىش» is switched on with a
   // before/after preview: each of them will be cut in the middle and its left half kept. Only that choice is sent; the
   // runner does the cutting. Thumbnails and the big view then show the pages as they will be.
@@ -16,6 +17,8 @@
   // no images, and the PDF worker is let go before the upload starts (it reopens by itself if needed again).
   const PDFJS="/vendor/pdfjs/";
   const THUMB_WIDTH=200,BIG_WIDTH=900,MAX_PAGES=5000;
+  // the cover crop: the page as it is framed, the copy the strips are looked for in, and the saved picture's longest side
+  const CROP_WIDTH=1100,DETECT_EDGE=500,COVER_EDGE=1600,COVER_PIXELS=2600000;
   const CACHE_LIMIT=48,MAX_CANVAS_PIXELS=2000000,RECYCLE_EVERY=100,BATCH=20;
   const TXT={
     opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن. باشقا PDF تاللاڭ.",
@@ -26,7 +29,7 @@
     suspect:"بوش بولۇشى مۇمكىن",removeAll:"ھەممىسىنى ئۆچۈرۈش",reviewDone:"تەكشۈرۈپ بولدۇم",
     coverGone:"مۇقاۋا قىلىنغان بەت ئۆچۈرۈلدى. مۇقاۋا قالغان بىرىنچى بەتكە يۆتكەلدى؛ خالىسىڭىز باشقا بەتنى تاللاڭ.",
     range:"بەت نومۇرى (مەسىلەن 1-3, 8)",rangeBtn:"ئۆچۈرۈش",rangeBad:"بەت نومۇرى توغرا ئەمەس.",restoreAll:"ھەممىنى ئەسلىگە قايتۇرۇش",
-    del:"ئۆچۈرۈش",undo:"ئەسلىگە",cover:"مۇقاۋا",setCover:"مۇقاۋا قىلىش",removed:"ئۆچۈرۈلىدۇ",page:"-بەت",close:"تاقاش",
+    del:"ئۆچۈرۈش",undo:"ئەسلىگە",cover:"مۇقاۋا",setCover:"مۇقاۋا قىلىش",crop:"كېسىش",cropped:"كېسىلدى",removed:"ئۆچۈرۈلىدۇ",page:"-بەت",close:"تاقاش",
     kept:"بەت قالىدۇ",gone:"بەت ئۆچۈرۈلىدۇ",none:"ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.",
     tooLong:"بەت سانى بەك كۆپ: ئەڭ كۆپ 5000 بەت. كىتابنى ئىككى قىسىمغا بۆلۈپ يۈكلەڭ.",
     split:"قوش بەتلەرنى ئايرىش",splitLooking:"قوش بەتلەر تەكشۈرۈلۈۋاتىدۇ…",
@@ -129,7 +132,7 @@
    *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
    */
   async function open(host,opts){
-    const file=opts.file,onChange=opts.onChange||function(){},Split=root.KutadguReadingSplit;
+    const file=opts.file,onChange=opts.onChange||function(){},Split=root.KutadguReadingSplit,Crop=root.KutadguReadingCrop;
     host.innerHTML='<p class="rp-wait" role="status">'+TXT.opening+'</p>';
     let pdf;
     try{pdf=await openDocument(file)}catch(e){host.innerHTML='<p class="rp-wait" role="alert">'+TXT.openFailed+'</p>';throw e}
@@ -138,6 +141,8 @@
     // double pages: the landscape pages shown in the before/after preview, and the choice
     const previews=[];
     let splitOn=false,splitSeen=false,detecting=!!Split,samples=[];
+    // the cover crop: {page, rect, url}; rect null when the owner took an earlier crop back
+    let crop=null,cropScreen=null,cropping=false,cropAllowed=true;
 
     // one drawing at a time: parallel renders of large scans run a phone out of memory
     function queued(job){const next=chain.then(()=>dead?null:job());chain=next.catch(()=>{});return next}
@@ -180,13 +185,53 @@
         page.cleanup();
       }
     }
+    // Draws only the framed part of the book page n, sharp: straight from the PDF, not from a smaller picture of it.
+    async function region(n,rect,longEdge){
+      const page=await (await doc()).getPage(n);
+      const full=page.getViewport({scale:1});
+      const cut=splitOn&&Split.isLandscape(full.width,full.height);
+      const part=cut?Split.LEFT_HALF:[0,0,1,1];
+      const base={width:full.width*(part[2]-part[0]),height:full.height*(part[3]-part[1])};
+      const sheet=cut?Split.a5Page(base.width,base.height):[base.width,base.height];
+      const wide=rect.w*sheet[0],high=rect.h*sheet[1];
+      const scale=Math.min(longEdge/Math.max(wide,high),Math.sqrt(COVER_PIXELS/(wide*high)));
+      const make=(w,h)=>{
+        const c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));
+        const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+        return c;
+      };
+      const out=make(wide*scale,high*scale);
+      // where the page itself lies on the sheet, and the part of it inside the frame
+      const padX=(sheet[0]-base.width)/2,padY=(sheet[1]-base.height)/2;
+      const x0=Math.max(rect.x*sheet[0],padX),y0=Math.max(rect.y*sheet[1],padY);
+      const x1=Math.min(rect.x*sheet[0]+wide,padX+base.width),y1=Math.min(rect.y*sheet[1]+high,padY+base.height);
+      const inner=make((x1-x0)*scale,(y1-y0)*scale);
+      try{
+        const viewport=page.getViewport({scale,offsetX:-(x0-padX+part[0]*full.width)*scale,offsetY:-(y0-padY+part[1]*full.height)*scale});
+        await page.render({canvasContext:inner.getContext("2d"),viewport}).promise;
+        out.getContext("2d").drawImage(inner,Math.round((x0-rect.x*sheet[0])*scale),Math.round((y0-rect.y*sheet[1])*scale));
+        return out;
+      }finally{
+        inner.width=inner.height=0;
+        page.cleanup();
+      }
+    }
+    const jpeg=(canvas,q)=>new Promise((res,rej)=>canvas.toBlob(blob=>blob?res(blob):rej(new Error("toBlob")),"image/jpeg",q));
+    const regionBlob=(n,rect,longEdge,q)=>queued(async()=>{const c=await region(n,rect,longEdge);try{return await jpeg(c,q)}finally{c.width=c.height=0}});
     const picture=(n,width,whole)=>render(n,width,canvas=>new Promise(res=>canvas.toBlob(blob=>res(blob?URL.createObjectURL(blob):null),"image/jpeg",0.8)),whole);
     // a page can be on screen twice: in the blank-page group at the top and in the full list
     const tilesOf=n=>host.querySelectorAll('.rp-tile[data-rp-page="'+n+'"]');
     const isNear=n=>(near.get(n)||0)>0;
-    function show(n,url){
-      tilesOf(n).forEach(tile=>{const img=tile.querySelector("img");if(url){img.src=url;img.hidden=false}else{img.removeAttribute("src");img.hidden=true}});
+    // the saved crop, only while it belongs to the page that is the cover
+    function cropNow(){return crop&&crop.page===shownCover()?crop:null}
+    function setImg(tile,url){
+      const n=Number(tile.getAttribute("data-rp-page")),cut=crop&&crop.url&&n===crop.page&&cropNow(),img=tile.querySelector("img");
+      const src=cut?crop.url:url;
+      if(src){if(img.getAttribute("src")!==src)img.src=src;img.hidden=false}else{img.removeAttribute("src");img.hidden=true}
     }
+    function show(n,url){tilesOf(n).forEach(tile=>setImg(tile,url))}
+    function dropCrop(){if(crop&&crop.url)URL.revokeObjectURL(crop.url);crop=null}
     function forget(n){
       const entry=cache.get(n);if(!entry)return;
       cache.delete(n);
@@ -236,7 +281,8 @@
       '<button type="button" class="rp-pic" data-rp="zoom" aria-label="'+n+TXT.page+'"><img alt="" hidden></button>'+
       '<span class="rp-mark"></span><span class="rp-n">'+n+TXT.page+'</span>'+
       '<button type="button" class="rp-act" data-rp="toggle">'+TXT.del+'</button>'+
-      '<button type="button" class="rp-cov" data-rp="cover">'+TXT.setCover+'</button></div>';
+      '<button type="button" class="rp-cov" data-rp="cover">'+TXT.setCover+'</button>'+
+      '<button type="button" class="rp-cov rp-cut" data-rp="crop" hidden>'+TXT.crop+'</button></div>';
     host.innerHTML='<div class="rp-summary"><p class="rp-line" data-rp="summary" aria-live="polite"></p>'+
       '<button type="button" class="rp-btn" data-rp="pick">'+TXT.choose+'</button></div>'+
       '<div class="rp-split" data-rp="splitbox" hidden><p class="rp-hint" data-rp="splitlooking" role="status">'+TXT.splitLooking+'</p>'+
@@ -271,9 +317,13 @@
     function paintTile(el,cover){
       const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
       el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-suspect",maybe);
-      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?TXT.cover:(maybe?TXT.suspect:""));
+      const cut=isCover&&!off&&crop&&crop.url&&crop.page===n;
+      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?(cut?TXT.cover+" · "+TXT.cropped:TXT.cover):(maybe?TXT.suspect:""));
       const act=el.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
-      el.querySelector(".rp-cov").hidden=off||isCover;
+      el.querySelector('[data-rp="cover"]').hidden=off||isCover;
+      el.querySelector('[data-rp="crop"]').hidden=off||!isCover||!cropAllowed||!Crop;
+      const have=cache.get(n);
+      setImg(el,have&&have.url);
     }
     function paint(){
       const cover=shownCover(),kept=total-gone.size;
@@ -326,8 +376,6 @@
       grid.insertAdjacentHTML("beforeend",tile(n));
       const el=grid.lastElementChild;
       paintTile(el,shownCover());
-      const have=cache.get(n);
-      if(have&&have.url){const img=el.querySelector("img");img.src=have.url;img.hidden=false}
       if(observers.length){observers[0].observe(el);observers[1].observe(el)}else if(!("IntersectionObserver" in root))watch(el);
     }
     function addBatch(){
@@ -377,6 +425,7 @@
       splitOn=!!on&&splitSeen;
       q("split").checked=splitOn;
       q("splitcancel").hidden=!splitOn;
+      dropCrop();
       Array.from(cache.keys()).forEach(forget);
       removeSuspectTiles();
       paint();onChange();
@@ -434,7 +483,44 @@
     }
     function changed(){
       if(coverPick&&gone.has(coverPick)){coverPick=null;note(TXT.coverGone)}
+      if(crop&&crop.page!==shownCover())dropCrop();
       paint();onChange();findCover();
+    }
+    // The crop screen for the cover page. «بىكار قىلىش» there leaves everything as it was.
+    async function openCrop(){
+      if(!Crop||cropping||dead||!cropAllowed)return;
+      cropping=true;
+      let url=null;
+      try{
+        const n=await resolveCover();
+        if(!n||dead)return;
+        let found=null;
+        url=await queued(()=>render(n,CROP_WIDTH,async canvas=>{
+          if(!(crop&&crop.page===n)){
+            const k=DETECT_EDGE/Math.max(canvas.width,canvas.height),small=document.createElement("canvas");
+            small.width=Math.round(canvas.width*k);small.height=Math.round(canvas.height*k);
+            const ctx=small.getContext("2d",{willReadFrequently:true});
+            ctx.drawImage(canvas,0,0,small.width,small.height);
+            found=Crop.detectFrame(ctx.getImageData(0,0,small.width,small.height));
+            small.width=small.height=0;
+          }
+          return URL.createObjectURL(await jpeg(canvas,0.9));
+        }));
+        if(!url||dead)return;
+        cropScreen=Crop.open({url,rect:crop&&crop.page===n?(crop.rect||Crop.FULL):found});
+        const rect=await cropScreen.result;
+        cropScreen=null;
+        if(!rect||dead)return;
+        const next={page:n,rect:Crop.isFull(rect)?null:rect,url:null};
+        if(next.rect)next.url=URL.createObjectURL(await regionBlob(n,next.rect,600,0.85));
+        dropCrop();crop=next;
+        // the cover that was cropped stays the cover
+        coverPick=n;
+        paint();onChange();
+      }finally{
+        if(url)URL.revokeObjectURL(url);
+        cropping=false;
+      }
     }
 
     // Runs while the picker is open. Suspected blank pages are only shown for review: the owner decides what is left out.
@@ -463,7 +549,7 @@
 
     function openScreen(){
       if(shown||dead)return;
-      shown=true;saved={gone:new Set(gone),reviewed:new Set(reviewed),coverPick};
+      shown=true;saved={gone:new Set(gone),reviewed:new Set(reviewed),coverPick,crop:crop&&{page:crop.page,rect:crop.rect}};
       q("screen").hidden=false;note("");
       if(!added)addBatch();
       startObservers();
@@ -478,6 +564,7 @@
         gone.clear();saved.gone.forEach(n=>gone.add(n));
         reviewed.clear();saved.reviewed.forEach(n=>reviewed.add(n));
         coverPick=saved.coverPick;removeSuspectTiles();
+        restoreCrop(saved.crop);
       }
       saved=null;scrollAt=q("body").scrollTop;
       stopObservers();
@@ -487,6 +574,20 @@
       const cover=shownCover();
       Array.from(cache.keys()).forEach(n=>{if(n!==cover)forget(n)});
       onChange();findCover();
+    }
+    // back to the crop from before the page screen was opened
+    async function restoreCrop(old){
+      if((crop&&crop.rect)===(old&&old.rect)&&(crop&&crop.page)===(old&&old.page))return;
+      dropCrop();
+      if(!old){paint();onChange();return}
+      const next={page:old.page,rect:old.rect,url:null};
+      crop=next;
+      if(next.rect){
+        const blob=await regionBlob(next.page,next.rect,600,0.85).catch(()=>null);
+        if(!blob||crop!==next||dead)return;
+        next.url=URL.createObjectURL(blob);
+      }
+      paint();onChange();
     }
     async function zoom(n){
       const overlay=document.createElement("div");
@@ -509,6 +610,7 @@
       else if(act==="toggle"){if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
       else if(act==="cover"){coverPick=n;changed()}
       else if(act==="zoom")zoom(n);
+      else if(act==="crop")openCrop().catch(()=>{});
       else if(act==="rescan")scanBlanks();
       else if(act==="splitcancel")setSplit(false);
       else if(act==="review-remove"){suspects.forEach(p=>gone.add(p));settleSuspects();note("");changed()}
@@ -536,11 +638,20 @@
       coverPage:()=>coverPick,
       shownCover,
       resolveCover,
+      // the cover crop. coverCrop(): what the owner saved for the page that is the cover ({page, rect}; rect null when a
+      // crop was taken back), or null. cropUrl(): a picture of it. croppedCover(): the file to upload.
+      openCrop,
+      coverCrop:()=>{const c=cropNow();return c?{page:c.page,rect:c.rect}:null},
+      cropUrl:()=>{const c=cropNow();return c?c.url:null},
+      croppedCover:()=>{const c=cropNow();return c&&c.rect?regionBlob(c.page,c.rect,COVER_EDGE,0.9):Promise.resolve(null)},
+      allowCrop(on){if(cropAllowed!==!!on){cropAllowed=!!on;paint()}},
       busy:()=>scanning||detecting,
       split:()=>splitOn,
       release,
       destroy(){
         dead=true;shown=false;stopObservers();
+        if(cropScreen)cropScreen.close();
+        dropCrop();
         Array.from(cache.keys()).forEach(forget);
         previews.splice(0).forEach(u=>URL.revokeObjectURL(u));
         host.onclick=null;host.onkeydown=null;host.onchange=null;host.innerHTML="";
