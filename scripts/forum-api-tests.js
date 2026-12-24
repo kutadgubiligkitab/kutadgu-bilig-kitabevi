@@ -122,6 +122,11 @@ const open = async (w, id = POST) => {
   assert.equal(JSON.parse(w.calls[0].init.body).p_post_id, POST);
   assert.equal(w.calls[0].init.headers.Authorization.includes("member"), false, "read as a visitor");
 
+  // a recommendation names its book once, and the new kinds are named
+  p = await open(world({ post: { found: true, post: { ...post, topic: "recommend", book: null, recommendation: { kind: "photo", title: "يىراق <يول>", author: "يازغۇچى" } } } }));
+  assert.ok(p.html.includes("كىتاب تەۋسىيەسى") && p.html.includes("كىتاب: يىراق &lt;يول&gt; — يازغۇچى"));
+  assert.equal(forum.TOPICS.free, "ئىختىيارىي يازما");
+
   for (const answer of [{ found: false }, { found: true, post: { ...post, hidden: true } }]) {
     p = await open(world({ post: answer }));
     assert.equal(p.status, 404);
