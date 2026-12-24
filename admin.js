@@ -455,7 +455,7 @@ function show(id){
     if(el)el.hidden=x!==id;
   });
 }
-const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system","reading","community","quotes","authors"];
+const ADMIN_SECTIONS=["overview","books","categories","volume-groups","submissions","reviews","feedback","storefront","import-covers","insights","customers","orders","system","reading","community","quotes","authors","forum"];
 const DEFAULT_ADMIN_SECTION="books";
 let applyingAdminSection=false;
 function parseAdminSectionHash(hash){
@@ -496,6 +496,7 @@ function showAdminSection(sectionId,opts){
     if(id==="volume-groups"&&window.KutadguAdminVolumeGroups&&typeof window.KutadguAdminVolumeGroups.load==="function")window.KutadguAdminVolumeGroups.load();
     if(id==="reading"&&window.KutadguAdminReading&&typeof window.KutadguAdminReading.load==="function")window.KutadguAdminReading.load();
     if(id==="community"&&window.KutadguAdminCommunity)window.KutadguAdminCommunity.loadReports();
+    if(id==="forum"&&window.KutadguAdminCommunity)window.KutadguAdminCommunity.loadForum();
     if(id==="quotes"&&window.KutadguAdminCommunity)window.KutadguAdminCommunity.loadQuotes();
     if(id==="authors"&&window.KutadguAdminAuthors)window.KutadguAdminAuthors.load();
     if(id==="system")loadBookStaffAccounts();

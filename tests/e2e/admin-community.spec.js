@@ -136,4 +136,35 @@ test.describe("new admin: reading community", () => {
     await expect(dialog(page)).toContainText("تېلېفون تېخى يوق");
     await expect(dialog(page).getByRole("button")).toHaveText(["بىكار قىلىش"]);
   });
+
+  const topic = (id, extra) => Object.assign({ id, author: "تۇرسۇن", topic: "history", text: "<b>تېما</b> تېكىستى " + id, createdAt: "2026-12-20T10:00:00Z", hidden: false, closed: false, replyCount: 3 }, extra || {});
+
+  test("forum topics: close and reopen a topic, each asked first with «بىكار قىلىش»", async ({ page }) => {
+    await open(page, "forum", { reading_admin_posts: { items: [topic("p1"), topic("p2", { closed: true, hidden: true })], more: false }, reading_admin_post_close: { closed: true } });
+    const cards = page.locator("#knForumHost [data-post]");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText("<b>تېما</b>");
+    await expect(cards.first()).toContainText("تارىخ");
+    await expect(cards.nth(1)).toContainText("بۇ تېمىغا ئىنكاس يېزىش تاقالدى");
+    await expect(page.locator('#knForumHost [data-cm="posts-more"]')).toBeHidden();
+    await cards.first().getByRole("button", { name: "ئىنكاسنى تاقاش" }).click();
+    await dialog(page).getByRole("button", { name: "بىكار قىلىش" }).click();
+    expect(await called(page, "reading_admin_post_close")).toEqual([]);
+    await cards.first().getByRole("button", { name: "ئىنكاسنى تاقاش" }).click();
+    await dialog(page).getByRole("button", { name: "ئىنكاسنى تاقاش", exact: true }).click();
+    await expect.poll(() => called(page, "reading_admin_post_close")).toEqual([{ p_post_id: "p1", p_closed: true }]);
+    await expect(cards.first().getByRole("button", { name: "قايتا ئېچىش" })).toBeVisible();
+    await cards.nth(1).getByRole("button", { name: "قايتا ئېچىش" }).click();
+    await dialog(page).getByRole("button", { name: "قايتا ئېچىش", exact: true }).click();
+    await expect.poll(async () => (await called(page, "reading_admin_post_close")).at(-1)).toEqual({ p_post_id: "p2", p_closed: false });
+    await expect(cards.nth(1).getByRole("button", { name: "ئىنكاسنى تاقاش" })).toBeVisible();
+  });
+
+  test("forum topics: older ones are read after the last one shown", async ({ page }) => {
+    await open(page, "forum", { reading_admin_posts: { items: [topic("p1", { createdAt: "2026-12-19T10:00:00Z" })], more: true } });
+    const more = page.locator('#knForumHost [data-cm="posts-more"]');
+    await more.click();
+    await expect.poll(async () => (await called(page, "reading_admin_posts")).at(-1)).toEqual({ p_before: "2026-12-19T10:00:00Z", p_limit: 20 });
+    await expect(page.locator("#knForumHost [data-post]")).toHaveCount(2);
+  });
 });

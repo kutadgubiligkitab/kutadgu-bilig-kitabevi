@@ -6,7 +6,7 @@
 (function(root){
   "use strict";
   const $=s=>document.querySelector(s);
-  const state={db:null,seq:0,open:true,editing:null,quotes:[],words:[]};
+  const state={db:null,seq:0,open:true,editing:null,quotes:[],words:[],posts:[],morePosts:false};
 
   const REASONS={spam:"ئېلان ياكى ئەخلەت ئۇچۇر",abuse:"ھاقارەت ياكى پاراكەندىچىلىك",hate:"ئۆچمەنلىك سۆزى",sexual:"ئەدەپسىز مەزمۇن",
     violence:"زوراۋانلىق ياكى تەھدىت",privacy:"شەخسىي ئۇچۇر",other:"باشقا",blocked:"ئەزا بۇ يازغۇچىنى توسقان"};
@@ -20,6 +20,7 @@
     clear_bio:{label:"تونۇشتۇرۇشنى ئۆچۈرۈش",kind:"danger",ask:"ئەزانىڭ قىسقا تونۇشتۇرۇشىنى ئۆچۈرەمسىز؟",text:"تونۇشتۇرۇش بوش قالىدۇ."}
   };
   const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى"};
+  const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا"};
   const FAILED="مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ.";
   const CANCEL="بىكار قىلىش";
 
@@ -151,6 +152,59 @@
     say(host,(Number(r.data&&r.data.added)||0)+" سۆز قوشۇلدى.");
   }
 
+  // ---- forum topics: close a topic to new replies, or open it again (Stage 173) ----
+  function postHtml(x){
+    return '<li class="kn-card cm-report" data-post="'+esc(x.id)+'">'+
+      '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(TOPICS[x.topic]||x.topic)+'</span><span>'+esc(when(x.createdAt))+'</span>'+
+      '<span>ئىنكاس: '+(Number(x.replyCount)||0)+'</span></p>'+
+      '<p class="cm-body" dir="auto">'+esc(x.text)+'</p>'+
+      (x.hidden?'<p class="cm-hidden">خەۋەر كۆپ بولغانلىقتىن يوشۇرۇلغان.</p>':'')+
+      (x.closed?'<p class="cm-closed">بۇ تېمىغا ئىنكاس يېزىش تاقالدى</p>':'')+
+      '<div class="cm-actions"><button type="button" class="kn-btn" data-cm="'+(x.closed?"post-open":"post-close")+'">'+
+      (x.closed?"قايتا ئېچىش":"ئىنكاسنى تاقاش")+'</button></div></li>';
+  }
+  function forumShell(host){
+    if(host.querySelector("[data-cm-posts]"))return;
+    host.innerHTML='<p class="kn-hint">تېما تاقالسا، ھېچنېمە ئۆچۈرۈلمەيدۇ: يازمىلار كۆرۈنۈۋېرىدۇ، پەقەت يېڭى ئىنكاس يازغىلى بولمايدۇ.</p>'+
+      '<p class="kn-hint" data-cm-status role="status" hidden></p><ul class="cm-list" data-cm-posts></ul>'+
+      '<button type="button" class="kn-btn kn-btn-block" data-cm="posts-more" hidden>تېخىمۇ كۆپ</button>';
+    host.addEventListener("click",onForumClick);
+  }
+  function drawPosts(host){
+    host.querySelector("[data-cm-posts]").innerHTML=state.posts.map(postHtml).join("")||'<li class="kn-empty">تېخى تېما يوق.</li>';
+    host.querySelector('[data-cm="posts-more"]').hidden=!state.morePosts;
+  }
+  // older topics are read after the last one shown; reload reads the newest page again
+  async function loadForum(older){
+    const host=$("#knForumHost");if(!host)return;
+    forumShell(host);
+    const mine=++state.seq,last=older===true&&state.posts[state.posts.length-1];
+    const r=await rpc("reading_admin_posts",{p_before:last?last.createdAt:null,p_limit:20});
+    if(mine!==state.seq)return;
+    say(host,r.error?errorText(r.error):"");
+    if(r.error)return;
+    const items=(r.data&&r.data.items)||[];
+    state.posts=last?state.posts.concat(items):items;
+    state.morePosts=!!(r.data&&r.data.more);
+    drawPosts(host);
+  }
+  async function onForumClick(ev){
+    const b=ev.target.closest("[data-cm]");if(!b||b.disabled)return;
+    const host=ev.currentTarget,what=b.getAttribute("data-cm");
+    if(what==="posts-more"){b.disabled=true;await loadForum(true);b.disabled=false;return}
+    const li=b.closest("[data-post]");if(!li)return;
+    const x=state.posts.find(p=>p.id===li.getAttribute("data-post"));if(!x)return;
+    const close=what==="post-close";
+    if(!(await ask(close?"ئىنكاسنى تاقامسىز؟":"قايتا ئاچامسىز؟",
+      close?"بۇ تېمىغا يېڭى ئىنكاس يازغىلى بولمايدۇ. ھېچنېمە ئۆچۈرۈلمەيدۇ.":"ئەزالار بۇ تېمىغا قايتا ئىنكاس يازالايدۇ.",
+      close?"ئىنكاسنى تاقاش":"قايتا ئېچىش")))return;
+    b.disabled=true;
+    const r=await rpc("reading_admin_post_close",{p_post_id:x.id,p_closed:close});
+    if(r.error){b.disabled=false;say(host,errorText(r.error));return}
+    say(host,"");
+    x.closed=close;drawPosts(host);
+  }
+
   // ---- «بۈگۈنكى سۆز» ----
   function quotesShell(host){
     if(host.querySelector("[data-cm-quote-form]"))return;
@@ -252,11 +306,11 @@
 
   function init(opts){state.db=opts&&opts.db}
   function clear(){
-    state.seq+=1;state.open=true;state.editing=null;state.quotes=[];state.words=[];
-    ["#knCommunityHost","#knQuotesHost"].forEach(sel=>{const h=$(sel);if(h){const fresh=h.cloneNode(false);h.replaceWith(fresh)}});
+    state.seq+=1;state.open=true;state.editing=null;state.quotes=[];state.words=[];state.posts=[];state.morePosts=false;
+    ["#knCommunityHost","#knQuotesHost","#knForumHost"].forEach(sel=>{const h=$(sel);if(h){const fresh=h.cloneNode(false);h.replaceWith(fresh)}});
   }
   // the approval counts are read after sign-in and then from time to time: the report number follows them
   if(root.document)root.document.addEventListener("kutadgu:admin-approval-counts",e=>{if(e.detail)refreshCount()});
 
-  root.KutadguAdminCommunity={init,clear,loadReports,loadQuotes,refreshCount,notifyNewBook,mountPickup};
+  root.KutadguAdminCommunity={init,clear,loadReports,loadQuotes,loadForum,refreshCount,notifyNewBook,mountPickup};
 })(typeof self!=="undefined"?self:this);
