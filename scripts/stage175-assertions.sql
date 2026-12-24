@@ -75,15 +75,43 @@ INSERT INTO public.reading_pages (version_id, ord, page_id, number, blank, finge
 SELECT pg_temp.as_user(2);
 SELECT pg_temp.check(jsonb_array_length(public.reading_download_manifest('dg-read')->'pages') = 30 AND public.reading_download_manifest('dg-read')->'pages'->0->'fit'->>'bytes' = '1000' AND public.reading_download_manifest('dg-read')->'pages'->0->'zoom'->>'bytes' = '3000', 'manifest with sizes');
 SELECT pg_temp.check(public.reading_download_manifest('dg-read')::text NOT LIKE '%k/fit%', 'no storage keys');
+-- three more books that can be downloaded
+INSERT INTO public.reading_editions (edition_key, kind, title, status, audience, published_at) SELECT 'dg-more' || n, 'digital', 'More ' || n, 'published', 'public', now() FROM generate_series(1, 3) n;
+INSERT INTO public.reading_versions (id, edition_id, seq, version, status, page_count, verified_at, source_key)
+  SELECT gen_random_uuid(), m.id, 1, 'v1', 'prepared', 2, now(), 'reading-source/' || m.edition_key || '.pdf' FROM public.reading_editions m WHERE m.edition_key LIKE 'dg-more_';
+UPDATE public.reading_editions m SET published_version_id = x.id FROM public.reading_versions x WHERE x.edition_id = m.id AND m.edition_key LIKE 'dg-more_';
+INSERT INTO public.reading_pages (version_id, ord, page_id, number, blank, fingerprint, fit_key, fit_width, fit_height, fit_bytes)
+  SELECT m.published_version_id, n, 'p000' || n, n, false, substr(md5(m.edition_key || n), 1, 16), 'k/' || m.edition_key || n, 800, 1200, 1000
+  FROM public.reading_editions m, generate_series(1, 2) n WHERE m.edition_key LIKE 'dg-more_';
+
+CREATE FUNCTION pg_temp.take(k text) RETURNS text LANGUAGE sql AS $$ SELECT public.reading_download_pages(k, '{p0001}')->>'result' $$;
+CREATE FUNCTION pg_temp.full(k text) RETURNS boolean LANGUAGE sql AS $$ SELECT (public.reading_download_manifest(k)->>'dailyLimit')::boolean $$;
+CREATE FUNCTION pg_temp.used() RETURNS integer LANGUAGE sql AS $$ SELECT count(*)::integer FROM public.reading_downloads WHERE user_id = auth.uid() $$;
+
 SELECT pg_temp.check(public.reading_download_pages('dg-read', '{p0001,p0002,nope}')->'ids' = '["p0001","p0002"]'::jsonb, 'allowed');
-SELECT pg_temp.check((SELECT pages FROM public.reading_download_usage) = 2, 'counted');
-SELECT pg_temp.check(pg_temp.code($q$SELECT public.reading_download_pages('dg-read', array_fill('p0001'::text, ARRAY[21]))$q$) = '22023', 'twenty at most');
-UPDATE public.reading_download_usage SET pages = 4999;
-SELECT pg_temp.check(public.reading_download_pages('dg-read', '{p0001,p0002}')->>'result' = 'limit', 'two more would pass 5000');
-SELECT pg_temp.check(public.reading_download_pages('dg-read', '{p0001}')->>'result' = 'ok', 'the 5000th');
-SELECT pg_temp.check(public.reading_download_pages('dg-read', '{p0001}')->>'result' = 'limit', '5000 a day');
+SELECT pg_temp.check(pg_temp.used() = 1, 'one book');
+SELECT pg_temp.check(pg_temp.take('dg-read') = 'ok', 'more pages of it');
+SELECT pg_temp.check(pg_temp.used() = 1, 'a book counts once however many pages');
+SELECT pg_temp.check(public.reading_download_pages('dg-read', '{nope}')->>'result' = 'ok' AND pg_temp.take('nothing') = 'gone', 'nothing to sign');
+SELECT pg_temp.check(NOT pg_temp.full('dg-more2'), 'room left');
+SELECT pg_temp.check(pg_temp.take('dg-more1') = 'ok', 'second');
+SELECT pg_temp.check(pg_temp.take('dg-more2') = 'ok', 'third');
+SELECT pg_temp.check(pg_temp.full('dg-more3') AND NOT pg_temp.full('dg-read'), 'said before starting, only for a new book');
+SELECT pg_temp.check(pg_temp.take('dg-more3') = 'limit', 'no fourth new book');
+SELECT pg_temp.check(pg_temp.used() = 3, 'the refused one is not kept');
+SELECT pg_temp.check(pg_temp.take('dg-read') = 'ok' AND pg_temp.take('dg-more2') = 'ok', 'downloading one again is free');
+-- a new version of a downloaded book («يېڭىلاش») is the same book
+UPDATE public.reading_versions SET version = 'v2' WHERE id = (SELECT id FROM v);
+SELECT pg_temp.check(pg_temp.take('dg-read') = 'ok', 'an update is free');
+UPDATE public.reading_versions SET version = 'v1' WHERE id = (SELECT id FROM v);
+-- the day turns at midnight in Istanbul
+UPDATE public.reading_downloads SET day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 1 WHERE user_id = auth.uid();
+SELECT pg_temp.check(pg_temp.take('dg-more3') = 'ok', 'yesterday does not count today');
+SELECT pg_temp.check((SELECT day = (now() AT TIME ZONE 'Europe/Istanbul')::date FROM public.reading_downloads WHERE user_id = auth.uid() AND edition_key = 'dg-more3'), 'Istanbul day');
+SELECT pg_temp.check(pg_temp.take('dg-read') = 'ok', 'an old one is still free the next day');
+SELECT pg_temp.check((SELECT day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 1 FROM public.reading_downloads WHERE user_id = auth.uid() AND edition_key = 'dg-read'), 'and keeps its first day');
 SELECT pg_temp.as_user(3);
-SELECT pg_temp.check(public.reading_download_pages('dg-read', '{p0001}')->>'result' = 'ok', 'each member has their own');
+SELECT pg_temp.check(pg_temp.take('dg-read') = 'ok', 'each member has their own');
 SELECT pg_temp.check((SELECT array_agg(i->>'state' || ':' || coalesce(i->>'version', '-') ORDER BY i->>'editionId') FROM jsonb_array_elements(public.reading_download_status('{dg-read,gone,dg-read}')->'items') i) = ARRAY['ok:v1', 'removed:-'], 'status');
 UPDATE public.reading_editions SET locked = true WHERE edition_key = 'dg-read';
 SELECT pg_temp.check(public.reading_download_manifest('dg-read') = '{"locked": true}'::jsonb AND public.reading_download_pages('dg-read', '{p0001}')->>'result' = 'locked' AND public.reading_download_status('{dg-read}')->'items'->0->>'state' = 'locked', 'locked');
@@ -114,8 +142,8 @@ SELECT pg_temp.check(NOT has_function_privilege('anon', f, 'EXECUTE') AND has_fu
   FROM unnest(ARRAY['public.reading_request_add(text,text)', 'public.reading_admin_requests()', 'public.reading_admin_request_merge(uuid,uuid)', 'public.reading_admin_request_reject(uuid)',
     'public.reading_admin_request_added(uuid,text)', 'public.reading_download_manifest(text)', 'public.reading_download_pages(text,text[])', 'public.reading_download_status(text[])',
     'public.reading_progress_sync(text,integer,integer,integer[],timestamp with time zone)']) f;
-SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'private.reading_request_key(text)', 'EXECUTE'), 'helper is private');
+SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'private.reading_request_key(text)', 'EXECUTE') AND NOT has_function_privilege('authenticated', 'private.reading_download_full(uuid,text)', 'EXECUTE'), 'helpers are private');
 SELECT pg_temp.check(bool_and(c.relrowsecurity AND NOT has_table_privilege('authenticated', c.oid, 'SELECT') AND NOT has_table_privilege('anon', c.oid, 'SELECT')), 'tables are closed')
-  FROM pg_class c WHERE c.relname IN ('reading_request_groups', 'reading_book_requests', 'reading_request_aliases', 'reading_download_usage');
+  FROM pg_class c WHERE c.relname IN ('reading_request_groups', 'reading_book_requests', 'reading_request_aliases', 'reading_downloads');
 \echo 'STAGE175 assertions: PASS'
 ROLLBACK;

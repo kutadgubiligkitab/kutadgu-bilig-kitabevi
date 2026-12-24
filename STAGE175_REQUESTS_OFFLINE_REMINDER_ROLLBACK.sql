@@ -94,7 +94,8 @@ BEGIN
 END
 $$;
 
-DROP TABLE IF EXISTS public.reading_download_usage;
+DROP FUNCTION IF EXISTS private.reading_download_full(uuid, text);
+DROP TABLE IF EXISTS public.reading_downloads;
 DROP TABLE IF EXISTS public.reading_request_aliases;
 DROP TABLE IF EXISTS public.reading_book_requests;
 DROP TABLE IF EXISTS public.reading_request_groups;

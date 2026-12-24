@@ -34,18 +34,21 @@ CREATE TABLE IF NOT EXISTS public.reading_request_aliases (
   group_id uuid NOT NULL REFERENCES public.reading_request_groups(id) ON DELETE CASCADE
 );
 
--- ---------------------------------------------------------------- offline reading: how many pages a member was given today
-CREATE TABLE IF NOT EXISTS public.reading_download_usage (
+-- ---------------------------------------------------------------- offline reading: which books a member has downloaded
+-- One row for each book a member ever downloaded. Downloading it again does not add one, so it does not count again.
+CREATE TABLE IF NOT EXISTS public.reading_downloads (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  edition_key text NOT NULL,
   day date NOT NULL,
-  pages integer NOT NULL DEFAULT 0 CHECK (pages >= 0),
-  PRIMARY KEY (user_id, day)
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, edition_key)
 );
+CREATE INDEX IF NOT EXISTS reading_downloads_day_idx ON public.reading_downloads (user_id, day);
 
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['reading_request_groups', 'reading_book_requests', 'reading_request_aliases', 'reading_download_usage'] LOOP
+  FOREACH t IN ARRAY ARRAY['reading_request_groups', 'reading_book_requests', 'reading_request_aliases', 'reading_downloads'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role', t);
   END LOOP;
@@ -272,6 +275,15 @@ $$;
 
 -- ---------------------------------------------------------------- offline reading
 
+-- at most 3 different books a day, the day starting at midnight in Istanbul; a book downloaded before is never counted again
+CREATE OR REPLACE FUNCTION private.reading_download_full(p_uid uuid, p_edition_key text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, public
+AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM public.reading_downloads d WHERE d.user_id = p_uid AND d.edition_key = p_edition_key)
+    AND (SELECT count(*) FROM public.reading_downloads d
+          WHERE d.user_id = p_uid AND d.day = (now() AT TIME ZONE 'Europe/Istanbul')::date) >= 3
+$$;
+
 -- what a signed-in member needs to keep one book: its pages and their sizes. The signed links come from the Worker.
 CREATE OR REPLACE FUNCTION public.reading_download_manifest(p_edition_key text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
@@ -288,6 +300,8 @@ BEGIN
   RETURN jsonb_build_object(
     'editionId', e.edition_key, 'version', v.version, 'title', m->>'title', 'author', m->>'author', 'cover', m->>'cover',
     'bookId', m->'bookId', 'pageCount', v.page_count,
+    -- so the app can say so before it starts
+    'dailyLimit', private.reading_download_full(v_uid, e.edition_key),
     'pages', coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.page_id, 'number', p.number, 'blank', p.blank,
                          'fit', jsonb_build_object('w', p.fit_width, 'h', p.fit_height, 'bytes', coalesce(p.fit_bytes, 0)),
                          'zoom', CASE WHEN p.zoom_key IS NULL THEN NULL
@@ -296,14 +310,13 @@ BEGIN
 END
 $$;
 
--- counts the pages the Worker is about to sign for this member: at most 5000 a day
+-- asked before the Worker signs pages for this member; the first call for a new book uses one of the day's three
 CREATE OR REPLACE FUNCTION public.reading_download_pages(p_edition_key text, p_page_ids text[])
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
 DECLARE
   v_uid uuid := private.reading_member();
-  v_day date := (now() AT TIME ZONE 'Europe/Istanbul')::date;
-  v_version text; v_vid uuid; v_locked boolean; v_ids text[]; v_used integer;
+  v_version text; v_vid uuid; v_locked boolean; v_ids text[];
 BEGIN
   IF coalesce(array_length(p_page_ids, 1), 0) NOT BETWEEN 1 AND 20 THEN RAISE EXCEPTION 'Between 1 and 20 pages' USING errcode = '22023'; END IF;
   SELECT v.version, v.id, e.locked INTO v_version, v_vid, v_locked FROM public.reading_editions e
@@ -314,12 +327,13 @@ BEGIN
   SELECT coalesce(array_agg(p.page_id ORDER BY p.ord), '{}') INTO v_ids FROM public.reading_pages p
     WHERE p.version_id = v_vid AND p.page_id = ANY (p_page_ids);
   IF cardinality(v_ids) = 0 THEN RETURN jsonb_build_object('result', 'ok', 'version', v_version, 'ids', '[]'::jsonb); END IF;
-  PERFORM pg_advisory_xact_lock(88176, hashtext(v_uid::text));
-  SELECT u.pages INTO v_used FROM public.reading_download_usage u WHERE u.user_id = v_uid AND u.day = v_day;
-  IF coalesce(v_used, 0) + cardinality(v_ids) > 5000 THEN RETURN jsonb_build_object('result', 'limit'); END IF;
-  INSERT INTO public.reading_download_usage AS u (user_id, day, pages) VALUES (v_uid, v_day, cardinality(v_ids))
-    ON CONFLICT (user_id, day) DO UPDATE SET pages = u.pages + excluded.pages;
-  DELETE FROM public.reading_download_usage u WHERE u.user_id = v_uid AND u.day < v_day - 7;
+  IF NOT EXISTS (SELECT 1 FROM public.reading_downloads d WHERE d.user_id = v_uid AND d.edition_key = p_edition_key) THEN
+    -- one new book at a time for one member, so two started together cannot both take the last place
+    PERFORM pg_advisory_xact_lock(88176, hashtext(v_uid::text));
+    IF private.reading_download_full(v_uid, p_edition_key) THEN RETURN jsonb_build_object('result', 'limit'); END IF;
+    INSERT INTO public.reading_downloads (user_id, edition_key, day)
+      VALUES (v_uid, p_edition_key, (now() AT TIME ZONE 'Europe/Istanbul')::date) ON CONFLICT DO NOTHING;
+  END IF;
   RETURN jsonb_build_object('result', 'ok', 'version', v_version, 'ids', to_jsonb(v_ids));
 END
 $$;
@@ -396,7 +410,7 @@ BEGIN
     WHERE (n.nspname = 'public' AND p.proname = ANY (ARRAY['reading_request_add', 'reading_admin_requests', 'reading_admin_request_merge',
         'reading_admin_request_reject', 'reading_admin_request_added', 'reading_download_manifest', 'reading_download_pages',
         'reading_download_status', 'reading_progress_sync']))
-       OR (n.nspname = 'private' AND p.proname = 'reading_request_key')
+       OR (n.nspname = 'private' AND p.proname IN ('reading_request_key', 'reading_download_full'))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', f.sig);
     IF f.nspname = 'public' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', f.sig); END IF;
