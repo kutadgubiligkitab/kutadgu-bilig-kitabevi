@@ -19,7 +19,7 @@
     queueNext:"كېيىنكى ھۆججەت:",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",total:"جەمئىي N كىتاب",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",recommend:"تەۋسىيە",total:"جەمئىي N كىتاب",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
     tabs:{all:"ھەممىسى",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان",locked:"قۇلۇپلانغان",preparing:"تەييارلىنىۋاتقان"},pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
@@ -699,7 +699,7 @@
       (done<job.total?'<bdi dir="ltr">'+done+" / "+Number(job.total)+"</bdi> "+esc(TXT.rowPages):esc(TXT.saving));
     return '<span class="rf-progress"><progress max="100" value="'+(counted?Math.round(100*done/job.total):0)+'" aria-label="'+esc(p.title)+'"></progress><small>'+text+'</small></span>';
   }
-  function rowHtml(p){
+  function rowHtml(p,recommended){
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
@@ -712,6 +712,8 @@
     const restore=p.status==="hidden"&&!!p.publishedVersionId;
     const chip=newWaiting?TXT.chipNew:(hiddenReady?TXT.chipHidden:d.label);
     const need=p.permissionConfirmed?"":" disabled data-needs-confirm";
+    // «تەۋسىيە» (Stage 173): an on and off switch, the first thing in every row
+    if(recommended)acts.push('<button type="button" class="admin-secondary rf-rec" data-row="recommend" aria-pressed="'+recommended.has(p.editionId)+'">'+TXT.recommend+'</button>');
     if(prepared)acts.push('<button type="button" class="admin-secondary" data-row="view" data-v="'+esc(v.id)+'">'+TXT.view+'</button>');
     if((canPublish||restore)&&!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
     if(canPublish)acts.push('<button type="button" class="admin-primary" data-row="publish" data-v="'+esc(v.id)+'"'+need+'>'+OPS_TXT.publish+'</button>');
@@ -780,7 +782,7 @@
   }
   function createList(host,opts){
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
-    let query="",tab="all",typing=null,drawSeq=0,notice="";
+    let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null;
     const covered=new WeakSet();   // rows whose picture and shop title have been fetched
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
     // the full list stands in alphabetical order, so a book never moves when it is hidden, shown or locked
@@ -862,7 +864,7 @@
       const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
       let total="",list;
       if(!one&&found.length)total='<p class="rf-total">'+esc((query.trim()?TXT.found:TXT.total).replace("N",found.length))+'</p>';
-      if(found.length)list='<ul class="rf-queue">'+shown.map(rowHtml).join("")+'</ul>';
+      if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended)).join("")+'</ul>';
       else list='<p class="admin-help">'+(rows.length?TXT.noMatch:TXT.noQueue)+'</p>';
       if(!one){
         // the notice is rewritten only when it was read anew: typing in it and its «saved» line stay through a search
@@ -898,8 +900,14 @@
           '<textarea data-notice="body" maxlength="500" rows="2">'+esc(cur.body||"")+'</textarea>'+
           '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
       }
+      // which books are recommended; without an answer the switch is left out and the list works as before
+      let marked=null;
+      if(!one){
+        const m=await A.rpc("reading_admin_recommended");
+        if(!m.error)marked=new Set(Array.isArray(m.data)?m.data:[]);
+      }
       if(mine!==seq)return;
-      rows=next;notice=said;
+      rows=next;notice=said;recommended=marked;
       // a book just sent is shown where it stands in the alphabet, even if a tab or a search would leave it out
       if(follow&&!one&&rows.some(p=>p.editionId===follow)){
         if(!matching().some(p=>p.editionId===follow)){tab="all";query="";const box=host.querySelector("[data-search]");if(box)box.value=""}
@@ -1003,6 +1011,10 @@
       let err=null;
       try{
         if(act==="cancel")err=await cancelRow(p);else
+        if(act==="recommend"){
+          const res=await A.rpc("reading_admin_recommend_set",{p_edition_id:id,p_on:b.getAttribute("aria-pressed")!=="true"});
+          if(res.error)err=Core.dbErrorText(res.error);
+        }else
         if(act==="lock"){
           const note=li.querySelector('[data-row="lock-note"]');
           const res=await A.rpc("reading_admin_lock",{p_edition_id:id,p_locked:b.getAttribute("data-locked")==="1",p_note:note?note.value:null});
