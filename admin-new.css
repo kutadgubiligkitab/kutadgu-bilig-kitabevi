@@ -820,3 +820,8 @@ html[data-theme="night"] body.kn .rl-warn h3{color:#f0a89c}
 body.kn .rl-warn{border-top:5px solid #b3392b}
 body.kn .rl-card .rl-warning{color:#8a2f26}
 html[data-theme="night"] body.kn .rl-card .rl-warning{color:#f0a89c}
+/* the reading list, 20 books a page */
+body.kn .rf-queue-title{scroll-margin-top:84px}
+body.kn .rf-total{margin:0 0 4px;font-size:13px;color:var(--kn-muted)}
+body.kn .rf-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 4px}
+body.kn #readingQueue .rf-pager button{flex:none;min-width:44px;min-height:40px;padding:0 14px}

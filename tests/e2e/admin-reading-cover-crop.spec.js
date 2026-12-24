@@ -16,7 +16,7 @@ async function start(page, options) {
   const o = options || {};
   const uploads = [];
   const submit = Object.assign({ editionId: EDITION, audience: "preview", permissionConfirmed: true, cover: null, title: "My New Book", author: "", version: null }, o.submit || {});
-  await installAdmin(page, { books: [], catalog: o.catalog, answers: {
+  await installAdmin(page, { books: o.books || [], catalog: o.catalog, answers: {
     reading_admin_submit: submit,
     reading_admin_begin_version: { uploadId: "u1", versionId: VERSION, partSize: 8388608 },
     reading_admin_bind_upload: {}, reading_admin_update_digital: {},
@@ -299,5 +299,22 @@ test.describe("new admin: looking at the cover large", () => {
     await expect(view).toHaveCount(0);
     await expect(shown).toBeVisible();
     await expect.poll(() => picture(shown)).toBeLessThan(0.6);
+  });
+});
+
+test.describe("new admin: the list follows a book just sent", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("after sending, the list shows the page that holds the new book", async ({ page }) => {
+    const row = (i) => progress({ editionId: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), title: "Book " + i });
+    const books = Array.from({ length: 25 }, (x, i) => (i === 22 ? progress() : row(i + 1)));
+    await start(page, { books });
+    const current = page.locator('#readingQueue .rf-pager [aria-current="page"]');
+    await expect(current).toHaveText("1");
+    await choose(page);
+    await f(page, "next").click();
+    await send(page);
+    await expect(current).toHaveText("2");
+    await expect(page.locator('#readingQueue li[data-edition="' + EDITION + '"]')).toBeVisible();
   });
 });

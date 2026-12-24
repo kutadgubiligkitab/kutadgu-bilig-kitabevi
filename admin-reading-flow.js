@@ -19,7 +19,7 @@
     queueNext:"كېيىنكى ھۆججەت:",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",total:"جەمئىي N كىتاب",pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
     autoFilled:"نامى ۋە ئاپتورى ھۆججەتتىن ئاپتوماتىك تولدۇرۇلدى. تەكشۈرۈپ، خاتا بولسا تۈزىتىڭ.",
@@ -51,6 +51,8 @@
   const sending=new Map();
   // Books already on the server, whose PDF and page choice are still in this page: a permanent failure can be corrected.
   const handed=new Map();
+  // the reading list shows 20 books at a time; a book just sent is shown on whichever page holds it
+  const PER_PAGE=20;let follow=null;
   // One PDF is sent at a time; the others wait for their turn in the order they were sent.
   const line={busy:false,wait:[]};
   function takeTurn(signal){
@@ -460,7 +462,7 @@
         if(signal.aborted||mine!==S.runSeq)return;
         S.ctl=null;S.busy=false;await keepAwake(false);
         // the list row takes over: it shows the pages, and its own cancel, publish and delete
-        release();handed.set(p.editionId,card);
+        release();handed.set(p.editionId,card);follow=p.editionId;
         if(started)place.remove();else setStatus(TXT.dispatchOff,{tone:"warn",close:true});
         A.afterChange();
       }catch(err){
@@ -776,8 +778,8 @@
     }catch(e){}
   }
   function createList(host,opts){
-    const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="";
-    const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:200});
+    const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
+    const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
     const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId));
     // what a row's buttons depend on; a page count alone only moves the bar
     const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
@@ -826,8 +828,12 @@
       if(mine!==seq)return;
       if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       const next=rowsOf(r.data);
-      await useShopCovers(next);
-      await signAdminCovers(next);
+      // the page to show: the one just asked for, the one holding a book just sent, never past the end
+      let at=page,sent=follow&&!one?next.findIndex(p=>p.editionId===follow):-1;
+      if(sent>=0)at=Math.floor(sent/PER_PAGE)+1;
+      at=Math.min(at,Math.max(1,Math.ceil(next.length/PER_PAGE)));
+      // covers are fetched for the books on that page only
+      await showCovers(one?next:next.slice((at-1)*PER_PAGE,at*PER_PAGE));
       const title=one?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
       let notice="";
       if(!one){
@@ -838,12 +844,26 @@
           '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
       }
       if(mine!==seq)return;
-      rows=next;
+      rows=next;page=at;
+      if(sent>=0)follow=null;
+      const shown=one?rows:rows.slice((page-1)*PER_PAGE,page*PER_PAGE);
+      const total=!one&&rows.length?'<p class="rf-total">'+esc(TXT.total.replace("N",rows.length))+'</p>':"";
       const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
       const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
-      host.innerHTML=notice+title+said+(rows.length?'<ul class="rf-queue">'+rows.map(rowHtml).join("")+'</ul>':'<p class="admin-help">'+TXT.noQueue+'</p>');
+      host.innerHTML=notice+title+total+said+(rows.length?'<ul class="rf-queue">'+shown.map(rowHtml).join("")+'</ul>':'<p class="admin-help">'+TXT.noQueue+'</p>')+(one?"":pagerHtml());
       restore(kept);
+      if(scrollUp){
+        scrollUp=false;
+        const top=host.querySelector(".rf-queue-title");if(top)top.scrollIntoView({block:"start"});
+      }
       schedule();
+    }
+    function pagerHtml(){
+      const pages=Math.ceil(rows.length/PER_PAGE);
+      if(pages<2)return "";
+      const button=(n,label,now)=>'<button type="button" class="'+(now?"admin-primary":"admin-secondary")+'" data-page="'+n+'"'+(now?' aria-current="page"':"")+'>'+label+'</button>';
+      return '<nav class="rf-pager" aria-label="'+esc(TXT.pages)+'">'+(page>1?button(page-1,TXT.prevPage):"")+
+        Array.from({length:pages},(x,i)=>button(i+1,String(i+1),i+1===page)).join("")+(page<pages?button(page+1,TXT.nextPage):"")+'</nav>';
     }
     // Stops a book that is waiting, being prepared or half sent. What customers see never changes.
     async function cancelRow(p){
@@ -879,6 +899,12 @@
         const res=await A.rpc("reading_admin_set_notice",{p_active:!!box.querySelector('[data-notice="active"]').checked,p_body:box.querySelector('[data-notice="body"]').value});
         nb.disabled=false;
         status.textContent=res.error?TXT.noticeFail:TXT.noticeSaved;
+        return;
+      }
+      const turn=ev.target.closest&&ev.target.closest("[data-page]");
+      if(turn){
+        const n=Number(turn.getAttribute("data-page"));
+        if(n!==page){page=n;scrollUp=true;message="";await load()}
         return;
       }
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;
