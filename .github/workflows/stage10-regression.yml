@@ -105,6 +105,8 @@ jobs:
           name: e2e-shard-${{ matrix.shard }}-result
           path: e2e-shard-result.json
           retention-days: 7
+          # a re-run replaces its first result, so the gate never reads the old one
+          overwrite: true
           if-no-files-found: error
       - name: Upload shard reports and results
         if: always()
