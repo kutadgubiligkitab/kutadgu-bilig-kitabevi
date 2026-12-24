@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (97df438)'
+        description: 'Type the first 7 characters of the commit to deploy (65eb97f)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 97df43842f4f901ba3c74491761a94a06af8a527
+  EXPECTED_SHA: 65eb97f481fee3b379b92330efc844c030bbd0b0
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 97df43842f4f901ba3c74491761a94a06af8a527
+          ref: 65eb97f481fee3b379b92330efc844c030bbd0b0
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Reading admin: search, status tabs, alphabetical order: PR #556 (97df438)"
+            --message "Forum upgrade: picture check, shared-post page, hidden posts in admin: PR #558 (65eb97f)"
 
       - name: Record the new production version
         env:
