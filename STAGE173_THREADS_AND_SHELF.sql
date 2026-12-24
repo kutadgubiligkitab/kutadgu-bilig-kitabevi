@@ -318,7 +318,7 @@ $$;
 CREATE OR REPLACE FUNCTION private.reading_shelf_refresh()
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-DECLARE v_reads text[]; v_likes text[];
+DECLARE v_reads text[]; v_popular text[]; v_likes text[];
 BEGIN
   -- readers of the last 30 days; the hashes are only counted, never read
   v_reads := ARRAY(
@@ -328,13 +328,22 @@ BEGIN
     LEFT JOIN public.reading_view_stats t ON t.edition_id = e.id
     WHERE e.status = 'published' AND e.audience = 'public'
     ORDER BY v.n DESC, coalesce(t.total_readers, 0) DESC, e.edition_key);
+  -- the ribbon needs real readers: at least ten reads in the thirty days, and never more than ten books
+  v_popular := ARRAY(
+    SELECT e.edition_key FROM public.reading_editions e
+    JOIN (SELECT s.edition_id, count(*) AS n FROM private.reading_view_sessions s
+          WHERE s.day > (now() AT TIME ZONE 'utc')::date - 30 GROUP BY s.edition_id HAVING count(*) >= 10) v ON v.edition_id = e.id
+    LEFT JOIN public.reading_view_stats t ON t.edition_id = e.id
+    WHERE e.status = 'published' AND e.audience = 'public'
+    ORDER BY v.n DESC, coalesce(t.total_readers, 0) DESC, e.edition_key
+    LIMIT 10);
   v_likes := ARRAY(
     SELECT e.edition_key FROM public.reading_editions e
     JOIN (SELECT l.edition_key, count(*) AS n FROM public.reading_likes l GROUP BY l.edition_key) v ON v.edition_key = e.edition_key
     WHERE e.status = 'published' AND e.audience = 'public'
     ORDER BY v.n DESC, e.edition_key);
   INSERT INTO private.reading_shelf_cache (id, popular, read_order, like_order, computed_at)
-  VALUES (true, v_reads[1:10], v_reads, v_likes, now())
+  VALUES (true, v_popular, v_reads, v_likes, now())
   ON CONFLICT (id) DO UPDATE SET popular = excluded.popular, read_order = excluded.read_order, like_order = excluded.like_order,
     computed_at = excluded.computed_at;
 END

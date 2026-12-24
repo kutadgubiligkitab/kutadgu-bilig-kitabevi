@@ -89,7 +89,22 @@ INSERT INTO private.reading_view_sessions (edition_id, session_hash, day)
 INSERT INTO public.reading_likes (user_id, edition_key) VALUES ('00000000-0000-4000-8000-000000000001', 'dg-two'), ('00000000-0000-4000-8000-000000000002', 'dg-two'),
   ('00000000-0000-4000-8000-000000000001', 'dg-open');
 SELECT private.reading_shelf_refresh();
-SELECT pg_temp.check(public.reading_shelf_marks()->'popular' = '["dg-three", "dg-two"]'::jsonb, 'the last thirty days only');
+SELECT pg_temp.check(public.reading_shelf_marks()->'popular' = '[]'::jsonb AND public.reading_shelf_marks()->'reads' = '["dg-three", "dg-two"]'::jsonb,
+  'under ten reads: an order, but no ribbon; reads older than thirty days do not count');
+-- nine reads are not enough, ten are
+INSERT INTO private.reading_view_sessions (edition_id, session_hash, day)
+  SELECT e.id, md5('more' || e.edition_key || n) || md5(n::text), (now() AT TIME ZONE 'utc')::date - 2
+  FROM public.reading_editions e, generate_series(1, 7) n WHERE (e.edition_key = 'dg-three' AND n <= 5) OR (e.edition_key = 'dg-two' AND n <= 7);
+SELECT private.reading_shelf_refresh();
+SELECT pg_temp.check(public.reading_shelf_marks()->'popular' = '["dg-three"]'::jsonb, 'ten reads for the ribbon, nine are not enough');
+-- never more than ten books
+INSERT INTO public.reading_editions (edition_key, kind, title, status, audience)
+  SELECT 'dg-many-' || k, 'digital', 'Many', 'published', 'public' FROM generate_series(1, 12) k;
+INSERT INTO private.reading_view_sessions (edition_id, session_hash, day)
+  SELECT e.id, md5('many' || e.edition_key || n) || md5(n::text), (now() AT TIME ZONE 'utc')::date
+  FROM public.reading_editions e, generate_series(1, 11) n WHERE e.edition_key LIKE 'dg-many-%';
+SELECT private.reading_shelf_refresh();
+SELECT pg_temp.check(jsonb_array_length(public.reading_shelf_marks()->'popular') = 10, 'at most ten ribbons');
 SELECT pg_temp.check(public.reading_shelf_marks()->'likes' = '["dg-two", "dg-open"]'::jsonb, 'likes order');
 SELECT pg_temp.check(public.reading_shelf_marks()::text !~ '[^-a-z][0-9]+[,}\]]', 'no numbers leave');
 
