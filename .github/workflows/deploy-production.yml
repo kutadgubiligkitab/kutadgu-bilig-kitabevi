@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (66f7e0c)'
+        description: 'Type the first 7 characters of the commit to deploy (ffb1184)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 66f7e0c922710328b743dac4fa2960286daab157
+  EXPECTED_SHA: ffb1184b2a738a1f89bd71e85201d3c75bd2d445
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 66f7e0c922710328b743dac4fa2960286daab157
+          ref: ffb1184b2a738a1f89bd71e85201d3c75bd2d445
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 175: book requests, offline downloads, reading time: PR #563 (66f7e0c)"
+            --message "Privacy page: requests, downloads, reminder: PR #565 (ffb1184)"
 
       - name: Record the new production version
         env:
