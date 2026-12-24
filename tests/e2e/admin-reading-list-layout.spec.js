@@ -12,7 +12,7 @@ for (const width of [320, 375, 430]) {
     await page.setViewportSize({ width, height: 900 });
     await installAdmin(page, { books });
     await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
-    const row = page.locator("#readingQueue .rf-item").first();
+    const row = page.locator('#readingQueue li[data-edition="' + books[0].editionId + '"]');
     await expect(row.locator(".rf-item-text strong")).toHaveText(LONG);
     await expect(row.locator(".rf-item-chips .rf-chip")).toHaveCount(4);
     const m = await row.evaluate((li) => {
@@ -46,7 +46,7 @@ for (const theme of ["day", "night"]) {
     await installAdmin(page, { books });
     await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
     const rows = page.locator("#readingQueue .rf-item");
-    await expect(rows.first().locator(".rf-item-chips .rf-chip")).toHaveCount(4);
+    await expect(page.locator('#readingQueue li[data-edition="' + books[0].editionId + '"] .rf-chip')).toHaveCount(4);
     const all = await rows.evaluateAll((items) => items.map((li) => {
       const box = (s) => li.querySelector(s).getBoundingClientRect();
       const del = getComputedStyle(li.querySelector(".rf-del"));

@@ -825,3 +825,14 @@ body.kn .rf-queue-title{scroll-margin-top:84px}
 body.kn .rf-total{margin:0 0 4px;font-size:13px;color:var(--kn-muted)}
 body.kn .rf-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 4px}
 body.kn #readingQueue .rf-pager button{flex:none;min-width:44px;min-height:40px;padding:0 14px}
+
+/* the reading list's search box and status tabs: one line on a desktop, wrapping on a phone */
+body.kn .rf-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+body.kn .rf-search{position:relative;display:block;flex:1 1 170px;min-width:0}
+body.kn #readingQueue .rf-search input{width:100%;min-height:40px;height:40px;padding-inline:10px 38px;font-size:14px;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-input);color:var(--kn-text);box-sizing:border-box}
+body.kn .rf-search input::-webkit-search-cancel-button{display:none}
+body.kn #readingQueue .rf-search button.rf-clear{position:absolute;inset-inline-end:2px;top:2px;width:36px;height:36px;min-height:0;padding:0;border:0;background:none;color:var(--kn-muted);font-size:22px;line-height:1;cursor:pointer}
+body.kn #readingQueue .rf-search button.rf-clear[hidden]{display:none}
+body.kn .rf-tabs{display:flex;flex-wrap:wrap;gap:6px}
+body.kn #readingQueue .rf-tabs button{flex:none;min-height:36px;padding:0 9px;font-size:12.5px;line-height:1.3;white-space:nowrap;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);cursor:pointer}
+body.kn #readingQueue .rf-tabs button[aria-pressed="true"]{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}

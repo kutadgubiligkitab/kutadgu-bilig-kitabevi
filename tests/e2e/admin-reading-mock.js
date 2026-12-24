@@ -48,6 +48,10 @@ async function installAdmin(page, options) {
           const refused = (window.__reading.errors || {})[name];
           if (refused) return { data: null, error: refused };
           // linking changes the list the next read gives, as the database would
+          const change = (more) => { window.__reading.books = window.__reading.books.map((p) => p.editionId === args.p_edition_id ? Object.assign({}, p, more) : p); };
+          if (name === "reading_admin_hide") change({ status: "hidden", published: false });
+          if (name === "reading_admin_show") change({ status: "published", published: true });
+          if (name === "reading_admin_lock") change({ locked: args.p_locked });
           if (name === "reading_admin_link_book") window.__reading.books = window.__reading.books.map((p) => p.editionId === args.p_edition_id ? Object.assign({}, p, { bookId: args.p_book_id }) : p);
           if (Object.prototype.hasOwnProperty.call(window.__reading.answers, name)) return { data: window.__reading.answers[name], error: null };
           if (name === "reading_admin_books") return { data: window.__reading.books, error: null };
