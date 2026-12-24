@@ -221,7 +221,7 @@ test.describe("new admin: reading community", () => {
   test("forum topics: hide, delete or stop the writer without a report, the buttons on one line", async ({ page }) => {
     await open(page, "forum", { reading_admin_posts: { items: [topic("p1"), topic("p2", { hidden: true })], more: false } });
     const cards = page.locator("#knForumHost [data-post]");
-    await expect(cards.first().locator(".cm-actions button")).toHaveText(["ئىنكاسنى تاقاش", "يوشۇرۇش", "ئۆچۈرۈش", "توسۇش"]);
+    await expect(cards.first().locator(".cm-actions button")).toHaveText(["ئىنكاسنى تاقاش", "تاللاش", "يوشۇرۇش", "ئۆچۈرۈش", "توسۇش"]);
     await expect(cards.nth(1).locator(".cm-actions button")).toHaveText(["ئىنكاسنى تاقاش", "ئەسلىگە قايتۇرۇش", "ئۆچۈرۈش", "توسۇش"]);
     await actionsOnOneLine(cards.first().locator(".cm-actions"));
     await cards.first().locator('[data-cm="delete"]').click();
@@ -230,6 +230,25 @@ test.describe("new admin: reading community", () => {
     await cards.nth(1).locator('[data-cm="restore"]').click();
     await confirm(page, "ئەسلىگە قايتۇرۇش");
     await expect.poll(() => called(page, "reading_admin_moderate")).toEqual([{ p_kind: "post", p_target: "p2", p_action: "ok" }]);
+  });
+
+  test("forum topics: a post is marked «تاللانغان» and unmarked, each asked first with «بىكار قىلىش»", async ({ page }) => {
+    await open(page, "forum", { reading_admin_posts: { items: [topic("p1"), topic("p2", { selected: true }), topic("p3", { hidden: true })], more: false }, reading_admin_post_select: { selected: true } });
+    const cards = page.locator("#knCommunityHost .cm-report, #knForumHost .cm-report");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(1).locator(".cm-selected")).toHaveText("تاللانغان");
+    await expect(cards.nth(2).locator('[data-cm="select"]')).toHaveCount(0);
+    await actionsOnOneLine(cards.first().locator(".cm-actions"));
+    await cards.first().locator('[data-cm="select"]').click();
+    await cancel(page);
+    expect(await called(page, "reading_admin_post_select")).toEqual([]);
+    await cards.first().locator('[data-cm="select"]').click();
+    await confirm(page, "تاللاش");
+    await expect(cards.first().locator(".cm-selected")).toHaveCount(1);
+    await cards.first().locator('[data-cm="unselect"]').click();
+    await confirm(page, "تاللانغاننى ئېلىش");
+    await expect(cards.first().locator(".cm-selected")).toHaveCount(0);
+    expect(await called(page, "reading_admin_post_select")).toEqual([{ p_post_id: "p1", p_on: true }, { p_post_id: "p1", p_on: false }]);
   });
 
   test("forum topics: older ones are read after the last one shown", async ({ page }) => {
