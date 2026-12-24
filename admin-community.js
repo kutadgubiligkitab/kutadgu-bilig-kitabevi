@@ -224,12 +224,14 @@
   function postHtml(x){
     return '<li class="kn-card cm-report" data-post="'+esc(x.id)+'">'+
       '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(TOPICS[x.topic]||x.topic)+'</span><span>'+esc(when(x.createdAt))+'</span>'+
+      (x.selected?'<span class="cm-selected">تاللانغان</span>':'')+
       '<span>ئىنكاس: '+(Number(x.replyCount)||0)+'</span></p>'+
       '<p class="cm-body" dir="auto">'+esc(x.text)+'</p>'+fullButton+
       (x.hidden?'<p class="cm-hidden">يوشۇرۇلغان.</p>':'')+
       (x.closed?'<p class="cm-closed">بۇ تېمىغا ئىنكاس يېزىش تاقالدى</p>':'')+
       '<div class="cm-actions"><button type="button" class="kn-btn" data-cm="'+(x.closed?"post-open":"post-close")+'">'+
-      (x.closed?"قايتا ئېچىش":"ئىنكاسنى تاقاش")+'</button>'+actButton(x.hidden?"restore":"hide")+actButton("delete")+actButton("ban")+'</div></li>';
+      (x.closed?"قايتا ئېچىش":"ئىنكاسنى تاقاش")+'</button>'+
+      (x.hidden?'':'<button type="button" class="kn-btn" data-cm="'+(x.selected?"unselect":"select")+'">'+(x.selected?"تاللانغاننى ئېلىش":"تاللاش")+'</button>')+actButton(x.hidden?"restore":"hide")+actButton("delete")+actButton("ban")+'</div></li>';
   }
   function forumShell(host){
     if(host.querySelector("[data-cm-posts]"))return;
@@ -320,6 +322,16 @@
       const said=await moderate(what,"post",x.id,x.author);
       if(said===false)return;
       await loadForum(false);say(host,said);return;
+    }
+    if(what==="select"||what==="unselect"){
+      const on=what==="select";
+      if(!(await ask(on?"تاللانغان قىلامسىز؟":"تاللانغاندىن چىقىرامسىز؟",on?"يازما «تاللانغان» بەلگىسى بىلەن كۆرۈنىدۇ. يازغۇچى ئۇنى ئۆزگەرتسە، بەلگە ئېلىنىدۇ.":"«تاللانغان» بەلگىسى ئېلىنىدۇ. يازما ئۆچۈرۈلمەيدۇ.",on?"تاللاش":"تاللانغاننى ئېلىش")))return;
+      b.disabled=true;
+      const r=await rpc("reading_admin_post_select",{p_post_id:x.id,p_on:on});
+      if(r.error){b.disabled=false;say(host,errorText(r.error));return}
+      say(host,"");
+      x.selected=on;drawPosts(host);
+      return;
     }
     const close=what==="post-close";
     if(!(await ask(close?"ئىنكاسنى تاقامسىز؟":"قايتا ئاچامسىز؟",

@@ -754,6 +754,7 @@ body.kn .cm-meta strong{color:var(--kn-text);font-size:15px}
 body.kn .cm-body{margin:0 0 8px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 body.kn .cm-body.is-full{max-height:60vh;overflow:auto}
 body.kn .cm-full{margin:0 0 8px;font-size:13px}
+body.kn .cm-meta .cm-selected{color:#7a5c12;border:1px solid #d9c48a;border-radius:999px;padding:0 8px}
 body.kn .cm-reason,body.kn .cm-today,body.kn .cm-done{margin:0 0 10px;color:var(--kn-muted);font-size:14px}
 body.kn .cm-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 body.kn .cm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--kn-line)}
