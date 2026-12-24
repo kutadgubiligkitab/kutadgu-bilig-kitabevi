@@ -321,6 +321,51 @@ const noSleep = { sleep: async () => {} };
     assert.strictEqual(core.sameUpload({ fileId: "f", splitPages: true }, "f", { split: true }), true);
     assert.strictEqual(core.sameUpload({ fileId: "f" }, "f", { split: true }), false);
   });
+  await test("cover crop: the frame finds white and grey strips, leaves a cover with text whole, and is dragged by corner, side or inside", () => {
+    const crop = require("../admin-reading-crop.js");
+    const picture = (w, h, paint) => {
+      const data = new Uint8ClampedArray(w * h * 4).fill(255);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = paint(x, y); if (c) data.set(c, (y * w + x) * 4); }
+      return { data, width: w, height: h };
+    };
+    const near = (rect, want, what) => ["x", "y", "w", "h"].forEach((k, i) => assert.ok(Math.abs(rect[k] - want[i]) < 0.012, what + " " + k + "=" + rect[k] + " want " + want[i]));
+    const red = [120, 30, 30], cover = (x, y) => x >= 56 && x < 376 && y >= 24 && y < 476;
+    const title = (x, y) => (cover(x, y) && y > 80 && y < 110 && x > 120 && x < 320 ? [255, 255, 255] : null);
+    // a grey strip on the left, white around: a scanner's edges
+    near(crop.detectFrame(picture(400, 500, (x, y) => title(x, y) || (cover(x, y) ? red : x < 32 ? [185, 185, 185] : null))), [56 / 400, 24 / 500, 320 / 400, 452 / 500], "strips");
+    // black scanner lid
+    near(crop.detectFrame(picture(400, 500, (x, y) => (cover(x, y) ? red : [12, 12, 12]))), [56 / 400, 24 / 500, 320 / 400, 452 / 500], "black");
+    // a slightly tilted cover: the frame stays outside it
+    const tilted = crop.detectFrame(picture(400, 500, (x, y) => (cover(x + Math.round(y / 90), y) ? red : null)));
+    assert.ok(tilted.x > 0.08 && tilted.x * 400 <= 56 && tilted.w < 0.9, JSON.stringify(tilted));
+    // nothing to trim, or unsure: the whole picture
+    for (const [what, paint] of [
+      ["full bleed", () => red],
+      ["white cover with text", (x, y) => (x > 100 && x < 300 && y % 40 < 12 && y > 100 && y < 400 && x % 30 < 20 ? [20, 20, 20] : null)],
+      ["all white", () => null],
+      ["a coloured plain border", (x, y) => (cover(x, y) ? [240, 240, 200] : [20, 90, 60])],
+      ["a thin line only", (x, y) => (x >= 40 && x < 42 ? [0, 0, 0] : null)]
+    ]) near(crop.detectFrame(picture(400, 500, paint)), [0, 0, 1, 1], what);
+    assert.strictEqual(crop.isFull(crop.FULL), true);
+    assert.strictEqual(crop.isFull({ x: 0.1, y: 0, w: 0.9, h: 1 }), false);
+    // what a press takes hold of, on a 300x400 frame at (20,20): sides anywhere along them
+    const box = { x: 20, y: 20, w: 300, h: 400 };
+    const at = (x, y) => crop.hit(box, x, y, 24);
+    assert.deepStrictEqual([at(20, 20), at(320, 20), at(20, 420), at(325, 440)], ["nw", "ne", "sw", "se"]);
+    assert.deepStrictEqual([at(2, 90), at(30, 350), at(340, 100), at(100, 0), at(250, 430)], ["w", "w", "e", "n", "s"]);
+    assert.deepStrictEqual([at(170, 220), at(60, 220), at(400, 220), at(170, 460)], ["move", "move", null, null]);
+    // a small frame can still be moved
+    assert.strictEqual(crop.hit({ x: 100, y: 100, w: 60, h: 60 }, 130, 130, 28), "move");
+    const start = { x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+    const round = (r) => [r.x, r.y, r.w, r.h].map((v) => Math.round(v * 1000) / 1000);
+    assert.deepStrictEqual(round(crop.drag(start, "nw", 0.1, -0.1)), [0.3, 0.1, 0.5, 0.7]);
+    assert.deepStrictEqual(round(crop.drag(start, "e", 0.1, 0.3)), [0.2, 0.2, 0.7, 0.6]);
+    assert.deepStrictEqual(round(crop.drag(start, "move", 0.5, -0.5)), [0.4, 0, 0.6, 0.6]);
+    assert.deepStrictEqual(round(crop.drag(start, "se", -2, -2)), [0.2, 0.2, 0.2, 0.2]);
+    assert.deepStrictEqual(round(crop.drag(start, "n", 0, 2)), [0.2, 0.6, 0.6, 0.2]);
+    assert.deepStrictEqual(round(crop.drag(start, "sw", -2, 2)), [0, 0.2, 0.8, 0.8]);
+    assert.ok(read("admin-new.html").indexOf("admin-reading-crop.js") < read("admin-new.html").indexOf("admin-reading-pages.js"));
+  });
   await test("title and author suggestions: file name first, junk and broken text ignored", async () => {
     const pages = require("../admin-reading-pages.js");
     assert.strictEqual(pages.titleFromFileName("Ana_Yurt (2).pdf"), "Ana Yurt");

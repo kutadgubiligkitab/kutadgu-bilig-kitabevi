@@ -31,7 +31,7 @@
     resumeOtherFile:"تاماملانمىغان بىر يۈكلەش بار، ئەمما ئۇ باشقا ھۆججەتكە تەۋە. يېڭىدىن باشلىسىڭىز كونا يۈكلەش تاشلىنىدۇ.",
     resumeSaved:"بۇ PDF نىڭ تاماملانمىغان بىر يۈكلىشى بار (PCT% يوللانغان)، ئەمما بەت ياكى مۇقاۋا تاللىشى ھازىرقىغا ئوخشىمايدۇ. «داۋاملاشتۇرۇش» ئالدىنقى تاللاشنى ئىشلىتىدۇ (NUM بەت ئۆچۈرۈلگەن). «يېڭىدىن باشلاش» ھازىرقى تاللاشنى ئىشلىتىدۇ ۋە كونا يۈكلەشنى تاشلايدۇ.",
     coverShop:"خېرىدارلار كۆرىدىغان مۇقاۋا: دۇكاندىكى كىتاب رەسىمى",coverLink:"خېرىدارلار كۆرىدىغان مۇقاۋا: سىز يازغان ئادرېستىكى رەسىم",
-    coverOwn:"خېرىدارلار كۆرىدىغان مۇقاۋا: PDF نىڭ تاللانغان بېتى",useOwnCover:"بۇنىڭ ئورنىغا PDF نىڭ تاللانغان بېتىنى مۇقاۋا قىلىش",
+    coverOwn:"خېرىدارلار كۆرىدىغان مۇقاۋا: PDF نىڭ تاللانغان بېتى",crop:"كېسىش",cropShop:"دۇكاندىكى كىتابقا كېسىلگەن مۇقاۋا ئىشلىتىلمەيدۇ.",coverFailed:"كېسىلگەن مۇقاۋا يوللانمىدى. قايتا سىناڭ ياكى «بىكار قىلىش» نى بېسىڭ.",useOwnCover:"بۇنىڭ ئورنىغا PDF نىڭ تاللانغان بېتىنى مۇقاۋا قىلىش",
     editPages:"بەت تاللاشنى ئۆزگەرتىش",newPdf:"PDF نى قايتا يوللاش",
     busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     waitTurn:"نۆۋەت كۈتۈلۈۋاتىدۇ. ئالدىنقى كىتاب يوللانغاندىن كېيىن باشلىنىدۇ — بۇ بەتنى تاقىماڭ.",close:"تاقاش",
@@ -112,7 +112,9 @@
       '<section data-rf="step2" hidden><p class="rf-help" data-rf="bigfile" hidden>'+TXT.bigFile+'</p><div class="rp" data-rf="pages"></div>'+
       '<div class="rf-actions"><button type="button" class="admin-secondary" data-rf="back">'+TXT.back+'</button><button type="button" class="admin-primary" data-rf="next">'+TXT.next+'</button><button type="button" class="admin-secondary" data-rf="leave">'+TXT.cancel+'</button></div></section>'+
       '<section data-rf="step3" hidden>'+
-      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption></figure>'+
+      '<figure class="rf-coverpreview" data-rf="coverfig" hidden><img data-rf="coverimg" alt=""><figcaption data-rf="covercap">'+TXT.coverNow+'</figcaption>'+
+      '<button type="button" class="admin-secondary" data-rf="cropcover" hidden>'+TXT.crop+'</button></figure>'+
+      '<p class="rf-help" data-rf="cropnote" hidden>'+TXT.cropShop+'</p>'+
       '<label class="rf-confirm" data-rf="owncoverbox" hidden><input type="checkbox" data-rf="owncover"><span>'+TXT.useOwnCover+'</span></label>'+
       '<p class="rf-help" data-rf="autonote" hidden>'+TXT.autoFilled+'</p>'+
       '<div class="rf-row rf-grid"><label><span>'+TXT.title+'</span><input data-rf="title" maxlength="300" autocomplete="off"></label>'+
@@ -196,13 +198,17 @@
       const other=safeImg(S.book?S.book.image_url:q("cover").value);
       const page=pages?pages.shownCover():null;
       own.hidden=!(other&&page);
+      // only a book that is not in the shop can have its cover cropped
+      if(pages&&pages.allowCrop)pages.allowCrop(!S.book);
+      q("cropnote").hidden=!(S.book&&pages&&pages.cropUrl&&pages.cropUrl());
+      q("cropcover").hidden=true;
       if(!page||(other&&!q("owncover").checked)){
         if(!other){fig.hidden=true;return}
         img.src=other;cap.textContent=S.book?TXT.coverShop:TXT.coverLink;fig.hidden=false;return;
       }
       try{
-        const url=await pages.thumb(page);
-        if(url&&S.pages===pages&&mine===S.coverSeq){img.src=url;cap.textContent=other?TXT.coverOwn:TXT.coverNow;fig.hidden=false}
+        const url=(!S.book&&pages.cropUrl&&pages.cropUrl())||await pages.thumb(page);
+        if(url&&S.pages===pages&&mine===S.coverSeq){img.src=url;cap.textContent=other?TXT.coverOwn:TXT.coverNow;fig.hidden=false;q("cropcover").hidden=!!S.book||!pages.openCrop}
       }catch(e){fig.hidden=true}
     }
     // Fill title and author from the file, without ever replacing what the owner typed.
@@ -351,6 +357,27 @@
       S.hash={file,id};
       return id;
     }
+    // A cropped cover is a picture of its own, uploaded like a shop photo. Its name says which file and page it was cut
+    // from, so a later upload of the same book knows whether it still belongs.
+    async function sendCover(picture,page,split,fileId){
+      try{
+        const key="book-covers/reading-crop/p"+page+"s"+(split?1:0)+"-"+fileId.slice(-16)+"-"+uuid().slice(0,8)+".jpg";
+        const session=await A.db.auth.getSession();
+        return await root.KutadguCoverImage.postR2CoverUpload({token:session.data.session.access_token,objectKey:key,contentType:"image/jpeg",body:await picture.arrayBuffer()});
+      }catch(e){throw Object.assign(new Error("cover"),{userMessage:TXT.coverFailed})}
+    }
+    // Sending a book again keeps the same reading book, and the database keeps the cover it was first given: set the one
+    // that belongs now. A public book is left alone, because uploading must not change what customers see.
+    async function keepCover(p,o){
+      if(p.audience==="public")return;
+      const have=p.cover||"",old=/\/book-covers\/reading-crop\/p(\d+)s([01])-([0-9a-f]{16})-/.exec(have);
+      let want;
+      if(o.cutUrl){if(have&&have!==o.cutUrl)want=o.cutUrl}
+      else if(old&&(o.taken||Number(old[1])!==o.page||(old[2]==="1")!==o.split||old[3]!==o.fileId.slice(-16)))want=o.typed;
+      if(want===undefined)return;
+      const r=await A.rpc("reading_admin_update_digital",{p_edition_id:p.editionId,p_title:p.title||q("title").value,p_author:p.author||q("author").value,p_cover_url:want});
+      if(r.error)throw Object.assign(new Error(r.error.message),{userMessage:Core.dbErrorText(r.error)});
+    }
     // An unfinished upload exists: the owner decides. Resolves "resume", "new" or "cancel".
     function askResume(info){
       return new Promise(resolve=>{
@@ -384,16 +411,24 @@
       };
       try{
         const chosen=await choice();
+        // The cropped cover of a book that is not in the shop, unless a typed link is what customers will see.
+        const typed=S.book?null:(q("cover").value.trim()||null);
+        const cut=!S.book&&S.pages&&S.pages.coverCrop&&(!typed||chosen.ownCover)?S.pages.coverCrop():null;
+        const cutPicture=cut&&cut.rect?await S.pages.croppedCover():null;
+        if(cutPicture)chosen.ownCover=false;
         if(S.pages)await S.pages.release();   // the PDF worker's memory is not needed while waiting and uploading
         await keepAwake(true);
         await take();
         const fileId=await identity(signal);
         setStatus(TXT.uploading,{pct:0,cancel:true});
+        const cutUrl=cutPicture?await sendCover(cutPicture,cut.page,chosen.split,fileId):null;
+        if(signal.aborted||mine!==S.runSeq)return;
         const sub=await A.rpc("reading_admin_submit",{p_client_key:clientKey(),p_book_id:S.book?Number(S.book.id):null,p_title:q("title").value,p_author:q("author").value,
-          p_cover_url:S.book?null:(q("cover").value.trim()||null),p_confirm:!!q("confirm").checked||S.confirmedAlready,p_publish_ready:false,p_edition_id:null});
+          p_cover_url:cutUrl||typed,p_confirm:!!q("confirm").checked||S.confirmedAlready,p_publish_ready:false,p_edition_id:null});
         if(sub.error)throw Object.assign(new Error(sub.error.message),{userMessage:Core.dbErrorText(sub.error)});
         if(mine!==S.runSeq){S.orphan=sub.data.editionId;return}
         const p=sub.data;S.editionId=p.editionId;sending.set(p.editionId,card);
+        if(!S.book)await keepCover(p,{cutUrl,typed,taken:!!(cut&&!cut.rect),page:chosen.cover,split:chosen.split,fileId});
         const v=p.version;
         // the same file with the same pages, already on the server: nothing has to be sent again
         const same=Core.sameUpload(v,fileId,chosen);
@@ -533,6 +568,7 @@
       const act=b.getAttribute("data-rf");
       if(act==="pick"){const rows=q("matchlist").__rows||[];const row=rows.find(r=>String(r.id)===b.getAttribute("data-id"));if(row)pick(row)}
       else if(act==="unpick")unpick();
+      else if(act==="cropcover"){const pages=S.pages;if(pages)pages.openCrop().then(()=>{if(S.pages===pages&&S.step===3)showDetails()}).catch(()=>{})}
       else if(act==="cancel")cancel();
       else if(act==="leave")leave();
       else if(act==="retry"){if(S.file)S.running=run()}

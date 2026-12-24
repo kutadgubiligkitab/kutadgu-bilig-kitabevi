@@ -48,4 +48,12 @@ function makeSheets(sheets) {
     : { width: 842, height: 595, draw: page(left, 0) + page(right, 421) }));
 }
 
-module.exports = { makePdf, makeSheets };
+// A scanned cover: a grey strip (spine) on the left, white edges, and the cover itself from x 70 to 470 and y 30 to 720
+// of a 500x750 page; then ordinary pages.
+function makeScan(pages) {
+  const cover = "0.8 0.8 0.8 rg 0 0 40 750 re f\n0.45 0.1 0.1 rg 70 30 400 690 re f\n1 1 1 rg 150 600 240 40 re f\n";
+  return assemble(Array.from({ length: pages || 3 }, (_, i) => ({ width: 500, height: 750,
+    draw: i ? `0 0 0 rg 60 ${700 - i * 50} 300 22 re f\n` : cover })));
+}
+
+module.exports = { makePdf, makeSheets, makeScan };

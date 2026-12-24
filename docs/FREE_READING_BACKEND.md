@@ -207,6 +207,11 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   is cut in the middle and its left half becomes the book page, padded with white to A5 where it has another shape
   (`split.py`; `admin-reading-split.js` holds the same rule for the preview). Nothing is compared or trimmed. The old
   `prep_report.split.review` list is no longer written or shown.
+* **Cover crop** (digital editions only; `admin-reading-crop.js`): the admin page renders the framed part of the cover page
+  from the PDF (longest side 1600px), uploads it as `book-covers/reading-crop/p<page>s<split>-<file>-<id>.jpg` and saves its
+  address as the edition's `cover_url`, which wins over the generated cover. The preparer and the pages are unchanged. A
+  public edition's cover is never changed by an upload, shop books keep their shop picture, and share pages treat a cropped
+  cover like a generated one (not shown).
 
 Repository and GitHub Actions facts (checked through the GitHub API where possible):
 
