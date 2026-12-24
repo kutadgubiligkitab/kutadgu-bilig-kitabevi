@@ -36,7 +36,7 @@ function fakeDb() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         const next = window.__saveResults.shift();
         if (next) return next;
-        return { data: { id: 7, is_public: true, members: args.p_payload.volumes } };
+        return { data: { id: 7, is_public: true, members: args.p_payload.volumes, created_book_ids: [301, 302, 303] } };
       }
       return { data: null, error: { code: "42883", message: "unknown function " + name } };
     },
@@ -162,9 +162,12 @@ test.describe("new admin: multi-volume books", () => {
     await expect(page.locator("#knSetModal input[id*='price' i]")).toHaveCount(0);
     await noOverflow(page);
 
+    await page.evaluate(() => document.addEventListener("kutadgu:admin-set-saved", (e) => { window.__setSaved = e.detail; }));
     await page.locator("#knSetSave").dblclick();
     await expect(page.locator("#knSetModal")).toBeHidden();
     await expect(page.locator("#knDialog")).toContainText("3 قىسىم");
+    // the new volumes are announced, so a reading copy with the same title can be offered
+    expect((await page.evaluate(() => window.__setSaved)).bookIds).toEqual([301, 302, 303]);
     const sent = await saves(page);
     expect(sent).toHaveLength(1);
     const payload = sent[0].p_payload;

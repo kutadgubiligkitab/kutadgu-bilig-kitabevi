@@ -767,3 +767,26 @@ body.kn .au-editor{margin-top:12px}
 body.kn .au-photo img{width:128px;height:128px;border-radius:50%;object-fit:cover}
 body.kn .au-merge label{display:inline-flex;align-items:center;gap:8px;min-height:32px}
 body.kn .au-merge .cm-row{flex-wrap:wrap}
+
+/* Free reading: linking a reading book to its shop copy. */
+body.kn .rf-item-text .rf-shoplink{color:#7a5a12;white-space:normal;overflow:visible}
+html[data-theme="night"] body.kn .rf-item-text .rf-shoplink{color:#E4C36A}
+body.kn .rl-card{display:flex;flex-direction:column;gap:12px}
+body.kn .rl-card h3{margin:0}
+body.kn .rl-body{display:flex;flex-direction:column;gap:10px}
+body.kn .rl-card .rl-shop{margin:0;white-space:normal}
+body.kn .rl-card .rl-status{margin:0;font-weight:700}
+body.kn .rl-card .rl-status:empty{display:none}
+body.kn .rl-list{display:flex;flex-direction:column;gap:8px;max-height:44vh;overflow:auto}
+body.kn .rl-list:empty{display:none}
+body.kn .rl-item{display:flex;flex:none;align-items:center;gap:10px;width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card);color:var(--kn-text);font:inherit;text-align:start;cursor:pointer}
+body.kn .rl-item[aria-pressed="true"],body.kn .rl-item:has(input:checked){border-color:var(--kn-brand);box-shadow:0 0 0 2px var(--kn-brand)}
+body.kn .rl-item:disabled{opacity:.55;cursor:default}
+body.kn .rl-item input{flex:none;width:22px;height:22px;margin:0}
+body.kn .rl-book{display:flex;align-items:center;gap:10px;min-width:0}
+body.kn .rl-pic{flex:none;display:block}
+body.kn .rl-cover{display:block;width:40px;height:56px;object-fit:cover;border-radius:5px;background:var(--kn-line)}
+body.kn .rl-text{display:flex;flex-direction:column;min-width:0;line-height:1.7;overflow-wrap:anywhere}
+body.kn .rl-text small{color:var(--kn-muted)}
+body.kn .rl-search{display:flex;flex-direction:column;gap:6px;font-weight:700}
+body.kn .rl-search input{min-height:48px;padding:0 12px;border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card);color:var(--kn-text);font:inherit;font-weight:400}

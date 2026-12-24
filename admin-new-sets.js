@@ -872,7 +872,7 @@ async function finished(form,data){
   // names typed for this set are offered next time without reloading the page
   const b=bridge();
   if(b.clearAdminSuggestionState&&b.loadAdminSuggestionRows){b.clearAdminSuggestionState();Promise.resolve(b.loadAdminSuggestionRows()).catch(()=>{})}
-  document.dispatchEvent(new CustomEvent("kutadgu:admin-set-saved",{detail:{id:data&&data.id}}));
+  document.dispatchEvent(new CustomEvent("kutadgu:admin-set-saved",{detail:{id:data&&data.id,bookIds:data&&data.created_book_ids||[]}}));
   ui().showMessage("«"+form.shared.title.trim()+"» ساقلاندى: "+count+" قىسىم"+(hidden?" (تور بەتتە يوشۇرۇن).":"."));
 }
 
