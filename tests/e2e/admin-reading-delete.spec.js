@@ -119,10 +119,12 @@ for (const width of [1100, 1440]) {
   });
 }
 
-test("on a phone the buttons wrap, stay at least 36px tall and nothing sticks out", async ({ page }) => {
+test("on a phone the buttons stand on one line, stay at least 36px tall and nothing sticks out", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 760 });
   await start(page);
   const heights = await row(page, PUBLIC).locator(".rf-item-actions button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height));
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(36);
+  const mids = await row(page, PUBLIC).locator(".rf-item-actions button").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  expect(new Set(mids).size, "never a second line").toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

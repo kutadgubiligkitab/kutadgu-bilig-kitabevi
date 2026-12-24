@@ -1,6 +1,6 @@
 const { test, expect } = require("./playwright-test");
 const { installAdmin } = require("./admin-reading-mock");
-const { makeScan } = require("./make-pdf");
+const { makeScan, makeSquare } = require("./make-pdf");
 
 const VERSION = "aaaaaaaa-4444-4333-8333-444444444444";
 const EDITION = "44444444-4444-4333-8333-444444444444";
@@ -316,5 +316,35 @@ test.describe("new admin: the list follows a book just sent", () => {
     await send(page);
     await expect(current).toHaveText("2");
     await expect(page.locator('#readingQueue li[data-edition="' + EDITION + '"]')).toBeVisible();
+  });
+});
+
+test.describe("new admin: a square children's book", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("its pages are not cut in two and its cover can be cropped and sent square", async ({ page }) => {
+    const uploads = await start(page);
+    // scanned a little wider than tall: still one page each
+    await f(page, "file").setInputFiles({ name: "My_New_Book.pdf", mimeType: "application/pdf", buffer: makeSquare(3, 606, 600) });
+    await expect(page.locator('#readingFlow [data-rp="summary"]')).toContainText("3 بەت");
+    await expect(f(page, "next")).toBeEnabled();
+    await expect(page.locator('#readingFlow [data-rp="splitbox"]')).toBeHidden();
+    const tile = await openFromPicker(page);
+    await expect(dialog(page).getByRole("button", { name: "بىكار قىلىش" })).toBeVisible();
+    // the frame can be set to the whole square page
+    await drag(page, 0, 0, -900, -900);
+    await drag(page, 1, 1, 900, 900);
+    close(await frameRect(page), [0, 0, 1, 1], 0.004);
+    await drag(page, 0, 0.5, 12, 0);
+    await drag(page, 1, 0.5, -12, 0);
+    await dialog(page).getByRole("button", { name: "ساقلاش" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect.poll(() => picture(tile.locator("img"))).toBeGreaterThan(0.9);
+    await page.locator('#readingFlow [data-rp="pdone"]').click();
+    await f(page, "next").click();
+    await send(page);
+    await expect.poll(() => uploads.length).toBeGreaterThan(0);
+    const size = jpegSize(uploads[0].body);
+    expect(Math.abs(size.width / size.height - 1)).toBeLessThan(0.08);
   });
 });

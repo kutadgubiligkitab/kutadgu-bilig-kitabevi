@@ -11,6 +11,8 @@
   //   * The rights confirmation is one checkbox inside the form. No holder / basis / evidence is invented.
   const Core=root.KutadguReadingAdminCore;
   const TXT={
+    edit:"تەھرىرلەش",editTitle:"كىتابنى تەھرىرلەش",saveEdit:"ساقلاش",saved:"ساقلاندى.",kidsBook:"بالىلار كىتابى",kidsPick:"بالىڭىزغا تەۋسىيە",
+    kidsChip:"بالىلار",kidsFilter:"بالىلار كىتابى",kidsAll:"ھەممىسى",kidsYes:"ھەئە",kidsNo:"ياق",
     pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"بىكار قىلىش",stopAsk:"راستتىنلا توختىتامسىز؟",stopYes:"ھەئە، توختىتىلسۇن",stopNo:"ياق، داۋاملاشسۇن",stopping:"توختىتىلىۋاتىدۇ…",cancelledClean:"بىكار قىلىندى. تىزىمدا قۇرۇق قۇر قالمىدى.",cancelledKept:"بىكار قىلىندى. تىزىمدىكى ئېلان قىلىنمىغان قۇرنى «ئۆچۈرۈش» بىلەن ئۆچۈرەلەيسىز.",retry:"قايتا سىناش",view:"كۆرۈش",
     matches:"دۇكاندا بار كىتابلار",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
     confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",cancelled:"بىكار قىلىندى — ئېلان قىلىنمايدۇ.",
@@ -699,7 +701,7 @@
       (done<job.total?'<bdi dir="ltr">'+done+" / "+Number(job.total)+"</bdi> "+esc(TXT.rowPages):esc(TXT.saving));
     return '<span class="rf-progress"><progress max="100" value="'+(counted?Math.round(100*done/job.total):0)+'" aria-label="'+esc(p.title)+'"></progress><small>'+text+'</small></span>';
   }
-  function rowHtml(p,recommended){
+  function rowHtml(p,recommended,kids){
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
@@ -715,7 +717,10 @@
     // «تەۋسىيە» (Stage 173): an on and off switch, the first thing in every row
     if(recommended)acts.push('<button type="button" class="admin-secondary rf-rec" data-row="recommend" aria-pressed="'+recommended.has(p.editionId)+'">'+TXT.recommend+'</button>');
     if(prepared)acts.push('<button type="button" class="admin-secondary" data-row="view" data-v="'+esc(v.id)+'">'+TXT.view+'</button>');
-    if((canPublish||restore)&&!p.permissionConfirmed)acts.push('<label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label>');
+    // «تەھرىرلەش» (Stage 176): the kids switches. Left out when they could not be read.
+    if(kids&&root.KutadguReadingLink)acts.push('<button type="button" class="admin-secondary" data-row="edit">'+TXT.edit+'</button>');
+    // the rights tick is a sentence, not a button: it has its own line, so the buttons stay on one
+    const ask=(canPublish||restore)&&!p.permissionConfirmed?'<span class="rf-item-ask"><label class="rf-confirm rf-inline"><input type="checkbox" data-row="confirm"><span>'+TXT.confirm+'</span></label></span>':"";
     if(canPublish)acts.push('<button type="button" class="admin-primary" data-row="publish" data-v="'+esc(v.id)+'"'+need+'>'+OPS_TXT.publish+'</button>');
     if(restore)acts.push('<button type="button" class="admin-secondary" data-row="show"'+need+'>'+TXT.show+'</button>');
     if(visible)acts.push('<button type="button" class="admin-secondary" data-row="hide">'+TXT.hide+'</button>');
@@ -740,8 +745,36 @@
       '<span class="rf-item-chips"><span class="rf-chip" data-tone="'+(unfinished?"warn":(hiddenReady||newWaiting?"busy":d.tone))+'">'+esc(unfinished?TXT.chipUnfinished:chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
+      (kids&&kids.kids.has(p.editionId)?'<span class="rf-chip rf-kids">'+esc(TXT.kidsChip)+'</span>':'')+
       (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[visible?"public":"preview"])+'</span>':'')+
-      '</span><span class="rf-item-actions">'+acts.join("")+'</span></li>';
+      '</span>'+ask+'<span class="rf-item-actions">'+acts.join("")+'</span></li>';
+  }
+
+  // «تەھرىرلەش» (Stage 176): the two switches of a reading book. «بالىڭىزغا تەۋسىيە» can be on only for a kids book.
+  // Resolves true when they were saved, false after «بىكار قىلىش».
+  function editKids(p,state){
+    const L=root.KutadguReadingLink,doc=root.document;
+    let kids,pick;
+    const act=async()=>{
+      const r=await api().rpc("reading_admin_kids_set",{p_edition_id:p.editionId,p_kids:kids.checked,p_recommended:kids.checked&&pick.checked});
+      return r.error?L.errorText(r.error):null;
+    };
+    return L.ask({title:TXT.editTitle,ok:TXT.saveEdit,act,fill(ctl){
+      const list=doc.createElement("div");list.className="rl-switches";
+      const one=(text,key,on)=>{
+        const line=doc.createElement("label");line.className="kn-switch";
+        line.innerHTML='<span>'+esc(text)+'</span><input type="checkbox" data-rl="'+key+'">';
+        list.appendChild(line);
+        const box=line.querySelector("input");box.checked=!!on;
+        return box;
+      };
+      kids=one(TXT.kidsBook,"kids",state.kids);pick=one(TXT.kidsPick,"kidspick",state.recommended);
+      const gate=()=>{pick.disabled=!kids.checked;if(!kids.checked)pick.checked=false};
+      kids.addEventListener("change",gate);gate();
+      ctl.body.appendChild(L.bookLine(p.cover,p.title,p.author));
+      ctl.body.appendChild(list);
+      ctl.ready(true);
+    }});
   }
 
   // A shop book is shown with its shop cover, as in the reading section. The edition's own cover (which can be a page of
@@ -782,7 +815,7 @@
   }
   function createList(host,opts){
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
-    let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null;
+    let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null,kids=null,kidsOnly="";
     const covered=new WeakSet();   // rows whose picture and shop title have been fetched
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
     // the full list stands in alphabetical order, so a book never moves when it is hidden, shown or locked
@@ -831,14 +864,16 @@
     function matching(){
       const link=root.KutadguReadingLink,squeeze=t=>(link?link.normalizeTitle(t):String(t||"").toLowerCase()).replace(/ /g,"");
       const want=squeeze(query);
-      return rows.filter(p=>Core.listTabs(p)[tab]&&(!want||squeeze(p.title).includes(want)||squeeze(p.author).includes(want)));
+      return rows.filter(p=>Core.listTabs(p)[tab]&&(!want||squeeze(p.title).includes(want)||squeeze(p.author).includes(want))&&
+        (!kids||!kidsOnly||kids.kids.has(p.editionId)===(kidsOnly==="yes")));
     }
     const pageCount=list=>Math.max(1,Math.ceil(list.length/PER_PAGE));
     function toolsHtml(){
       return '<div class="rf-tools"><span class="rf-search"><input type="search" data-search maxlength="200" autocomplete="off" placeholder="'+TXT.search+'" aria-label="'+TXT.search+'" value="'+esc(query)+'">'+
         '<button type="button" class="rf-clear" data-clear aria-label="'+esc(TXT.clearSearch)+'"'+(query?"":" hidden")+'>\u00d7</button></span>'+
         '<span class="rf-tabs" role="group" aria-label="'+esc(TXT.tabsLabel)+'">'+
-        Object.keys(TXT.tabs).map(k=>'<button type="button" data-tab="'+k+'" aria-pressed="false">'+esc(TXT.tabs[k])+'</button>').join("")+'</span></div>';
+        Object.keys(TXT.tabs).map(k=>'<button type="button" data-tab="'+k+'" aria-pressed="false">'+esc(TXT.tabs[k])+'</button>').join("")+'</span>'+
+        '<select class="rf-kidsfilter" data-kids aria-label="'+esc(TXT.kidsFilter)+'" hidden>'+[["",TXT.kidsAll],["yes",TXT.kidsYes],["no",TXT.kidsNo]].map(o=>'<option value="'+o[0]+'">'+esc(TXT.kidsFilter+": "+o[1])+'</option>').join("")+'</select></div>';
     }
     // The search box stays in place while the books under it are redrawn, so typing is never interrupted.
     function frame(){
@@ -863,8 +898,8 @@
       const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
       const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
       let total="",list;
-      if(!one&&found.length)total='<p class="rf-total">'+esc((query.trim()?TXT.found:TXT.total).replace("N",found.length))+'</p>';
-      if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended)).join("")+'</ul>';
+      if(!one&&found.length)total='<p class="rf-total">'+esc((query.trim()||kids&&kidsOnly?TXT.found:TXT.total).replace("N",found.length))+'</p>';
+      if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended,kids)).join("")+'</ul>';
       else list='<p class="admin-help">'+(rows.length?TXT.noMatch:TXT.noQueue)+'</p>';
       if(!one){
         // the notice is rewritten only when it was read anew: typing in it and its «saved» line stay through a search
@@ -876,6 +911,7 @@
           b.setAttribute("aria-pressed",String(k===tab));
         });
         host.querySelector("[data-clear]").hidden=!query;
+        const pick=host.querySelector("[data-kids]");pick.hidden=!kids;pick.value=kidsOnly;
       }
       host.querySelector('[data-part="books"]').innerHTML=total+said+list+(one?"":pagerHtml(found));
       restore(kept);
@@ -906,11 +942,14 @@
         const m=await A.rpc("reading_admin_recommended");
         if(!m.error)marked=new Set(Array.isArray(m.data)?m.data:[]);
       }
+      // the kids switches, the same way
+      const k=await A.rpc("reading_admin_kids");
+      const flags=!k.error&&k.data&&Array.isArray(k.data.kids)?{kids:new Set(k.data.kids),recommended:new Set(k.data.recommended||[])}:null;
       if(mine!==seq)return;
-      rows=next;notice=said;recommended=marked;
+      rows=next;notice=said;recommended=marked;kids=flags;
       // a book just sent is shown where it stands in the alphabet, even if a tab or a search would leave it out
       if(follow&&!one&&rows.some(p=>p.editionId===follow)){
-        if(!matching().some(p=>p.editionId===follow)){tab="all";query="";const box=host.querySelector("[data-search]");if(box)box.value=""}
+        if(!matching().some(p=>p.editionId===follow)){tab="all";query="";kidsOnly="";const box=host.querySelector("[data-search]");if(box)box.value=""}
         page=Math.floor(matching().findIndex(p=>p.editionId===follow)/PER_PAGE)+1;
         follow=null;
       }
@@ -931,6 +970,10 @@
       host.querySelector("[data-clear]").hidden=!box.value;
       clearTimeout(typing);
       typing=setTimeout(()=>{if(box.value!==query){query=box.value;narrow()}},200);
+    });
+    host.addEventListener("change",ev=>{
+      const pick=ev.target;if(!pick||!pick.hasAttribute||!pick.hasAttribute("data-kids"))return;
+      kidsOnly=pick.value;narrow();
     });
     host.addEventListener("click",ev=>{
       const t=ev.target.closest&&ev.target.closest("[data-tab],[data-clear]");if(!t)return;
@@ -988,6 +1031,11 @@
       if(act==="link"||act==="unlink"){
         const L=root.KutadguReadingLink;
         if(await (act==="link"?L.openPicker(p):L.openUnlink(p))){message=act==="link"?L.TXT.linked:L.TXT.unlinked;await load(id)}
+        return;
+      }
+      if(act==="edit"){
+        if(!kids)return;
+        if(await editKids(p,{kids:kids.kids.has(id),recommended:kids.recommended.has(id)})){message=TXT.saved;await load(id)}
         return;
       }
       if(act==="notify"){b.disabled=true;try{await root.KutadguAdminCommunity.notifyNewBook(id)}finally{b.disabled=false}return}

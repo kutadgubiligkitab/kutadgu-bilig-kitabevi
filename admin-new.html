@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=3"></script>
   <link rel="stylesheet" href="admin.css?v=84">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=43">
+  <link rel="stylesheet" href="admin-new.css?v=44">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -493,6 +493,7 @@
           <select id="adminFilterActive" aria-label="كۆرۈنۈش"><option value="">بارلىق ھالەت</option><option value="yes">كۆرۈنىدۇ</option><option value="no">يوشۇرۇلغان</option></select>
           <select id="adminFilterRecommended" aria-label="تەۋسىيە"><option value="">تەۋسىيە: ھەممىسى</option><option value="yes">تەۋسىيەلىك</option><option value="no">تەۋسىيەسىز</option></select>
           <select id="adminFilterNew" aria-label="يېڭى"><option value="">يېڭى: ھەممىسى</option><option value="yes">يېڭى بەلگىسى بار</option><option value="no">يېڭى بەلگىسى يوق</option></select>
+          <select id="adminFilterKids" aria-label="بالىلار كىتابى"><option value="">بالىلار كىتابى: ھەممىسى</option><option value="yes">بالىلار كىتابى: ھەئە</option><option value="no">بالىلار كىتابى: ياق</option></select>
           <select id="adminFilterQuality" aria-label="مەزمۇن سۈپىتى">
             <option value="">مەزمۇن سۈپىتى: ھەممىسى</option>
             <option value="missing_author">ئاپتور يوق / ئورۇنباسار</option>
@@ -1005,6 +1006,7 @@
               <label class="kn-switch" data-pending-hide="1"><span>تور بەتتە كۆرۈنسۇن</span><input id="bookIsActive" type="checkbox" checked></label>
               <label class="kn-switch" data-pending-hide="1"><span>تەۋسىيە قىلىنغان</span><input id="bookIsRecommended" type="checkbox"></label>
               <label class="kn-switch" data-pending-hide="1"><span>يېڭى كەلگەن</span><input id="bookIsNew" type="checkbox"></label>
+              <label class="kn-switch" data-pending-hide="1" data-kids-col hidden><span>بالىلار كىتابى</span><input id="bookIsKids" type="checkbox"></label>
             </div>
             <div class="kn-card kn-more-card">
               <details class="kn-more" id="knMoreInfo">
@@ -1416,7 +1418,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=2"></script>
-<script defer src="admin-new.js?v=14"></script>
+<script defer src="admin-new.js?v=15"></script>
 <script defer src="supabase-config.js?v=23"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=2"></script>
@@ -1427,7 +1429,7 @@
 <script defer src="kutadgu-stock.js?v=4"></script>
 <script defer src="admin-book-write.js?v=2"></script>
 <script defer src="admin-book-quality.js?v=2"></script>
-<script defer src="admin-catalog-productivity.js?v=7"></script>
+<script defer src="admin-catalog-productivity.js?v=8"></script>
 <script defer src="admin-bulk-price.js?v=3"></script>
 <script defer src="admin-original-price.js?v=5"></script>
 <script defer src="admin-price-history.js?v=4"></script>
@@ -1465,17 +1467,17 @@
 <script defer src="kutadgu-member-page-label.js?v=1"></script>
 <script defer src="kutadgu-reading-admin-core.js?v=11"></script>
 <script defer src="kutadgu-search-rank.js?v=5"></script>
-<script defer src="admin-reading-split.js?v=2"></script>
+<script defer src="admin-reading-split.js?v=3"></script>
 <script defer src="admin-reading-crop.js?v=1"></script>
 <script defer src="admin-reading-pages.js?v=9"></script>
 <script defer src="admin-community.js?v=4"></script>
 <script defer src="admin-authors-core.js?v=1"></script>
 <script defer src="admin-authors.js?v=1"></script>
-<script defer src="admin-reading-link.js?v=2"></script>
-<script defer src="admin-reading-flow.js?v=32"></script>
+<script defer src="admin-reading-link.js?v=3"></script>
+<script defer src="admin-reading-flow.js?v=33"></script>
 <script defer src="admin-reading-requests.js?v=1"></script>
 <script defer src="admin-reading.js?v=8"></script>
-<script defer src="admin.js?v=145"></script>
+<script defer src="admin.js?v=146"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

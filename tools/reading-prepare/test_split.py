@@ -49,7 +49,9 @@ def sheet(left, right, seam=0):
 class Rule(unittest.TestCase):
     def test_landscape_means_wider_than_tall(self):
         self.assertTrue(S.is_landscape(842, 595))
-        self.assertTrue(S.is_landscape(501, 500))
+        self.assertTrue(S.is_landscape(500, 400))
+        self.assertFalse(S.is_landscape(501, 500))      # a square book scanned a little wide is one page
+        self.assertFalse(S.is_landscape(1000, 990))
         self.assertFalse(S.is_landscape(500, 500))
         self.assertFalse(S.is_landscape(595, 842))
 
@@ -165,6 +167,20 @@ class Prepare(unittest.TestCase):
         result, _ = self.prep([sheet(page(1), page(1))])
         self.assertNotIn("split", result["report"])
         self.assertGreater(result["pages"][0]["fit"]["w"], result["pages"][0]["fit"]["h"])
+
+    def test_square_and_nearly_square_pages_are_one_page_and_keep_their_shape(self):
+        square = Image.new("L", (600, 600), 255)
+        ImageDraw.Draw(square).rectangle((20, 20, 579, 579), outline=0, width=12)     # ink right to the edges
+        nearly = square.resize((606, 600))                                            # scanned a little wide
+        result, out = self.prep([square, nearly], splitPages=True)
+        self.assertTrue(result["report"]["verified"], result["report"]["problems"])
+        self.assertEqual(result["report"]["split"], {"cut": 0})
+        for p, want in zip(result["pages"], (1.0, 1.01)):
+            self.assertAlmostEqual(p["fit"]["w"] / p["fit"]["h"], want, delta=0.006)
+        self.assertAlmostEqual(result["cover"]["w"] / result["cover"]["h"], 1.0, delta=0.006)
+        got = np.asarray(self.image(out, result["pages"][0]))
+        self.assertLess(got[:, -int(got.shape[1] * 0.04):].min(), 80)                 # the right-hand frame line is there
+        self.assertLess(got[:, :int(got.shape[1] * 0.04)].min(), 80)
 
     def test_portrait_books_are_untouched_by_the_option(self):
         a, out_a = self.prep([page(1), page(2)], out="a", splitPages=True)

@@ -247,5 +247,7 @@
     });
   }
 
-  return {TXT,normalizeTitle,findMatches,searchBooks,offerForBooks,openPicker,openUnlink,openDelete};
+  // the same dialog, one at a time, for the other reading screens
+  const ask=o=>inTurn(()=>dialog(o));
+  return {TXT,normalizeTitle,findMatches,searchBooks,offerForBooks,openPicker,openUnlink,openDelete,ask,bookLine,errorText};
 });

@@ -121,6 +121,8 @@ function filterLoadedBooks(books,filters,opts={}){
     if(filters&&filters.recommended==="no"&&book.is_recommended===true)return false;
     if(filters&&filters.isNew==="yes"&&book.is_new!==true)return false;
     if(filters&&filters.isNew==="no"&&book.is_new===true)return false;
+    if(filters&&filters.kids==="yes"&&book.is_kids!==true)return false;
+    if(filters&&filters.kids==="no"&&book.is_kids===true)return false;
     if(filters&&filters.quality&&Quality.qualityIssues){
       const issues=Quality.qualityIssues(book,{
         descriptionSupported:opts.descriptionSupported!==false,
