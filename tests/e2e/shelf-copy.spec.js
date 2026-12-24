@@ -149,3 +149,32 @@ for (const theme of ["light", "night"]) {
     });
   }
 }
+
+// The page can be painted before its deferred scripts have run. By itself that happens only now and then,
+// so here the catalog script is held until the first paint: what it draws must not move what was on screen.
+// The script after it is held until the books are drawn, so a frame shows them (as on a slow line).
+for (const w of [390, 1280]) {
+  test("a paint before the catalog script does not make the books page jump at " + w + "px", async ({ page, context }) => {
+    const ctl = { calls: [] };
+    await page.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
+    await setup(page, ctl);
+    await firstVisit(page, ctl);
+    const page2 = await context.newPage();
+    await page2.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
+    await setup(page2, { calls: [], delay: 800 });
+    const gate = () => { let open; const wait = new Promise((r) => { open = r; }); return { wait, open }; };
+    const painted = gate();
+    const drawn = gate();
+    await page2.route(/\/kt-catalog\.js/, async (route) => { await painted.wait; return route.fallback(); });
+    await page2.route(/\/supabase-config\.js/, async (route) => { await drawn.wait; return route.fallback(); });
+    await page2.goto("/books", { waitUntil: "commit" });
+    await page2.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
+    painted.open();
+    await expect(cards(page2).first()).toBeVisible({ timeout: 15000 });
+    await page2.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    drawn.open();
+    await page2.waitForTimeout(2200);
+    expect(await page2.evaluate(() => window.__cls)).toBeLessThan(0.01);
+    await expect(page2.locator(".kt-cat-clear")).toBeHidden();
+  });
+}
