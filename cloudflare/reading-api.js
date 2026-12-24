@@ -160,6 +160,9 @@ async function handleAdmin(request, env, deps, parts, method) {
     publicRpc: function (name, args) { return rpc(fetchImpl, name, args, null); },
     source: source,
     target: target,
+    // where a deleted book may also have files: the preview bucket and the cropped covers
+    preview: isPreviewWorker(env) ? null : env.READING_PREVIEW,
+    covers: env.COVERS,
     // Copy and delete run only when the two buckets are proven distinct (see reading-admin-ops.js bucketsDistinct).
     distinctBuckets: readingAdminOps.bucketsDistinct(env, source, target),
     // Before a preview delete: refuses if another edition's published version is one of this edition's versions.
@@ -175,10 +178,30 @@ async function handleAdmin(request, env, deps, parts, method) {
     result = dryRun ? await readingAdminOps.planPublish(parts[2], ops) : await readingAdminOps.publishEdition(parts[2], ops, body.versionId);
   } else {
     // onlyEmpty: the clean-up after a cancelled upload; it may only remove a book that was never published.
-    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops) : await readingAdminOps.deletePreviewEdition(parts[2], ops, { onlyDraft: !!(body && body.onlyEmpty === true) });
+    const onlyEmpty = !!(body && body.onlyEmpty === true);
+    // Any book (published, hidden or preview) can be deleted on the production Worker. The preview Worker cannot reach the
+    // files of public books, so it stays with preview editions.
+    result = dryRun ? await readingAdminOps.planDelete(parts[2], ops)
+      : (!onlyEmpty && !isPreviewWorker(env)) ? await readingAdminOps.deleteEdition(parts[2], ops)
+      : await readingAdminOps.deletePreviewEdition(parts[2], ops, { onlyDraft: onlyEmpty });
   }
   if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
   return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
+}
+
+/** Scheduled pass (production): removes the files of deleted books that are still waiting. */
+async function sweepDeletedBooks(env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
+  if (!serviceKey || isPreviewWorker(env) || !env.READING || !env.READING_SOURCE) return { ok: false, cleaned: 0 };
+  return readingAdminOps.sweepCleanups({
+    rpc: function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); },
+    source: env.READING_SOURCE,
+    target: env.READING,
+    preview: env.READING_PREVIEW,
+    covers: env.COVERS,
+    log: function (entry) { console.log(JSON.stringify(entry)); }
+  });
 }
 
 function json(status, payload, extra) {
@@ -879,6 +902,19 @@ function sharePage(title, cover, url, printedId) {
     + '</body></html>';
 }
 
+// A link to a book that was removed, hidden or never published: a calm page, not an error.
+function gonePage() {
+  return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+    + '<title>بۇ كىتاب ئەمدى يوق</title>'
+    + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:72px 24px;text-align:center;background:#faf7f2;color:#222}'
+    + 'h1{font-size:22px;margin:0 0 12px}p{font-size:15px;color:#6b645a;margin:0 0 28px}'
+    + 'a.home{color:#8a6a1f;text-decoration:none;font-size:15px}</style></head><body>'
+    + '<h1>بۇ كىتاب ئەمدى يوق</h1><p>ئۇ ئوقۇشتىن ئېلىۋېتىلگەن ياكى ھازىر ئوچۇق ئەمەس.</p>'
+    + '<a class="home" href="https://www.kutadgubilik.com/">' + SHARE_SITE_NAME + '</a>'
+    + '</body></html>';
+}
+
 // The shop's own record of an approved, active book (the same public read the storefront uses): its cover ("" when there
 // is none) and, when the printed copy can be bought, its id (0 otherwise).
 async function shopBook(fetchImpl, bookId) {
@@ -907,14 +943,14 @@ async function handleShare(request, env, deps) {
   if (!ID_RE.test(id)) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "no-store");
   const r = await rpc(fetchImpl, "reading_public_edition", { p_edition_key: id });
   if (!r.ok) return htmlResult(502, "", "no-store");
-  if (!r.body) return htmlResult(404, "<!doctype html><title>404</title><p>not_found</p>", "public, max-age=60");
+  if (!r.body) return htmlResult(404, gonePage(), "no-store");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
   // An edition may be set to show a page of its PDF, which is never shared: a shop book then shows its shop cover.
   const book = await shopBook(fetchImpl, r.body.bookId);
   const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)))
     || explicitShareCover(absoluteCover(book.cover, origin(request)));
   const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
-  return htmlResult(200, sharePage(title, explicit, shareUrl, book.printedId), "public, max-age=300");
+  return htmlResult(200, sharePage(title, explicit, shareUrl, book.printedId), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

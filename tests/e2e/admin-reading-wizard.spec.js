@@ -419,7 +419,8 @@ test.describe("new admin: adding a reading book step by step", () => {
   test("a row's cancel stops a book that is being prepared and leaves no line", async ({ page }) => {
     const line = preparing(EDITION, "بىرىنچى", { status: "running", done: 120, total: 300 });
     const http = await start(page, { reading_admin_progress: line });
-    await expect(row(page).locator('[data-row="delete-preview"]')).toHaveCount(0);
+    // deleting is offered for every book, a waiting one too (it asks first)
+    await expect(row(page).locator('[data-row="delete"]')).toHaveCount(1);
     await row(page).locator('[data-row="cancel"]').click();
     await answer(page, "ياق");
     expect(http.some((p) => p.includes("/prepare/cancel/"))).toBe(false);

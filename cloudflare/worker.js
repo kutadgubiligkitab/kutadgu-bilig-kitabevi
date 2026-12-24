@@ -6,14 +6,17 @@ import seo from "../kutadgu-book-seo.js";
 import aiSearch from "../kutadgu-ai-search.js";
 import preview from "./preview-dispatch.js";
 import currency from "./currency.js";
+import reading from "./reading-api.js";
 // The page-signing meter (Durable Object class named in wrangler.jsonc).
 import { ReadingMeter } from "./page-meter.js";
 export { ReadingMeter };
 
 export default {
-  // Every 6 hours: refresh the exchange rates kept in KV (used only to show an estimate next to the lira price).
+  // Every 6 hours: refresh the exchange rates kept in KV (used only to show an estimate next to the lira price), and finish
+  // removing the files of deleted reading books.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(currency.refresh(env, globalThis.fetch.bind(globalThis), Date.now()).catch(() => null));
+    ctx.waitUntil(reading.sweepDeletedBooks(env, { fetchImpl: globalThis.fetch.bind(globalThis) }).catch(() => null));
   },
   async fetch(request, env) {
     try {

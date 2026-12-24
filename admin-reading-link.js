@@ -14,7 +14,8 @@
     unlinkNote:"ھېچقايسى كىتاب ئۆچۈرۈلمەيدۇ. پەقەت «باسما نۇسخىسى بار» قۇرى يوقايدۇ.",
     takenError:"بۇ دۇكان كىتابىغا باشقا ئوقۇش كىتابى باغلانغان.",already:"بۇ ئوقۇش كىتابى ئاللىقاچان دۇكان كىتابىغا باغلانغان. بەتنى يېڭىلاڭ.",
     notApproved:"تەستىقلانمىغان كىتابنى باغلاشقا بولمايدۇ.",checkFailed:"ئوقۇش نۇسخىسىنى تەكشۈرگىلى بولمىدى. «ھەقسىز ئوقۇش» بۆلىكىدىن قولدا باغلىيالايسىز.",
-    loadFailed:"دۇكان كىتابلىرىنى ئوقۇيالمىدۇق. بىكار قىلىپ، قايتا سىناڭ."};
+    loadFailed:"دۇكان كىتابلىرىنى ئوقۇيالمىدۇق. بىكار قىلىپ، قايتا سىناڭ.",
+    deleteAsk:"راستىنلا ئۆچۈرەمسىز؟",deleteNote:"بۇ كىتاب ئوقۇرمەنلەردىن دەرھال يوقايدۇ، قايتۇرغىلى بولمايدۇ.",del:"ئۆچۈرۈش",deleting:"ئۆچۈرۈلۈۋاتىدۇ..."};
   const SHOWN=30;
 
   // ------------------------------------------------------------------ comparing titles
@@ -97,7 +98,7 @@
   }
   function dialog(o){
     return new Promise(resolve=>{
-      const doc=root.document,box=el("div","kn-dialog rl"),card=el("div","kn-dialog-card rl-card");
+      const doc=root.document,box=el("div","kn-dialog rl"),card=el("div","kn-dialog-card rl-card"+(o.warn?" rl-warn":""));
       box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-label",o.title);box.dir="rtl";
       const body=el("div","rl-body"),status=el("p","rl-status"),actions=el("div","kn-dialog-actions");
       status.setAttribute("role","status");
@@ -119,7 +120,7 @@
       cancel.addEventListener("click",()=>close(false));
       ok.addEventListener("click",async()=>{
         if(busy||!ready)return;
-        busy=true;ok.disabled=cancel.disabled=true;ctl.status(TXT.saving);
+        busy=true;ok.disabled=cancel.disabled=true;ctl.status(o.busyText||TXT.saving);
         let error=null;
         try{error=await o.act()}catch(e){error=errorText(e)}
         busy=false;cancel.disabled=false;ok.disabled=!ready;
@@ -226,6 +227,15 @@
     }}));
   }
 
+  // Deleting a reading book, whatever its state. work() returns a message to show, or null when the book is gone.
+  function openDelete(edition,work){
+    return inTurn(()=>dialog({title:TXT.deleteAsk,ok:TXT.del,danger:true,warn:true,busyText:TXT.deleting,act:work,fill(ctl){
+      ctl.body.appendChild(bookLine(edition.cover,edition.title,edition.author));
+      ctl.body.appendChild(el("p","rl-shop rl-warning",TXT.deleteNote));
+      ctl.ready(true);
+    }}));
+  }
+
   if(root.document){
     root.document.addEventListener("kutadgu:admin-book-saved",e=>{
       const d=e.detail||{};
@@ -237,5 +247,5 @@
     });
   }
 
-  return {TXT,normalizeTitle,findMatches,searchBooks,offerForBooks,openPicker,openUnlink};
+  return {TXT,normalizeTitle,findMatches,searchBooks,offerForBooks,openPicker,openUnlink,openDelete};
 });

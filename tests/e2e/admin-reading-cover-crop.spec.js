@@ -265,3 +265,39 @@ test.describe("new admin: cropping the cover of a new reading book", () => {
     await expect(dialog(page)).toHaveCount(0);
   });
 });
+
+test.describe("new admin: looking at the cover large", () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test("step 3: a tap opens the cover as large as it is stored, the cropped one after «كېسىش», and closing changes nothing", async ({ page }) => {
+    await start(page);
+    await choose(page);
+    await f(page, "next").click();
+    const shown = f(page, "coverimg");
+    const view = page.locator(".rf-zoomview");
+    const size = () => view.locator("img").evaluate((img) => (img.complete && img.naturalWidth ? { w: img.naturalWidth, h: img.naturalHeight } : null));
+    await expect(f(page, "zoomcover")).toHaveCSS("cursor", "zoom-in");
+    await expect.poll(() => picture(shown)).toBeGreaterThan(0.6);
+    // the small picture keeps its size inside the tap target
+    expect((await shown.boundingBox()).width).toBeGreaterThan(125);
+    await shown.click();
+    // drawn again from the page, not the small picture blown up
+    await expect.poll(async () => Math.max(...Object.values((await size()) || { w: 0 }))).toBeGreaterThan(900);
+    expect((await size()).w / (await size()).h).toBeCloseTo(500 / 750, 2);
+    const box = await view.locator("img").boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual(800);
+    await view.locator(".rf-zoomx").click();
+    await expect(view).toHaveCount(0);
+    await f(page, "cropcover").click();
+    await ready(page);
+    await dialog(page).getByRole("button", { name: "ساقلاش" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect.poll(() => picture(shown)).toBeLessThan(0.6);
+    await shown.click();
+    await expect.poll(async () => { const s = await size(); return s ? Math.round((s.w / s.h) * 100) : 0; }).toBe(Math.round((400 / 690) * 100));
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+    await expect(shown).toBeVisible();
+    await expect.poll(() => picture(shown)).toBeLessThan(0.6);
+  });
+});

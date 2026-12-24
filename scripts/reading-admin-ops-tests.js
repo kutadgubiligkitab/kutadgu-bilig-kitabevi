@@ -26,6 +26,8 @@ const SERVICE_ONLY = [
   "reading_publish_revert", "reading_publish_release", "reading_publish_heartbeat", "reading_admin_delete_preview_edition",
   "reading_storage_cleanup_get", "reading_storage_cleanup_done", "reading_storage_cleanup_failed"
 ];
+// Stage 171 (its own grants are checked in test 12 SQL)
+const SERVICE_ONLY_171 = ["reading_admin_delete_edition", "reading_storage_cleanup_pending"];
 const HELPERS = ["_reading_lease_take", "_reading_lease_check"];
 
 function bytesFor(key) { return Buffer.from("content of " + key + " ".repeat(20)); }
@@ -146,7 +148,7 @@ class FakeDb {
   }
   // Grants: service-only functions and the lease helpers refuse every role except service_role, before the body runs.
   async callAs(role, name, args) {
-    if ((SERVICE_ONLY.includes(name) || HELPERS.includes(name)) && role !== "service_role") return this.err(403, "42501");
+    if ((SERVICE_ONLY.concat(SERVICE_ONLY_171).includes(name) || HELPERS.includes(name)) && role !== "service_role") return this.err(403, "42501");
     return this.rpc(name, args);
   }
   async rpc(name, args) {
@@ -284,7 +286,29 @@ class FakeDb {
     }
     if (name === "reading_storage_cleanup_get") {
       const t = this.tombstones.find((x) => x.id === args.p_cleanup_id);
-      return t ? this.ok({ cleanupId: t.id, editionKey: t.editionKey, versionIds: t.versionIds, state: t.state, attempts: t.attempts }) : this.err(404, "P0002");
+      return t ? this.ok({ cleanupId: t.id, editionId: t.editionId, editionKey: t.editionKey, versionIds: t.versionIds, state: t.state, attempts: t.attempts,
+        coverUrl: t.coverUrl || null, keptCovers: this.keptCovers || [] }) : this.err(404, "P0002");
+    }
+    if (name === "reading_storage_cleanup_pending") {
+      this.pendingMinutes = args.p_minutes;
+      return this.ok(this.tombstones.filter((x) => x.state === "pending").map((x) => x.id));
+    }
+    // Stage 171: any edition, whatever its audience or status
+    if (name === "reading_admin_delete_edition") {
+      const e = this.editions.get(args.p_edition_id);
+      if (!e) {
+        const t = this.tombstones.find((x) => x.editionId === args.p_edition_id);
+        if (t) return this.ok({ editionKey: t.editionKey, cleanupId: t.id, repeat: true });
+        return this.err(404, "P0002");
+      }
+      if (this.leaseLive(e.id)) return this.err(409, "55P03");
+      const id = this.nid();
+      this.tombstones.push({ id: id, editionId: e.id, editionKey: e.editionKey, versionIds: this.versionIdsOf(e.id), coverUrl: e.coverUrl, state: "pending", attempts: 0 });
+      this.events.push("tombstone");
+      this.writes += 1;
+      this.editions.delete(e.id);
+      this.events.push("row_deleted");
+      return this.ok({ editionKey: e.editionKey, cleanupId: id, busy: !!this.busy, uploads: this.openUploads || [], repeat: false });
     }
     if (name === "reading_storage_cleanup_done") {
       const t = this.tombstones.find((x) => x.id === args.p_cleanup_id);
@@ -1390,6 +1414,137 @@ test("7 replacement check route: an admin needs no confirmation for this read; t
   assert.strictEqual(r.status, 200);
   r = await api.handleReading(ask(), Object.assign({}, env, { KUTADGU_HOST_MODE: "preview" }), { fetchImpl: fetchImpl });
   assert.strictEqual(r.status, 503, "a version uploaded to preview storage must not be published from the preview site");
+});
+
+/* ---- delete any book (Stage 171) ---- */
+const PDF = "reading-source/" + EDITION + "/" + VERSION + ".pdf";
+const OTHER_PAGE = "reading-pages/" + OLD_VERSION + "/p1.fit.webp";
+const FILE_ID = "0123456789abcdef";
+const cropKey = (page, fileId, rand) => "book-covers/reading-crop/p" + page + "s0-" + fileId + "-" + rand + ".jpg";
+const cropUrl = (key) => "https://www.kutadgubilik.com/__r2/" + key;
+function fullSetup(edition) {
+  const s = setup();
+  const mine = cropKey(1, FILE_ID, "aaaaaaaa"), older = cropKey(3, FILE_ID, "bbbbbbbb"), shared = cropKey(2, FILE_ID, "cccccccc"), foreign = cropKey(1, "f".repeat(16), "dddddddd");
+  Object.assign(s.db.editions.get(EDITION), { audience: "public", status: "published", coverUrl: cropUrl(mine) }, edition || {});
+  s.db.keptCovers = [cropUrl(shared)];
+  s.source.store.set(PDF, Buffer.from("pdf"));
+  s.source.store.set(OTHER_PAGE, Buffer.from("other"));
+  s.deps.preview = bucket(files([PAGE_KEYS[0], PDF, OTHER_PAGE]));
+  s.deps.covers = bucket(files([mine, older, shared, foreign]));
+  return Object.assign(s, { mine: mine, older: older, shared: shared, foreign: foreign });
+}
+const left = (store) => [...store.store.keys()].sort();
+
+test("12 delete any: a published public book goes, with its files in every bucket, its PDFs and its own crops only", async () => {
+  const s = fullSetup();
+  const r = await ops.deleteEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(r.status, "deleted");
+  assert.ok(!s.db.editions.has(EDITION));
+  assert.deepStrictEqual(left(s.source), [OTHER_PAGE], "pages, cover and PDF removed; another book's page stays");
+  assert.deepStrictEqual(left(s.target), []);
+  assert.deepStrictEqual(left(s.deps.preview), [OTHER_PAGE]);
+  assert.deepStrictEqual(left(s.deps.covers), [s.foreign, s.shared].sort(), "a crop in use and another PDF's crop stay");
+  assert.strictEqual(s.db.tombstones[0].state, "done");
+});
+
+test("12 delete any: hidden and preview books too; a repeat is already deleted", async () => {
+  for (const edition of [{ status: "hidden" }, { audience: "preview", status: "draft", publishedVersionId: VERSION }]) {
+    const s = fullSetup(edition);
+    assert.strictEqual((await ops.deleteEdition(EDITION, s.deps)).ok, true);
+    const again = await ops.deleteEdition(EDITION, s.deps);
+    assert.strictEqual(again.status, "already_deleted");
+  }
+});
+
+test("12 delete any: files that will not go leave the cleanup open; the scheduled pass finishes it", async () => {
+  const s = fullSetup();
+  s.deps.preview.failDelete = true;
+  const r = await ops.deleteEdition(EDITION, s.deps);
+  assert.strictEqual(r.code, "storage_cleanup_incomplete");
+  assert.strictEqual(s.db.tombstones[0].state, "pending");
+  s.deps.preview.failDelete = false;
+  assert.deepStrictEqual(await ops.sweepCleanups(s.deps), { ok: true, cleaned: 1 });
+  assert.strictEqual(s.db.pendingMinutes, 120);
+  assert.strictEqual(s.db.tombstones[0].state, "done");
+  assert.deepStrictEqual(left(s.deps.preview), [OTHER_PAGE]);
+});
+
+test("12 delete any: a running preparation leaves the record open, so a late file is removed by the later pass", async () => {
+  const s = fullSetup();
+  s.db.busy = true;
+  const r = await ops.deleteEdition(EDITION, s.deps);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.pending, true);
+  assert.strictEqual(s.db.tombstones[0].state, "pending");
+  s.source.store.set(PREFIX + "late.webp", Buffer.from("late"));
+  await ops.sweepCleanups(s.deps);
+  assert.deepStrictEqual(left(s.source), [OTHER_PAGE]);
+  assert.strictEqual(s.db.tombstones[0].state, "done");
+});
+
+test("12 delete any: an open upload is aborted, a running publish refuses, a shared version is refused", async () => {
+  let s = fullSetup();
+  const aborted = [];
+  s.db.openUploads = [{ key: PDF, uploadId: "u1" }, { key: "covers/other", uploadId: "u2" }];
+  s.source.resumeMultipartUpload = (key, id) => ({ abort: async () => aborted.push(key + " " + id) });
+  await ops.deleteEdition(EDITION, s.deps);
+  assert.deepStrictEqual(aborted, [PDF + " u1"], "only source PDFs");
+  s = fullSetup();
+  s.db.leases.set(EDITION, { token: "x", until: s.db.clock + 100 });
+  assert.strictEqual((await ops.deleteEdition(EDITION, s.deps)).code, "publish_busy");
+  assert.ok(s.db.editions.has(EDITION));
+  s = fullSetup();
+  s.deps.publishedRefs = async () => ({ ok: true, body: [{ edition_key: "dg-other" }] });
+  assert.strictEqual((await ops.deleteEdition(EDITION, s.deps)).code, "version_in_use");
+  assert.ok(s.db.editions.has(EDITION));
+  assert.strictEqual(s.source.deleteCalls, 0);
+});
+
+test("12 delete any route: production deletes a public book; the preview Worker and a cancelled upload keep the narrow path", async () => {
+  const run = async (mode, body) => {
+    const s = fullSetup();
+    const names = [];
+    const env = { KUTADGU_HOST_MODE: mode, READING: s.target, READING_SOURCE: s.source, READING_PREVIEW: s.deps.preview, COVERS: s.deps.covers, SUPABASE_SECRET_KEY: "k" };
+    const fetchImpl = async (url, init) => {
+      const name = String(url).replace(/^.*\/rest\/v1\/rpc\//, "");
+      names.push(name);
+      if (name === "reading_admin_books" || name === "reading_admin_published_refs") return { ok: true, status: 200, json: async () => [] };
+      const r = await s.db.rpc(name, JSON.parse(init.body));
+      return { ok: r.ok, status: r.status, json: async () => r.body };
+    };
+    const req = new Request("https://www.example.test/api/reading/admin/delete/" + EDITION, {
+      method: "POST", headers: { Authorization: "Bearer user-token", "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    const response = await api.handleReading(req, env, { fetchImpl: fetchImpl });
+    return { s: s, names: names, status: response.status };
+  };
+  const full = await run("production", { confirm: true });
+  assert.strictEqual(full.status, 200);
+  assert.ok(full.names.indexOf("reading_admin_delete_edition") !== -1);
+  assert.deepStrictEqual(left(full.s.deps.covers), [full.s.foreign, full.s.shared].sort());
+  for (const narrow of [await run("preview", { confirm: true }), await run("production", { confirm: true, onlyEmpty: true })]) {
+    assert.notStrictEqual(narrow.status, 200);
+    assert.ok(narrow.s.db.editions.has(EDITION), "a public book stays");
+    assert.strictEqual(narrow.names.indexOf("reading_admin_delete_edition"), -1);
+  }
+});
+
+test("12 scheduled pass: does nothing without the service key or on the preview Worker", async () => {
+  const s = fullSetup();
+  const env = { KUTADGU_HOST_MODE: "production", READING: s.target, READING_SOURCE: s.source };
+  assert.strictEqual((await api.sweepDeletedBooks(env, { fetchImpl: async () => { throw new Error("no call expected"); } })).ok, false);
+  assert.strictEqual((await api.sweepDeletedBooks(Object.assign({ SUPABASE_SECRET_KEY: "k" }, env, { KUTADGU_HOST_MODE: "preview" }), {})).ok, false);
+});
+
+test("12 SQL: Stage 171 functions are for the server key only, and shop tables are never written", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "STAGE171_READING_DELETE_ANY.sql"), "utf8");
+  for (const f of ["reading_admin_delete_edition\\(uuid\\)", "reading_storage_cleanup_get\\(uuid\\)", "reading_storage_cleanup_pending\\(integer\\)"]) {
+    assert.match(sql, new RegExp("REVOKE ALL ON FUNCTION public\\." + f + " FROM PUBLIC, anon, authenticated;"));
+    assert.match(sql, new RegExp("GRANT EXECUTE ON FUNCTION public\\." + f + " TO service_role;"));
+  }
+  const code = sql.replace(/--.*$/gm, "");
+  assert.ok(!/(UPDATE|DELETE FROM|INSERT INTO)\s+public\.(books|orders|order_items|profiles)\b/i.test(code), "no shop or member table is written");
 });
 
 (async () => {

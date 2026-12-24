@@ -644,6 +644,8 @@
       coverCrop:()=>{const c=cropNow();return c?{page:c.page,rect:c.rect}:null},
       cropUrl:()=>{const c=cropNow();return c?c.url:null},
       croppedCover:()=>{const c=cropNow();return c&&c.rect?regionBlob(c.page,c.rect,COVER_EDGE,0.9):Promise.resolve(null)},
+      // the cover as large as it is stored, for looking at it: cropped when a crop was saved
+      largeCover:async()=>{const c=cropNow(),n=(c&&c.rect&&c.page)||await resolveCover();return n?regionBlob(n,(c&&c.rect)||{x:0,y:0,w:1,h:1},COVER_EDGE,0.92):null},
       allowCrop(on){if(cropAllowed!==!!on){cropAllowed=!!on;paint()}},
       busy:()=>scanning||detecting,
       split:()=>splitOn,
