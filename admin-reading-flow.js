@@ -19,7 +19,8 @@
     queueNext:"كېيىنكى ھۆججەت:",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",total:"جەمئىي N كىتاب",pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",total:"جەمئىي N كىتاب",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
+    tabs:{all:"ھەممىسى",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان",locked:"قۇلۇپلانغان",preparing:"تەييارلىنىۋاتقان"},pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
     autoFilled:"نامى ۋە ئاپتورى ھۆججەتتىن ئاپتوماتىك تولدۇرۇلدى. تەكشۈرۈپ، خاتا بولسا تۈزىتىڭ.",
@@ -779,8 +780,11 @@
   }
   function createList(host,opts){
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
+    let query="",tab="all",typing=null,drawSeq=0,notice="";
+    const covered=new WeakSet();   // rows whose picture and shop title have been fetched
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
-    const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId));
+    // the full list stands in alphabetical order, so a book never moves when it is hidden, shown or locked
+    const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId)).sort(Core.compareBooks);
     // what a row's buttons depend on; a page count alone only moves the bar
     const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
     function schedule(){
@@ -806,11 +810,11 @@
       });
       schedule();
     }
-    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.shopTitle=old.shopTitle}});return next}
+    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.shopTitle=old.shopTitle;if(covered.has(old))covered.add(p)}});return next}
     // Text being typed (a lock note, the notice) and ticks survive a redraw of the list.
     const keyOf=el=>{const li=el.closest("li");return (li?li.getAttribute("data-edition"):"")+"/"+(el.getAttribute("data-row")||el.getAttribute("data-notice"))};
     function typed(){
-      return [...host.querySelectorAll("input,textarea")].filter(el=>el===document.activeElement||(el.type==="checkbox"?el.checked!==el.defaultChecked:el.value!==el.defaultValue))
+      return [...host.querySelectorAll("input,textarea")].filter(el=>!el.hasAttribute("data-search")).filter(el=>el===document.activeElement||(el.type==="checkbox"?el.checked!==el.defaultChecked:el.value!==el.defaultValue))
         .map(el=>({key:keyOf(el),value:el.value,checked:el.checked,at:el===document.activeElement?[el.selectionStart,el.selectionEnd]:null}));
     }
     function restore(list){
@@ -820,51 +824,113 @@
         if(was.at){el.focus({preventScroll:true});if(el.type!=="checkbox")try{el.setSelectionRange(was.at[0],was.at[1])}catch(e){}}
       });
     }
+    // ------------------------------------------------------------------ search, tabs and pages
+    // the books of the chosen tab whose title or author holds what is typed (spaces, punctuation and spelling aside)
+    function matching(){
+      const link=root.KutadguReadingLink,squeeze=t=>(link?link.normalizeTitle(t):String(t||"").toLowerCase()).replace(/ /g,"");
+      const want=squeeze(query);
+      return rows.filter(p=>Core.listTabs(p)[tab]&&(!want||squeeze(p.title).includes(want)||squeeze(p.author).includes(want)));
+    }
+    const pageCount=list=>Math.max(1,Math.ceil(list.length/PER_PAGE));
+    function toolsHtml(){
+      return '<div class="rf-tools"><span class="rf-search"><input type="search" data-search maxlength="200" autocomplete="off" placeholder="'+TXT.search+'" aria-label="'+TXT.search+'" value="'+esc(query)+'">'+
+        '<button type="button" class="rf-clear" data-clear aria-label="'+esc(TXT.clearSearch)+'"'+(query?"":" hidden")+'>\u00d7</button></span>'+
+        '<span class="rf-tabs" role="group" aria-label="'+esc(TXT.tabsLabel)+'">'+
+        Object.keys(TXT.tabs).map(k=>'<button type="button" data-tab="'+k+'" aria-pressed="false">'+esc(TXT.tabs[k])+'</button>').join("")+'</span></div>';
+    }
+    // The search box stays in place while the books under it are redrawn, so typing is never interrupted.
+    function frame(){
+      if(host.querySelector('[data-part="books"]'))return;
+      host.innerHTML=one?'<div data-part="books"></div>':
+        '<div data-part="notice"></div><h3 class="rf-queue-title">'+TXT.listTitle+'</h3>'+toolsHtml()+'<div data-part="books"></div>';
+    }
+    // Draws the page of books that the tab and the search leave. Nothing is read from the database here but their covers.
+    async function draw(reset){
+      const mine=++drawSeq;
+      let found=one?rows:matching();
+      page=Math.min(page,pageCount(found));
+      let shown=one?found:found.slice((page-1)*PER_PAGE,page*PER_PAGE);
+      // covers are fetched for the books on that page only
+      const bare=shown.filter(p=>!covered.has(p));
+      if(bare.length){
+        await showCovers(bare);
+        if(mine!==drawSeq||!host.isConnected)return;
+        bare.forEach(p=>covered.add(p));
+      }
+      frame();
+      const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
+      const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
+      let total="",list;
+      if(!one&&found.length)total='<p class="rf-total">'+esc((query.trim()?TXT.found:TXT.total).replace("N",found.length))+'</p>';
+      if(found.length)list='<ul class="rf-queue">'+shown.map(rowHtml).join("")+'</ul>';
+      else list='<p class="admin-help">'+(rows.length?TXT.noMatch:TXT.noQueue)+'</p>';
+      if(!one){
+        // the notice is rewritten only when it was read anew: typing in it and its «saved» line stay through a search
+        const above=host.querySelector('[data-part="notice"]');
+        if(above.__html!==notice){above.innerHTML=notice;above.__html=notice}
+        host.querySelectorAll("[data-tab]").forEach(b=>{
+          const k=b.getAttribute("data-tab");
+          b.textContent=TXT.tabs[k]+" ("+rows.filter(p=>Core.listTabs(p)[k]).length+")";
+          b.setAttribute("aria-pressed",String(k===tab));
+        });
+        host.querySelector("[data-clear]").hidden=!query;
+      }
+      host.querySelector('[data-part="books"]').innerHTML=total+said+list+(one?"":pagerHtml(found));
+      restore(kept);
+      if(scrollUp){
+        scrollUp=false;
+        const top=host.querySelector(".rf-queue-title");if(top)top.scrollIntoView({block:"start"});
+      }
+    }
     async function load(reset){
       clearTimeout(timer);
       if(!host.isConnected)return;
       const mine=++seq;
       const r=await fetchRows();
       if(mine!==seq)return;
-      if(r.error){host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
+      if(r.error){drawSeq++;host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       const next=rowsOf(r.data);
-      // the page to show: the one just asked for, the one holding a book just sent, never past the end
-      let at=page,sent=follow&&!one?next.findIndex(p=>p.editionId===follow):-1;
-      if(sent>=0)at=Math.floor(sent/PER_PAGE)+1;
-      at=Math.min(at,Math.max(1,Math.ceil(next.length/PER_PAGE)));
-      // covers are fetched for the books on that page only
-      await showCovers(one?next:next.slice((at-1)*PER_PAGE,at*PER_PAGE));
-      const title=one?"":'<h3 class="rf-queue-title">'+TXT.listTitle+'</h3>';
-      let notice="";
+      let said="";
       if(!one){
         const n=await A.rpc("reading_admin_notice");
         const cur=n.data&&typeof n.data==="object"?n.data:{active:false,body:""};
-        notice='<section class="rf-notice"><h3>'+esc(TXT.noticeTitle)+'</h3><label><input type="checkbox" data-notice="active"'+(cur.active?" checked":"")+'> '+esc(TXT.noticeOn)+'</label>'+
+        said='<section class="rf-notice"><h3>'+esc(TXT.noticeTitle)+'</h3><label><input type="checkbox" data-notice="active"'+(cur.active?" checked":"")+'> '+esc(TXT.noticeOn)+'</label>'+
           '<textarea data-notice="body" maxlength="500" rows="2">'+esc(cur.body||"")+'</textarea>'+
           '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
       }
       if(mine!==seq)return;
-      rows=next;page=at;
-      if(sent>=0)follow=null;
-      const shown=one?rows:rows.slice((page-1)*PER_PAGE,page*PER_PAGE);
-      const total=!one&&rows.length?'<p class="rf-total">'+esc(TXT.total.replace("N",rows.length))+'</p>':"";
-      const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
-      const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
-      host.innerHTML=notice+title+total+said+(rows.length?'<ul class="rf-queue">'+shown.map(rowHtml).join("")+'</ul>':'<p class="admin-help">'+TXT.noQueue+'</p>')+(one?"":pagerHtml());
-      restore(kept);
-      if(scrollUp){
-        scrollUp=false;
-        const top=host.querySelector(".rf-queue-title");if(top)top.scrollIntoView({block:"start"});
+      rows=next;notice=said;
+      // a book just sent is shown where it stands in the alphabet, even if a tab or a search would leave it out
+      if(follow&&!one&&rows.some(p=>p.editionId===follow)){
+        if(!matching().some(p=>p.editionId===follow)){tab="all";query="";const box=host.querySelector("[data-search]");if(box)box.value=""}
+        page=Math.floor(matching().findIndex(p=>p.editionId===follow)/PER_PAGE)+1;
+        follow=null;
       }
-      schedule();
+      await draw(reset);
+      if(mine===seq)schedule();
     }
-    function pagerHtml(){
-      const pages=Math.ceil(rows.length/PER_PAGE);
+    function pagerHtml(found){
+      const pages=Math.ceil(found.length/PER_PAGE);
       if(pages<2)return "";
       const button=(n,label,now)=>'<button type="button" class="'+(now?"admin-primary":"admin-secondary")+'" data-page="'+n+'"'+(now?' aria-current="page"':"")+'>'+label+'</button>';
       return '<nav class="rf-pager" aria-label="'+esc(TXT.pages)+'">'+(page>1?button(page-1,TXT.prevPage):"")+
         Array.from({length:pages},(x,i)=>button(i+1,String(i+1),i+1===page)).join("")+(page<pages?button(page+1,TXT.nextPage):"")+'</nav>';
     }
+    // a changed search or tab starts again at the first page
+    function narrow(){page=1;message="";draw()}
+    host.addEventListener("input",ev=>{
+      const box=ev.target;if(!box||!box.hasAttribute||!box.hasAttribute("data-search"))return;
+      host.querySelector("[data-clear]").hidden=!box.value;
+      clearTimeout(typing);
+      typing=setTimeout(()=>{if(box.value!==query){query=box.value;narrow()}},200);
+    });
+    host.addEventListener("click",ev=>{
+      const t=ev.target.closest&&ev.target.closest("[data-tab],[data-clear]");if(!t)return;
+      if(t.hasAttribute("data-clear")){
+        const box=host.querySelector("[data-search]");
+        clearTimeout(typing);box.value="";query="";narrow();box.focus();
+      }else if(t.getAttribute("data-tab")!==tab){tab=t.getAttribute("data-tab");narrow()}
+    });
     // Stops a book that is waiting, being prepared or half sent. What customers see never changes.
     async function cancelRow(p){
       const v=p.version||{};
@@ -904,7 +970,7 @@
       const turn=ev.target.closest&&ev.target.closest("[data-page]");
       if(turn){
         const n=Number(turn.getAttribute("data-page"));
-        if(n!==page){page=n;scrollUp=true;message="";await load()}
+        if(n!==page){page=n;scrollUp=true;message="";await draw()}
         return;
       }
       const b=ev.target.closest&&ev.target.closest("[data-row]");if(!b||b.disabled||b.tagName!=="BUTTON")return;

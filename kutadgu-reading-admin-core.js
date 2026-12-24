@@ -343,5 +343,44 @@
     return {versionId:session.versionId,uploadId:session.uploadId,resumed};
   }
 
-  return {PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  // ---------------------------------------------------------------- the admin reading list: its order and its status tabs
+  // Uyghur alphabetical order. The browsers' own sorting does not know it, so the letters are ranked here.
+  const ALPHABET="\u0627\u06d5\u0628\u067e\u062a\u062c\u0686\u062e\u062f\u0631\u0632\u0698\u0633\u0634\u063a\u0641\u0642\u0643\u06af\u06ad\u0644\u0645\u0646\u06be\u0648\u06c7\u06c6\u06c8\u06cb\u06d0\u0649\u064a";
+  // A title as a row of ranks: a gap, then numbers (by value), then Uyghur letters, then everything else.
+  function titleKey(title){
+    const text=String(title==null?"":title).normalize("NFKC").toLowerCase()
+      .replace(/[\u00ad\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"")
+      .replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)-0x6f0))
+      // the hamza seat before a vowel is not a letter of the alphabet
+      .replace(/\u0626/g,"")
+      .replace(/[\u0647\u0629]/g,"\u06d5").replace(/\u06c1/g,"\u06be").replace(/\u06a9/g,"\u0643").replace(/\u06cc/g,"\u0649")
+      .replace(/[\u0622\u0623\u0625\u0671]/g,"\u0627")
+      .replace(/[^\p{L}\p{N}]+/gu," ").trim();
+    return (text.match(/\d+|[\s\S]/g)||[]).map(part=>{
+      if(part===" ")return [0,0];
+      if(/^\d/.test(part))return [1,Number(part)];
+      const at=ALPHABET.indexOf(part);
+      return at>=0?[2,at]:[3,part.codePointAt(0)];
+    });
+  }
+  // by title, then author; the id last, so two books of the same name always keep their places
+  function compareBooks(a,b){
+    for(const field of ["title","author"]){
+      const x=titleKey(a&&a[field]),y=titleKey(b&&b[field]);
+      for(let i=0;i<x.length&&i<y.length;i++){
+        const d=x[i][0]-y[i][0]||x[i][1]-y[i][1];
+        if(d)return d<0?-1:1;
+      }
+      if(x.length!==y.length)return x.length<y.length?-1:1;
+    }
+    const i=String(a&&a.editionId||""),j=String(b&&b.editionId||"");
+    return i<j?-1:(i>j?1:0);
+  }
+  // Which tabs a reading book belongs to. Every book is published, hidden or still being prepared; a lock comes on top.
+  function listTabs(p){
+    const published=!!p&&p.audience==="public"&&!!p.published,hidden=!!p&&p.status==="hidden";
+    return {all:true,published,hidden,locked:!!p&&p.locked===true,preparing:!published&&!hidden};
+  }
+
+  return {titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });
