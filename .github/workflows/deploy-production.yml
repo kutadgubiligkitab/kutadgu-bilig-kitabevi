@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (97df438)'
+        description: 'Type the first 7 characters of the commit to deploy (65eb97f)'
         required: true
         type: string
 
