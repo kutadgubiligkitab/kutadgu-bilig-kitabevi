@@ -655,6 +655,8 @@ body.kn .rf-queue{gap:0}
 body.kn .rf-item{padding:14px 0;border-top:0;border-bottom:1px solid var(--kn-line)}
 body.kn .rf-item:last-child{border-bottom:0}
 body.kn .rf-thumb{width:40px;height:56px;border-radius:5px;box-shadow:0 2px 6px rgba(40,28,20,.22)}
+/* the reading and shop book lists show a cover whole: a square one is not trimmed */
+body.kn #readingQueue img.rf-thumb,body.kn #knBookList img.kn-cover{object-fit:contain;background:var(--kn-soft)}
 body.kn .admin-staff-row,body.kn .admin-submission-row{padding:14px 0;border:0;border-bottom:1px solid var(--kn-line);border-radius:0;background:none}
 body.kn .admin-staff-row:last-child,body.kn .admin-submission-row:last-child{border-bottom:0}
 body.kn .admin-staff-actions{display:flex;flex-wrap:wrap;gap:8px}
