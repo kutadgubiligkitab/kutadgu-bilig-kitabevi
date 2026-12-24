@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (14fbdd7)'
+        description: 'Type the first 7 characters of the commit to deploy (aad5044)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 14fbdd7d12e97269c644781bd9e24db24498401d
+  EXPECTED_SHA: aad50442dfb57319f21160f7b613908e472c8dd8
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 14fbdd7d12e97269c644781bd9e24db24498401d
+          ref: aad50442dfb57319f21160f7b613908e472c8dd8
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 176: children's books switches, square pages: PR #567 (14fbdd7)"
+            --message "Stage 176 fixes: admin lists show square covers whole: PR #569 (aad5044)"
 
       - name: Record the new production version
         env:
