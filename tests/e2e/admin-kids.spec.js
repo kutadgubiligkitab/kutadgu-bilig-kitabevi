@@ -173,3 +173,27 @@ test("the shop list is filtered by «بالىلار كىتابى»: all, yes, no
   await page.locator("#knFilterClear").click();
   await expect.poll(() => page.evaluate(() => window.__kutadguAdminTest.listFilters.kids)).toBe("");
 });
+
+// ---------------------------------------------------------------- square covers in the two lists
+
+const SQUARE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="#2a6"/></svg>';
+const serveCovers = (page) => page.route("https://cdn.example/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: SQUARE_SVG }));
+const thumbStyle = (img) => img.evaluate((el) => ({ fit: getComputedStyle(el).objectFit, w: el.offsetWidth, h: el.offsetHeight, loaded: el.naturalWidth > 0 }));
+
+test("the reading list shows a square cover whole, in the same size of box as before", async ({ page }) => {
+  await serveCovers(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await installAdmin(page, { books: [{ ...BOOKS[0], cover: "https://cdn.example/square.svg" }], answers: KIDS });
+  await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
+  const thumb = page.locator("#readingQueue img.rf-thumb");
+  await expect.poll(async () => (await thumbStyle(thumb)).loaded).toBe(true);
+  expect(await thumbStyle(thumb)).toMatchObject({ fit: "contain", w: 40, h: 56 });
+});
+
+test("the shop list shows a square cover whole, in the same size of box as before", async ({ page }) => {
+  await serveCovers(page);
+  await openShop(page);
+  const thumb = page.locator("#knBookList img.kn-cover").first();
+  await expect.poll(async () => (await thumbStyle(thumb)).loaded).toBe(true);
+  expect(await thumbStyle(thumb)).toMatchObject({ fit: "contain", w: 40, h: 56 });
+});
