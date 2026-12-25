@@ -77,7 +77,7 @@ test("a shop book's row shows the shop cover; the edition's own cover stays only
   ];
   await installAdmin(page, { books: rows, catalog: [{ id: 690, image_url: "https://www.kutadgubilik.com/shop-690.webp" }, { id: 691, image_url: "" }] });
   await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
-  const thumbs = page.locator("#readingQueue .rf-item img.rf-thumb");
-  await expect(thumbs.nth(0)).toHaveAttribute("src", /shop-690\.webp/);
-  await expect(thumbs.nth(1)).toHaveAttribute("src", /pdf-only\.webp/);
+  const thumb = (row) => page.locator('#readingQueue li[data-edition="' + row.editionId + '"] img.rf-thumb');
+  await expect(thumb(rows[0])).toHaveAttribute("src", /shop-690\.webp/);
+  await expect(thumb(rows[1])).toHaveAttribute("src", /pdf-only\.webp/);
 });

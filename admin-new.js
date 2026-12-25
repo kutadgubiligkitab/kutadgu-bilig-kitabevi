@@ -975,7 +975,7 @@ let siteReady=false;
 function setupSite(){
   const host=$("#knSiteHost");
   if(!host)return;
-  const parts=[["ئېلان بالدىقى","#announcementCard",true],["باش بەت رەسىملىرى","#heroAdminCard",false],["بىز ھەققىدە","#aboutAdminCard",false],["دۇكان ۋاقتى","#shopHoursCard",false]];
+  const parts=[["ئېلان بالدىقى","#announcementCard",true],["باش بەت رەسىملىرى","#heroAdminCard",false],["بىز ھەققىدە","#aboutAdminCard",false],["دۇكان ۋاقتى","#shopHoursCard",false],["ئەپ چۈشۈرۈش بالدىقى","#appBannerCard",false]];
   parts.forEach(([title,sel,open])=>{
     const node=$(sel);
     if(!node||node.closest("details.kn-fold"))return;

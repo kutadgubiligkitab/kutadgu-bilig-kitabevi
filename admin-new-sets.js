@@ -627,7 +627,12 @@ function attachSheet(){
     const q=query.value.trim().replace(/[%_\\]/g," ").trim(),my=++seq;
     if(q.length<2){list.innerHTML='<div class="kn-empty">كەم دېگەندە 2 ھەرپ يېزىڭ.</div>';return}
     await loadSets().catch(()=>{});
-    const res=await client.from("books").select("id,title,author,price,stock,image_url,isbn,submission_status").ilike("title","%"+q+"%").limit(30);
+    // the database's spelling rules first (letter forms, one typo); the plain title pattern when they cannot be asked
+    let ids=[];
+    try{const near=await client.rpc("search_admin_books",{p_q:q});ids=near&&near.data&&Array.isArray(near.data.ids)?near.data.ids:[]}catch(e){ids=[]}
+    if(my!==seq)return;
+    const cols=client.from("books").select("id,title,author,price,stock,image_url,isbn,submission_status");
+    const res=await(ids.length?cols.in("id",ids.slice(0,60)).limit(60):cols.ilike("title","%"+q+"%").limit(30));
     if(my!==seq)return;
     const taken=new Set(sets.flatMap(s=>(s.book_ids||[]).map(String)).concat(mine.volumes.map(v=>String(v.bookId||""))));
     rows=(res.data||[]).filter(b=>!taken.has(String(b.id))&&(b.submission_status||"approved")!=="pending"&&b.submission_status!=="rejected");

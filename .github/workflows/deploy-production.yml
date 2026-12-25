@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (aad5044)'
+        description: 'Type the first 7 characters of the commit to deploy (c6d529a)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: aad50442dfb57319f21160f7b613908e472c8dd8
+  EXPECTED_SHA: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: aad50442dfb57319f21160f7b613908e472c8dd8
+          ref: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 176 fixes: admin lists show square covers whole: PR #569 (aad5044)"
+            --message "Stage 185: shared post page store badge follows the app bar: PR #588 (c6d529a)"
 
       - name: Record the new production version
         env:
@@ -161,7 +161,7 @@ jobs:
               fi
             done
             # Files this deployment does not change must still match the reviewed commit (regression check).
-            for f in admin.js admin-catalog-productivity.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js admin-new-sets-core.js admin-new-sets.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading-split.js admin-reading-link.js admin-reading-requests.js admin-reading-crop.js admin-reading.js admin-community.js admin-authors-core.js admin-authors.js kutadgu-reading-admin-core.js admin.css shop.js member.js kutadgu-currency.js kt-shelf.js kt-set-cart.js kt-book.js kt-book.css kt-cart.css admin-hero.js book-reviews.js book-reviews.css book-staff.js book-staff.css feedback.js admin-new-price.js admin-volume-groups.js admin-cover-repair.js admin-import-scale.js catalog-bibliography.js account.js kt-account.css kt-catalog.css kt-pages.css kutadgu-routes.js catalog.js catalog-credits.js kt-header-badges.js kt-home.js kt-tote.js kutadgu-announcements.js kutadgu-book-seo.js kutadgu-book-views.js kutadgu-category-nav.js kutadgu-maintenance.js kutadgu-shared-cart.js mobile.js public-header.js reset-password.js supabase-config.js; do
+            for f in app-banner.js admin-app-banner.js admin.js admin-catalog-productivity.js admin-new.html admin-new.js admin-new.css admin-content-reports.js kutadgu-cover-image.js home-app-store-announcement.css admin-new-add.js admin-new-photo.js admin-new-crop.js admin-new-crop-core.js admin-new-upload.js admin-new-isbn.js kutadgu-zbar.js zbar.wasm kutadgu-search-rank.js kutadgu-analytics-core.js kt-catalog.js admin-new-missing.js admin-new-sets-core.js admin-new-sets.js kutadgu-barcode-core.js kutadgu-barcode-scan.js kt-scan.js kt-skeleton.js kt-home.css kt-theme-boot.js admin-reading-flow.js admin-reading-pages.js admin-reading-split.js admin-reading-link.js admin-reading-requests.js admin-reading-crop.js admin-reading.js admin-community.js admin-authors-core.js admin-authors.js kutadgu-reading-admin-core.js admin.css shop.js member.js kutadgu-currency.js kt-shelf.js kt-set-cart.js kt-book.js kt-book.css kt-cart.css admin-hero.js book-reviews.js book-reviews.css book-staff.js book-staff.css feedback.js admin-new-price.js admin-volume-groups.js admin-cover-repair.js admin-import-scale.js catalog-bibliography.js account.js kt-account.css kt-catalog.css kt-pages.css kutadgu-routes.js catalog.js catalog-credits.js kt-header-badges.js kt-home.js kt-tote.js kutadgu-announcements.js kutadgu-book-seo.js kutadgu-book-views.js kutadgu-category-nav.js kutadgu-maintenance.js kutadgu-shared-cart.js mobile.js public-header.js reset-password.js supabase-config.js; do
               curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/$f" -o "$RUNNER_TEMP/live-$f"
               strip_injected "$RUNNER_TEMP/live-$f"
               if cmp -s "$f" "$RUNNER_TEMP/live-$f"; then

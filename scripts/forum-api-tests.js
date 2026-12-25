@@ -28,6 +28,7 @@ function world(options = {}) {
     }
     if (url.includes("/storage/v1/object/reading-post-images/")) return reply({}, options.storageStatus || 200);
     if (url.includes("/rpc/reading_post_image_approve")) return reply({ result: "ok" });
+    if (url.includes("/rest/v1/store_app_banner")) return reply(options.banner ? [options.banner] : [], options.bannerStatus || 200);
     if (url.includes("/rpc/reading_post_get")) return reply(options.post === undefined ? { found: false } : options.post, options.postStatus || 200);
     throw new Error("unexpected " + url);
   };
@@ -122,6 +123,34 @@ const open = async (w, id = POST) => {
   assert.equal(JSON.parse(w.calls[0].init.body).p_post_id, POST);
   assert.equal(w.calls[0].init.headers.Authorization.includes("member"), false, "read as a visitor");
 
+  // the App Store badge follows the app bar's switch in the admin: none while it is off, unreadable or without an address
+  assert.ok(!p.html.includes("app-store-badge") && !p.html.includes("apps.apple.com"), "off by default");
+  const IOS = "https://apps.apple.com/app/id6836555580";
+  p = await open(world({ post: { found: true, post }, banner: { enabled: true, ios_url: IOS, android_url: "" } }));
+  assert.ok(p.html.includes('<a class="badge" href="' + IOS + '">') && p.html.includes("app-store-badge"));
+  assert.ok(p.html.includes("kutadgubilig://reading-post/" + POST));
+  for (const options of [{ banner: { enabled: false, ios_url: IOS, android_url: "" } }, { banner: { enabled: true, ios_url: "", android_url: "" } },
+    { banner: { enabled: true, ios_url: "https://example.com/x", android_url: "" } }, { banner: { enabled: true, ios_url: IOS }, bannerStatus: 500 }]) {
+    p = await open(world({ post: { found: true, post }, ...options }));
+    assert.equal(p.status, 200);
+    assert.ok(!p.html.includes("app-store-badge"), JSON.stringify(options));
+  }
+
+  // a recommendation names its book once, and the new kinds are named
+  p = await open(world({ post: { found: true, post: { ...post, topic: "recommend", book: null, recommendation: { kind: "photo", title: "يىراق <يول>", author: "يازغۇچى" } } } }));
+  assert.ok(p.html.includes("كىتاب تەۋسىيەسى") && p.html.includes("كىتاب: يىراق &lt;يول&gt; — يازغۇچى"));
+  assert.equal(forum.TOPICS.free, "ئىختىيارىي يازما");
+
+  // a writer's own font and paper (Stage 181): only when the database sends them, and only from the known lists
+  p = await open(world({ post: { found: true, post } }));
+  assert.ok(!p.html.includes("@font-face") && !p.html.includes("article{background:#eef"), "without a style the page is as it was");
+  p = await open(world({ post: { found: true, post: { ...post, topic: "poem", style: { font: null, color: "green", topic: "poem" } } } }));
+  assert.ok(p.html.includes('url("/assets/fonts/UKIJRuqi.ttf")') && p.html.includes("article{background:#eef6ea}") && p.html.includes("text-align:center"), "a poem: its own hand, centred");
+  p = await open(world({ post: { found: true, post: { ...post, style: { font: null, color: null, topic: "verse" } } } }));
+  assert.ok(p.html.includes('url("/assets/fonts/UKIJNasq.ttf")') && p.html.includes("article{background:#fffdf8}") && !p.html.includes("text-align:center}.text"));
+  p = await open(world({ post: { found: true, post: { ...post, style: { font: "x}</style><script>", color: "constructor", topic: "article" } } } }));
+  assert.ok(!p.html.includes("<script>") && p.html.includes("article{background:#fffdf8}") && p.html.includes('url("/UKIJCJK-primary.woff2")'), "unknown values fall back");
+
   for (const answer of [{ found: false }, { found: true, post: { ...post, hidden: true } }]) {
     p = await open(world({ post: answer }));
     assert.equal(p.status, 404);
@@ -133,6 +162,33 @@ const open = async (w, id = POST) => {
   assert.equal(dispatch.classifyPath("/post/" + POST, "").kind, "post-share");
   assert.equal(dispatch.methodAllowed("post-share", "POST"), false);
   assert.equal(dispatch.classifyPath("/api/reading/post-image", "").kind, "reading");
+
+  // ---- the cover photo of a requested book: the same checks, its own names and its own database steps ----
+  const COVER = "r/33333333-3333-4333-8333-333333333333.jpg";
+  const cover = async (safe, path = COVER) => {
+    const seen = [];
+    const fetchImpl = async (url, init = {}) => {
+      seen.push({ url, init });
+      const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url.includes("/rpc/reading_request_image_begin")) return reply({ path });
+      if (url.includes("vision.googleapis.com")) return reply({ responses: [{ safeSearchAnnotation: safe }] });
+      if (url.includes("/storage/v1/object/reading-post-images/")) return reply({});
+      if (url.includes("/rpc/reading_request_image_approve")) return reply({ result: "ok" });
+      throw new Error("unexpected " + url);
+    };
+    const res = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/request-image",
+      { method: "POST", headers: { authorization: "Bearer member-token" }, body: jpeg() }), ENV, { fetchImpl });
+    return { status: res.status, body: await res.json(), seen };
+  };
+  let c = await cover(CLEAN);
+  assert.deepEqual([c.status, c.body.path], [200, COVER]);
+  assert.deepEqual(c.seen.map((x) => x.url.replace(/^.*\/(rpc\/|object\/|v1\/)/, "")),
+    ["reading_request_image_begin", "images:annotate", "reading-post-images/" + COVER, "reading_request_image_approve"]);
+  assert.deepEqual(JSON.parse(c.seen[3].init.body), { p_path: COVER });
+  c = await cover({ ...CLEAN, adult: "LIKELY" });
+  assert.deepEqual([c.status, c.body, c.seen.length], [422, { error: "image_rejected" }, 2]);
+  assert.equal((await cover(CLEAN, PATH)).status, 502, "a post's name is not accepted for a cover");
+  assert.equal(dispatch.classifyPath("/api/reading/request-image", "").kind, "reading");
 
   console.log("forum api tests: PASS");
 })().catch((error) => { console.error(error); process.exit(1); });

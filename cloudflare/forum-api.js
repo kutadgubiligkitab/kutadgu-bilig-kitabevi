@@ -15,12 +15,13 @@ const MAX_SIDE = 4096;
 const VISION_URL = "https://vision.googleapis.com/v1/images:annotate";
 const CHECK_TIMEOUT_MS = 15 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
 const SITE = "https://www.kutadgubilik.com";
 const SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
 const TOPICS = {
   books: "كىتاب ھەققىدە", history: "تارىخ", language: "تىل ۋە ئەدەبىيات", other: "باشقا",
-  verse: "ئايەت ۋە ھەدىس", sayings: "پايدىلىق سۆزلەر"
+  verse: "ئايەت ۋە ھەدىس", sayings: "پايدىلىق سۆزلەر",
+  poem: "شېئىر", article: "ماقالە", review: "ئوبزور", opinion: "كۆز قاراش", creative: "ئەدەبىي ئىجادىيەت",
+  recommend: "كىتاب تەۋسىيەسى", free: "ئىختىيارىي يازما"
 };
 
 const configured = (env) => !!(env && env.GOOGLE_VISION_API_KEY && env.SUPABASE_SECRET_KEY);
@@ -80,6 +81,20 @@ const BEGIN_ERRORS = { P0601: [403, "rules"], P0602: [403, "banned"], P0605: [42
  * POST /api/reading/post-image  -> the body is one JPEG; answers { path, width, height } for reading_post_add.
  */
 async function handlePostImage(request, env, deps, helpers) {
+  return handlePicture(request, env, deps, helpers, POST_PICTURE);
+}
+
+/* The photo of a requested book's cover: the same checks and the same bucket, under r/. */
+async function handleRequestImage(request, env, deps, helpers) {
+  return handlePicture(request, env, deps, helpers, REQUEST_PICTURE);
+}
+
+const POST_PICTURE = { begin: "reading_post_image_begin", approve: "reading_post_image_approve", path: /^p\/[0-9a-f-]{36}\.jpg$/,
+  sized: true };
+const REQUEST_PICTURE = { begin: "reading_request_image_begin", approve: "reading_request_image_approve", path: /^r\/[0-9a-f-]{36}\.jpg$/,
+  sized: false };
+
+async function handlePicture(request, env, deps, helpers, kind) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const { json, fail, rpc, serviceRpc, bearer } = helpers;
   const method = String(request.method || "GET").toUpperCase();
@@ -95,14 +110,14 @@ async function handlePostImage(request, env, deps, helpers) {
   if (!size || size.width > MAX_SIDE || size.height > MAX_SIDE) return fail(415, "invalid_image");
 
   // the member, the community rules, a stop and the daily limit are all checked before the picture is looked at
-  const begin = await rpc(fetchImpl, "reading_post_image_begin", {}, token);
+  const begin = await rpc(fetchImpl, kind.begin, {}, token);
   if (!begin.ok) {
     if (begin.status === 401) return fail(401, "unauthorized");
     const known = BEGIN_ERRORS[begin.body && begin.body.code];
     return known ? fail(known[0], known[1]) : fail(502, "backend_error");
   }
   const path = begin.body && begin.body.path;
-  if (!/^p\/[0-9a-f-]{36}\.jpg$/.test(String(path))) return fail(502, "backend_error");
+  if (!kind.path.test(String(path))) return fail(502, "backend_error");
 
   const checked = await checkPicture(fetchImpl, env.GOOGLE_VISION_API_KEY, bytes);
   if (checked === "rejected") return fail(422, "image_rejected");
@@ -120,7 +135,7 @@ async function handlePostImage(request, env, deps, helpers) {
     return fail(502, "storage_error");
   }
   if (!stored.ok) return fail(502, "storage_error");
-  const approved = await serviceRpc(fetchImpl, "reading_post_image_approve", { p_path: path, p_width: size.width, p_height: size.height }, key);
+  const approved = await serviceRpc(fetchImpl, kind.approve, kind.sized ? { p_path: path, p_width: size.width, p_height: size.height } : { p_path: path }, key);
   // a stored picture that was never approved cannot be posted, and the minute job removes it
   if (!approved.ok || !approved.body || approved.body.result !== "ok") return fail(502, "backend_error");
   return json(200, { path: path, width: size.width, height: size.height });
@@ -141,13 +156,31 @@ const STYLE = "body{font-family:system-ui,sans-serif;margin:0;padding:24px 16px;
   + ".open{display:block;text-align:center;margin:20px 0 12px;padding:12px;border-radius:12px;background:#1f4d3a;color:#f7e7b4;text-decoration:none;font-weight:700}"
   + ".badge{display:block;text-align:center}.badge img{height:40px;width:auto}.home{display:block;text-align:center;margin-top:18px;color:#8a6a1f;text-decoration:none}";
 
-function page(status, head, body, cacheControl) {
+// A writer's own font and paper colour (Stage 181). The database sends them only when the choice is open to everyone.
+const FONTS = { normal: '"UKIJ CJK",system-ui,sans-serif', book: '"KT Nasq","UKIJ CJK",serif', calligraphy: '"KT Ruqi","UKIJ CJK",serif' };
+const PAPERS = { white: "#fffdf8", green: "#eef6ea", gold: "#fcf2d4", blue: "#ebf4fa", rose: "#fcf0ed" };
+const FONT_FILES = { normal: ["UKIJ CJK", "/UKIJCJK-primary.woff2", "woff2"], book: ["KT Nasq", "/assets/fonts/UKIJNasq.ttf", "truetype"],
+  calligraphy: ["KT Ruqi", "/assets/fonts/UKIJRuqi.ttf", "truetype"] };
+
+/** The extra rules of one page, or nothing: every value comes from the lists above, never from the post itself. */
+function postLook(style) {
+  if (!style) return "";
+  const own = Object.prototype.hasOwnProperty;
+  const font = own.call(FONTS, style.font) ? style.font : style.topic === "poem" ? "calligraphy" : style.topic === "verse" ? "book" : "normal";
+  const paper = own.call(PAPERS, style.color) ? PAPERS[style.color] : PAPERS.white;
+  const file = FONT_FILES[font];
+  return '<style>@font-face{font-family:"' + file[0] + '";src:url("' + file[1] + '") format("' + file[2] + '");font-display:swap}'
+    + "article{background:" + paper + "}.text{font-family:" + FONTS[font] + (font === "normal" ? "" : ";font-size:19px;line-height:2")
+    + (style.topic === "poem" ? ";text-align:center" : "") + "}</style>";
+}
+
+function page(status, head, body, cacheControl, look) {
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff",
     "X-Robots-Tag": "noindex, nofollow"
   });
   const html = '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    + '<meta name="robots" content="noindex">' + head + "<style>" + STYLE + "</style></head><body><main>" + body + "</main></body></html>";
+    + '<meta name="robots" content="noindex">' + head + "<style>" + STYLE + "</style>" + (look || "") + "</head><body><main>" + body + "</main></body></html>";
   return { status: status, headers: headers, body: html };
 }
 
@@ -158,7 +191,8 @@ function gone() {
     "<article><p class=\"who\">بۇ يازما ئەمدى يوق</p><p class=\"topic\">ئۇ ئۆچۈرۈلگەن ياكى ھازىر ئوچۇق ئەمەس.</p></article>" + homeLink, "no-store");
 }
 
-function postPage(post) {
+// links: the store addresses of the website's app bar; empty while the bar is off.
+function postPage(post, links) {
   const name = String((post.author && post.author.name) || "ئەزا");
   const title = String(post.title || "").trim(), body = String(post.body || "");
   const excerpt = (title || body).replace(/\s+/g, " ").trim().slice(0, 160);
@@ -183,12 +217,14 @@ function postPage(post) {
     + (post.question ? " · سوئال" : "") + "</p><p class=\"text\">" + text + "</p>"
     + (post.source ? '<p class="source">مەنبەسى: ' + escapeHtml(post.source) + "</p>" : "")
     + (picture ? '<img class="picture" src="' + escapeHtml(picture) + '" alt="">' : "")
-    + (post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
+    + (post.recommendation && post.recommendation.title
+      ? '<p class="source">كىتاب: ' + escapeHtml(post.recommendation.title + (post.recommendation.author ? " — " + post.recommendation.author : "")) + "</p>"
+      : post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
     + "</article>"
     + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
-    + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
     + homeLink;
-  return page(200, head, article, "public, max-age=60");
+  return page(200, head, article, "public, max-age=60", postLook(post.style));
 }
 
 async function handlePostShare(request, env, deps, helpers) {
@@ -200,7 +236,8 @@ async function handlePostShare(request, env, deps, helpers) {
   const r = await helpers.rpc(fetchImpl, "reading_post_get", { p_post_id: id.toLowerCase() }, null);
   if (!r.ok) return page(502, "<title>" + SITE_NAME + "</title>", homeLink, "no-store");
   const post = r.body && r.body.found ? r.body.post : null;
-  return post && !post.hidden ? postPage(post) : gone();
+  if (!post || post.hidden) return gone();
+  return postPage(post, await helpers.storeLinks(fetchImpl));
 }
 
-module.exports = { handlePostImage, handlePostShare, jpegSize, verdict, TOPICS };
+module.exports = { handlePostImage, handleRequestImage, handlePostShare, jpegSize, verdict, TOPICS };

@@ -901,6 +901,7 @@ async function handleReading(request, env, deps) {
   try {
     if (decoded.length === 1 && decoded[0] === "notice") return await handleNotice(request, env, deps);
     if (decoded.length === 1 && decoded[0] === "post-image") return await forum.handlePostImage(request, env, deps, forumHelpers);
+    if (decoded.length === 1 && decoded[0] === "request-image") return await forum.handleRequestImage(request, env, deps, forumHelpers);
     if (decoded.length === 3 && decoded[0] === "editions" && decoded[2] === "view") return await handleView(request, env, deps, decoded[1]);
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "download") return await handleDownload(request, env, deps, decoded, method);
@@ -912,7 +913,7 @@ async function handleReading(request, env, deps) {
   }
 }
 
-const forumHelpers = { json, fail, rpc, serviceRpc, bearer };
+const forumHelpers = { json, fail, rpc, serviceRpc, bearer, storeLinks };
 
 // ---- /post/<id>: the page of a shared «سۆھبەت» post ---------------------------------------------------------------------
 function handlePostShare(request, env, deps) {
@@ -921,9 +922,8 @@ function handlePostShare(request, env, deps) {
 
 // ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
 // The link someone sends. On a phone with the app installed, the universal link (apple-app-site-association, path /read/*) opens
-// the book in the app. Otherwise this page shows the title, the explicit cover and the App Store badge. It never includes page
+// the book in the app. Otherwise this page shows the title, the explicit cover and, while the app bar is on, the store badges. It never includes page
 // images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
-const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
 // Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
 // and every cover the service makes from a page is left out, whatever its path.
 const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|book-covers\/reading-crop\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
@@ -957,8 +957,25 @@ function sharePreviewTags(title, cover, url) {
     + meta("name", "twitter:card", cover ? "summary_large_image" : "summary");
 }
 
+// The store badges follow the website's app bar settings: none until the admin turns it on with a store address.
+async function storeLinks(fetchImpl) {
+  try {
+    const res = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/store_app_banner?select=enabled,ios_url,android_url&id=eq.1", {
+      headers: { apikey: images.SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + images.SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" }
+    });
+    if (!res.ok) return { ios: "", android: "" };
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row || row.enabled !== true) return { ios: "", android: "" };
+    const only = (value, pattern) => (pattern.test(String(value || "")) ? String(value) : "");
+    return { ios: only(row.ios_url, /^https:\/\/apps\.apple\.com\//), android: only(row.android_url, /^https:\/\/play\.google\.com\//) };
+  } catch (err) { return { ios: "", android: "" }; }
+}
+
+const SHARE_READ_NOTE = "بۇ كىتابنى قۇتادغۇبىلىك ئەپىدە ھەقسىز ئوقۇغىلى بولىدۇ.";
+
 // printedId: the store book whose printed copy is in stock (0: no line at all).
-function sharePage(title, cover, url, printedId) {
+function sharePage(title, author, cover, url, printedId, links) {
   const safeTitle = escapeHtml(title);
   const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
   return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
@@ -967,11 +984,16 @@ function sharePage(title, cover, url, printedId) {
     + sharePreviewTags(title, cover, url)
     + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
     + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
-    + 'h1{font-size:22px;margin:16px 0 24px}a.badge img{height:40px;width:auto}'
+    + 'h1{font-size:22px;margin:16px 0 8px}.author{margin:0 0 4px;font-size:15px;color:#6b645a}.note{margin:14px 0 20px;font-size:14px;color:#24463a}'
+    + 'a.badge{display:inline-block;margin:0 4px}a.badge img{height:40px;width:auto}'
+    + 'a.store{display:inline-block;margin:0 4px;padding:9px 16px;border-radius:8px;background:#1f5a45;color:#fbf8f0;font-size:14px;text-decoration:none;vertical-align:top}'
     + 'a.print{display:block;margin:20px auto 0;width:max-content;padding:6px 0;color:#8a6a1f;font-size:14px;font-weight:300;text-decoration:none}</style></head><body>'
     + coverHtml
     + '<h1>' + safeTitle + '</h1>'
-    + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + (author ? '<p class="author">' + escapeHtml(author) + '</p>' : "")
+    + '<p class="note">' + SHARE_READ_NOTE + '</p>'
+    + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
+    + (links.android ? '<a class="store" href="' + escapeHtml(links.android) + '">Google Play</a>' : "")
     + (printedId ? '<a class="print" href="/book/' + printedId + '">باسما نۇسخىسى بار ›</a>' : "")
     + '</body></html>';
 }
@@ -1020,11 +1042,11 @@ async function handleShare(request, env, deps) {
   if (!r.body) return htmlResult(404, gonePage(), "no-store");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
   // An edition may be set to show a page of its PDF, which is never shared: a shop book then shows its shop cover.
-  const book = await shopBook(fetchImpl, r.body.bookId);
+  const [book, links] = await Promise.all([shopBook(fetchImpl, r.body.bookId), storeLinks(fetchImpl)]);
   const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)))
     || explicitShareCover(absoluteCover(book.cover, origin(request)));
   const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
-  return htmlResult(200, sharePage(title, explicit, shareUrl, book.printedId), "public, max-age=60");
+  return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), explicit, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
 module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

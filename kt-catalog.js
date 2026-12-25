@@ -857,6 +857,7 @@
         return {
           items: (res.items || []).map(storefrontCard),
           total: res.total,
+          near: !!res.near,
           hasMore: !!res.hasMore
         };
       });
@@ -991,6 +992,18 @@
       row.classList.add("kt-fade-in");
       els.list.appendChild(row);
     }
+  }
+
+  /* Nothing matched as typed: say that these are close matches, and still offer to ask the bookshop. */
+  function paintNear(s, res) {
+    [].forEach.call(els.list.querySelectorAll(".kt-near, .kt-near-ask"), function (node) { node.remove(); });
+    if (!s.q || !res.near || !res.items.length) return;
+    els.list.insertBefore(el("p", { class: "kt-near" }, ["يېقىن نەتىجىلەر"]), els.list.firstChild);
+    var rank = window.KutadguSearchRank;
+    if (!rank || typeof rank.askBookHtml !== "function") return;
+    var ask = el("div", { class: "kt-near-ask" }, []);
+    ask.innerHTML = rank.askBookHtml(s.q);
+    els.list.appendChild(ask);
   }
 
   /* Every filter off: the bare catalog address. */
@@ -1178,6 +1191,7 @@
         if (cachedPaint && sameList(cachedPaint, res.items)) patchPrices(res.items);
         else if (res.items.length) renderCards(res.items);
         else renderEmpty(s);
+        paintNear(s, res);
         cachedPaint = null;
         if (isDiscovery(s) && s.page === 1 && res.items.length) saveLast(res.items);
         renderPager(s, res);
@@ -1247,7 +1261,7 @@
     window.addEventListener("resize", function () {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
-        if (lastCards.length && columnCount() !== lastCols) renderCards(lastCards);
+        if (lastCards.length && columnCount() !== lastCols) { renderCards(lastCards); if (lastPaint) paintNear(lastPaint.s, lastPaint.res); }
       }, 150);
     });
   }
