@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (97fd8e8)'
+        description: 'Type the first 7 characters of the commit to deploy (c6d529a)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 97fd8e8c5afa706ede0f8844e374ceb645cbce43
+  EXPECTED_SHA: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 97fd8e8c5afa706ede0f8844e374ceb645cbce43
+          ref: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 185: forgiving search, shared book links, app bar: PR #586 (97fd8e8)"
+            --message "Stage 185: shared post page store badge follows the app bar: PR #588 (c6d529a)"
 
       - name: Record the new production version
         env:
