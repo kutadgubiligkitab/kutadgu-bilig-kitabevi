@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (34855de)'
+        description: 'Type the first 7 characters of the commit to deploy (0043ace)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 34855de43125b38433f1bf86fa5e426480124e5d
+  EXPECTED_SHA: 0043acec3f3ad761f9ee04ed16203695c0a8671b
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 34855de43125b38433f1bf86fa5e426480124e5d
+          ref: 0043acec3f3ad761f9ee04ed16203695c0a8671b
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 181: post fonts and card colours: PR #580 (34855de)"
+            --message "Stage 183: book requests: PR #582 (0043ace)"
 
       - name: Record the new production version
         env:
