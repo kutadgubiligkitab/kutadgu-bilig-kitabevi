@@ -37,6 +37,28 @@ const PRODUCTION_PREPARE_REF = "main";
 const DISPATCH_MIN_GAP_MS = 15 * 1000;
 let lastDispatchAt = 0;
 
+// GitHub keeps one waiting run per slot: a further dispatch while one waits only cancels it, and the waiting run takes the queued
+// books anyway once a slot is free.
+const RUN_WAITING = ["queued", "pending", "waiting", "requested"];
+const RUN_FRESH_MS = 2 * 60 * 60 * 1000;   // an older run that still "waits" is stuck, and must not hold preparation back
+
+// True when a preparation run, or one of its three slots, has not started yet. Any doubt answers false: dispatch as before.
+async function prepareRunWaiting(fetchImpl, repoUrl, headers) {
+  try {
+    const list = await fetchImpl(repoUrl + "/actions/workflows/" + PRODUCTION_PREPARE_WORKFLOW + "/runs?per_page=10", { headers });
+    if (!list.ok) return false;
+    const runs = ((await list.json()).workflow_runs || []).filter((r) => r && Date.now() - Date.parse(r.created_at) < RUN_FRESH_MS);
+    if (runs.some((r) => RUN_WAITING.includes(r.status))) return true;
+    for (const run of runs.filter((r) => r.status === "in_progress")) {
+      const jobs = await fetchImpl(repoUrl + "/actions/runs/" + encodeURIComponent(run.id) + "/jobs?per_page=10", { headers });
+      if (jobs.ok && ((await jobs.json()).jobs || []).some((j) => j && RUN_WAITING.includes(j.status))) return true;
+    }
+    return false;
+  } catch (err) {
+    return false;
+  }
+}
+
 async function dispatchPrepare(env, fetchImpl, userToken) {
   const production = !isPreviewWorker(env);
   const secret = env && (production ? env.READING_WORKFLOW_TOKEN : env.READING_DISPATCH_TOKEN);
@@ -51,6 +73,7 @@ async function dispatchPrepare(env, fetchImpl, userToken) {
   const base = String((env && env.READING_DISPATCH_API) || "https://api.github.com").replace(/\/+$/, "");
   const headers = { Authorization: "Bearer " + secret, Accept: "application/vnd.github+json", "User-Agent": "kutadgu-reading-preview", "X-GitHub-Api-Version": "2022-11-28" };
   if (production) {
+    if (await prepareRunWaiting(fetchImpl, base + "/repos/" + DISPATCH_REPO, headers)) return { status: 200, body: { dispatched: false, pending: waiting, waiting: true } };
     // workflow_dispatch answers 204 No Content when the run is queued. Nothing from GitHub is returned to the browser.
     try {
       const run = await fetchImpl(base + "/repos/" + DISPATCH_REPO + "/actions/workflows/" + PRODUCTION_PREPARE_WORKFLOW + "/dispatches", {

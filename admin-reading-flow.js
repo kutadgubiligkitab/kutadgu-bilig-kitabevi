@@ -38,7 +38,7 @@
     editPages:"بەت تاللاشنى ئۆزگەرتىش",newPdf:"PDF نى قايتا يوللاش",
     busyPreparing:"بۇ كىتابنىڭ بىر PDF ى تەييارلىنىۋاتىدۇ. ئۇ تۈگىگىچە ساقلاپ، ئاندىن قايتا سىناڭ.",
     waitTurn:"نۆۋەت كۈتۈلۈۋاتىدۇ. ئالدىنقى كىتاب يوللانغاندىن كېيىن باشلىنىدۇ — بۇ بەتنى تاقىماڭ.",close:"تاقاش",
-    rowWaiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",rowStarting:"تەييارلىنىۋاتىدۇ…",rowPages:"بەت",chipUnfinished:"يۈكلەش تاماملانمىدى",
+    rowWaiting:"نۆۋەت كۈتۈلۈۋاتىدۇ…",rowStarting:"تەييارلىنىۋاتىدۇ…",rowPages:"بەت",rowAgain:"ئالدىنقى قېتىم مەغلۇپ بولدى، قايتا سىنىلىۋاتىدۇ.",chipUnfinished:"يۈكلەش تاماملانمىدى",
     tooLate:"بۇ كىتاب تەييار بولۇپ بولدى. كېرەك بولمىسا، قۇردىكى «ئۆچۈرۈش» نى بېسىڭ.",
     chipHidden:"تەييار — خېرىدارلاردىن يوشۇرۇن",chipNew:"يېڭى نۇسخا تېخى ئېلان قىلىنمىدى"
   };
@@ -754,7 +754,9 @@
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+thumb+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
       (link&&p.bookId?'<small class="rf-shoplink">'+esc(link.TXT.shopBook+": "+(p.shopTitle||"№"+p.bookId))+'</small>':'')+
-      (failed&&v.status==="failed"?'<small class="rf-failnote">'+esc(Core.failureText(v.error,!d.canRetry)+(d.canRetry?"":" "+TXT.newPdf+"."))+'</small>':'')+progressHtml(p)+'</span>'+
+      (failed&&v.status==="failed"?'<small class="rf-failnote">'+esc(Core.failureText(v.error,!d.canRetry)+(d.canRetry?"":" "+TXT.newPdf+"."))+'</small>':'')+
+      // a book back in the queue after a failed try says so, instead of looking like its first wait
+      ((v.status==="queued"||v.status==="preparing")&&v.error?'<small class="rf-failnote">'+esc(TXT.rowAgain)+'</small>':'')+progressHtml(p)+'</span>'+
       '<span class="rf-item-chips"><span class="rf-chip" data-tone="'+(unfinished?"warn":(hiddenReady||newWaiting?"busy":d.tone))+'">'+esc(unfinished?TXT.chipUnfinished:chip)+'</span>'+
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
@@ -835,16 +837,29 @@
     const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId)).sort(Core.compareUploaded);
     // what a row's buttons depend on; a page count alone only moves the bar
     const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
+    const busyRows=()=>rows.filter(p=>["working","publishing"].includes(Core.describe(p).state)&&p.version&&p.version.status!=="uploading");
+    // Asking for the whole list every few seconds made the database work out every book each time. Only the books that can
+    // change next are asked for: those being prepared and the next in line. Now and then the whole list is read again.
+    const WATCH=6,FULL_EVERY=15;let ticks=0;
+    async function freshRows(){
+      if(one||++ticks%FULL_EVERY===0)return fetchRows();
+      const waits=p=>p.version.status==="queued"?1:0;
+      const watch=busyRows().sort((a,b)=>waits(a)-waits(b)||String(a.createdAt||"").localeCompare(String(b.createdAt||""))).slice(0,WATCH);
+      const got=await Promise.all(watch.map(p=>A.rpc("reading_admin_progress",{p_edition_id:p.editionId})));
+      if(got.some(r=>r.error||!r.data))return fetchRows();      // a book may be gone: the list says which
+      const byId=new Map(got.map((r,i)=>[watch[i].editionId,r.data]));
+      return {data:rows.map(p=>byId.get(p.editionId)||p),error:null};
+    }
     function schedule(){
       clearTimeout(timer);
-      const busy=rows.filter(p=>["working","publishing"].includes(Core.describe(p).state)&&p.version&&p.version.status!=="uploading");
+      const busy=busyRows();
       if(!busy.length)return;
       if(Date.now()-lastKick>60000)kick();   // a start that was missed is repeated
       timer=setTimeout(tick,4000);
     }
     async function tick(){
       if(!host.isConnected)return;
-      const mine=seq,r=await fetchRows();
+      const mine=seq,r=await freshRows();
       if(mine!==seq)return;
       if(r.error){schedule();return}         // a dropped connection keeps what is shown
       const next=rowsOf(r.data);

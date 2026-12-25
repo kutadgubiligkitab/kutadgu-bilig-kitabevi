@@ -303,11 +303,15 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
 
   // production preparation dispatch: the reading-prepare workflow on main, through its own token secret (never the preview token)
   {
-    const gh = []; let pendingJobs = 2;
+    const gh = [], reads = []; let pendingJobs = 2, runs = [], runJobs = [];
     const mk = () => async (url, init) => {
       if (String(url).includes("/rpc/")) {
         const staff = init.headers.Authorization === "Bearer STAFF";
         return { ok: staff, status: staff ? 200 : 403, json: async () => (staff ? pendingJobs : { code: "42501" }) };
+      }
+      if (!init.method) {   // reads of the workflow's runs and their slots
+        reads.push(String(url));
+        return { ok: true, status: 200, json: async () => (/\/jobs\?/.test(String(url)) ? { jobs: runJobs } : { workflow_runs: runs }) };
       }
       gh.push({ url: String(url), method: (init && init.method) || "GET", auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null });
       return { ok: true, status: 204, json: async () => ({}) };
@@ -338,6 +342,27 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     // throttled right after
     r = await call(penv, "STAFF");
     assert.strictEqual((await r.json()).throttled, true); assert.strictEqual(gh.length, 1);
+    // a run that has not started takes the queued books itself: nothing is dispatched on top of it
+    const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+    const again = async (nextRuns, nextJobs) => { runs = nextRuns; runJobs = nextJobs || []; api.__resetGateMemo(); gh.length = 0; reads.length = 0; return (await call(penv, "STAFF")).json(); };
+    for (const status of ["queued", "pending", "waiting", "requested"]) {
+      assert.deepStrictEqual(await again([{ id: 1, status, created_at: ago(5) }]), { dispatched: false, pending: 2, waiting: true }, status);
+      assert.strictEqual(gh.length, 0, status + ": no dispatch");
+    }
+    assert.strictEqual(reads[0], "https://gh.test/repos/kutadgubiligkitab/kutadgu-bilig-kitabevi/actions/workflows/reading-prepare.yml/runs?per_page=10");
+    // one slot of a running run still waits
+    assert.strictEqual((await again([{ id: 7, status: "in_progress", created_at: ago(5) }], [{ status: "in_progress" }, { status: "queued" }])).waiting, true);
+    assert.strictEqual(reads[1], "https://gh.test/repos/kutadgubiligkitab/kutadgu-bilig-kitabevi/actions/runs/7/jobs?per_page=10"); assert.strictEqual(gh.length, 0);
+    // every slot busy or finished, an old stuck run, or nothing at all: dispatched as before
+    assert.strictEqual((await again([{ id: 7, status: "in_progress", created_at: ago(5) }, { id: 6, status: "completed", created_at: ago(9) }], [{ status: "in_progress" }, { status: "completed" }])).dispatched, true);
+    assert.strictEqual((await again([{ id: 2, status: "queued", created_at: ago(300) }])).dispatched, true); assert.strictEqual(gh.length, 1);
+    assert.strictEqual((await again([])).dispatched, true);
+    // GitHub not answering the question does not hold preparation back
+    const noList = async (url, init) => (String(url).includes("/rpc/") ? { ok: true, status: 200, json: async () => 2 } : init.method ? { ok: true, status: 204 } : { ok: false, status: 500 });
+    api.__resetGateMemo();
+    r = await api.handleReading(req("/api/reading/prepare", { method: "POST", headers: { authorization: "Bearer STAFF" } }), penv, { fetchImpl: noList });
+    assert.strictEqual((await r.json()).dispatched, true);
+    runs = []; runJobs = [];
     // a failed dispatch is reported as a bad gateway without the token
     pendingJobs = 2; api.__resetGateMemo();
     const failing = async (url, init) => (String(url).includes("/rpc/") ? { ok: true, status: 200, json: async () => 2 } : { ok: false, status: 422, json: async () => ({ message: "no" }) });

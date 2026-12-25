@@ -83,6 +83,8 @@
     if(/list of left-out pages/i.test(t))return "بەت تاللىشى توغرا ئەمەس. بەت تاللاشنى ئۆزگەرتىپ، PDF نى قايتا يوللاڭ.";
     if(/unusable size|Page count/i.test(t))return "PDF بەت چوڭلۇقى ياكى بەت سانى توغرا ئەمەس. PDF نى تەكشۈرۈپ، قايتا يۈكلەڭ.";
     if(/Verification failed|stored size/i.test(t))return "ساقلانغان بەتلەر تەكشۈرۈشتىن ئۆتمىدى. قايتا سىناڭ.";
+    // the database or the server was too busy to save the finished pages: nothing is wrong with the PDF
+    if(/statement timeout|failed with HTTP 5\d\d/i.test(t))return "مۇلازىمېتىر ئالدىراش بولغاچقا ساقلىيالمىدى. «قايتا سىناش» نى بېسىڭ.";
     if(/stopped responding|timed out/i.test(t))return "تەييارلاش ۋاقتى ئېشىپ كەتتى. قايتا سىناڭ.";
     if(permanent)return "تەييارلاش مەغلۇپ بولدى. PDF نى تەكشۈرۈڭ.";
     return "تەييارلاش مەغلۇپ بولدى. قايتا سىناڭ، ئەگەر يەنە مەغلۇپ بولسا PDF نى تەكشۈرۈڭ.";
