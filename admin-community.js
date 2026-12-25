@@ -22,8 +22,10 @@
     ban:{label:"توسۇش",kind:"danger"}
   };
   // the parts of «سۆھبەت» that can be tried by the shop alone before members see them
-  const FEATURES={types:"يازما تۈرلىرى ۋە كىتاب تەۋسىيەسى",long_text:"ئۇزۇن يازما ۋە خالىغان ۋاقىتتا تەھرىرلەش",drafts:"قارالما",
-    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى"};
+  const FEATURES={types:"يازما تۈرلىرى ۋە كىتاب تەۋسىيەسى",long_text:"ئۇزۇن يازما ۋە خالىغان ۋاقىتتا تەھرىرلەش",drafts:"داۋاملىشىۋاتقان يازمىلار",
+    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى",style:"خەت نۇسخىسى ۋە قەغەز رەڭگى"};
+  // a post's own font and paper (Stage 181); null while that choice is switched off
+  const FONTS=["normal","book","calligraphy"],COLORS=["white","green","gold","blue","rose"];
   const MODES={off:"تاقاق",admin:"پەقەت باشقۇرغۇچى",all:"ھەممىگە"};
   const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى"};
   const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا",
@@ -92,9 +94,16 @@
       (x.banned?'<p class="cm-hidden">يازغۇچى توسۇلغان: '+esc(untilText(x.banned.until))+'</p>':'')+
       (photo?'<img class="cm-photo" src="'+esc(photo)+'" alt="">':'')+
       (picture?'<a class="cm-picture" href="'+esc(picture)+'" target="_blank" rel="noopener"><img src="'+esc(picture)+'" alt="يازمىنىڭ رەسىمى"></a>':'')+
-      '<p class="cm-body" dir="auto">'+esc(x.body)+'</p>'+(x.long?fullButton:'')+
+      '<p class="cm-body'+lookClass(x.style)+'" dir="auto">'+esc(x.body)+'</p>'+(x.long?fullButton:'')+
       '<ul class="cm-reasons">'+(x.reasons||[]).map(reasonHtml).join("")+'</ul>'+
       '<div class="cm-actions">'+reportActions(x)+'</div></li>';
+  }
+  // the classes that show a post's text as its writer chose it; a poem and an ayah have their own font by default
+  function lookClass(style){
+    if(!style)return "";
+    const font=FONTS.indexOf(style.font)>=0?style.font:style.topic==="poem"?"calligraphy":style.topic==="verse"?"book":"normal";
+    const color=COLORS.indexOf(style.color)>=0?style.color:"white";
+    return " cm-look cm-font-"+font+" cm-paper-"+color+(style.topic==="poem"?" cm-centred":"");
   }
   // long texts are sent short; this reads all of one, and shortens it again
   const fullButton='<button type="button" class="kn-btn kn-btn-quiet cm-full" data-cm="full" aria-expanded="false">تولۇق ئوقۇش</button>';
@@ -226,7 +235,7 @@
       '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(TOPICS[x.topic]||x.topic)+'</span><span>'+esc(when(x.createdAt))+'</span>'+
       (x.selected?'<span class="cm-selected">تاللانغان</span>':'')+
       '<span>ئىنكاس: '+(Number(x.replyCount)||0)+'</span></p>'+
-      '<p class="cm-body" dir="auto">'+esc(x.text)+'</p>'+fullButton+
+      '<p class="cm-body'+lookClass(x.style)+'" dir="auto">'+esc(x.text)+'</p>'+fullButton+
       (x.hidden?'<p class="cm-hidden">يوشۇرۇلغان.</p>':'')+
       (x.closed?'<p class="cm-closed">بۇ تېمىغا ئىنكاس يېزىش تاقالدى</p>':'')+
       '<div class="cm-actions"><button type="button" class="kn-btn" data-cm="'+(x.closed?"post-open":"post-close")+'">'+

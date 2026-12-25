@@ -753,6 +753,19 @@ body.kn .cm-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;font-si
 body.kn .cm-meta strong{color:var(--kn-text);font-size:15px}
 body.kn .cm-body{margin:0 0 8px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 body.kn .cm-body.is-full{max-height:60vh;overflow:auto}
+/* a post in «سۆھبەت» in the font and on the paper its writer chose: the app's light tones, with dark words */
+@font-face{font-family:"KT Nasq";src:url("/assets/fonts/UKIJNasq.ttf") format("truetype");font-display:swap}
+@font-face{font-family:"KT Ruqi";src:url("/assets/fonts/UKIJRuqi.ttf") format("truetype");font-display:swap}
+body.kn .cm-body.cm-look{padding:10px 12px;border-radius:10px;border:1px solid rgba(176,141,60,.6);color:#1e1b18}
+body.kn .cm-body.cm-font-normal{font-family:"UKIJ CJK",Arial,"Noto Sans Arabic",sans-serif}
+body.kn .cm-body.cm-font-book{font-family:"KT Nasq","UKIJ CJK",serif;font-size:1.12em}
+body.kn .cm-body.cm-font-calligraphy{font-family:"KT Ruqi","UKIJ CJK",serif;font-size:1.12em;line-height:2}
+body.kn .cm-body.cm-paper-white{background:#fffdf8}
+body.kn .cm-body.cm-paper-green{background:#eef6ea}
+body.kn .cm-body.cm-paper-gold{background:#fcf2d4}
+body.kn .cm-body.cm-paper-blue{background:#ebf4fa}
+body.kn .cm-body.cm-paper-rose{background:#fcf0ed}
+body.kn .cm-body.cm-centred{text-align:center}
 body.kn .cm-full{margin:0 0 8px;font-size:13px}
 body.kn .cm-meta .cm-selected{color:#7a5c12;border:1px solid #d9c48a;border-radius:999px;padding:0 8px}
 body.kn .cm-reason,body.kn .cm-today,body.kn .cm-done{margin:0 0 10px;color:var(--kn-muted);font-size:14px}

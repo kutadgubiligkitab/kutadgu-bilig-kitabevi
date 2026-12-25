@@ -143,13 +143,31 @@ const STYLE = "body{font-family:system-ui,sans-serif;margin:0;padding:24px 16px;
   + ".open{display:block;text-align:center;margin:20px 0 12px;padding:12px;border-radius:12px;background:#1f4d3a;color:#f7e7b4;text-decoration:none;font-weight:700}"
   + ".badge{display:block;text-align:center}.badge img{height:40px;width:auto}.home{display:block;text-align:center;margin-top:18px;color:#8a6a1f;text-decoration:none}";
 
-function page(status, head, body, cacheControl) {
+// A writer's own font and paper colour (Stage 181). The database sends them only when the choice is open to everyone.
+const FONTS = { normal: '"UKIJ CJK",system-ui,sans-serif', book: '"KT Nasq","UKIJ CJK",serif', calligraphy: '"KT Ruqi","UKIJ CJK",serif' };
+const PAPERS = { white: "#fffdf8", green: "#eef6ea", gold: "#fcf2d4", blue: "#ebf4fa", rose: "#fcf0ed" };
+const FONT_FILES = { normal: ["UKIJ CJK", "/UKIJCJK-primary.woff2", "woff2"], book: ["KT Nasq", "/assets/fonts/UKIJNasq.ttf", "truetype"],
+  calligraphy: ["KT Ruqi", "/assets/fonts/UKIJRuqi.ttf", "truetype"] };
+
+/** The extra rules of one page, or nothing: every value comes from the lists above, never from the post itself. */
+function postLook(style) {
+  if (!style) return "";
+  const own = Object.prototype.hasOwnProperty;
+  const font = own.call(FONTS, style.font) ? style.font : style.topic === "poem" ? "calligraphy" : style.topic === "verse" ? "book" : "normal";
+  const paper = own.call(PAPERS, style.color) ? PAPERS[style.color] : PAPERS.white;
+  const file = FONT_FILES[font];
+  return '<style>@font-face{font-family:"' + file[0] + '";src:url("' + file[1] + '") format("' + file[2] + '");font-display:swap}'
+    + "article{background:" + paper + "}.text{font-family:" + FONTS[font] + (font === "normal" ? "" : ";font-size:19px;line-height:2")
+    + (style.topic === "poem" ? ";text-align:center" : "") + "}</style>";
+}
+
+function page(status, head, body, cacheControl, look) {
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff",
     "X-Robots-Tag": "noindex, nofollow"
   });
   const html = '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    + '<meta name="robots" content="noindex">' + head + "<style>" + STYLE + "</style></head><body><main>" + body + "</main></body></html>";
+    + '<meta name="robots" content="noindex">' + head + "<style>" + STYLE + "</style>" + (look || "") + "</head><body><main>" + body + "</main></body></html>";
   return { status: status, headers: headers, body: html };
 }
 
@@ -192,7 +210,7 @@ function postPage(post) {
     + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
     + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
     + homeLink;
-  return page(200, head, article, "public, max-age=60");
+  return page(200, head, article, "public, max-age=60", postLook(post.style));
 }
 
 async function handlePostShare(request, env, deps, helpers) {
