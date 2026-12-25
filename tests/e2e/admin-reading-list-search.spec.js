@@ -2,24 +2,25 @@ const { test, expect } = require("./playwright-test");
 const { installAdmin, BOOKS } = require("./admin-reading-mock");
 const core = require("../../kutadgu-reading-admin-core.js");
 
-// The free-reading list: alphabetical order, search by title or author, status tabs.
+// The free-reading list: books being prepared first then the newest upload, search by title or author, status tabs.
 const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const book = (n, title, extra) => Object.assign({}, BOOKS[1], {
   editionId: id(n), kind: "digital", bookId: null, title, author: "", audience: "public", published: true, status: "published", locked: false, cover: null,
   publishedVersionId: id(900 + n), permissionConfirmed: true
 }, extra || {});
 
+const on = (day) => ({ createdAt: "2026-12-" + String(day).padStart(2, "0") + "T10:00:00+00:00" });
 const SET = [
-  book(1, "يىپەك يولى", { author: "ئەختەم ئۆمەر" }),
-  book(2, "ئانا يۇرت", { author: "زوردۇن سابىر" }),
-  book(3, "بەيتۇللانىڭ تارىخى", { status: "hidden", published: false }),
-  book(4, "10 ھېكايە", { locked: true }),
-  book(5, "2 ھېكايە"),
-  book(6, "ئىز", { author: "ئابدۇرەھىم ئۆتكۈر", status: "hidden", published: false, locked: true }),
-  book(7, "تارىم", { audience: "preview", published: false, status: "draft", publishedVersionId: null })
+  book(1, "يىپەك يولى", Object.assign({ author: "ئەختەم ئۆمەر" }, on(6))),
+  book(2, "ئانا يۇرت", Object.assign({ author: "زوردۇن سابىر" }, on(5))),
+  book(3, "بەيتۇللانىڭ تارىخى", Object.assign({ status: "hidden", published: false }, on(4))),
+  book(4, "10 ھېكايە", Object.assign({ locked: true }, on(3))),
+  book(5, "2 ھېكايە", on(2)),
+  book(6, "ئىز", Object.assign({ author: "ئابدۇرەھىم ئۆتكۈر", status: "hidden", published: false, locked: true }, on(1))),
+  // the oldest upload, but still being prepared: it stands on top
+  book(7, "تارىم", Object.assign({ audience: "preview", published: false, status: "draft", publishedVersionId: null }, on(1)))
 ];
-// numbers first, then the Uyghur alphabet: a, b, t, i, y
-const ORDER = ["2 ھېكايە", "10 ھېكايە", "ئانا يۇرت", "بەيتۇللانىڭ تارىخى", "تارىم", "ئىز", "يىپەك يولى"];
+const ORDER = ["تارىم", "يىپەك يولى", "ئانا يۇرت", "بەيتۇللانىڭ تارىخى", "10 ھېكايە", "2 ھېكايە", "ئىز"];
 
 async function start(page, books) {
   await installAdmin(page, { books: books || SET, catalog: [] });
@@ -34,7 +35,23 @@ const total = (page) => page.locator("#readingQueue .rf-total");
 const reads = (page) => page.evaluate(() => window.__calls.filter((c) => c.name === "reading_admin_books").length);
 const counts = (page) => page.locator("#readingQueue [data-tab]").allTextContents();
 
-test("the order is Uyghur alphabetical, numbers first", () => {
+test("books being prepared come first in every tab, then the newest upload", () => {
+  const made = (title, extra) => Object.assign({ title, audience: "public", published: true, status: "published" }, extra);
+  const list = [
+    made("old", on(1)),
+    made("new", on(9)),
+    made("new pdf being read", Object.assign({ version: { status: "preparing" } }, on(2))),
+    made("draft", Object.assign({ audience: "preview", published: false, status: "draft", locked: true }, on(3))),
+    made("older locked", Object.assign({ locked: true }, on(4)))
+  ].sort(core.compareUploaded);
+  expect(list.map((b) => b.title)).toEqual(["draft", "new pdf being read", "new", "older locked", "old"]);
+  expect(list.filter((b) => core.listTabs(b).locked).map((b) => b.title)).toEqual(["draft", "older locked"]);
+  // a database that does not send the upload time yet: prepared books on top, then the alphabet
+  expect([made("ب"), made("ئا"), made("ت", { published: false, status: "draft" })].sort(core.compareUploaded).map((b) => b.title))
+    .toEqual(["ت", "ئا", "ب"]);
+});
+
+test("the alphabet that breaks ties is Uyghur, numbers first", () => {
   const letters = ["ئا", "ئە", "ب", "پ", "ت", "ج", "چ", "خ", "د", "ر", "ز", "ژ", "س", "ش", "غ", "ف", "ق", "ك", "گ", "ڭ", "ل", "م", "ن", "ھ", "ئو", "ئۇ", "ئۆ", "ئۈ", "ۋ", "ئې", "ئى", "ي"];
   const sorted = letters.slice().reverse().map((title) => ({ title })).sort(core.compareBooks).map((b) => b.title);
   expect(sorted).toEqual(letters);
@@ -60,7 +77,7 @@ test("each tab shows its books and its count, and the counts follow a row action
   await expect(tab(page, "all")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => counts(page)).toEqual(["ھەممىسى (7)", "ئېلان قىلىنغان (4)", "يوشۇرۇلغان (2)", "قۇلۇپلانغان (2)", "تەييارلىنىۋاتقان (1)"]);
   const inTab = {
-    published: ["2 ھېكايە", "10 ھېكايە", "ئانا يۇرت", "يىپەك يولى"],
+    published: ["يىپەك يولى", "ئانا يۇرت", "10 ھېكايە", "2 ھېكايە"],
     hidden: ["بەيتۇللانىڭ تارىخى", "ئىز"],
     locked: ["10 ھېكايە", "ئىز"],
     preparing: ["تارىم"],
@@ -75,7 +92,7 @@ test("each tab shows its books and its count, and the counts follow a row action
   // hiding inside «published»: the book leaves that tab and both counts change
   await tab(page, "published").click();
   await page.locator('#readingQueue li[data-edition="' + id(2) + '"] [data-row="hide"]').click();
-  await expect.poll(() => titles(page)).toEqual(["2 ھېكايە", "10 ھېكايە", "يىپەك يولى"]);
+  await expect.poll(() => titles(page)).toEqual(["يىپەك يولى", "10 ھېكايە", "2 ھېكايە"]);
   await expect(tab(page, "published")).toHaveText("ئېلان قىلىنغان (3)");
   await expect(tab(page, "hidden")).toHaveText("يوشۇرۇلغان (3)");
   await expect(tab(page, "published")).toHaveAttribute("aria-pressed", "true");
