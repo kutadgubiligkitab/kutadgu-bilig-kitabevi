@@ -28,6 +28,7 @@ function world(options = {}) {
     }
     if (url.includes("/storage/v1/object/reading-post-images/")) return reply({}, options.storageStatus || 200);
     if (url.includes("/rpc/reading_post_image_approve")) return reply({ result: "ok" });
+    if (url.includes("/rest/v1/store_app_banner")) return reply(options.banner ? [options.banner] : [], options.bannerStatus || 200);
     if (url.includes("/rpc/reading_post_get")) return reply(options.post === undefined ? { found: false } : options.post, options.postStatus || 200);
     throw new Error("unexpected " + url);
   };
@@ -121,6 +122,19 @@ const open = async (w, id = POST) => {
   assert.equal(p.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(JSON.parse(w.calls[0].init.body).p_post_id, POST);
   assert.equal(w.calls[0].init.headers.Authorization.includes("member"), false, "read as a visitor");
+
+  // the App Store badge follows the app bar's switch in the admin: none while it is off, unreadable or without an address
+  assert.ok(!p.html.includes("app-store-badge") && !p.html.includes("apps.apple.com"), "off by default");
+  const IOS = "https://apps.apple.com/app/id6836555580";
+  p = await open(world({ post: { found: true, post }, banner: { enabled: true, ios_url: IOS, android_url: "" } }));
+  assert.ok(p.html.includes('<a class="badge" href="' + IOS + '">') && p.html.includes("app-store-badge"));
+  assert.ok(p.html.includes("kutadgubilig://reading-post/" + POST));
+  for (const options of [{ banner: { enabled: false, ios_url: IOS, android_url: "" } }, { banner: { enabled: true, ios_url: "", android_url: "" } },
+    { banner: { enabled: true, ios_url: "https://example.com/x", android_url: "" } }, { banner: { enabled: true, ios_url: IOS }, bannerStatus: 500 }]) {
+    p = await open(world({ post: { found: true, post }, ...options }));
+    assert.equal(p.status, 200);
+    assert.ok(!p.html.includes("app-store-badge"), JSON.stringify(options));
+  }
 
   // a recommendation names its book once, and the new kinds are named
   p = await open(world({ post: { found: true, post: { ...post, topic: "recommend", book: null, recommendation: { kind: "photo", title: "يىراق <يول>", author: "يازغۇچى" } } } }));

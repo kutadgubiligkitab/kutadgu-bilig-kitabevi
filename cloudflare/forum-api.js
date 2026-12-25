@@ -15,7 +15,6 @@ const MAX_SIDE = 4096;
 const VISION_URL = "https://vision.googleapis.com/v1/images:annotate";
 const CHECK_TIMEOUT_MS = 15 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
 const SITE = "https://www.kutadgubilik.com";
 const SITE_NAME = "قۇتادغۇبىلىك كىتابخانىسى";
 const TOPICS = {
@@ -192,7 +191,8 @@ function gone() {
     "<article><p class=\"who\">بۇ يازما ئەمدى يوق</p><p class=\"topic\">ئۇ ئۆچۈرۈلگەن ياكى ھازىر ئوچۇق ئەمەس.</p></article>" + homeLink, "no-store");
 }
 
-function postPage(post) {
+// links: the store addresses of the website's app bar; empty while the bar is off.
+function postPage(post, links) {
   const name = String((post.author && post.author.name) || "ئەزا");
   const title = String(post.title || "").trim(), body = String(post.body || "");
   const excerpt = (title || body).replace(/\s+/g, " ").trim().slice(0, 160);
@@ -222,7 +222,7 @@ function postPage(post) {
       : post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
     + "</article>"
     + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
-    + '<a class="badge" href="' + APP_STORE_URL + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>'
+    + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
     + homeLink;
   return page(200, head, article, "public, max-age=60", postLook(post.style));
 }
@@ -236,7 +236,8 @@ async function handlePostShare(request, env, deps, helpers) {
   const r = await helpers.rpc(fetchImpl, "reading_post_get", { p_post_id: id.toLowerCase() }, null);
   if (!r.ok) return page(502, "<title>" + SITE_NAME + "</title>", homeLink, "no-store");
   const post = r.body && r.body.found ? r.body.post : null;
-  return post && !post.hidden ? postPage(post) : gone();
+  if (!post || post.hidden) return gone();
+  return postPage(post, await helpers.storeLinks(fetchImpl));
 }
 
 module.exports = { handlePostImage, handleRequestImage, handlePostShare, jpegSize, verdict, TOPICS };

@@ -913,7 +913,7 @@ async function handleReading(request, env, deps) {
   }
 }
 
-const forumHelpers = { json, fail, rpc, serviceRpc, bearer };
+const forumHelpers = { json, fail, rpc, serviceRpc, bearer, storeLinks };
 
 // ---- /post/<id>: the page of a shared «سۆھبەت» post ---------------------------------------------------------------------
 function handlePostShare(request, env, deps) {
@@ -922,9 +922,8 @@ function handlePostShare(request, env, deps) {
 
 // ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
 // The link someone sends. On a phone with the app installed, the universal link (apple-app-site-association, path /read/*) opens
-// the book in the app. Otherwise this page shows the title, the explicit cover and the App Store badge. It never includes page
+// the book in the app. Otherwise this page shows the title, the explicit cover and, while the app bar is on, the store badges. It never includes page
 // images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
-const APP_STORE_URL = "https://apps.apple.com/app/id6836555580";
 // Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
 // and every cover the service makes from a page is left out, whatever its path.
 const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|book-covers\/reading-crop\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
