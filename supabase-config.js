@@ -259,6 +259,19 @@ window.KUTADGU_CONTACT_CONFIG = {
   }catch(e){}
 })();
 
+/* The «ئەپنى چۈشۈرۈڭ» bar on phones (off unless the admin turns it on). The script itself skips the admin, cart and order pages. */
+(function kutadguLoadAppBar(){
+  try{
+    if(!/iPhone|iPod|Android.*Mobile|Windows Phone/.test(navigator.userAgent||"")&&!/[?&]from=app(&|$)/.test(location.search||""))return;
+    if(document.querySelector('script[data-kutadgu-app-bar="1"]'))return;
+    var s=document.createElement("script");
+    s.src="/app-banner.js?v=1";
+    s.async=true;
+    s.dataset.kutadguAppBar="1";
+    (document.head||document.documentElement).appendChild(s);
+  }catch(e){}
+})();
+
 (function kutadguLoadStockHelper(){
   try{
     if(typeof document==="undefined")return;

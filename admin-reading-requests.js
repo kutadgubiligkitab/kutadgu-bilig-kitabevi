@@ -125,7 +125,9 @@
     // with nothing typed, the books whose name is nearest the request come first
     const title=plain((find(id)||{}).title);
     const near=b=>{const t=plain(b.title);return t&&title&&(t===title||t.indexOf(title)>=0||title.indexOf(t)>=0)?0:1};
-    const books=state.books.filter(b=>!want||plain(b.title+" "+(b.author||"")).indexOf(want)>=0).sort((a,b)=>near(a)-near(b)).slice(0,30);
+    const rank=root.KutadguSearchRank,holds=b=>plain(b.title+" "+(b.author||"")).indexOf(want)>=0;
+    const matched=!want?state.books:rank&&rank.searchList?rank.searchList(state.books,query,b=>b.title+" "+(b.author||""),holds).items:state.books.filter(holds);
+    const books=matched.slice().sort((a,b)=>near(a)-near(b)).slice(0,30);
     list.innerHTML=books.map(b=>choice(b.editionId,b.title,b.author)).join("")||'<li class="kn-empty">كىتاب تېپىلمىدى.</li>';
   }
   async function loadBooks(){

@@ -20,7 +20,8 @@ test("comparison form ignores the same spelling differences as the admin suggest
   assert.strictEqual(k("گۈزەل - سەنئەت"), k("گۈزەل-سەنئەت"));
   assert.strictEqual(k("نەشرىيات"), k("نەشرىيات"));
   assert.strictEqual(k("ئۇيغۇر\u200b  تىلى"), k("ئۇيغۇر تىلى"));
-  assert.strictEqual(k("ئېلى"), k("ەلى"));
+  assert.strictEqual(k("ئېلى"), k("ئىلى"));
+  assert.ok(Rank.variantMatch("ئېلى", "ەلى"), "ې also still stands in for ە");
   assert.strictEqual(k("ھەسەن"), k("هەسەن"));
   assert.strictEqual(k("كىتاب"), k("ڭىتاب"));
 });

@@ -578,9 +578,20 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
       "bk-5": { editionId: "bk-5", version: "v1", title: "Zoom", cover: "https://www.kutadgubilik.com/api/reading/asset/bk-5/v1/p0002/zoom.webp", pages: [] },
       "bk-6": { editionId: "bk-6", version: "v1", title: "Cropped", cover: "https://www.kutadgubilik.com/__r2/book-covers/reading-crop/p1s0-0123456789abcdef-aaaaaaaa.jpg", pages: [] }
     } });
-    let sr = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: sb.fetchImpl });
+    // the store badges follow the website's app bar settings (store_app_banner)
+    const bar = (row) => async (url, init) => String(url).includes("/rest/v1/store_app_banner?")
+      ? { ok: true, status: 200, json: async () => (row ? [row] : []) } : sb.fetchImpl(url, init);
+    for (const row of [null, { enabled: false, ios_url: "https://apps.apple.com/app/id6836555580", android_url: "" }, { enabled: true, ios_url: "", android_url: "" },
+      { enabled: true, ios_url: "https://evil.example/x", android_url: "" }]) {
+      const off = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: bar(row) });
+      assert.ok(!off.body.includes("apps.apple.com") && !off.body.includes("app-store-badge.svg") && !off.body.includes("Google Play"), "no store badge: " + JSON.stringify(row));
+    }
+    const both = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: bar({ enabled: true, ios_url: "", android_url: "https://play.google.com/store/apps/details?id=x" }) });
+    assert.ok(both.body.includes('href="https://play.google.com/store/apps/details?id=x">Google Play</a>') && !both.body.includes("app-store-badge.svg"), "only the filled store");
+    let sr = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: bar({ enabled: true, ios_url: "https://apps.apple.com/app/id6836555580", android_url: "" }) });
     assert.strictEqual(sr.status, 200);
     assert.match(sr.headers.get("content-type"), /text\/html/);
+    assert.ok(sr.body.includes("بۇ كىتابنى قۇتادغۇبىلىك ئەپىدە ھەقسىز ئوقۇغىلى بولىدۇ."), "the free-to-read note");
     const html = sr.body;
     assert.ok(html.includes("Q&lt;script&gt;&quot;x&quot;"), "the title is escaped");
     assert.ok(!html.includes("<script>"), "no raw script from the title");

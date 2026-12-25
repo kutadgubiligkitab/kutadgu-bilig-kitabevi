@@ -297,7 +297,11 @@
       const f=Core.matchFilter(Rank,query);
       if(!f){renderMatches([]);return}
       const mine=++S.seq;
-      const res=await A.db.from("books").select("id,title,author,image_url").eq("submission_status","approved").or(f.or).limit(40);
+      // the database's spelling rules find names the plain pattern misses (letter forms, one typo)
+      let extra="";
+      try{const near=await A.db.rpc("search_admin_books",{p_q:query});const ids=near&&near.data&&Array.isArray(near.data.ids)?near.data.ids.filter(id=>/^[1-9]\d*$/.test(String(id))).slice(0,100):[];if(ids.length)extra=",id.in.("+ids.join(",")+")"}catch(e){extra=""}
+      if(mine!==S.seq||S.book)return;
+      const res=await A.db.from("books").select("id,title,author,image_url").eq("submission_status","approved").or(f.or+extra).limit(40);
       if(mine!==S.seq||S.book)return;
       if(res.error){renderMatches([]);return}
       let rows=Core.rankMatches(Rank,res.data||[],query,20);
@@ -864,8 +868,10 @@
     function matching(){
       const link=root.KutadguReadingLink,squeeze=t=>(link?link.normalizeTitle(t):String(t||"").toLowerCase()).replace(/ /g,"");
       const want=squeeze(query);
-      return rows.filter(p=>Core.listTabs(p)[tab]&&(!want||squeeze(p.title).includes(want)||squeeze(p.author).includes(want))&&
-        (!kids||!kidsOnly||kids.kids.has(p.editionId)===(kidsOnly==="yes")));
+      const chosen=rows.filter(p=>Core.listTabs(p)[tab]&&(!kids||!kidsOnly||kids.kids.has(p.editionId)===(kidsOnly==="yes")));
+      if(!want)return chosen;
+      const rank=root.KutadguSearchRank,holds=p=>squeeze(p.title).includes(want)||squeeze(p.author).includes(want);
+      return rank&&rank.searchList?rank.searchList(chosen,query,p=>p.title+" "+(p.author||""),holds).items:chosen.filter(holds);
     }
     const pageCount=list=>Math.max(1,Math.ceil(list.length/PER_PAGE));
     function toolsHtml(){

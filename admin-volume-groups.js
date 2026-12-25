@@ -731,15 +731,16 @@
     if(digits.length!==10&&digits.length!==13)return "";
     return raw;
   }
-  function catalogLookupFilter(query){
+  async function catalogLookupFilter(query){
     const api=root.__kutadguAdminTest;
     if(!api||typeof api.searchOrFilter!=="function")throw new Error("admin_catalog_search_unavailable");
-    return api.searchOrFilter(query,true);
+    const found=typeof api.bookSearchIds==="function"?await api.bookSearchIds(query):null;
+    return api.searchOrFilter(query,true,found&&found.ids);
   }
   async function searchEligibleCatalog(query,offset){
     // The admin book list is one filtered page. This query uses the same
     // authorized ilike filter and then walks every match, not that page.
-    const filter=catalogLookupFilter(query);
+    const filter=await catalogLookupFilter(query);
     if(!filter)return {rows:[],total:0};
     if(!state.db||typeof state.db.from!=="function")throw new Error("admin_catalog_search_unavailable");
     const start=Number(offset)>0?Number(offset):0;
