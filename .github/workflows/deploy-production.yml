@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (60fe267)'
+        description: 'Type the first 7 characters of the commit to deploy (ccc0f57)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 60fe26714c8d6e04571b7685fb66b43c96dfff3e
+  EXPECTED_SHA: ccc0f5702b127b2fbf24b0070484889c29b13aa3
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 60fe26714c8d6e04571b7685fb66b43c96dfff3e
+          ref: ccc0f5702b127b2fbf24b0070484889c29b13aa3
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 187: books page does not jump while it loads: PR #592 (60fe267)"
+            --message "Stage 188: a busy database no longer throws away a prepared reading book: PR #594 (ccc0f57)"
 
       - name: Record the new production version
         env:
