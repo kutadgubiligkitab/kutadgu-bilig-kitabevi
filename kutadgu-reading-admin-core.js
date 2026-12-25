@@ -171,10 +171,20 @@
     if(!pattern||String(query||"").trim().length<2)return null;
     return {pattern,or:"title.ilike."+pattern+",author.ilike."+pattern};
   }
-  function rankMatches(rank,rows,query,limit){
-    const list=(rows||[]).filter(r=>r&&r.id!=null);
-    const ranked=rank&&rank.rankHits?rank.rankHits(list,query):list;
-    return ranked.slice(0,limit||5);
+  // Books offered for picking, all of them: the exact title first, then titles that start with the words, then titles
+  // that hold them, then the rest. Inside each group the titles run in natural order, so the parts of a series read
+  // 1, 2, 3 … 10, 11. An author typed beside the title settles books of the same name.
+  const natural=new Intl.Collator("ug",{numeric:true,sensitivity:"base"});
+  const orderKey=v=>String(v==null?"":v).normalize("NFKC")
+    .replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)-0x6f0))
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();
+  function sortPicks(rank,rows,query,author){
+    const key=v=>(rank&&rank.searchKey?rank.searchKey(v):orderKey(v).toLowerCase()).replace(/ /g,"");
+    const q=key(query),a=author?key(author):"";
+    const group=title=>{const t=key(title);return !q?3:t===q?0:t.indexOf(q)===0?1:t.indexOf(q)>0?2:3};
+    return (rows||[]).filter(Boolean).map(r=>({r,g:group(r.title),t:orderKey(r.title),a:a&&key(r.author).indexOf(a)>=0?0:1}))
+      .sort((x,y)=>x.g-y.g||natural.compare(x.t,y.t)||x.a-y.a||(Number(x.r.id)-Number(y.r.id))||0)
+      .map(x=>x.r);
   }
 
   function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
@@ -392,5 +402,5 @@
     return first(a)-first(b)||at(b)-at(a)||compareBooks(a,b);
   }
 
-  return {compareUploaded,titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  return {compareUploaded,titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

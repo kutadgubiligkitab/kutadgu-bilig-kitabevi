@@ -615,6 +615,7 @@ function attachSheet(){
   box.innerHTML=`<div class="kn-sheetbox-card" role="dialog" aria-label="بار كىتابنى تاللاش">
     <h3>بار كىتابنى تاللاش</h3>
     <label class="kn-field"><span>كىتاب نامى</span><input id="knSetPickQuery" type="search" autocomplete="off"></label>
+    <p id="knSetPickCount" class="pick-count" role="status"></p>
     <div id="knSetPickList" class="kn-list"></div>
     <div class="kn-dialog-actions"><button type="button" class="kn-btn" id="knSetPickClose">بىكار قىلىش</button></div></div>`;
   document.body.appendChild(box);
@@ -622,23 +623,35 @@ function attachSheet(){
   box.addEventListener("click",e=>{if(e.target===box||e.target.id==="knSetPickClose")close()});
   const list=box.querySelector("#knSetPickList");
   const query=box.querySelector("#knSetPickQuery");
+  const count=box.querySelector("#knSetPickCount");
   let timer=0,seq=0,rows=[];
   const search=async()=>{
     const q=query.value.trim().replace(/[%_\\]/g," ").trim(),my=++seq;
-    if(q.length<2){list.innerHTML='<div class="kn-empty">كەم دېگەندە 2 ھەرپ يېزىڭ.</div>';return}
+    if(q.length<2){count.textContent="";list.innerHTML='<div class="kn-empty">كەم دېگەندە 2 ھەرپ يېزىڭ.</div>';return}
     await loadSets().catch(()=>{});
     // the database's spelling rules first (letter forms, one typo); the plain title pattern when they cannot be asked
     let ids=[];
     try{const near=await client.rpc("search_admin_books",{p_q:q});ids=near&&near.data&&Array.isArray(near.data.ids)?near.data.ids:[]}catch(e){ids=[]}
     if(my!==seq)return;
-    const cols=client.from("books").select("id,title,author,price,stock,image_url,isbn,submission_status");
-    const res=await(ids.length?cols.in("id",ids.slice(0,60)).limit(60):cols.ilike("title","%"+q+"%").limit(30));
-    if(my!==seq)return;
+    // every match, read a thousand at a time (the most the database gives at once)
+    const all=[];let failed=false;
+    for(let from=0;;from+=1000){
+      const cols=client.from("books").select("id,title,author,price,stock,image_url,isbn,submission_status");
+      const res=await(ids.length?cols.in("id",ids):cols.ilike("title","%"+q+"%")).order("id",{ascending:true}).range(from,from+999);
+      if(my!==seq)return;
+      if(res.error){failed=true;break}
+      all.push(...(res.data||[]));
+      if((res.data||[]).length<1000)break;
+    }
     const taken=new Set(sets.flatMap(s=>(s.book_ids||[]).map(String)).concat(mine.volumes.map(v=>String(v.bookId||""))));
-    rows=(res.data||[]).filter(b=>!taken.has(String(b.id))&&(b.submission_status||"approved")!=="pending"&&b.submission_status!=="rejected");
-    list.innerHTML=res.error?'<div class="kn-empty">ئىزدىيەلمىدى. قايتا سىناڭ.</div>':rows.length
+    const free=all.filter(b=>!taken.has(String(b.id))&&(b.submission_status||"approved")!=="pending"&&b.submission_status!=="rejected");
+    const core=window.KutadguReadingAdminCore;
+    rows=core?core.sortPicks(window.KutadguSearchRank,free,q):free;
+    count.textContent=failed?"":rows.length?rows.length+" كىتاب تېپىلدى":all.length?"":"تېپىلمىدى";
+    list.scrollTop=0;
+    list.innerHTML=failed?'<div class="kn-empty">ئىزدىيەلمىدى. قايتا سىناڭ.</div>':rows.length
       ?rows.map(b=>`<button type="button" class="kn-row kn-row-btn" data-pick="${esc(b.id)}">${safeUrl(b.image_url)?`<img class="kn-cover" src="${esc(b.image_url)}" alt="">`:'<span class="kn-cover kn-cover-empty"></span>'}<span class="kn-row-text"><b>${esc(b.title)}</b><small>${esc(b.author||"")}</small></span><span class="kn-row-num"><b>${esc(money(b.price))}</b></span></button>`).join("")
-      :'<div class="kn-empty">قوشقىلى بولىدىغان كىتاب تېپىلمىدى.</div>';
+      :all.length?'<div class="kn-empty">قوشقىلى بولىدىغان كىتاب تېپىلمىدى.</div>':"";
   };
   query.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(search,350)});
   list.addEventListener("click",e=>{

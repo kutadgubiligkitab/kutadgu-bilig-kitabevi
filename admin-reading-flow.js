@@ -14,7 +14,7 @@
     edit:"تەھرىرلەش",editTitle:"كىتابنى تەھرىرلەش",saveEdit:"ساقلاش",saved:"ساقلاندى.",kidsBook:"بالىلار كىتابى",kidsPick:"بالىڭىزغا تەۋسىيە",
     kidsChip:"بالىلار",kidsFilter:"بالىلار كىتابى",kidsAll:"ھەممىسى",kidsYes:"ھەئە",kidsNo:"ياق",
     pdf:"PDF تاللاش",noFile:"ھۆججەت تاللانمىدى",title:"كىتاب نامى",author:"ئاپتورى",go:"يوللاش",cancel:"بىكار قىلىش",stopAsk:"راستتىنلا توختىتامسىز؟",stopYes:"ھەئە، توختىتىلسۇن",stopNo:"ياق، داۋاملاشسۇن",stopping:"توختىتىلىۋاتىدۇ…",cancelledClean:"بىكار قىلىندى. تىزىمدا قۇرۇق قۇر قالمىدى.",cancelledKept:"بىكار قىلىندى. تىزىمدىكى ئېلان قىلىنمىغان قۇرنى «ئۆچۈرۈش» بىلەن ئۆچۈرەلەيسىز.",retry:"قايتا سىناش",view:"كۆرۈش",
-    matches:"دۇكاندا بار كىتابلار",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
+    matches:"دۇكاندا بار كىتابلار",matchFound:"كىتاب تېپىلدى",matchNone:"تېپىلمىدى",pick:"تاللاش",change:"ئۆزگەرتىش",cover:"مۇقاۋا (ئىختىيارىي)",
     confirm:"بۇ كىتابنى ئەپتە ھەقسىز ئوقۇشقا ئېچىشقا رۇخسەت بار.",cancelled:"بىكار قىلىندى — ئېلان قىلىنمايدۇ.",
     uploading:"يۈكلىنىۋاتىدۇ",
     dispatchOff:"تەييارلاش ئاپتوماتىك باشلانمىدى (تەڭشەلمىگەن). باشقۇرغۇچىغا ئېيتىڭ؛ يوللانغان PDF ساقلانغان.",
@@ -124,7 +124,7 @@
       '<p class="rf-help" data-rf="autonote" hidden>'+TXT.autoFilled+'</p>'+
       '<div class="rf-row rf-grid"><label><span>'+TXT.title+'</span><input data-rf="title" maxlength="300" autocomplete="off"></label>'+
       '<label><span>'+TXT.author+'</span><input data-rf="author" maxlength="200" autocomplete="off"></label></div>'+
-      '<div class="rf-matches" data-rf="matches" hidden><div class="rf-matches-title">'+TXT.matches+'</div><ul data-rf="matchlist"></ul></div>'+
+      '<div class="rf-matches" data-rf="matches" hidden><div class="rf-matches-head"><span class="rf-matches-title">'+TXT.matches+'</span><span class="pick-count" data-rf="matchcount" role="status"></span></div><ul data-rf="matchlist"></ul></div>'+
       '<div class="rf-picked" data-rf="picked" hidden></div>'+
       '<div class="rf-cover" data-rf="coverbox"><input data-rf="cover" type="url" dir="ltr" placeholder="'+TXT.cover+' https://" aria-label="'+TXT.cover+'" maxlength="2000"></div>'+
       '<label class="rf-confirm" data-rf="confirmbox"><input type="checkbox" data-rf="confirm"><span>'+TXT.confirm+'</span></label>'+
@@ -274,13 +274,16 @@
       p.innerHTML=coverImg(S.book.image_url,"rf-thumb")+'<span class="rf-picked-text"><strong>'+esc(S.book.title)+'</strong><small>'+esc(S.book.author||"")+'</small></span>'+
         '<button type="button" class="admin-secondary" data-rf="unpick">'+TXT.change+'</button>';
     }
+    // rows: the matches, an empty list when nothing was found, or nothing at all to put the box away
     function renderMatches(rows){
-      const box=q("matches"),list=q("matchlist");
-      if(!rows||!rows.length||S.book){box.hidden=true;list.innerHTML="";return}
+      const box=q("matches"),list=q("matchlist"),count=q("matchcount");
+      if(!rows||S.book){box.hidden=true;list.innerHTML="";list.__rows=[];count.textContent="";return}
       box.hidden=false;
+      count.textContent=rows.length?rows.length+" "+TXT.matchFound:TXT.matchNone;
       list.innerHTML=rows.map(r=>'<li>'+coverImg(r.image_url,"rf-thumb")+'<span class="rf-picked-text"><strong>'+esc(r.title)+'</strong><small>'+esc(r.author||"")+'</small></span>'+
         '<button type="button" class="admin-secondary" data-rf="pick" data-id="'+esc(r.id)+'">'+TXT.pick+'</button></li>').join("");
       list.__rows=rows;
+      list.scrollTop=0;
     }
 
     // -- explicit catalog matching (never silent)
@@ -288,28 +291,34 @@
     function scheduleSearch(){
       clearTimeout(tmr);
       if(S.book)return;
-      tmr=setTimeout(search,250);
+      tmr=setTimeout(search,300);
     }
     async function search(){
       const t=q("title").value.trim(),a=q("author").value.trim();
       const query=t||a;
       const Rank=root.KutadguSearchRank;
       const f=Core.matchFilter(Rank,query);
-      if(!f){renderMatches([]);return}
+      // counted first, so a slower answer for longer words cannot bring the box back
       const mine=++S.seq;
+      if(!f){renderMatches(null);return}
       // the database's spelling rules find names the plain pattern misses (letter forms, one typo)
       let extra="";
-      try{const near=await A.db.rpc("search_admin_books",{p_q:query});const ids=near&&near.data&&Array.isArray(near.data.ids)?near.data.ids.filter(id=>/^[1-9]\d*$/.test(String(id))).slice(0,100):[];if(ids.length)extra=",id.in.("+ids.join(",")+")"}catch(e){extra=""}
+      try{const near=await A.db.rpc("search_admin_books",{p_q:query});const ids=near&&near.data&&Array.isArray(near.data.ids)?near.data.ids.filter(id=>/^[1-9]\d*$/.test(String(id))):[];if(ids.length)extra=",id.in.("+ids.join(",")+")"}catch(e){extra=""}
       if(mine!==S.seq||S.book)return;
-      const res=await A.db.from("books").select("id,title,author,image_url").eq("submission_status","approved").or(f.or+extra).limit(40);
-      if(mine!==S.seq||S.book)return;
-      if(res.error){renderMatches([]);return}
-      let rows=Core.rankMatches(Rank,res.data||[],query,20);
-      if(t&&a){const na=Rank.normalizeText(a);rows=rows.slice().sort((x,y)=>(Rank.normalizeText(y.author).includes(na)?1:0)-(Rank.normalizeText(x.author).includes(na)?1:0))}
-      renderMatches(rows.slice(0,5));
+      // every match, read a thousand at a time (the most the database gives at once)
+      const found=[];
+      for(let from=0;;from+=1000){
+        const res=await A.db.from("books").select("id,title,author,image_url").eq("submission_status","approved").or(f.or+extra).order("id",{ascending:true}).range(from,from+999);
+        if(mine!==S.seq||S.book)return;
+        if(res.error){renderMatches(null);return}
+        const part=res.data||[];
+        found.push(...part);
+        if(part.length<1000)break;
+      }
+      renderMatches(Core.sortPicks(Rank,found,query,t&&a?a:""));
     }
     async function pick(row){
-      S.book=row;S.seq++;renderMatches([]);renderPicked();q("coverfig").hidden=true;q("autonote").hidden=true;
+      S.book=row;S.seq++;renderMatches(null);renderPicked();q("coverfig").hidden=true;q("autonote").hidden=true;
       if(S.step===3)showDetails();
       q("title").value=row.title;q("author").value=row.author||"";refresh();
       // an existing reading edition of this book: reuse its confirmation, and show where it stands
@@ -329,7 +338,7 @@
     function clearBook(){
       S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.uploadId=null;S.hash=null;S.auto={title:"",author:""};
       q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("owncover").checked=false;q("owncoverbox").hidden=true;q("autonote").hidden=true;q("coverfig").hidden=true;
-      renderPicked();renderMatches([]);
+      renderPicked();renderMatches(null);
     }
     function loadNextFromQueue(){
       if(!S.queue.length||S.busy)return;
