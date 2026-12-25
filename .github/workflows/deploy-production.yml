@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (c6d529a)'
+        description: 'Type the first 7 characters of the commit to deploy (994402c)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
+  EXPECTED_SHA: 994402c2d2d42c1a34c3373d4380a4720211dc83
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: c6d529ac24dc6412aa50be3cc9640ae6fad741b4
+          ref: 994402c2d2d42c1a34c3373d4380a4720211dc83
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Stage 185: shared post page store badge follows the app bar: PR #588 (c6d529a)"
+            --message "Stage 186: admin book pickers show every match, in order: PR #590 (994402c)"
 
       - name: Record the new production version
         env:
@@ -187,3 +187,21 @@ jobs:
           done
           echo "::error::live comparison still differs after 5 attempts"
           exit 1
+
+      # --keep-vars is what keeps the Worker's secrets. This checks it for the picture-check key, on the version that
+      # was live before (the rollback target) and on the new one. Only the NAMES of the secrets are printed.
+      - name: Confirm the Worker still has its picture-check key
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
+          for side in before after; do
+            id="$(jq -r 'last | .versions[0].version_id' "$RUNNER_TEMP/$side.json")"
+            names="$("$W" versions view "$id" --env production --json | jq -r '[.resources.bindings[] | select(.type == "secret_text") | .name] | sort | join(" ")')"
+            echo "- $side: version \`$id\`, secrets: $names" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ " $names " != *" GOOGLE_VISION_API_KEY "* ]]; then
+              echo "::error::The $side version $id has no GOOGLE_VISION_API_KEY"
+              [ "$side" = before ] || exit 1
+            fi
+          done
