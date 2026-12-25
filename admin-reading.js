@@ -97,6 +97,11 @@
     show(1);
   }
 
+  // the cover photo a member sent with a book request (kept with the pictures of «سۆھبەت»)
+  function coverPhotoUrl(path){
+    try{return state.db.storage.from("reading-post-images").getPublicUrl(path).data.publicUrl}catch(e){return ""}
+  }
+
   // ---- mounting: the form and the list come from admin-reading-flow.js (the only rendering path) --------------------------------
   function mountFlow(){
     const Flow=root.KutadguReadingFlow,fhost=$("#readingFlow"),qhost=$("#readingQueue");
@@ -105,7 +110,7 @@
     if(!fhost.__flow){fhost.__flow=Flow.createFlow(fhost,{})}
     if(state.queue)state.queue.load();
     // what members asked for, above the list
-    if(root.KutadguReadingRequests)root.KutadguReadingRequests.load($("#readingRequests"),rpc);
+    if(root.KutadguReadingRequests)root.KutadguReadingRequests.load($("#readingRequests"),rpc,coverPhotoUrl);
   }
   function load(){mountFlow()}
   // Book editor: the same compact row for this book's reading edition (status + show/hide), no separate panel.

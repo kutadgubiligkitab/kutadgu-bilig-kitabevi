@@ -149,5 +149,32 @@ const open = async (w, id = POST) => {
   assert.equal(dispatch.methodAllowed("post-share", "POST"), false);
   assert.equal(dispatch.classifyPath("/api/reading/post-image", "").kind, "reading");
 
+  // ---- the cover photo of a requested book: the same checks, its own names and its own database steps ----
+  const COVER = "r/33333333-3333-4333-8333-333333333333.jpg";
+  const cover = async (safe, path = COVER) => {
+    const seen = [];
+    const fetchImpl = async (url, init = {}) => {
+      seen.push({ url, init });
+      const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url.includes("/rpc/reading_request_image_begin")) return reply({ path });
+      if (url.includes("vision.googleapis.com")) return reply({ responses: [{ safeSearchAnnotation: safe }] });
+      if (url.includes("/storage/v1/object/reading-post-images/")) return reply({});
+      if (url.includes("/rpc/reading_request_image_approve")) return reply({ result: "ok" });
+      throw new Error("unexpected " + url);
+    };
+    const res = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/request-image",
+      { method: "POST", headers: { authorization: "Bearer member-token" }, body: jpeg() }), ENV, { fetchImpl });
+    return { status: res.status, body: await res.json(), seen };
+  };
+  let c = await cover(CLEAN);
+  assert.deepEqual([c.status, c.body.path], [200, COVER]);
+  assert.deepEqual(c.seen.map((x) => x.url.replace(/^.*\/(rpc\/|object\/|v1\/)/, "")),
+    ["reading_request_image_begin", "images:annotate", "reading-post-images/" + COVER, "reading_request_image_approve"]);
+  assert.deepEqual(JSON.parse(c.seen[3].init.body), { p_path: COVER });
+  c = await cover({ ...CLEAN, adult: "LIKELY" });
+  assert.deepEqual([c.status, c.body, c.seen.length], [422, { error: "image_rejected" }, 2]);
+  assert.equal((await cover(CLEAN, PATH)).status, 502, "a post's name is not accepted for a cover");
+  assert.equal(dispatch.classifyPath("/api/reading/request-image", "").kind, "reading");
+
   console.log("forum api tests: PASS");
 })().catch((error) => { console.error(error); process.exit(1); });
