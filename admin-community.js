@@ -23,7 +23,7 @@
   };
   // the parts of «سۆھبەت» that can be tried by the shop alone before members see them
   const FEATURES={types:"يازما تۈرلىرى ۋە كىتاب تەۋسىيەسى",long_text:"ئۇزۇن يازما ۋە خالىغان ۋاقىتتا تەھرىرلەش",drafts:"داۋاملىشىۋاتقان يازمىلار",
-    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى",style:"خەت نۇسخىسى ۋە قەغەز رەڭگى"};
+    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى",style:"خەت نۇسخىسى ۋە قەغەز رەڭگى",requests:"كىتاب تەلەپلىرى (يېڭى)"};
   // a post's own font and paper (Stage 181); null while that choice is switched off
   const FONTS=["normal","book","calligraphy"],COLORS=["white","green","gold","blue","rose"];
   const MODES={off:"تاقاق",admin:"پەقەت باشقۇرغۇچى",all:"ھەممىگە"};

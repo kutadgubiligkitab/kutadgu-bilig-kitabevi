@@ -901,6 +901,7 @@ async function handleReading(request, env, deps) {
   try {
     if (decoded.length === 1 && decoded[0] === "notice") return await handleNotice(request, env, deps);
     if (decoded.length === 1 && decoded[0] === "post-image") return await forum.handlePostImage(request, env, deps, forumHelpers);
+    if (decoded.length === 1 && decoded[0] === "request-image") return await forum.handleRequestImage(request, env, deps, forumHelpers);
     if (decoded.length === 3 && decoded[0] === "editions" && decoded[2] === "view") return await handleView(request, env, deps, decoded[1]);
     if (decoded[0] === "editions" || decoded[0] === "asset") return await handlePublic(request, env, deps, decoded, method);
     if (decoded[0] === "download") return await handleDownload(request, env, deps, decoded, method);

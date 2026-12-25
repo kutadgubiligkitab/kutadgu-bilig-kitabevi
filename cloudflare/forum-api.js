@@ -82,6 +82,20 @@ const BEGIN_ERRORS = { P0601: [403, "rules"], P0602: [403, "banned"], P0605: [42
  * POST /api/reading/post-image  -> the body is one JPEG; answers { path, width, height } for reading_post_add.
  */
 async function handlePostImage(request, env, deps, helpers) {
+  return handlePicture(request, env, deps, helpers, POST_PICTURE);
+}
+
+/* The photo of a requested book's cover: the same checks and the same bucket, under r/. */
+async function handleRequestImage(request, env, deps, helpers) {
+  return handlePicture(request, env, deps, helpers, REQUEST_PICTURE);
+}
+
+const POST_PICTURE = { begin: "reading_post_image_begin", approve: "reading_post_image_approve", path: /^p\/[0-9a-f-]{36}\.jpg$/,
+  sized: true };
+const REQUEST_PICTURE = { begin: "reading_request_image_begin", approve: "reading_request_image_approve", path: /^r\/[0-9a-f-]{36}\.jpg$/,
+  sized: false };
+
+async function handlePicture(request, env, deps, helpers, kind) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const { json, fail, rpc, serviceRpc, bearer } = helpers;
   const method = String(request.method || "GET").toUpperCase();
@@ -97,14 +111,14 @@ async function handlePostImage(request, env, deps, helpers) {
   if (!size || size.width > MAX_SIDE || size.height > MAX_SIDE) return fail(415, "invalid_image");
 
   // the member, the community rules, a stop and the daily limit are all checked before the picture is looked at
-  const begin = await rpc(fetchImpl, "reading_post_image_begin", {}, token);
+  const begin = await rpc(fetchImpl, kind.begin, {}, token);
   if (!begin.ok) {
     if (begin.status === 401) return fail(401, "unauthorized");
     const known = BEGIN_ERRORS[begin.body && begin.body.code];
     return known ? fail(known[0], known[1]) : fail(502, "backend_error");
   }
   const path = begin.body && begin.body.path;
-  if (!/^p\/[0-9a-f-]{36}\.jpg$/.test(String(path))) return fail(502, "backend_error");
+  if (!kind.path.test(String(path))) return fail(502, "backend_error");
 
   const checked = await checkPicture(fetchImpl, env.GOOGLE_VISION_API_KEY, bytes);
   if (checked === "rejected") return fail(422, "image_rejected");
@@ -122,7 +136,7 @@ async function handlePostImage(request, env, deps, helpers) {
     return fail(502, "storage_error");
   }
   if (!stored.ok) return fail(502, "storage_error");
-  const approved = await serviceRpc(fetchImpl, "reading_post_image_approve", { p_path: path, p_width: size.width, p_height: size.height }, key);
+  const approved = await serviceRpc(fetchImpl, kind.approve, kind.sized ? { p_path: path, p_width: size.width, p_height: size.height } : { p_path: path }, key);
   // a stored picture that was never approved cannot be posted, and the minute job removes it
   if (!approved.ok || !approved.body || approved.body.result !== "ok") return fail(502, "backend_error");
   return json(200, { path: path, width: size.width, height: size.height });
@@ -225,4 +239,4 @@ async function handlePostShare(request, env, deps, helpers) {
   return post && !post.hidden ? postPage(post) : gone();
 }
 
-module.exports = { handlePostImage, handlePostShare, jpegSize, verdict, TOPICS };
+module.exports = { handlePostImage, handleRequestImage, handlePostShare, jpegSize, verdict, TOPICS };
