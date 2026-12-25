@@ -51,6 +51,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Many specs read the live catalogue. Six shards at once (twelve browsers) made the shop's database cancel customers'
+      # queries on 2026-12-25, so two run at a time.
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     env:

@@ -226,6 +226,43 @@ class Runner(unittest.TestCase):
         sent = [k for k, _ in runner.page_keys(next(a for n, a in rpc.calls if n == "reading_runner_complete")["p_result"])]
         self.assertTrue(sent and all(k.startswith("reading-pages/VER/a1/") for k in sent), "the zombie wrote only under its own attempt")
 
+    def test_a_busy_database_is_asked_again_instead_of_preparing_the_book_again(self):
+        class Busy(FakeRpc):
+            left = 2
+            def call(self, name, args):
+                r = super().call(name, args)
+                if name == "reading_runner_complete" and self.left:
+                    self.left -= 1
+                    raise runner.RpcError("rpc reading_runner_complete failed with HTTP 500: 57014 canceling statement", 500)
+                return "running" if name == "reading_runner_job_state" else r
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = Busy(self.job); pauses = []
+        self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None, sleep=pauses.append), "done")
+        self.assertEqual(rpc.names().count("reading_runner_complete"), 3)
+        self.assertEqual(pauses, list(runner.RETRY_PAUSES[:2]))
+        self.assertNotIn("reading_runner_fail", rpc.names())
+
+    def test_a_completion_whose_answer_was_lost_counts_as_done(self):
+        class Committed(FakeRpc):
+            def call(self, name, args):
+                r = super().call(name, args)
+                if name == "reading_runner_complete":
+                    raise TimeoutError("timed out")
+                return "succeeded" if name == "reading_runner_job_state" and "reading_runner_complete" in self.names() else r
+        st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = Committed(self.job)
+        self.assertEqual(runner.run_once(rpc, st, log=lambda *_: None, sleep=lambda s: None), "done")
+        self.assertEqual(rpc.names().count("reading_runner_complete"), 1)
+        self.assertNotIn("reading_runner_fail", rpc.names())
+
+    def test_a_refused_completion_is_not_repeated_and_the_database_reason_is_kept(self):
+        import io, unittest.mock as m, urllib.error
+        body = io.BytesIO(b'{"code":"22023","message":"Duplicate page identity p1"}')
+        err = urllib.error.HTTPError("http://x", 400, "no", {}, body)
+        with m.patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(runner.RpcError) as cm:
+                runner.Rpc("http://x", "k", "t" * 40).call("reading_runner_complete", {})
+        self.assertEqual(str(cm.exception), "rpc reading_runner_complete failed with HTTP 400: 22023 Duplicate page identity p1")
+        self.assertFalse(runner._may_pass(cm.exception))
+
     def test_each_attempt_writes_under_its_own_namespace(self):
         st = FakeStorage({self.job["sourceKey"]: self.data}); rpc = FakeRpc(dict(self.job, attempt=3))
         runner.run_once(rpc, st, log=lambda *_: None)

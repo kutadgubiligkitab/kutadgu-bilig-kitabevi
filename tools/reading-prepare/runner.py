@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import http.client
 import urllib.error
 import urllib.request
 
@@ -35,10 +36,19 @@ MAX_JOBS_PER_RUN = 25
 JOB_BUDGET_SECONDS = 60 * 60
 # The page counter is only for the owner's screen: a slow database must not hold the preparation back.
 QUICK_CALLS = {"reading_runner_progress": 8, "reading_runner_job_state": 8}
+# A busy database answers the last step late or not at all. Preparing a whole book again costs far more than asking again, so the
+# completion (and the report of a failure) is repeated after these pauses, in seconds, before the job is given up.
+RETRY_PAUSES = (20, 60, 180)
 
 
 class Cancelled(Exception):
     """Staff pressed «cancel» for this book: nothing it produced is kept."""
+
+
+class RpcError(RuntimeError):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
 
 
 class Rpc:
@@ -55,7 +65,37 @@ class Rpc:
                 body = r.read()
                 return json.loads(body) if body else None
         except urllib.error.HTTPError as e:
-            raise RuntimeError("rpc %s failed with HTTP %d" % (name, e.code))
+            # the database's own words ("canceling statement due to statement timeout") are what tells a busy server from a bad book
+            try:
+                why = json.loads(e.read())
+                why = " ".join(str(why[k]) for k in ("code", "message") if why.get(k))[:200]
+            except Exception:  # noqa: BLE001
+                why = ""
+            why = why.replace(self.token, "[redacted]") if self.token else why
+            raise RpcError("rpc %s failed with HTTP %d%s" % (name, e.code, ": " + why if why else ""), e.code)
+
+
+def _may_pass(error):
+    """A server error or a lost connection may pass; a refusal (4xx) will be refused again."""
+    return error.status >= 500 if isinstance(error, RpcError) else isinstance(error, (OSError, http.client.HTTPException))
+
+
+def _complete(rpc, job_id, result, log, sleep):
+    for pause in RETRY_PAUSES + (None,):
+        try:
+            rpc.call("reading_runner_complete", {"p_job_id": job_id, "p_result": result})
+            return
+        except Exception as e:  # noqa: BLE001
+            # the answer to an earlier try may have been lost after the database had finished the job
+            try:
+                if rpc.call("reading_runner_job_state", {"p_job_id": job_id}) == "succeeded":
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+            if pause is None or not _may_pass(e):
+                raise
+            log("saving did not go through (%s); trying again in %d s" % (e, pause))
+            sleep(pause)
 
 
 class R2Storage:
@@ -114,7 +154,7 @@ def file_identity(path):
     return "s1-%d-%s" % (size, digests.hexdigest())
 
 
-def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
+def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None, sleep=time.sleep):
     """Claims and prepares one job. `storage` is the output bucket; `source` (default: the same bucket) holds the uploaded PDF."""
     source = source or storage
     claim = {"p_runner": os.environ.get("GITHUB_RUN_ID", "local")}
@@ -199,7 +239,7 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
         if stopped():
             raise Cancelled()
         completing = True
-        rpc.call("reading_runner_complete", {"p_job_id": job_id, "p_result": result})
+        _complete(rpc, job_id, result, log, sleep)
         log("completed: %d pages, %d bytes" % (result["sourcePages"], result["report"]["totalBytes"]))
         # The edition is fully verified and complete: the private source PDF is no longer needed. Deleted only here, after success;
         # a failed or unverified preparation keeps it so the job can be retried. A failed delete is logged and left to retention.
@@ -221,7 +261,7 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
             return cancelled()
         if not completing:
             _discard(storage, uploaded)
-        _report_failure(rpc, job_id, str(e)[:1000], e.retryable, log)
+        _report_failure(rpc, job_id, str(e)[:1000], e.retryable, log, sleep)
         log("failed: %s" % e)
         return "failed"
     except Exception as e:  # noqa: BLE001
@@ -229,7 +269,7 @@ def run_once(rpc, storage, workdir=None, log=print, source=None, serves=None):
             return cancelled()
         if not completing:
             _discard(storage, uploaded)
-        _report_failure(rpc, job_id, ("%s: %s" % (type(e).__name__, e))[:1000], True, log)
+        _report_failure(rpc, job_id, ("%s: %s" % (type(e).__name__, e))[:1000], True, log, sleep)
         log("failed: %s" % type(e).__name__)
         return "failed"
     finally:
@@ -255,13 +295,18 @@ def _scrub(message):
     return re.sub(r"AWS4-HMAC-SHA256[^']*", "AWS4-HMAC-SHA256 [redacted]", message)
 
 
-def _report_failure(rpc, job_id, message, retryable, log):
+def _report_failure(rpc, job_id, message, retryable, log, sleep=time.sleep):
     """Tells the database the job failed. A runner whose lease already expired (the job was handed to another attempt) is refused: that is
     expected, not an error, so it is logged and swallowed instead of crashing the workflow."""
-    try:
-        rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": _scrub(message), "p_retryable": retryable})
-    except Exception as e:  # noqa: BLE001
-        log("could not report the failure (the job may have been reassigned): %s" % type(e).__name__)
+    for pause in RETRY_PAUSES + (None,):
+        try:
+            rpc.call("reading_runner_fail", {"p_job_id": job_id, "p_error": _scrub(message), "p_retryable": retryable})
+            return
+        except Exception as e:  # noqa: BLE001
+            if pause is None or not _may_pass(e):
+                log("could not report the failure (the job may have been reassigned): %s" % type(e).__name__)
+                return
+            sleep(pause)
 
 
 def _discard(storage, keys):

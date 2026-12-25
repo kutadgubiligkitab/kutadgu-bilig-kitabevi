@@ -55,6 +55,7 @@ async function installAdmin(page, options) {
           if (name === "reading_admin_link_book") window.__reading.books = window.__reading.books.map((p) => p.editionId === args.p_edition_id ? Object.assign({}, p, { bookId: args.p_book_id }) : p);
           if (Object.prototype.hasOwnProperty.call(window.__reading.answers, name)) return { data: window.__reading.answers[name], error: null };
           if (name === "reading_admin_books") return { data: window.__reading.books, error: null };
+          if (name === "reading_admin_progress") return { data: window.__reading.books.find((p) => p.editionId === args.p_edition_id) || null, error: null };
           if (name === "reading_admin_notice") return { data: { active: false, body: "" }, error: null };
           return { data: null, error: null };
         },
