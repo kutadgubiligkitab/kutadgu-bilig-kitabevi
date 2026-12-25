@@ -127,6 +127,16 @@ const open = async (w, id = POST) => {
   assert.ok(p.html.includes("كىتاب تەۋسىيەسى") && p.html.includes("كىتاب: يىراق &lt;يول&gt; — يازغۇچى"));
   assert.equal(forum.TOPICS.free, "ئىختىيارىي يازما");
 
+  // a writer's own font and paper (Stage 181): only when the database sends them, and only from the known lists
+  p = await open(world({ post: { found: true, post } }));
+  assert.ok(!p.html.includes("@font-face") && !p.html.includes("article{background:#eef"), "without a style the page is as it was");
+  p = await open(world({ post: { found: true, post: { ...post, topic: "poem", style: { font: null, color: "green", topic: "poem" } } } }));
+  assert.ok(p.html.includes('url("/assets/fonts/UKIJRuqi.ttf")') && p.html.includes("article{background:#eef6ea}") && p.html.includes("text-align:center"), "a poem: its own hand, centred");
+  p = await open(world({ post: { found: true, post: { ...post, style: { font: null, color: null, topic: "verse" } } } }));
+  assert.ok(p.html.includes('url("/assets/fonts/UKIJNasq.ttf")') && p.html.includes("article{background:#fffdf8}") && !p.html.includes("text-align:center}.text"));
+  p = await open(world({ post: { found: true, post: { ...post, style: { font: "x}</style><script>", color: "constructor", topic: "article" } } } }));
+  assert.ok(!p.html.includes("<script>") && p.html.includes("article{background:#fffdf8}") && p.html.includes('url("/UKIJCJK-primary.woff2")'), "unknown values fall back");
+
   for (const answer of [{ found: false }, { found: true, post: { ...post, hidden: true } }]) {
     p = await open(world({ post: answer }));
     assert.equal(p.status, 404);
