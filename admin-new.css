@@ -215,7 +215,7 @@ body.kn .kn-add{margin-bottom:12px}
 
 /* ---------- Books tools, filter sheet, select mode ---------- */
 body.kn .kn-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-body.kn .kn-tools .kn-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;font-size:15px;text-decoration:none;text-align:center;padding:0 8px}
+body.kn .kn-tools .kn-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;font-size:15px;text-decoration:none;text-align:center}
 body.kn .kn-tools .kn-btn.is-on{background:var(--kn-brand);color:var(--kn-brand-text);border-color:var(--kn-brand)}
 @media (min-width:700px){body.kn .kn-tools{grid-template-columns:repeat(4,auto);justify-content:start}}
 body.kn .kn-sheetbox{position:fixed;inset:0;z-index:80000;display:flex;align-items:flex-end;background:rgba(40,28,20,.5)}
@@ -695,7 +695,7 @@ html[data-theme="night"] body.kn .rf-item-chips .rf-chip:not([data-tone="ok"]):n
   body.kn [data-kn-screen="books"]>[data-kn-pane="books"]:not([hidden]){display:contents}
   /* seven tabs stay in view beside the new-book button on a narrow computer */
   body.kn [data-kn-screen="books"]>.kn-tabs{gap:4px}
-  body.kn [data-kn-screen="books"]>.kn-tabs>.kn-tab{padding:0 9px}
+  body.kn [data-kn-screen="books"]>.kn-tabs>.kn-tab{--kn-inset:10px}
   body.kn [data-kn-pane="books"]:not([hidden])>*:not([hidden]){flex:0 0 100%;min-width:0}
   body.kn [data-kn-pane="books"]:not([hidden])>#knNewBook{order:-3;flex:0 0 auto;width:auto;margin:0 0 10px auto}
   body.kn [data-kn-pane="books"]:not([hidden])>.kn-search{order:-2;flex:1 1 140px}
@@ -767,14 +767,14 @@ body.kn .cm-body.cm-paper-blue{background:#ebf4fa}
 body.kn .cm-body.cm-paper-rose{background:#fcf0ed}
 body.kn .cm-body.cm-centred{text-align:center}
 body.kn .cm-full{margin:0 0 8px;font-size:13px}
-body.kn .cm-meta .cm-selected{color:#7a5c12;border:1px solid #d9c48a;border-radius:999px;padding:0 8px}
+body.kn .cm-meta .cm-selected{color:#7a5c12;border:1px solid #d9c48a;border-radius:999px;line-height:1.7}
 body.kn .cm-reason,body.kn .cm-today,body.kn .cm-done{margin:0 0 10px;color:var(--kn-muted);font-size:14px}
 body.kn .cm-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 body.kn .cm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--kn-line)}
 /* the buttons of one report, topic or switch always stay on one line */
 body.kn .cm-report .cm-actions,body.kn .cm-feature .cm-actions{flex-wrap:nowrap;gap:6px;overflow-x:auto}
 body.kn .cm-report .cm-actions>*,body.kn .cm-feature .cm-actions>*{flex:0 0 auto;white-space:nowrap}
-body.kn .cm-report .cm-actions .kn-btn,body.kn .cm-feature .cm-actions .kn-btn{padding-inline:10px;font-size:13.5px}
+body.kn .cm-report .cm-actions .kn-btn{font-size:13.5px}
 body.kn .cm-reasons{margin:0 0 10px;padding-inline-start:18px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
 body.kn .cm-reasons span{color:var(--kn-muted);font-size:12.5px}
 body.kn .cm-feature{padding:8px 0;border-bottom:1px solid var(--kn-line)}
@@ -782,7 +782,10 @@ body.kn .cm-feature>span{display:block;margin-bottom:6px;font-weight:700}
 body.kn .cm-check{display:flex;align-items:center;gap:8px;margin:10px 0;min-height:32px}
 body.kn .cm-check input{width:22px;height:22px;margin:0}
 body.kn .cm-words{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;max-height:320px;overflow:auto}
-body.kn .cm-words li{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--kn-line);border-radius:999px}
+body.kn .cm-words li{display:flex;align-items:center;gap:12px;min-height:34px;padding:2px 14px;border:1px solid var(--kn-line);border-radius:999px;font-size:14px}
+/* «ئۆچۈرۈش» in a word's chip is a quiet small action; the unseen area round it keeps it easy to press */
+body.kn .cm-words li .kn-btn{position:relative;min-height:28px;padding:0 2px;border:0;font-size:12px;line-height:1.6}
+body.kn .cm-words li .kn-btn::after{content:"";position:absolute;inset:-5px -10px}
 body.kn .cm-words .kn-empty{border:0}
 body.kn .cm-pickup{margin-top:10px}
 body.kn #knDialogText{white-space:pre-line}
@@ -831,7 +834,7 @@ body .rf-zoomview{position:fixed;inset:0;z-index:95000;display:flex;align-items:
 body .rf-zoomview img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:4px}
 body .rf-zoomview .rf-zoomx{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:1px solid #cdbf9b;border-radius:50%;background:#F6F2E9;color:#3d2f26;font-size:26px;line-height:1;cursor:pointer}
 /* the row's buttons: small, one line on a desktop, «ئۆچۈرۈش» alone at the far end */
-body.kn #readingQueue .rf-item-actions button{min-height:36px;padding:0 10px;font-size:13px;line-height:1.3;border-radius:9px;white-space:nowrap}
+body.kn #readingQueue .rf-item-actions button{min-height:36px;font-size:13px;line-height:1.3;border-radius:9px;white-space:nowrap}
 body.kn #readingQueue .rf-item-actions .rf-lock-note{min-height:36px;height:36px;padding:0 8px;font-size:13px;border-radius:9px;box-sizing:border-box}
 /* Stage 176: a row's buttons never wrap; where the screen is too narrow for them, their line scrolls sideways */
 body.kn .rf-item-actions{flex-wrap:nowrap;overflow-x:auto}
@@ -888,7 +891,7 @@ body.kn .rf-search input::-webkit-search-cancel-button{display:none}
 body.kn #readingQueue .rf-search button.rf-clear{position:absolute;inset-inline-end:2px;top:2px;width:36px;height:36px;min-height:0;padding:0;border:0;background:none;color:var(--kn-muted);font-size:22px;line-height:1;cursor:pointer}
 body.kn #readingQueue .rf-search button.rf-clear[hidden]{display:none}
 body.kn .rf-tabs{display:flex;flex-wrap:wrap;gap:6px}
-body.kn #readingQueue .rf-tabs button{flex:none;min-height:36px;padding:0 9px;font-size:12.5px;line-height:1.3;white-space:nowrap;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);cursor:pointer}
+body.kn #readingQueue .rf-tabs button{flex:none;min-height:36px;font-size:12.5px;line-height:1.3;white-space:nowrap;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);cursor:pointer}
 body.kn #readingQueue .rf-tabs button[aria-pressed="true"]{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}
 
 /* «تەۋسىيە» on a row: green with gold letters while it is on */
@@ -896,7 +899,7 @@ body.kn #readingQueue .rf-item-actions button.rf-rec[aria-pressed="true"]{backgr
 /* one more button on the row: everything draws closer, and the lock note gives way first. Never a second line of buttons. */
 @media (min-width:1100px){
   body.kn #readingQueue .rf-item-actions{gap:5px}
-  body.kn #readingQueue .rf-item-actions button{padding:0 8px;font-size:12.5px}
+  body.kn #readingQueue .rf-item-actions button{--kn-inset:9px;font-size:12.5px}
   body.kn #readingQueue .rf-item-actions .rf-lockline{flex:1 1 130px;max-width:240px;gap:5px}
   body.kn #readingQueue .rf-item-actions .rf-lockline .rf-lock-note{flex:1 1 0;width:0;min-width:64px}
   /* the rights tick has its own line above them (Stage 176: outside the buttons' line) */
@@ -907,7 +910,7 @@ body.kn #readingQueue .rf-item-actions button.rf-rec[aria-pressed="true"]{backgr
 /* Stage 176 added «تەھرىرلەش»: on the narrowest desktop the buttons draw closer still */
 @media (min-width:1100px) and (max-width:1279px){
   body.kn #readingQueue .rf-item-actions{gap:4px}
-  body.kn #readingQueue .rf-item-actions button{padding:0 5px;font-size:12px}
+  body.kn #readingQueue .rf-item-actions button{--kn-inset:8px;font-size:12px}
   body.kn #readingQueue .rf-item-actions .rf-lockline .rf-lock-note{min-width:44px}
 }
 body.kn .cm-closed{margin:0 0 8px;color:#7a5a12;font-weight:700;font-size:14px}
@@ -922,8 +925,8 @@ body.kn .rq-item{padding:12px}
 body.kn .rq-title{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0}
 body.kn .rq-meta{margin:4px 0 8px;font-size:13px;color:#6f675b}
 body.kn .rq-actions{display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto}
-body.kn .rq-actions .kn-btn{flex:0 0 auto;min-height:36px;padding:0 9px;font-size:13px;white-space:nowrap}
-@media (max-width:430px){body.kn .rq-actions{gap:4px}body.kn .rq-actions .kn-btn{padding:0 6px;font-size:12px}}
+body.kn .rq-actions .kn-btn{flex:0 0 auto;min-height:36px;font-size:13px;white-space:nowrap}
+@media (max-width:430px){body.kn .rq{padding:0 8px}body.kn .rq-item{padding:10px 8px}body.kn .rq-actions{gap:4px}body.kn .rq-actions .kn-btn{--kn-inset:9px;font-size:12px}}
 body.kn .rq-head{display:flex;gap:10px;align-items:flex-start}
 body.kn .rq-words{flex:1;min-width:0}
 body.kn .rq-thumb{flex:0 0 auto;width:44px;height:58px;padding:0;border:1px solid var(--kn-line);border-radius:6px;background:var(--kn-card);overflow:hidden;cursor:zoom-in}
@@ -941,3 +944,22 @@ body.kn .rq-pick{margin:0 0 8px;font-weight:700}
 body.kn .rq-choices{list-style:none;margin:0 0 8px;padding:0;max-height:320px;overflow:auto}
 body.kn .rq-choice{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:44px;padding:6px 10px;margin-bottom:4px;border:1px solid var(--kn-line);border-radius:10px;background:transparent;text-align:right;font:inherit;color:inherit;cursor:pointer}
 body.kn .rq-choice small{color:#6f675b}
+
+/* ---------- Stage 184: no word touches its frame ---------- */
+/* a fold card without an inner .admin-card had no space of its own: fields, chips and buttons sat on its border */
+body.kn .kn-fold:not(:has(>.admin-card)){padding:0 16px}
+body.kn .kn-fold:not(:has(>.admin-card))>summary{margin:0 -16px}
+body.kn .kn-fold:not(:has(>.admin-card))[open]{padding-bottom:16px}
+/* one inner space for the small buttons, tabs and pills; a crowded row only makes --kn-inset a little smaller */
+body.kn{--kn-inset:12px}
+body.kn :is(.cm-report .cm-actions .kn-btn,.rq-actions .kn-btn,.kn-tools .kn-btn,.kn-photo-row .kn-btn,.kn-crop-row .kn-btn,.kn-crop-pair .kn-btn,[data-kn-screen="books"]>.kn-tabs>.kn-tab,.cm-meta .cm-selected,.rf-item-chips .rf-chip,#readingQueue .rf-tabs button,#readingQueue .rf-item-actions button,#readingQueue .rf-item-actions .rf-lock-note){padding-inline:var(--kn-inset)}
+/* the three modes of a feature: one small group, one line, one height */
+body.kn .cm-feature .cm-actions{display:inline-flex;max-width:100%;gap:0;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card)}
+body.kn .cm-feature .cm-actions .kn-btn{min-height:38px;padding:4px 14px;border:0;border-inline-start:1px solid var(--kn-line);border-radius:0;font-size:13.5px;font-weight:400;line-height:1.6}
+body.kn .cm-feature .cm-actions .kn-btn:first-child{border-inline-start:0}
+body.kn .cm-feature .cm-actions .kn-btn-primary{font-weight:700}
+body.kn .cm-feature .cm-actions .kn-btn:focus-visible{outline-offset:-3px}
+/* the two photo buttons share a phone's width: a little less room keeps their words from breaking */
+@media (max-width:430px){body.kn .kn-photo-row .kn-btn{--kn-inset:9px}}
+/* a long choice in a pop-up stays inside the pop-up */
+body.kn .admin-modal:not(.kn-editor) select{box-sizing:border-box;max-width:100%;min-width:0}

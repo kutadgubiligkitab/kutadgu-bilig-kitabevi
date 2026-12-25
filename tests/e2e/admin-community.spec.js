@@ -159,6 +159,33 @@ test.describe("new admin: reading community", () => {
     await expect(bodies.nth(2)).toHaveClass("cm-body");
   });
 
+  test("no button or chip sits on its frame: inner space in the fold cards, one neat group of modes", async ({ page }) => {
+    // the smallest distance from any of these to the left and right edge of the frame around it
+    const room = (items, frame) => page.locator(items).evaluateAll((els, sel) => Math.min(...els.map((el) => {
+      const a = el.getBoundingClientRect(), b = el.closest(sel).getBoundingClientRect();
+      return Math.min(a.left - b.left, b.right - a.right);
+    })), frame);
+    for (const width of [375, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, "forum", { reading_admin_posts: { items: [], more: false } });
+      await page.locator('#knForumHost [data-cm-fold="features"] summary').click();
+      expect(await room('#knForumHost .cm-feature .cm-actions', ".kn-fold")).toBeGreaterThanOrEqual(12);
+      const boxes = await page.locator('[data-feature="types"] .cm-actions button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), parseFloat(getComputedStyle(el).paddingLeft)]; }));
+      expect(new Set(boxes.map((b) => b[0] + "/" + b[1])).size).toBe(1);
+      expect(Math.min(...boxes.map((b) => b[2]))).toBeGreaterThanOrEqual(12);
+
+      await page.evaluate(() => { location.hash = "community"; });
+      await page.locator('#knCommunityHost [data-cm-fold="words"] summary').click();
+      expect(await room('#knCommunityHost [data-cm-words] li, #knCommunityHost [data-cm-words-form] button', ".kn-fold")).toBeGreaterThanOrEqual(12);
+      expect(await room('#knCommunityHost [data-cm-words] li bdi, #knCommunityHost [data-cm-words] li button', "li")).toBeGreaterThanOrEqual(12);
+      const gap = await page.locator("#knCommunityHost [data-cm-words] li").first().evaluate((li) => {
+        const a = li.querySelector("bdi").getBoundingClientRect(), b = li.querySelector("button").getBoundingClientRect();
+        return a.left - b.right;
+      });
+      expect(gap).toBeGreaterThanOrEqual(8);
+    }
+  });
+
   test("blocked words can be added, and the add form has «بىكار قىلىش»", async ({ page }) => {
     await open(page, "community");
     const fold = page.locator('#knCommunityHost [data-cm-fold="words"]');
