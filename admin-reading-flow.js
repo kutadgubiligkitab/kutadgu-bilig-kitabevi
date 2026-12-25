@@ -818,8 +818,8 @@
     let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null,kids=null,kidsOnly="";
     const covered=new WeakSet();   // rows whose picture and shop title have been fetched
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
-    // the full list stands in alphabetical order, so a book never moves when it is hidden, shown or locked
-    const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId)).sort(Core.compareBooks);
+    // books being prepared stand on top, then the newest upload first; hiding or locking a published book moves nothing
+    const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId)).sort(Core.compareUploaded);
     // what a row's buttons depend on; a page count alone only moves the bar
     const shape=list=>list.map(p=>{const v=p.version||{};return [p.editionId,Core.describe(p).state,v.id,v.status,v.isPublished,p.published,p.audience,p.locked,p.title,p.bookId].join("|")}).join("\n");
     function schedule(){
@@ -934,7 +934,7 @@
         const cur=n.data&&typeof n.data==="object"?n.data:{active:false,body:""};
         said='<section class="rf-notice"><h3>'+esc(TXT.noticeTitle)+'</h3><label><input type="checkbox" data-notice="active"'+(cur.active?" checked":"")+'> '+esc(TXT.noticeOn)+'</label>'+
           '<textarea data-notice="body" maxlength="500" rows="2">'+esc(cur.body||"")+'</textarea>'+
-          '<button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></section>';
+          '<div class="rf-notice-save"><button type="button" class="admin-primary" data-notice="save">'+esc(TXT.noticeSave)+'</button><span class="admin-help" data-notice="status"></span></div></section>';
       }
       // which books are recommended; without an answer the switch is left out and the list works as before
       let marked=null;
@@ -947,7 +947,7 @@
       const flags=!k.error&&k.data&&Array.isArray(k.data.kids)?{kids:new Set(k.data.kids),recommended:new Set(k.data.recommended||[])}:null;
       if(mine!==seq)return;
       rows=next;notice=said;recommended=marked;kids=flags;
-      // a book just sent is shown where it stands in the alphabet, even if a tab or a search would leave it out
+      // a book just sent is shown where it stands in the list, even if a tab or a search would leave it out
       if(follow&&!one&&rows.some(p=>p.editionId===follow)){
         if(!matching().some(p=>p.editionId===follow)){tab="all";query="";kidsOnly="";const box=host.querySelector("[data-search]");if(box)box.value=""}
         page=Math.floor(matching().findIndex(p=>p.editionId===follow)/PER_PAGE)+1;

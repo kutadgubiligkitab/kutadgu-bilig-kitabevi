@@ -850,6 +850,19 @@ body.kn .rl-card .rl-warning{color:#8a2f26}
 html[data-theme="night"] body.kn .rl-card .rl-warning{color:#f0a89c}
 /* the reading list, 20 books a page */
 body.kn .rf-queue-title{scroll-margin-top:84px}
+/* Stage 179: the notice above the reading section: title, tick, text, then «ساقلاش» with its answer beside it */
+body.kn .rf-notice{display:flex;flex-direction:column;align-items:stretch;gap:14px;margin:28px 0 36px}
+body.kn .rf-notice h3{margin:0}
+body.kn .rf-notice label{display:flex;align-items:center;align-self:flex-start;gap:10px;min-height:32px;margin:0;cursor:pointer}
+body.kn .rf-notice textarea{display:block;width:100%;min-height:84px;margin:0;padding:10px 12px;line-height:1.8;box-sizing:border-box;resize:vertical}
+body.kn .rf-notice-save{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+body.kn .rf-notice-save button{flex:none;margin:0}
+body.kn .rf-notice-save .admin-help{margin:0;font-size:14px;color:var(--kn-muted)}
+/* Stage 179: the chosen shop book (and the suggestions under the title) on the admin's own card colours, so its name
+   can be read in both themes. admin.css gave them a near-white box */
+body.kn .rf-picked,body.kn .rf-matches{background:var(--kn-card);border:1px solid var(--kn-line);color:var(--kn-text)}
+body.kn .rf-picked strong,body.kn .rf-matches strong,body.kn .rf-matches-title{color:var(--kn-text)}
+body.kn .rf-picked-text small{color:var(--kn-muted)}
 body.kn .rf-total{margin:0 0 4px;font-size:13px;color:var(--kn-muted)}
 body.kn .rf-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 4px}
 body.kn #readingQueue .rf-pager button{flex:none;min-width:44px;min-height:40px;padding:0 14px}

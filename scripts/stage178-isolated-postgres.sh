@@ -39,7 +39,7 @@ q -f "$ROOT/STAGE170_READING_LINK_SHOP_BOOK.sql" >/dev/null 2>&1; q -f "$ROOT/ST
 q -f "$ROOT/STAGE176_KIDS_READERS.sql" >/dev/null 2>&1
 
 stages=()
-for f in STAGE178A_SAFETY STAGE178B_WRITING STAGE178C_COMMUNITY; do [[ -f "$ROOT/$f.sql" ]] && stages+=("$f"); done
+for f in STAGE178A_SAFETY STAGE178B_WRITING STAGE178C_COMMUNITY STAGE179_FIXES; do [[ -f "$ROOT/$f.sql" ]] && stages+=("$f"); done
 shapes=()
 for f in "${stages[@]}"; do
   shapes+=("$(shape)")

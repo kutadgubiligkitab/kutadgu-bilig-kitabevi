@@ -382,5 +382,15 @@
     return {all:true,published,hidden,locked:!!p&&p.locked===true,preparing:!published&&!hidden};
   }
 
-  return {titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  // The admin's list: books still being prepared or uploaded stand on top, then the newest upload first.
+  // Being prepared also covers a published book whose new PDF is being read. Without an upload time (or when two
+  // are the same) the alphabet decides.
+  const BEING_MADE=["uploading","uploaded","queued","preparing"];
+  function compareUploaded(a,b){
+    const first=p=>listTabs(p).preparing||BEING_MADE.includes(p&&p.version&&p.version.status)?0:1;
+    const at=p=>Date.parse((p&&p.createdAt)||"")||0;
+    return first(a)-first(b)||at(b)-at(a)||compareBooks(a,b);
+  }
+
+  return {compareUploaded,titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,rankMatches,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });
