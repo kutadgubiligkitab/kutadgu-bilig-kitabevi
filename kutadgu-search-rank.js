@@ -31,33 +31,75 @@
       .trim();
   }
 
-  // Comparison form: the same rules as the database helper kutadgu_search_key and the admin suggestions
-  // (ي/ى, ە/ې/ه, ك/ڭ, و/ۇ/ۆ/ۈ, a missing hamza ئ, zero-width marks, dashes and extra spaces).
-  var KEY_FROM = "\u064a\u0649\u06cc\u06d2\u06d0\u06d5\u0647\u06be\u06c1\u0643\u06a9\u06ad\u06c7\u06c6\u06c8";
-  var KEY_TO = "\u0649\u0649\u0649\u0649\u06d5\u06d5\u06d5\u06d5\u06d5\u0643\u0643\u0643\u0648\u0648\u0648";
+  // Comparison form: the same rules as the database helper kutadgu_search_key (scripts/stage185-search-run.sh checks that the
+  // two agree): Arabic letter shapes, ي/ى/ې, ە/ه/ھ/ة, ك/ک/ڭ, و/ۇ/ۆ/ۈ, أ/إ/آ as ا, a missing hamza ئ, vowel and zero-width
+  // marks, punctuation and extra spaces.
+  var KEY_FROM = "\u064a\u0649\u06cc\u06d2\u06d0\u06d5\u0647\u06be\u06c1\u0629\u06c0\u0643\u06a9\u06ad\u06c7\u06c6\u06c8\u0624\u0622\u0623\u0625\u0671";
+  var KEY_TO = "\u0649\u0649\u0649\u0649\u0649\u06d5\u06d5\u06d5\u06d5\u06d5\u06d5\u0643\u0643\u0643\u0648\u0648\u0648\u0648\u0627\u0627\u0627\u0627";
   function searchKey(value) {
-    var text = String(value == null ? "" : value).toLowerCase();
-    text = text.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad\u0640\u064b-\u065f\u0670]/g, "").replace(/\u0626/g, "");
+    var text = String(value == null ? "" : value);
+    if (text.normalize) text = text.normalize("NFKC");
+    text = text.toLowerCase().replace(/[\u00ad\u0610-\u061a\u0621\u0626\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "");
     var out = "";
     for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code >= 0x660 && code <= 0x669) { out += String(code - 0x660); continue; }
+      if (code >= 0x6f0 && code <= 0x6f9) { out += String(code - 0x6f0); continue; }
       var at = KEY_FROM.indexOf(text.charAt(i));
       out += at >= 0 ? KEY_TO.charAt(at) : text.charAt(i);
     }
-    return out.replace(/[\s.,\u060c;:!?'"\u00ab\u00bb()\[\]{}_\/\\|\u00b7\u2022%*+=<>-]+/g, " ").trim();
+    return out.replace(/[\s.,\u060c\u061b\u061f\u06d4\u2013\u2014;:!?'"\u00ab\u00bb()\[\]{}_\/\\|\u00b7\u2022%*+=<>-]+/g, " ").trim();
   }
-  // every word of the query is inside the text; words of 1-2 letters must start a word
+  function wordIn(t, w) { return w.length < 3 ? (" " + t).indexOf(" " + w) >= 0 : t.indexOf(w) >= 0; }
+  // every word of the query is inside the text (words of 1-2 letters must start a word), or the two differ only in spaces
+  function keyMatch(t, q) {
+    if (!q || !t) return false;
+    if (q.split(" ").every(function (w) { return wordIn(t, w); })) return true;
+    var packed = q.replace(/ /g, "");
+    return packed.length >= 4 && t.replace(/ /g, "").indexOf(packed) >= 0;
+  }
+  // ې counts as ى (the key's rule) and, on a second look, as ە
   function variantMatch(text, query) {
-    var q = searchKey(query);
-    if (!q) return false;
-    var t = searchKey(text);
-    if (!t) return false;
-    var words = q.split(" ");
-    for (var i = 0; i < words.length; i++) {
-      var w = words[i];
-      if (!w) continue;
-      if (w.length < 3 ? (" " + t).indexOf(" " + w) < 0 : t.indexOf(w) < 0) return false;
-    }
-    return true;
+    if (keyMatch(searchKey(text), searchKey(query))) return true;
+    var a = String(text == null ? "" : text), b = String(query == null ? "" : query);
+    if ((a + b).indexOf("\u06d0") < 0) return false;
+    return keyMatch(searchKey(a.replace(/\u06d0/g, "\u06d5")), searchKey(b.replace(/\u06d0/g, "\u06d5")));
+  }
+
+  // one letter missing, extra or wrong, or two neighbouring letters swapped
+  function oneEdit(a, b) {
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0;
+    while (i < Math.min(a.length, b.length) && a.charAt(i) === b.charAt(i)) i++;
+    if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
+    if (b.length > a.length) return a.slice(i) === b.slice(i + 1);
+    return a.slice(i + 1) === b.slice(i + 1) ||
+      (a.charAt(i) === b.charAt(i + 1) && a.charAt(i + 1) === b.charAt(i) && a.slice(i + 2) === b.slice(i + 2));
+  }
+  // the database's kutadgu_search_near: all words but one are there as typed, and that one is one typo away
+  function nearMatch(text, query) {
+    var t = searchKey(text), words = searchKey(query).split(" ").filter(Boolean);
+    if (!words.length || words.length > 8) return false;
+    var missed = words.filter(function (w) { return !wordIn(t, w); });
+    if (missed.length !== 1) return false;
+    var m = missed[0], n = m.length;
+    if (n < 5 || /[0-9]/.test(m)) return false;
+    return t.split(" ").some(function (word) {
+      if (word.length < n - 1) return false;
+      if (oneEdit(m, word)) return true;
+      return n >= 6 && word.length > n + 1 &&
+        (oneEdit(m, word.slice(0, n - 1)) || oneEdit(m, word.slice(0, n)) || oneEdit(m, word.slice(0, n + 1)));
+    });
+  }
+  // For the admin's own lists: what matches as typed (also by the list's earlier rule, alsoMatches); only when nothing
+  // does, what is one typo away.
+  function searchList(items, query, textOf, alsoMatches) {
+    var list = items || [];
+    var direct = list.filter(function (item) { return (alsoMatches && alsoMatches(item)) || variantMatch(textOf(item), query); });
+    if (direct.length) return { items: direct, near: false };
+    var near = list.filter(function (item) { return nearMatch(textOf(item), query); });
+    return { items: near, near: near.length > 0 };
   }
 
   function postgrestPattern(value) {
@@ -185,6 +227,8 @@
     normalizeText: normalizeText,
     searchKey: searchKey,
     variantMatch: variantMatch,
+    nearMatch: nearMatch,
+    searchList: searchList,
     postgrestPattern: postgrestPattern,
     isbnDigits: isbnDigits,
     scoreHit: scoreHit,

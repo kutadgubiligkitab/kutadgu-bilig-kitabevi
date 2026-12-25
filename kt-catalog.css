@@ -185,6 +185,14 @@
 
 /* ---------- Empty and error states ---------- */
 
+/* one quiet line above results that match only with a typo forgiven */
+.kt-near {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
 .kt-cat-state {
   text-align: center;
   padding: 56px 20px 40px;

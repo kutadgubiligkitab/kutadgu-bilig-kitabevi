@@ -237,6 +237,8 @@
     return {
       items,
       total,
+      // true when nothing matched as typed and these are one-typo matches
+      near:!!(result&&result.near===true),
       hasMore:result&&typeof result.has_more==="boolean"?result.has_more:(total==null?items.length===query.limit:query.offset+items.length<total),
       offset:query.offset,
       pageSize:query.limit,

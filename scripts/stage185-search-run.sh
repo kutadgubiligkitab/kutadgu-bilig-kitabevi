@@ -17,4 +17,6 @@ run -c "CREATE SCHEMA private" >/dev/null
 sed -n '/^CREATE OR REPLACE FUNCTION private.kutadgu_search_key(/,/^REVOKE ALL ON FUNCTION private.kutadgu_search_near/p' "$root/STAGE185_SEARCH_BANNER.sql" | run >/dev/null
 run -At < "$root/scripts/stage185-search-assertions.sql" | tee "$dir/out"
 if grep -q '^FAIL' "$dir/out"; then echo "FAILED"; exit 1; fi
+# the website's copy of the rules (kutadgu-search-rank.js) must answer the same
+node "$root/scripts/stage185-search-parity.js" psql -X -q -At -v ON_ERROR_STOP=1 -h "$dir" -p "$port" -U postgres -d postgres
 echo "PASS all Stage 185 spelling cases"

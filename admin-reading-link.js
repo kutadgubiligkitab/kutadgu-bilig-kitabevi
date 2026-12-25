@@ -40,7 +40,8 @@
   function searchBooks(query,books,limit){
     const squeeze=t=>normalizeTitle(t).replace(/ /g,""),want=squeeze(query);
     if(!want)return [];
-    const found=(books||[]).filter(b=>squeeze(b.title).includes(want));
+    const rank=root.KutadguSearchRank,holds=b=>squeeze(b.title).includes(want);
+    const found=rank&&rank.searchList?rank.searchList(books,query,b=>b.title,holds).items:(books||[]).filter(holds);
     found.sort((a,b)=>Number(squeeze(b.title)===want)-Number(squeeze(a.title)===want));
     return found.slice(0,limit||SHOWN);
   }

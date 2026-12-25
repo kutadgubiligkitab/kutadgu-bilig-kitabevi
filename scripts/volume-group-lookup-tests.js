@@ -17,7 +17,8 @@ function sliceBetween(start, end) {
 
 const filter = sliceBetween("function catalogLookupFilter", "async function searchEligibleCatalog");
 assert.match(filter, /__kutadguAdminTest/);
-assert.match(filter, /searchOrFilter\(query,true\)/);
+assert.match(filter, /searchOrFilter\(query,true,found&&found\.ids\)/);
+assert.match(filter, /bookSearchIds\(query\)/);
 
 const catalog = sliceBetween("async function searchEligibleCatalog", "function mergeLookup");
 assert.match(catalog, /catalogLookupFilter/);

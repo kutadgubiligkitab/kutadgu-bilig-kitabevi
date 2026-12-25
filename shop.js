@@ -1605,10 +1605,11 @@ async function loadSearchRankIndex(state,options={}){
   const grouped=volumeStorefront();
   if(grouped&&!state.includeInactive){
     const pageSize=grouped.MAX_PAGE_SIZE||100;
-    let from=0,rows=[],total=null;
+    let from=0,rows=[],total=null,near=false;
     for(;;){
       const page=await grouped.queryCatalog({...state,offset:from,pageSize,sort:"title"},{signal:options.signal});
       const chunk=Array.isArray(page.items)?page.items:[];
+      if(page.near)near=true;
       rows=rows.concat(chunk);
       if(Number.isFinite(page.total))total=page.total;
       if(chunk.length<pageSize||(Number.isFinite(total)&&rows.length>=total))break;
@@ -1617,7 +1618,7 @@ async function loadSearchRankIndex(state,options={}){
     const ranked=(Rank.rankHits?Rank.rankHits(rows,state.search):rows)
       .map(row=>String(row&&row.unit_key||""))
       .filter(value=>/^(?:book|group):[1-9][0-9]*$/.test(value));
-    searchRankCache={key,ids:ranked,total:ranked.length};
+    searchRankCache={key,ids:ranked,total:ranked.length,near};
     return searchRankCache;
   }
   const pageSize=1000;
@@ -1680,6 +1681,7 @@ async function fetchRankedRemotePage(state,options={}){
   return {
     items,
     total:index.total,
+    near:!!index.near,
     hasMore:state.offset+slice.length<index.total,
     offset:state.offset,
     pageSize:state.pageSize,
@@ -4528,9 +4530,10 @@ function searchEnhance(){
       result.items.forEach(book=>{if(!known.has(book.id)){known.add(book.id);items.push(book)}});
     }else items=[...result.items];
     const empty=!items.length;
+    const near=!empty&&!!result.near;
     setSearchState(empty?"empty":"results");
-    res.innerHTML=fallbackNotice()+`<div class="advanced-search-summary" data-search-state="${empty?"empty":"results"}"><strong>${result.total}</strong> دانە كىتاب تېپىلدى</div>`+
-      (items.length?`<div class="advanced-search-results-grid" data-search-state="results">${items.map(searchResultCard).join("")}</div>${result.hasMore?`<button type="button" class="search-load-more" id="searchLoadMore">يەنە ${result.pageSize} دانە كۆرۈش</button>`:""}`:`<div class="search-empty" data-search-state="empty">${askBookMarkup(input.value)}<p class="kt-ask-more">سۈزگۈچنى تازىلاڭ ياكى باشقا كىتاب/ئاپتور نامىنى سىناڭ.</p></div>`);
+    res.innerHTML=fallbackNotice()+`<div class="advanced-search-summary" data-search-state="${empty?"empty":"results"}"><strong>${result.total}</strong> دانە كىتاب تېپىلدى</div>`+(near?'<div class="advanced-search-summary" data-search-near="1"><strong>يېقىن نەتىجىلەر</strong></div>':"")+
+      (items.length?`<div class="advanced-search-results-grid" data-search-state="results">${items.map(searchResultCard).join("")}</div>${result.hasMore?`<button type="button" class="search-load-more" id="searchLoadMore">يەنە ${result.pageSize} دانە كۆرۈش</button>`:""}${near?askBookMarkup(input.value):""}`:`<div class="search-empty" data-search-state="empty">${askBookMarkup(input.value)}<p class="kt-ask-more">سۈزگۈچنى تازىلاڭ ياكى باشقا كىتاب/ئاپتور نامىنى سىناڭ.</p></div>`);
     bindDynamicActions(res);
     const more=res.querySelector("#searchLoadMore");
     if(more)more.onclick=()=>run(true);
@@ -4833,7 +4836,7 @@ function setupCatalogFilters(){
     grid.setAttribute("aria-busy","false");
     bindDynamicActions(grid);
     const totalShown=shownTotal(result);
-    count.textContent=`${items.length} / ${totalShown} كىتاب كۆرسىتىلدى`;
+    count.textContent=(items.length&&result.near?"يېقىن نەتىجىلەر · ":"")+`${items.length} / ${totalShown} كىتاب كۆرسىتىلدى`;
     if(isCreditListing)paintCreditHeading(creditIdentity&&creditIdentity.display_name,totalShown);
     controls.innerHTML=result.hasMore?`<button type="button" class="catalog-load-more">تېخىمۇ كۆپ — يەنە ${pageSize()} دانە</button>`:"";
     controls.querySelector(".catalog-load-more")?.addEventListener("click",()=>apply(true));
@@ -7394,7 +7397,7 @@ async function boot(){
   await settleBoot(configWork);
   await settleBoot(loadAssetScript("/kutadgu-volume-groups.js?v=2","kutadguVolumeGroupsScript"));
   await settleBoot(loadAssetScript("/kutadgu-series-routes.js?v=1","kutadguSeriesRoutesScript"));
-  await settleBoot(loadAssetScript("/kutadgu-volume-storefront.js?v=6","kutadguVolumeStorefrontScript"));
+  await settleBoot(loadAssetScript("/kutadgu-volume-storefront.js?v=7","kutadguVolumeStorefrontScript"));
   if(volumeStorefront())await settleBoot(volumeStorefront().loadRoutes());
   await settleBoot(publicHeaderReady);
   initStaticShell();

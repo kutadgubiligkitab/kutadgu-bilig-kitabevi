@@ -28,7 +28,7 @@ AS $fn$
 $fn$;
 
 -- True when every word of p_query is inside p_text (words of 1-2 letters must start a word), or when the two are the same
--- apart from where the spaces are.
+-- apart from where the spaces are. ې counts as ى (the key's rule) and, on a second look, as ە.
 CREATE OR REPLACE FUNCTION private.kutadgu_search_match(p_text text, p_query text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -37,19 +37,31 @@ PARALLEL SAFE
 SET search_path TO 'pg_catalog'
 AS $fn$
 DECLARE
-  t text := private.kutadgu_search_key(p_text);
-  q text := private.kutadgu_search_key(p_query);
+  t text;
+  q text;
   w text;
-  all_found boolean := true;
+  all_found boolean;
 BEGIN
-  IF q = '' THEN RETURN false; END IF;
-  FOREACH w IN ARRAY string_to_array(q, ' ') LOOP
-    IF strpos(CASE WHEN char_length(w) < 3 THEN ' ' || t ELSE t END, CASE WHEN char_length(w) < 3 THEN ' ' || w ELSE w END) = 0 THEN
-      all_found := false;
-      EXIT;
+  FOR pass IN 1..2 LOOP
+    IF pass = 1 THEN
+      t := private.kutadgu_search_key(p_text);
+      q := private.kutadgu_search_key(p_query);
+    ELSE
+      EXIT WHEN strpos(concat(p_text, p_query), U&'\06D0') = 0;
+      t := private.kutadgu_search_key(translate(p_text, U&'\06D0', U&'\06D5'));
+      q := private.kutadgu_search_key(translate(p_query, U&'\06D0', U&'\06D5'));
     END IF;
+    IF q = '' THEN RETURN false; END IF;
+    all_found := true;
+    FOREACH w IN ARRAY string_to_array(q, ' ') LOOP
+      IF strpos(CASE WHEN char_length(w) < 3 THEN ' ' || t ELSE t END, CASE WHEN char_length(w) < 3 THEN ' ' || w ELSE w END) = 0 THEN
+        all_found := false;
+        EXIT;
+      END IF;
+    END LOOP;
+    IF all_found OR (char_length(replace(q, ' ', '')) >= 4 AND strpos(replace(t, ' ', ''), replace(q, ' ', '')) > 0) THEN RETURN true; END IF;
   END LOOP;
-  RETURN all_found OR (char_length(replace(q, ' ', '')) >= 4 AND strpos(replace(t, ' ', ''), replace(q, ' ', '')) > 0);
+  RETURN false;
 END
 $fn$;
 

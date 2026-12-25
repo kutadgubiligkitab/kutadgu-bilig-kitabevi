@@ -1,6 +1,8 @@
 -- Every line must say ok. «found»: matches as typed (letter forms and spaces aside). «near»: only with one typo forgiven. «no»: not at all.
 CREATE TEMP TABLE c(hay text, q text, want text);
 INSERT INTO c VALUES
+  ('ئېلى كىتابى', 'ەلى', 'found'),
+  ('ئېلى كىتابى', 'ئىلى', 'found'),
   ('ئانا يۇرت زوردۇن سابىر', 'ئانا يۇرت', 'found'),
   ('ئانا يۇرت زوردۇن سابىر', 'انا يورت', 'found'),
   ('ئانا يۇرت زوردۇن سابىر', 'ئانا   يۇرت', 'found'),
