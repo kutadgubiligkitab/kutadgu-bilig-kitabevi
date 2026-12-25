@@ -9,14 +9,14 @@
   // linked without a press on «باغلاش», and linking changes only the reading book's shop book (Stage 170).
   const TXT={ask:"بۇ كىتابنىڭ ئوقۇش نۇسخىسى بار، باغلايمۇ؟",link:"باغلاش",cancel:"بىكار قىلىش",unlink:"ئايرىۋېتىش",
     manual:"دۇكان كىتابىغا باغلاش",shopBook:"دۇكان كىتابى",readingBook:"ئوقۇش نۇسخىسى",author:"ئاپتور",pickOne:"بىرنى تاللاڭ.",
-    search:"دۇكان كىتابىنىڭ نامىنى يېزىڭ",loading:"ئوقۇلۇۋاتىدۇ...",none:"ماس كىتاب تېپىلمىدى.",taken:"ئوقۇش نۇسخىسى بار",
+    search:"دۇكان كىتابىنىڭ نامىنى يېزىڭ",loading:"ئوقۇلۇۋاتىدۇ...",found:"كىتاب تېپىلدى",none:"تېپىلمىدى",taken:"ئوقۇش نۇسخىسى بار",
     saving:"ساقلىنىۋاتىدۇ...",linked:"باغلاندى.",unlinked:"ئايرىۋېتىلدى.",unlinkAsk:"دۇكان كىتابىدىن ئايرىۋېتەمسىز؟",
     unlinkNote:"ھېچقايسى كىتاب ئۆچۈرۈلمەيدۇ. پەقەت «باسما نۇسخىسى بار» قۇرى يوقايدۇ.",
     takenError:"بۇ دۇكان كىتابىغا باشقا ئوقۇش كىتابى باغلانغان.",already:"بۇ ئوقۇش كىتابى ئاللىقاچان دۇكان كىتابىغا باغلانغان. بەتنى يېڭىلاڭ.",
     notApproved:"تەستىقلانمىغان كىتابنى باغلاشقا بولمايدۇ.",checkFailed:"ئوقۇش نۇسخىسىنى تەكشۈرگىلى بولمىدى. «ھەقسىز ئوقۇش» بۆلىكىدىن قولدا باغلىيالايسىز.",
     loadFailed:"دۇكان كىتابلىرىنى ئوقۇيالمىدۇق. بىكار قىلىپ، قايتا سىناڭ.",
     deleteAsk:"راستىنلا ئۆچۈرەمسىز؟",deleteNote:"بۇ كىتاب ئوقۇرمەنلەردىن دەرھال يوقايدۇ، قايتۇرغىلى بولمايدۇ.",del:"ئۆچۈرۈش",deleting:"ئۆچۈرۈلۈۋاتىدۇ..."};
-  const SHOWN=30;
+  const core=root.KutadguReadingAdminCore||(typeof require==="function"?require("./kutadgu-reading-admin-core.js"):null);
 
   // ------------------------------------------------------------------ comparing titles
   // Two titles are the same when they differ only in spaces, punctuation, marks, or letters people type for each other:
@@ -36,14 +36,14 @@
     if(!want)return [];
     return (editions||[]).filter(e=>e&&e.kind==="digital"&&!e.bookId&&normalizeTitle(e.title)===want);
   }
-  // the search box: part of a title, spaces not counting
-  function searchBooks(query,books,limit){
+  // the search box: every book that matches, by the shop search's rules; part of a title with the spaces left out too
+  const WORDS=["title","author","translator","publisher","category","isbn"];
+  function searchBooks(query,books){
     const squeeze=t=>normalizeTitle(t).replace(/ /g,""),want=squeeze(query);
     if(!want)return [];
     const rank=root.KutadguSearchRank,holds=b=>squeeze(b.title).includes(want);
-    const found=rank&&rank.searchList?rank.searchList(books,query,b=>b.title,holds).items:(books||[]).filter(holds);
-    found.sort((a,b)=>Number(squeeze(b.title)===want)-Number(squeeze(a.title)===want));
-    return found.slice(0,limit||SHOWN);
+    const found=rank&&rank.searchList?rank.searchList(books,query,b=>WORDS.map(k=>b[k]||"").join(" "),holds).items:(books||[]).filter(holds);
+    return core.sortPicks(rank,found,query);
   }
 
   // ------------------------------------------------------------------ the database
@@ -63,7 +63,7 @@
   async function shopBooks(){
     const all=[];
     for(let from=0;;from+=1000){
-      const r=await api().db.from("books").select("id,title,author,image_url").eq("submission_status","approved").order("id",{ascending:true}).range(from,from+999);
+      const r=await api().db.from("books").select("id,title,author,translator,publisher,category,isbn,image_url").eq("submission_status","approved").order("id",{ascending:true}).range(from,from+999);
       if(r.error)throw r.error;
       const part=Array.isArray(r.data)?r.data:[];
       all.push(...part);
@@ -184,7 +184,9 @@
         field.appendChild(el("span","",TXT.search));
         input.type="search";input.autocomplete="off";input.value=edition.title||"";
         field.appendChild(input);
-        ctl.body.appendChild(mine);ctl.body.appendChild(field);ctl.body.appendChild(list);
+        const count=el("p","pick-count");
+        count.setAttribute("role","status");
+        ctl.body.appendChild(mine);ctl.body.appendChild(field);ctl.body.appendChild(count);ctl.body.appendChild(list);
         ctl.status(TXT.loading);
         let books,taken;
         try{
@@ -210,9 +212,12 @@
             list.appendChild(item);
           });
           ctl.ready(!!picked);
-          ctl.status(found.length?"":(input.value.trim()?TXT.none:""));
+          list.scrollTop=0;
+          count.textContent=found.length?found.length+" "+TXT.found:(input.value.trim()?TXT.none:"");
+          ctl.status("");
         };
-        input.addEventListener("input",show);
+        let typing=0;
+        input.addEventListener("input",()=>{clearTimeout(typing);typing=setTimeout(show,250)});
         show();
         input.focus();input.select();
       }});

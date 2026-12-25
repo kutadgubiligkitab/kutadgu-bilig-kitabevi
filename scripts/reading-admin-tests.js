@@ -281,10 +281,13 @@ const noSleep = { sleep: async () => {} };
     const f = core.matchFilter(rank, "100 QUESTIONS");
     assert.ok(f && f.or.includes("title.ilike.") && f.or.includes("author.ilike.") && f.pattern === rank.postgrestPattern("100 QUESTIONS"));
     assert.ok(!/[(),]/.test(f.pattern.replace(/^\*|\*$/g, "")), "pattern must not break the PostgREST or() syntax");
-    const rows = [{ id: 1, title: "Other", author: "x" }, { id: 2, title: "100 Questions", author: "y" }, { id: null, title: "bad" }];
-    const out = core.rankMatches(rank, rows, "100 questions", 5);
-    assert.ok(out.length <= 2 && out.every((r) => r.id != null));
-    assert.strictEqual(core.rankMatches(rank, [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: "t" + id })), "t", 3).length, 3);
+    // every match comes back: the exact name, then names that start with the words, then the rest; series parts by number
+    const books = ["چوڭ مىڭ ئۆي", "مىڭ بىر كېچە 10", "مىڭ بىر كېچە 2", "مىڭ بىر كېچە ١١", "مىڭ", "مىڭ بىر كېچە 1", "مىڭ بىر كېچە (3-قىسىم)"].map((title, i) => ({ id: i + 1, title }));
+    assert.deepStrictEqual(core.sortPicks(rank, books, "مىڭ").map((r) => r.title),
+      ["مىڭ", "مىڭ بىر كېچە 1", "مىڭ بىر كېچە 2", "مىڭ بىر كېچە (3-قىسىم)", "مىڭ بىر كېچە 10", "مىڭ بىر كېچە ١١", "چوڭ مىڭ ئۆي"]);
+    const same = [{ id: 1, title: "ئانا يۇرت", author: "ئەلى" }, { id: 2, title: "ئانا يۇرت", author: "مەھمۇد" }];
+    assert.deepStrictEqual(core.sortPicks(rank, same, "ئانا يۇرت", "مەھمۇد").map((r) => r.id), [2, 1]);
+    assert.strictEqual(core.sortPicks(rank, Array.from({ length: 30 }, (_, id) => ({ id, title: "t" + id })), "t").length, 30);
   });
   await test("page choice: ranges, blank detection, and the choice is stored while the version is uploading", async () => {
     const pages = require("../admin-reading-pages.js");

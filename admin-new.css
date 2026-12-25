@@ -963,3 +963,16 @@ body.kn .cm-feature .cm-actions .kn-btn:focus-visible{outline-offset:-3px}
 @media (max-width:430px){body.kn .kn-photo-row .kn-btn{--kn-inset:9px}}
 /* a long choice in a pop-up stays inside the pop-up */
 body.kn .admin-modal:not(.kn-editor) select{box-sizing:border-box;max-width:100%;min-width:0}
+
+/* ---------- picking a shop book: every match, in a box of a modest height ---------- */
+body.kn .pick-count{margin:0;font-size:12px;font-weight:400;color:var(--kn-muted)}
+body.kn .pick-count:empty{display:none}
+body.kn .rf-matches-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+body.kn .rf-matches ul{max-height:min(440px,55vh);overflow-y:auto;overscroll-behavior:contain;grid-auto-rows:max-content;align-content:start}
+/* a long name wraps, so the part number at its end is never cut off */
+body.kn .rf-matches .rf-picked-text strong{white-space:normal}
+body.kn .rf-matches li>button{flex:none;white-space:nowrap}
+body.kn #knSetPickList{max-height:min(440px,55vh);overflow-y:auto;overscroll-behavior:contain}
+body.kn #knSetPickList:empty{display:none}
+body.kn .rq-panel .pick-count{margin:0 0 6px}
+body.kn .rq-choices{overscroll-behavior:contain}

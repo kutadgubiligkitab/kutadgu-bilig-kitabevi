@@ -110,7 +110,7 @@
     p.innerHTML='<p class="rq-pick">'+(mode==="added"?"قوشۇلغان كىتابنى تاللاڭ":"بۇنىڭغا قوشۇلىدىغان تەلەپنى تاللاڭ")+'</p>'+
       (mode==="added"?'<input type="text" data-rq-note maxlength="300" dir="auto" placeholder="ئەزالارغا قىسقا ئىزاھات (ئىختىيارىي)" aria-label="ئىزاھات" autocomplete="off">'+
         '<input type="search" data-rq-search placeholder="كىتاب ئىزدەش" aria-label="كىتاب ئىزدەش" autocomplete="off">':'')+
-      '<ul class="rq-choices"></ul><button type="button" class="kn-btn" data-rq="close">'+CANCEL+'</button>';
+      '<p class="pick-count" data-rq-found role="status" hidden></p><ul class="rq-choices"></ul><button type="button" class="kn-btn" data-rq="close">'+CANCEL+'</button>';
     p.hidden=false;
     drawChoices("");
   }
@@ -127,8 +127,14 @@
     const near=b=>{const t=plain(b.title);return t&&title&&(t===title||t.indexOf(title)>=0||title.indexOf(t)>=0)?0:1};
     const rank=root.KutadguSearchRank,holds=b=>plain(b.title+" "+(b.author||"")).indexOf(want)>=0;
     const matched=!want?state.books:rank&&rank.searchList?rank.searchList(state.books,query,b=>b.title+" "+(b.author||""),holds).items:state.books.filter(holds);
-    const books=matched.slice().sort((a,b)=>near(a)-near(b)).slice(0,30);
-    list.innerHTML=books.map(b=>choice(b.editionId,b.title,b.author)).join("")||'<li class="kn-empty">كىتاب تېپىلمىدى.</li>';
+    // all of them, in the same order as the other pickers; with nothing typed, the nearest names stay first
+    const core=root.KutadguReadingAdminCore,ordered=core?core.sortPicks(rank,matched,query):matched.slice();
+    const books=want?ordered:ordered.sort((a,b)=>near(a)-near(b));
+    const found=li.querySelector("[data-rq-found]");
+    found.hidden=!!books.length&&!want;
+    found.textContent=books.length?books.length+" كىتاب تېپىلدى":"تېپىلمىدى";
+    list.innerHTML=books.map(b=>choice(b.editionId,b.title,b.author)).join("");
+    list.scrollTop=0;
   }
   async function loadBooks(){
     if(state.books)return;

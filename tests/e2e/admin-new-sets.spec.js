@@ -47,6 +47,8 @@ function fakeDb() {
         in(column, ids) { rows = rows.filter((r) => ids.map(Number).includes(Number(r.id || r.book_id))); return query; },
         ilike(column, pattern) { rows = rows.filter((r) => String(r[column]).includes(pattern.replace(/%/g, ""))); return query; },
         limit() { return query; },
+        order() { return query; },
+        range(from, to) { rows = rows.slice(from, to + 1); return query; },
         then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); }
       };
       return query;
