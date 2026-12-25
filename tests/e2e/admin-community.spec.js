@@ -17,7 +17,7 @@ const answers = () => ({
   reading_admin_resolve_report: { result: "removed" },
   reading_admin_moderate: { result: "hidden" },
   reading_admin_ban: { result: "banned", until: "2026-12-27T10:00:00Z" },
-  reading_admin_forum_settings: { features: { types: "admin", long_text: "admin", drafts: "admin", selected: "admin", quotes: "admin", rules: "admin" }, rules: { body: "بىرىنچى قائىدە\nئىككىنچى قائىدە", version: 1 } },
+  reading_admin_forum_settings: { features: { types: "admin", long_text: "admin", drafts: "admin", selected: "admin", quotes: "admin", rules: "admin", style: "admin" }, rules: { body: "بىرىنچى قائىدە\nئىككىنچى قائىدە", version: 1 } },
   reading_admin_feature_set: { result: "ok" },
   reading_admin_rules_save: { result: "ok", version: 2 },
   reading_admin_word_add: { added: 2 },
@@ -131,7 +131,11 @@ test.describe("new admin: reading community", () => {
     await open(page, "forum", { reading_admin_posts: { items: [], more: false } });
     const fold = page.locator('#knForumHost [data-cm-fold="features"]');
     await fold.locator("summary").click();
-    await expect(fold.locator("[data-feature]")).toHaveCount(6);
+    await expect(fold.locator("[data-feature]")).toHaveCount(7);
+    const style = fold.locator('[data-feature="style"]');
+    await expect(style).toContainText("خەت نۇسخىسى ۋە قەغەز رەڭگى");
+    await actionsOnOneLine(style.locator(".cm-actions"));
+    await expect(fold.locator('[data-feature="drafts"]')).toContainText("داۋاملىشىۋاتقان يازمىلار");
     const row = fold.locator('[data-feature="drafts"]');
     await expect(row.locator('[data-mode="admin"]')).toHaveAttribute("aria-pressed", "true");
     await actionsOnOneLine(row.locator(".cm-actions"));
@@ -141,6 +145,17 @@ test.describe("new admin: reading community", () => {
     await row.locator('[data-mode="all"]').click();
     await confirm(page, "ئۆزگەرتىش");
     await expect.poll(() => called(page, "reading_admin_feature_set")).toEqual([{ p_feature: "drafts", p_mode: "all" }]);
+  });
+
+  test("a post's font and paper colour are shown in topics, and nothing while the choice is off", async ({ page }) => {
+    const post = (id, extra) => Object.assign({ id, author: "تۇرسۇن", topic: "poem", text: "شېئىر " + id, createdAt: "2026-12-20T10:00:00Z", hidden: false, closed: false, replyCount: 0 }, extra);
+    await open(page, "forum", { reading_admin_posts: { items: [post("s1", { style: { font: null, color: "green", topic: "poem" } }),
+      post("s2", { topic: "article", style: { font: "book", color: "gold", topic: "article" } }), post("s3", { style: null })], more: false } });
+    const bodies = page.locator("#knForumHost .cm-body");
+    await expect(bodies).toHaveCount(3);
+    await expect(bodies.nth(0)).toHaveClass("cm-body cm-look cm-font-calligraphy cm-paper-green cm-centred");
+    await expect(bodies.nth(1)).toHaveClass("cm-body cm-look cm-font-book cm-paper-gold");
+    await expect(bodies.nth(2)).toHaveClass("cm-body");
   });
 
   test("blocked words can be added, and the add form has «بىكار قىلىش»", async ({ page }) => {
