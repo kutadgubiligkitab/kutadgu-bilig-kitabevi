@@ -477,6 +477,26 @@
           </div>
         </form>
       </section>
+
+      <section class="admin-card" id="appBannerCard">
+        <h2>ئەپ چۈشۈرۈش بالدىقى</h2>
+        <div id="appBannerStatus" class="admin-status" hidden></div>
+        <form id="appBannerForm" class="admin-form">
+          <label class="admin-check admin-wide"><input id="appBannerOn" type="checkbox"><span>بالداقنى كۆرسىتىش</span></label>
+          <label class="admin-wide">
+            <span>App Store ئۇلانمىسى</span>
+            <input id="appBannerIos" type="url" dir="ltr" maxlength="300" placeholder="https://apps.apple.com/…">
+          </label>
+          <label class="admin-wide">
+            <span>Google Play ئۇلانمىسى</span>
+            <input id="appBannerAndroid" type="url" dir="ltr" maxlength="300" placeholder="https://play.google.com/…">
+          </label>
+          <div class="admin-wide admin-toolbar-group">
+            <button class="admin-primary" id="appBannerSave" type="submit">ساقلاش</button>
+            <button class="admin-secondary" id="appBannerCancel" type="button">بىكار قىلىش</button>
+          </div>
+        </form>
+      </section>
       </div>
 
       <section class="admin-card" id="booksCard" data-admin-section-panel="books">
@@ -1418,7 +1438,7 @@
 </div>
 
 <script defer src="kt-theme.js?v=2"></script>
-<script defer src="admin-new.js?v=15"></script>
+<script defer src="admin-new.js?v=16"></script>
 <script defer src="supabase-config.js?v=23"></script>
 <script defer src="app-config.js?v=6"></script>
 <script defer src="catalog.js?v=2"></script>
@@ -1445,6 +1465,7 @@
 <script defer src="kutadgu-shop-hours.js?v=1"></script>
 <script defer src="admin-shop-hours.js?v=1"></script>
 <script defer src="admin-hero.js?v=9"></script>
+<script defer src="admin-app-banner.js?v=1"></script>
 <script defer src="kutadgu-book-entry-suggest.js?v=2"></script>
 <script defer src="admin-new-suggest.js?v=1"></script>
 <script defer src="admin-new-add.js?v=4"></script>
@@ -1453,7 +1474,7 @@
 <script defer src="admin-new-isbn.js?v=3"></script>
 <script defer src="admin-new-photo.js?v=6"></script>
 <script defer src="admin-new-sets-core.js?v=2"></script>
-<script defer src="admin-new-sets.js?v=6"></script>
+<script defer src="admin-new-sets.js?v=7"></script>
 <script defer src="admin-price-batch-core.js?v=2"></script>
 <script defer src="admin-new-price.js?v=3"></script><script defer src="admin-new-missing.js?v=1"></script>
 <script defer src="admin-save-guard.js?v=1"></script>
@@ -1463,7 +1484,7 @@
 <script defer src="admin-content-reports.js?v=2"></script>
 <script defer src="kutadgu-book-categories.js?v=2"></script>
 <script defer src="admin-book-categories.js?v=9"></script>
-<script defer src="admin-volume-groups.js?v=19"></script>
+<script defer src="admin-volume-groups.js?v=20"></script>
 <script defer src="kutadgu-member-page-label.js?v=1"></script>
 <script defer src="kutadgu-reading-admin-core.js?v=12"></script>
 <script defer src="kutadgu-search-rank.js?v=6"></script>
@@ -1473,11 +1494,11 @@
 <script defer src="admin-community.js?v=9"></script>
 <script defer src="admin-authors-core.js?v=1"></script>
 <script defer src="admin-authors.js?v=1"></script>
-<script defer src="admin-reading-link.js?v=3"></script>
-<script defer src="admin-reading-flow.js?v=34"></script>
-<script defer src="admin-reading-requests.js?v=2"></script>
+<script defer src="admin-reading-link.js?v=4"></script>
+<script defer src="admin-reading-flow.js?v=35"></script>
+<script defer src="admin-reading-requests.js?v=3"></script>
 <script defer src="admin-reading.js?v=9"></script>
-<script defer src="admin.js?v=146"></script>
+<script defer src="admin.js?v=147"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

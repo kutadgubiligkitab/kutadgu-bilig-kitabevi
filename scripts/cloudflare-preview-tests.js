@@ -1278,7 +1278,7 @@ jobs.push(test("app link files are public and other dot paths stay denied", asyn
   const apple = await (await preview.dispatch(request("https://www.kutadgubilik.com/.well-known/apple-app-site-association"), env, deps)).json();
   assert.strictEqual(apple.applinks.details.length, 1);
   assert.strictEqual(apple.applinks.details[0].appID, "8QU554PCLF.com.kutadgubilig.kitabevi");
-  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*", "/read/*"]);
+  assert.deepStrictEqual(apple.applinks.details[0].paths, ["/c/*", "/read/*", "/book/*"]);
   const denied = ["/.git/config", "/.env", "/.vercel/project.json", "/.well-known/secret", "/.well-known/assetlinks.json.bak"];
   for (const filePath of denied) {
     assert.strictEqual(preview.classifyPath(filePath, "").kind, "deny");
