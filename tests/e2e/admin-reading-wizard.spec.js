@@ -103,7 +103,8 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(row(page)).toBeVisible();
     await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
-    expect([bound.p_split_pages, bound.p_cover_page, bound.p_exclude]).toEqual([true, 1, []]);
+    // no page was marked: page 1 gives the cover picture and stays in the book
+    expect([bound.p_split_pages, bound.p_cover_page, bound.p_cover_only, bound.p_exclude]).toEqual([true, 1, false, []]);
   });
 
   test("landscape pages, several PDFs: each is looked at on its own, different halves are switched on too", async ({ page }) => {
@@ -173,6 +174,62 @@ test.describe("new admin: adding a reading book step by step", () => {
     await page.locator("#knDialogActions button", { hasText: "ھەئە" }).click();
     await expect.poll(() => http.includes("/api/reading/admin/publish/" + EDITION)).toBe(true);
     expect(JSON.parse(http.bodies["/api/reading/admin/publish/" + EDITION])).toEqual({ confirm: true, versionId: VERSION });
+  });
+
+  test("the page marked as the cover is not a reading page: counts, going back, and what is sent", async ({ page }) => {
+    await start(page, splitAnswers());
+    await choose(page, "Marked.pdf", makePdf(5));
+    const rp = (name) => page.locator('#readingFlow [data-rp="' + name + '"]');
+    const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
+    await rp("pick").click();
+    // page 2 gives the cover picture by itself, but it is still in the book until the owner marks it
+    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("مۇقاۋا");
+    await expect(rp("count")).toHaveText("5 بەت قالىدۇ · 0 بەت ئۆچۈرۈلىدۇ");
+    await tiles.nth(1).locator('[data-rp="cover"]').click();
+    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("مۇقاۋا · چىقىرىۋېتىلدى");
+    await expect(rp("count")).toHaveText("4 بەت قالىدۇ · 0 بەت ئۆچۈرۈلىدۇ · مۇقاۋا: 2-بەت");
+    // «ئەسلىگە» puts it back into the book
+    await expect(tiles.nth(1).locator('[data-rp="toggle"]')).toHaveText("ئەسلىگە");
+    await tiles.nth(1).locator('[data-rp="toggle"]').click();
+    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("مۇقاۋا");
+    await expect(rp("count")).toHaveText("5 بەت قالىدۇ · 0 بەت ئۆچۈرۈلىدۇ");
+    // another page can take over; only one page at a time is the cover
+    await tiles.nth(1).locator('[data-rp="cover"]').click();
+    await tiles.nth(2).locator('[data-rp="cover"]').click();
+    await tiles.nth(4).locator('[data-rp="toggle"]').click();
+    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("");
+    await expect(rp("count")).toHaveText("3 بەت قالىدۇ · 1 بەت ئۆچۈرۈلىدۇ · مۇقاۋا: 3-بەت");
+    await rp("pdone").click();
+    await expect(rp("summary")).toHaveText("5 بەت، 1 بەت چىقىرىۋېتىلدى، مۇقاۋا: 3-بەت");
+    await f(page, "next").click();
+    await expect(f(page, "summary")).toContainText("3 بەت");
+    await f(page, "confirm").check();
+    await f(page, "go").click();
+    await expect.poll(async () => (await called(page, "reading_admin_bind_upload")).length).toBe(1);
+    const bound = (await called(page, "reading_admin_bind_upload"))[0];
+    expect([bound.p_cover_page, bound.p_cover_only, bound.p_exclude]).toEqual([3, true, [5]]);
+  });
+
+  test("a book needs a page besides its cover, and the picker's cancel takes the mark back", async ({ page }) => {
+    await start(page, splitAnswers());
+    await choose(page, "Short.pdf", makePdf(2));
+    const rp = (name) => page.locator('#readingFlow [data-rp="' + name + '"]');
+    const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
+    await rp("pick").click();
+    await tiles.nth(1).locator('[data-rp="cover"]').click();
+    await tiles.nth(0).locator('[data-rp="toggle"]').click();
+    await expect(rp("count")).toHaveText("ھېچ بولمىغاندا بىر بەت قېلىشى كېرەك.");
+    await rp("pdone").click();
+    await expect(f(page, "next")).toBeDisabled();
+    await rp("pick").click();
+    await tiles.nth(1).locator('[data-rp="toggle"]').click();
+    await expect(rp("count")).toHaveText("1 بەت قالىدۇ · 1 بەت ئۆچۈرۈلىدۇ");
+    await rp("pdone").click();
+    await expect(f(page, "next")).toBeEnabled();
+    await rp("pick").click();
+    await tiles.nth(1).locator('[data-rp="cover"]').click();
+    await rp("pcancel").click();
+    await expect(rp("summary")).toHaveText("2 بەت، 1 بەت چىقىرىۋېتىلدى");
   });
 
   test("a new PDF of a public book never goes live by itself", async ({ page }) => {
@@ -293,7 +350,9 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(f(page, "owncoverbox")).toBeHidden();
     await page.locator('#readingFlow [data-rf="pick"]').first().click();
     await expect(f(page, "covercap")).toContainText("دۇكاندىكى كىتاب رەسىمى");
+    await expect(f(page, "summary")).toContainText("3 بەت");
     await f(page, "owncover").check();
+    await expect(f(page, "summary")).toContainText("2 بەت");
     await expect(f(page, "covercap")).toContainText("PDF نىڭ تاللانغان بېتى");
     await expect(f(page, "coverimg")).toHaveAttribute("src", /^blob:/);
     await f(page, "confirm").check();
@@ -301,7 +360,7 @@ test.describe("new admin: adding a reading book step by step", () => {
     await expect(row(page)).toBeVisible();
     await expect(page.locator("#readingFlow .rf-card")).toHaveCount(0);
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
-    expect([bound.p_cover_page, bound.p_own_cover]).toEqual([2, true]);
+    expect([bound.p_cover_page, bound.p_own_cover, bound.p_cover_only]).toEqual([2, true, true]);
   });
 
   test("a permanent failure offers new page choices or a new PDF, never the same retry", async ({ page }) => {

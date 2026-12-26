@@ -86,7 +86,8 @@ test.describe("new admin: choosing pages before upload", () => {
     await open(page, 5);
     const tiles = grid(page);
     await tiles.nth(3).locator('[data-rp="cover"]').click();
-    await tiles.nth(3).locator('[data-rp="toggle"]').click();
+    await rp(page, "rangetext").fill("4");
+    await rp(page, "range").click();
     await expect(tiles.nth(1)).toHaveClass(/is-cover/);
     await expect(tiles.nth(3)).not.toHaveClass(/is-cover/);
     await expect(rp(page, "note")).toContainText("مۇقاۋا قالغان بىرىنچى بەتكە");

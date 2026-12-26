@@ -153,10 +153,8 @@ test("ordinary card actions stay while grouped cards use the compact series labe
   assert.match(carouselCard, /class="home-carousel-cart" href="/);
   const carousel = sliceBetween(shop, "function card(b,i=0){", "const isDual=()=>");
   assert.match(carousel, /return homeCarouselCard\(b,i\)/);
-  assert.match(carousel, /function giftCard\(b,i=0\)/);
-  const giftCard = carousel.slice(carousel.indexOf("function giftCard(b,i=0){"), carousel.indexOf("function giftStateMarkup"));
-  assert.match(giftCard, /ھەقسىز قەغەز سوۋغا/);
-  assert.doesNotMatch(giftCard, /home-carousel-price|data-cart-id/);
+  // the old gift books feature is gone from the storefront
+  assert.doesNotMatch(shop, /giftCard|ھەقسىز قەغەز سوۋغا/);
   assert.match(shop, /usesSearchRelevance/);
   const compact = fs.readFileSync(path.join(root, "premium-ux.js"), "utf8");
   const compactSlice = compactCardSlice(compact);

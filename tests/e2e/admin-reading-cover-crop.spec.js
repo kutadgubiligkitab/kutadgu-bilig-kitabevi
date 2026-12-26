@@ -135,7 +135,7 @@ test.describe("new admin: cropping the cover of a new reading book", () => {
     const tile = await openFromPicker(page);
     await dialog(page).getByRole("button", { name: "ساقلاش" }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(tile.locator(".rp-mark")).toHaveText("مۇقاۋا · كېسىلدى");
+    await expect(tile.locator(".rp-mark")).toHaveText("مۇقاۋا · كېسىلدى · چىقىرىۋېتىلدى");
     // the cover's own shape (400x690) rather than the page's (500x750)
     await expect.poll(() => picture(tile.locator("img"))).toBeLessThan(0.6);
     await page.locator('#readingFlow [data-rp="pdone"]').click();
@@ -175,7 +175,7 @@ test.describe("new admin: cropping the cover of a new reading book", () => {
     const submit = (await called(page, "reading_admin_submit"))[0];
     expect(submit.p_cover_url).toBe("https://www.kutadgubilik.com/__r2/" + uploads[0].key);
     const bound = (await called(page, "reading_admin_bind_upload"))[0];
-    expect([bound.p_cover_page, bound.p_own_cover, bound.p_exclude]).toEqual([1, false, []]);
+    expect([bound.p_cover_page, bound.p_cover_only, bound.p_own_cover, bound.p_exclude]).toEqual([1, true, false, []]);
     expect(await called(page, "reading_admin_update_digital")).toEqual([]);
   });
 
@@ -232,11 +232,11 @@ test.describe("new admin: cropping the cover of a new reading book", () => {
     await choose(page);
     const tile = await openFromPicker(page);
     await dialog(page).getByRole("button", { name: "ساقلاش" }).click();
-    await expect(tile.locator(".rp-mark")).toHaveText("مۇقاۋا · كېسىلدى");
+    await expect(tile.locator(".rp-mark")).toHaveText("مۇقاۋا · كېسىلدى · چىقىرىۋېتىلدى");
     const tiles = page.locator('#readingFlow [data-rp="grid"] .rp-tile');
     await tiles.nth(1).locator('[data-rp="cover"]').click();
     await expect(tiles.nth(0).locator(".rp-mark")).toHaveText("");
-    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("مۇقاۋا");
+    await expect(tiles.nth(1).locator(".rp-mark")).toHaveText("مۇقاۋا · چىقىرىۋېتىلدى");
     await expect.poll(() => picture(tiles.nth(0).locator("img"))).toBeGreaterThan(0.65);
     await expect(tiles.nth(1).locator('[data-rp="crop"]')).toBeVisible();
     await expect(tiles.nth(0).locator('[data-rp="crop"]')).toBeHidden();

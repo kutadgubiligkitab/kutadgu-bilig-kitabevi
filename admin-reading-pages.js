@@ -8,6 +8,8 @@
   // Page choice of a PDF before upload: the owner leaves pages out and picks the cover page. The PDF itself is never
   // changed or rewritten; only the page numbers to leave out are sent, and the preparation runner skips them.
   // The upload page shows one summary line and a button. The button opens a full-screen picker.
+  // The page the owner marks as the cover («مۇقاۋا قىلىش», or by cropping it) is only the cover: it is not a reading page.
+  // With no page marked, the first kept page is also used as the cover picture and stays in the book.
   // Cover crop (admin-reading-crop.js): the cover page can be cut to the cover itself. Only the cover picture changes.
   // Double pages (admin-reading-split.js): when the PDF has landscape pages, «قوش بەتلەرنى ئايرىش» is switched on with a
   // before/after preview: each of them will be cut in the middle and its left half kept. Only that choice is sent; the
@@ -23,7 +25,7 @@
   const TXT={
     opening:"PDF ئېچىلىۋاتىدۇ…",openFailed:"بۇ PDF نى ئاچالمىدۇق. ھۆججەت بۇزۇلغان ياكى مەخپىي نومۇرلۇق بولۇشى مۇمكىن. باشقا PDF تاللاڭ.",
     hint:"كېرەكسىز بەتنىڭ ئاستىدىكى «ئۆچۈرۈش» نى بېسىڭ. ئەسلى ھۆججىتىڭىز ئۆزگەرمەيدۇ. رەسىمنى بېسىپ چوڭايتىپ كۆرەلەيسىز.",
-    choose:"بەتلەرنى تاللاش",done:"تامام",cancel:"بىكار قىلىش",pages:"بەت",leftOut:"بەت چىقىرىۋېتىلدى",
+    choose:"بەتلەرنى تاللاش",done:"تامام",cancel:"بىكار قىلىش",pages:"بەت",leftOut:"بەت چىقىرىۋېتىلدى",out:"چىقىرىۋېتىلدى",
     blankWork:"بوش بەتلەر ئىزدىلىۋاتىدۇ…",blankNone:"بوش بەت تېپىلمىدى.",blankFailed:"بوش بەتلەرنى ئىزدەش توختاپ قالدى.",again:"قايتا سىناش",
     suspects:"بوش بولۇشى مۇمكىن",suspectHelp:"ھېچقايسىسى تېخى ئۆچۈرۈلمىدى: كۆرۈپ چىقىپ قارار قىلىڭ.",
     suspect:"بوش بولۇشى مۇمكىن",removeAll:"ھەممىسىنى ئۆچۈرۈش",reviewDone:"تەكشۈرۈپ بولدۇم",
@@ -127,7 +129,8 @@
 
   /**
    * Shows the summary line and the picker button in `host`. opts: file, onChange(). Resolves to the chooser:
-   *   pageCount, excluded(), coverPage() (the owner's pick or null), shownCover() (page that will be the cover),
+   *   pageCount, excluded(), coverPage() (the owner's pick or null: it is not a reading page),
+   *   kept(also) (number of reading pages; with `also`, the page shown as the cover is left out even when nobody picked it), shownCover() (page that will be the cover),
    *   resolveCover() -> Promise<page|null> (the same, after looking at as many pages as it takes to know it),
    *   thumb(n) -> Promise<url>, busy() (a blank scan is running), release() (frees the PDF until needed again), doc, destroy()
    */
@@ -314,25 +317,27 @@
       return any;
     }
     function shownCover(){return coverPick||firstKept()}
+    // the pages customers will read: neither the deleted ones nor the page picked as the cover
+    function kept(also){return total-gone.size-(coverPick||(also&&shownCover())?1:0)}
     function paintTile(el,cover){
-      const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,maybe=suspects.has(n);
-      el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-suspect",maybe);
+      const n=Number(el.getAttribute("data-rp-page")),off=gone.has(n),isCover=n===cover,only=n===coverPick&&!off,maybe=suspects.has(n);
+      el.classList.toggle("is-off",off);el.classList.toggle("is-cover",isCover);el.classList.toggle("is-coveronly",only);el.classList.toggle("is-suspect",maybe);
       const cut=isCover&&!off&&crop&&crop.url&&crop.page===n;
-      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?(cut?TXT.cover+" · "+TXT.cropped:TXT.cover):(maybe?TXT.suspect:""));
-      const act=el.querySelector(".rp-act");act.textContent=off?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off?"true":"false");
-      el.querySelector('[data-rp="cover"]').hidden=off||isCover;
+      el.querySelector(".rp-mark").textContent=off?TXT.removed:(isCover?[TXT.cover,cut&&TXT.cropped,only&&TXT.out].filter(Boolean).join(" · "):(maybe?TXT.suspect:""));
+      const act=el.querySelector(".rp-act");act.textContent=off||only?TXT.undo:TXT.del;act.setAttribute("aria-pressed",off||only?"true":"false");
+      el.querySelector('[data-rp="cover"]').hidden=off||only;
       el.querySelector('[data-rp="crop"]').hidden=off||!isCover||!cropAllowed||!Crop;
       const have=cache.get(n);
       setImg(el,have&&have.url);
     }
     function paint(){
-      const cover=shownCover(),kept=total-gone.size;
+      const cover=shownCover(),left=kept(),marked=coverPick?TXT.cover+": "+coverPick+TXT.page:"";
       host.querySelectorAll(".rp-tile").forEach(el=>paintTile(el,cover));
       q("suspects").hidden=!suspects.size;
       q("suspecthead").textContent=TXT.suspects+": "+suspects.size+" "+TXT.pages;
-      const trouble=(kept?"":" — "+TXT.none)+(kept>MAX_PAGES?" — "+TXT.tooLong:"");
-      q("summary").textContent=total+" "+TXT.pages+"، "+gone.size+" "+TXT.leftOut+trouble;
-      q("count").textContent=(kept?kept+" "+TXT.kept+" · "+gone.size+" "+TXT.gone:TXT.none)+(kept>MAX_PAGES?" — "+TXT.tooLong:"");
+      const trouble=(left?"":" — "+TXT.none)+(left>MAX_PAGES?" — "+TXT.tooLong:"");
+      q("summary").textContent=total+" "+TXT.pages+"، "+gone.size+" "+TXT.leftOut+(marked&&"، "+marked)+trouble;
+      q("count").textContent=(left?left+" "+TXT.kept+" · "+gone.size+" "+TXT.gone+(marked&&" · "+marked):TXT.none)+(left>MAX_PAGES?" — "+TXT.tooLong:"");
     }
 
     // -- thumbnails only for tiles near the screen; far ones are freed
@@ -607,7 +612,7 @@
       if(act==="pick")openScreen();
       else if(act==="pdone")closeScreen(true);
       else if(act==="pcancel")closeScreen(false);
-      else if(act==="toggle"){if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
+      else if(act==="toggle"){if(n===coverPick){coverPick=null;dropCrop()}else if(gone.has(n))gone.delete(n);else gone.add(n);note("");changed()}
       else if(act==="cover"){coverPick=n;changed()}
       else if(act==="zoom")zoom(n);
       else if(act==="crop")openCrop().catch(()=>{});
@@ -636,6 +641,7 @@
       tooLong:()=>total>MAX_PAGES,
       excluded:()=>Array.from(gone).sort((a,b)=>a-b),
       coverPage:()=>coverPick,
+      kept,
       shownCover,
       resolveCover,
       // the cover crop. coverCrop(): what the owner saved for the page that is the cover ({page, rect}; rect null when a

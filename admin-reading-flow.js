@@ -194,15 +194,18 @@
       if(step===3)showDetails();
       refresh();
     }
+    // Ticking «use the PDF page as the cover» marks that page as the cover too: then it is not a reading page.
+    const ownCover=()=>!q("owncoverbox").hidden&&q("owncover").checked;
+    const readingPages=()=>S.pages.kept(ownCover());
     // Shows the cover customers will actually see: the shop picture or a typed link wins over the PDF page unless the owner
     // ticks the box.
     async function showDetails(){
       const fig=q("coverfig"),img=q("coverimg"),cap=q("covercap"),own=q("owncoverbox"),pages=S.pages,mine=++S.coverSeq;
-      const count=pages?pages.pageCount-pages.excluded().length:0;
-      q("summary").textContent=count?count+" "+TXT.sendCount:"";
       const other=safeImg(S.book?S.book.image_url:q("cover").value);
       const page=pages?pages.shownCover():null;
       own.hidden=!(other&&page);
+      const count=pages?readingPages():0;
+      q("summary").textContent=count?count+" "+TXT.sendCount:"";
       // only a book that is not in the shop can have its cover cropped
       if(pages&&pages.allowCrop)pages.allowCrop(!S.book);
       q("cropnote").hidden=!(S.book&&pages&&pages.cropUrl&&pages.cropUrl());
@@ -232,7 +235,7 @@
     }
     function refresh(){
       const hasText=S.book||q("title").value.trim();
-      const pagesLeft=!S.pages||(S.pages.excluded().length<S.pages.pageCount&&!S.pages.tooLong());
+      const pagesLeft=!S.pages||(readingPages()>0&&!S.pages.tooLong());
       // nothing moves on while the pages are being searched for blanks
       const scanning=!!(S.pages&&S.pages.busy());
       const ok=!!S.file&&!!hasText&&(q("confirm").checked||S.confirmedAlready)&&!S.busy&&pagesLeft&&!scanning;
@@ -265,7 +268,7 @@
       const pages=S.pages;
       let cover=null;
       if(pages){try{cover=await pages.resolveCover()}catch(e){cover=pages.coverPage()}}
-      return {exclude:pages?pages.excluded():[],cover,ownCover:!q("owncoverbox").hidden&&q("owncover").checked,split:!!(pages&&pages.split&&pages.split())};
+      return {exclude:pages?pages.excluded():[],cover,ownCover:ownCover(),coverOnly:cover!=null&&(cover===pages.coverPage()||ownCover()),split:!!(pages&&pages.split&&pages.split())};
     }
     function renderPicked(){
       const p=q("picked");

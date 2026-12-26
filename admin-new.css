@@ -509,7 +509,7 @@ body.kn .rp-tile.is-off .rp-mark{background:#8a2f26}
 body.kn .rp-n{text-align:center;font-size:12px}
 body.kn .rp-tile.is-suspect .rp-pic{outline:2px dashed #a4502f}
 body.kn .rp-act,body.kn .rp-cov{min-height:36px;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card);color:var(--kn-text);font:inherit;font-size:12px;cursor:pointer}
-body.kn .rp-tile.is-off .rp-act{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}
+body.kn .rp-tile.is-off .rp-act,body.kn .rp-tile.is-coveronly .rp-act{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}
 body.kn .rp-cov[hidden]{display:none}
 body.kn .rp-cut{border-color:#B08D3C;font-weight:700}
 body.kn .rf-coverpreview button{min-height:44px;padding:0 24px}
