@@ -12,7 +12,7 @@
   <script src="kt-theme-boot.js?v=3"></script>
   <link rel="stylesheet" href="admin.css?v=84">
   <link rel="stylesheet" href="kutadgu-book-entry-suggest.css?v=1">
-  <link rel="stylesheet" href="admin-new.css?v=54">
+  <link rel="stylesheet" href="admin-new.css?v=55">
 </head>
 <body class="kn">
 <div class="admin-shell kn-shell">
@@ -179,6 +179,23 @@
         <section class="kn-screen" data-kn-screen="settings" hidden>
           <div class="kn-pane" data-kn-pane="system">
             <div id="knSettingsHost"></div>
+            <section class="admin-card" id="minVersionCard">
+              <div id="minVersionStatus" class="admin-status" hidden></div>
+              <form id="minVersionForm" class="admin-form">
+                <label class="admin-wide">
+                  <span>ئەڭ تۆۋەن نەشرى (iPhone)</span>
+                  <input id="minVersionIos" type="number" min="0" max="1000000" step="1" inputmode="numeric" dir="ltr" required>
+                </label>
+                <label class="admin-wide">
+                  <span>ئەڭ تۆۋەن نەشرى (Android)</span>
+                  <input id="minVersionAndroid" type="number" min="0" max="1000000" step="1" inputmode="numeric" dir="ltr" required>
+                </label>
+                <div class="admin-wide admin-toolbar-group">
+                  <button class="admin-primary" id="minVersionSave" type="submit" disabled>ساقلاش</button>
+                  <button class="admin-secondary" id="minVersionCancel" type="button">بىكار قىلىش</button>
+                </div>
+              </form>
+            </section>
             <section class="admin-card" id="knShareCard">
               <h2>سېۋەت ئۇلانمىسى ئىجازىتى</h2>
               <p class="admin-help">ئۇلانما ئارقىلىق باشقىلار ئەزانىڭ سېۋىتىنى كۆرەلەيدۇ. بىر ئەزا ئۈچۈن ئايرىم ئېچىش ئەزانىڭ ئۆز بېتىدە.</p>
@@ -1498,7 +1515,8 @@
 <script defer src="admin-reading-flow.js?v=38"></script>
 <script defer src="admin-reading-requests.js?v=4"></script>
 <script defer src="admin-reading.js?v=9"></script>
-<script defer src="admin.js?v=147"></script>
+<script defer src="admin-min-version.js?v=1"></script>
+<script defer src="admin.js?v=148"></script>
 <script defer src="admin-member-cart.js?v=3"></script>
 </body>
 </html>

@@ -1250,6 +1250,7 @@ function bindAnnouncementAdmin(){
 let heroAdminUi=null;
 function bindHeroAdminUi(){
   window.KutadguAdminAppBanner?.bind({getDb:()=>db});
+  window.KutadguAdminMinVersion?.bind({getDb:()=>db,getUser:()=>user});
   const Hero=window.KutadguAdminHero;
   if(!Hero||typeof Hero.bindHeroAdmin!=="function")return;
   heroAdminUi=Hero.bindHeroAdmin({
@@ -1264,6 +1265,7 @@ function bindHeroAdminUi(){
 }
 async function loadHeroAdminCard(){
   await window.KutadguAdminAppBanner?.load();
+  await window.KutadguAdminMinVersion?.load();
   if(heroAdminUi&&typeof heroAdminUi.reloadAll==="function")await heroAdminUi.reloadAll();
 }
 

@@ -302,8 +302,9 @@ body.kn .kn-fold>summary::after{content:"";margin-inline-start:auto;width:10px;h
 body.kn .kn-fold[open]>summary::after{transform:rotate(-135deg)}
 body.kn .kn-fold>.admin-card{border:0;border-top:1px solid var(--kn-line-soft);border-radius:0;box-shadow:none;margin:0}
 body.kn .kn-fold>.admin-card>h2:first-child{display:none}
-body.kn #knSiteHost .admin-card,body.kn #knSettingsHost .admin-card,body.kn #knShareCard{background:var(--kn-card);color:var(--kn-text);padding:14px;max-width:none}
-body.kn #knShareCard{border:1px solid var(--kn-line);border-radius:14px;margin:0 0 12px}
+body.kn #knSiteHost .admin-card,body.kn #knSettingsHost .admin-card,body.kn #knShareCard,body.kn #minVersionCard{background:var(--kn-card);color:var(--kn-text);padding:14px;max-width:none}
+body.kn #knShareCard,body.kn #minVersionCard{border:1px solid var(--kn-line);border-radius:14px;margin:0 0 12px}
+body.kn #minVersionCard .admin-form .admin-toolbar-group{flex-wrap:nowrap;margin-bottom:0}
 body.kn #knShareCard h2{font-size:17px;margin:0 0 8px}
 body.kn #knSiteHost .admin-form,body.kn #knSettingsHost .admin-form{display:grid;grid-template-columns:1fr;gap:10px}
 body.kn #knSiteHost input:not([type=checkbox]):not([type=radio]):not([type=file]),body.kn #knSiteHost select,body.kn #knSiteHost textarea,body.kn #knSettingsHost input:not([type=checkbox]),body.kn #knSettingsHost select,body.kn #knSettingsHost textarea{width:100%;min-height:48px;border:1px solid var(--kn-line);border-radius:12px;padding:8px 12px;background:var(--kn-input);color:var(--kn-text);font-size:16px}
