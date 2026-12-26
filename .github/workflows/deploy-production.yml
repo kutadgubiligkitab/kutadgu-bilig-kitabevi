@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (6f9445e)'
+        description: 'Type the first 7 characters of the commit to deploy (a1d7131)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 6f9445ea1bac36507ad352db2429e906884e80e0
+  EXPECTED_SHA: a1d713112a254637df7adf8ee3574d25c1bcb1de
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 6f9445ea1bac36507ad352db2429e906884e80e0
+          ref: a1d713112a254637df7adf8ee3574d25c1bcb1de
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Reading book cover page is only the cover: PR #596 (6f9445e)"
+            --message "Shorter privacy page and matching delete-account page: PR #598 (a1d7131)"
 
       - name: Record the new production version
         env:
@@ -173,8 +173,8 @@ jobs:
             # Homepage announcement spelling this deployment changes (index.html is not compared byte-for-byte; the Worker injects extra markup on /).
             curl -fsS --retry 5 --retry-delay 5 -H 'Cache-Control: no-cache' "$SITE_URL/" -o "$RUNNER_TEMP/live-index.html"
             if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
-            grep -q 'مەلۇم قىلىش ۋە توسۇش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
-            grep -q 'سۆھبەت، ئەزا بېتى، ئەگىشىش' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::forum policy section missing from live /privacy"; fail=1; }
+            grep -q 'قايسى ئۇچۇرلارنى يىغىمىز' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
+            grep -q 'KUTAD TUR' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::company name missing from live /privacy"; fail=1; }
             return $fail
           }
           for attempt in 1 2 3 4 5; do
