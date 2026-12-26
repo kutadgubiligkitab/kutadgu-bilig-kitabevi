@@ -86,6 +86,35 @@ class PageSelection(Base):
         first = Image.open(os.path.join(b, default["cover"]["key"])).convert("RGB")
         self.assertEqual(first.getpixel((2, 2)), (255, 255, 255))   # page 2, the first non-blank page
 
+    def test_a_cover_only_page_is_the_cover_and_not_a_reading_page(self):
+        specs = [("color", 2), ("bars", 1), ("bars", 3), ("bars", 4)]
+        full, _ = self.prep("full", specs)
+        res, out = self.prep("coveronly", specs, params={"coverPage": 1, "coverOnly": True})
+        self.assertEqual(res["sourcePages"], 3)
+        self.assertEqual([p["ord"] for p in res["pages"]], [1, 2, 3])
+        # the readers' page 1 is PDF page 2
+        self.assertEqual([p["fp"] for p in res["pages"]], [p["fp"] for p in full["pages"][1:]])
+        self.assertEqual((res["report"]["pdfPages"], res["report"]["excludedPages"], res["report"]["coverOnlyPage"]), (4, 0, 1))
+        self.assertTrue(res["report"]["verified"])
+        rgb = Image.open(os.path.join(out, res["cover"]["key"])).convert("RGB")
+        r, g, bl = rgb.getpixel((rgb.width // 2, rgb.height // 2))
+        self.assertTrue(r > 150 and g < 120, "the colour page is the cover: %s" % ((r, g, bl),))
+
+    def test_a_cover_in_the_middle_with_left_out_pages(self):
+        full, _ = self.prep("full", self.SPECS)
+        res, _ = self.prep("mid", self.SPECS, params={"excludePages": [1], "coverPage": 3, "coverOnly": True})
+        self.assertEqual([p["fp"] for p in res["pages"]], [full["pages"][n - 1]["fp"] for n in (2, 4, 5)])
+        self.assertEqual(res["report"]["excludedPages"], 1)
+
+    def test_without_the_flag_the_cover_page_stays_in_the_book(self):
+        res, _ = self.prep("old", self.SPECS, params={"coverPage": 3})
+        self.assertEqual(res["sourcePages"], 5)
+        self.assertNotIn("coverOnlyPage", res["report"])
+
+    def test_a_cover_only_page_alone_is_an_error(self):
+        with self.assertRaises(P.PrepareError):
+            self.prep("alone", ["blank", ("bars", 1)], params={"excludePages": [1], "coverPage": 2, "coverOnly": True})
+
     def test_nothing_left_is_an_error(self):
         with self.assertRaises(P.PrepareError):
             self.prep("none", ["blank", ("bars", 1)], params={"excludePages": [1, 2]})

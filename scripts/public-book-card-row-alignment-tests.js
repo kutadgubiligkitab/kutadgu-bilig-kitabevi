@@ -153,10 +153,8 @@ test("favorite cards stay unchanged and ordinary actions remain", () => {
   assert.match(listing, /SERIES_CARD_DETAIL/);
   assert.doesNotMatch(listing, /volume-group-card-badge|قىسىملارنى كۆرۈش/);
   const carousel = sliceBetween(shopJs, "function card(b,i=0){", "const isDual=()=>");
-  assert.match(carousel, /function giftCard\(b,i=0\)/);
-  const giftCard = carousel.slice(carousel.indexOf("function giftCard(b,i=0){"), carousel.indexOf("function giftStateMarkup"));
-  assert.match(giftCard, /ھەقسىز قەغەز سوۋغا/);
-  assert.doesNotMatch(giftCard, /home-carousel-price|data-cart-id/);
+  // the old gift books feature is gone from the storefront
+  assert.doesNotMatch(shopJs, /giftCard|ھەقسىز قەغەز سوۋغا/);
   const carouselCard = sliceBetween(shopJs, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
   assert.match(carouselCard, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
   const compact = fs.readFileSync(path.join(root, "premium-ux.js"), "utf8");

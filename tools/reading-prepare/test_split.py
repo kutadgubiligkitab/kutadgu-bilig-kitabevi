@@ -148,6 +148,14 @@ class Prepare(unittest.TestCase):
         with Image.open(os.path.join(out, result["cover"]["key"])) as cover:
             self.assertSamePicture(cover.convert("L"), page(3))
 
+    def test_a_cover_only_sheet_is_cut_for_the_cover_and_left_out_of_the_pages(self):
+        images = [sheet(page(3), page(9)), sheet(page(2), page(9))]
+        result, out = self.prep(images, splitPages=True, coverPage=1, coverOnly=True)
+        self.assertEqual((result["sourcePages"], result["report"]["split"]), (1, {"cut": 1}))
+        self.assertSamePicture(self.image(out, result["pages"][0]), page(2))
+        with Image.open(os.path.join(out, result["cover"]["key"])) as cover:
+            self.assertSamePicture(cover.convert("L"), page(3))
+
     def test_a_sheet_stored_sideways_with_a_rotation_is_cut_the_same_way(self):
         from pypdf import PdfReader, PdfWriter          # test-only, as in test_prepare
         path = self.pdf([sheet(page(1), page(2)).rotate(90, expand=True)], name="rotated")

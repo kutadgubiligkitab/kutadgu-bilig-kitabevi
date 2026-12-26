@@ -57,6 +57,7 @@ DEFAULTS = {
     "matchDistance": 6,        # max Hamming distance for "same page"
     "excludePages": None,      # PDF page numbers the owner left out of the book (before upload)
     "coverPage": None,         # PDF page number the owner chose for the cover; default: the first non-blank kept page
+    "coverOnly": False,        # the chosen cover page is only the cover: it is not one of the reading pages
     "splitPages": False,       # cut every landscape page in the middle and keep its left half
 }
 SCAN_COVERAGE = 0.7          # pictures covering this much of a page make it a scan: no sharper than its own pixels
@@ -423,13 +424,19 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     os.makedirs(out_dir, exist_ok=True)
     tmp = os.path.join(out_dir, ".tmp"); os.makedirs(tmp, exist_ok=True)
     keep = kept_pages(info["pages"], params.get("excludePages"))
+    # Page numbers are those of the PDF. A cover-only page is rendered for the cover alone; readers' page 1 is the first page after it.
+    cover_only = params.get("coverPage") if params.get("coverOnly") and params.get("coverPage") in keep else None
+    if cover_only is not None:
+        keep = [n for n in keep if n != cover_only]
+        if not keep:
+            raise PrepareError("The cover is the only page left in the book")
     total = len(keep)
     entries = [None] * total
     done = 0
     try:
         with concurrent.futures.ProcessPoolExecutor(max_workers=worker_count(params)) as pool:
             if params.get("splitPages"):
-                info["regions"] = {n: S.LEFT_HALF for n in keep if S.is_landscape(*info["sizes"][n])}
+                info["regions"] = {n: S.LEFT_HALF for n in keep + ([cover_only] if cover_only else []) if S.is_landscape(*info["sizes"][n])}
             futs = {pool.submit(process_page_with_retry, pdf, n, info, params, tmp, out_dir, ""): i for i, n in enumerate(keep)}
             try:
                 for fut in concurrent.futures.as_completed(futs):
@@ -445,8 +452,11 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
                 raise
         # The cover (the chosen page, else the first non-blank kept page, else the first kept page) is made from the clean fit render
         # (no watermark). Every prepared book has one: a book without a cover cannot be published, and its PDF is already deleted by then.
-        source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), entries[0])
-        cover_png = cover_source_bytes(pdf, source["src"], info, params, tmp)
+        cover_src = cover_only
+        if cover_src is None:
+            source = next((e for e in entries if e["src"] == params.get("coverPage")), None) or next((e for e in entries if not e["blank"]), entries[0])
+            cover_src = source["src"]
+        cover_png = cover_source_bytes(pdf, cover_src, info, params, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ids, matched = assign_ids(entries, previous or [], used_ids or [], params["matchDistance"])
@@ -484,7 +494,7 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
     psnrs = [p[v]["psnr"] for p in pages for v in ("fit", "zoom") if v in p and p[v]["mode"] == "lossy"]
     report = {
         "verified": not problems, "problems": problems[:20], "sourceBytes": info["bytes"], "pages": total,
-        "pdfPages": info["pages"], "excludedPages": info["pages"] - total,
+        "pdfPages": info["pages"], "excludedPages": info["pages"] - total - (1 if cover_only else 0),
         "blankPages": sum(1 for p in pages if p["blank"]), "matchedPreviousIds": matched,
         "fitBytes": fit_total, "zoomBytes": zoom_total, "totalBytes": fit_total + zoom_total,
         "coverBytes": cover["bytes"] if cover else 0,
@@ -492,8 +502,10 @@ def prepare(pdf, out_dir, previous=None, used_ids=None, version_id="local", para
         "maxInkLoss": max([p[v]["inkLoss"] for p in pages for v in ("fit", "zoom") if v in p] or [0]),
         "params": {k: params[k] for k in ("fitWidth", "zoomWidth", "colorQuality", "grayMode", "grayQuality", "minPsnr", "maxInkLoss", "blankInk", "splitPages")},
     }
+    if cover_only:
+        report["coverOnlyPage"] = cover_only
     if params.get("splitPages"):
-        report["split"] = {"cut": len(info["regions"])}
+        report["split"] = {"cut": sum(1 for n in keep if n in info["regions"])}
     result = {"sourcePages": total, "sourceSha256": sha256_file(pdf), "report": report, "cover": cover, "pages": [
         {k: v for k, v in p.items() if k in ("id", "ord", "blank", "fp", "fit", "zoom")} for p in pages]}
     for p in result["pages"]:

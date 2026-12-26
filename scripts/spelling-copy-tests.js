@@ -29,7 +29,7 @@ assert.match(privacy, /تور بېتى/);
 assert.match(privacy, /ئالاقىلاشسىڭىز/);
 assert.match(privacy, /زاكازنى كېيىن كۆرەلىشىڭىز ئۈچۈن/);
 assert.match(privacy, /https:\/\/www\.kutadgubilik\.com/);
-assert.match(shop, /ھېساب ھالىتى تېخى جەزملەنمىدى\. سوۋغا تىزىملىكى كۆرسىتىلمەيدۇ\./);
+assert.doesNotMatch(shop, /سوۋغا/);
 assert.doesNotMatch(read("credit-books.html"), /بۇ نامغا تەۋە/);
 assert.match(read("STAGE132_BOOK_CATEGORIES.sql"), /'romanlar', 'romanlar\.html', 'رومانلار', 'ئەدەبى رومانلار\.'/);
 assert.doesNotMatch(read("kutadgu-category-nav.js"), /مەشھۇر شەخسلەر/);

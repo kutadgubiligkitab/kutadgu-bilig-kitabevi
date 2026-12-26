@@ -121,10 +121,8 @@ test("ordinary generators keep cart labels and grouped cards stay compact", () =
   const home = sliceBetween(shop, "function homeFeatureCard(b){", "let homeFeaturedRequestId=0;");
   assert.match(home, /cartButton\(b,"سېۋەتكە","add-to-cart home-feature-cart"\)/);
   const carousel = sliceBetween(shop, "function card(b,i=0){", "const isDual=()=>");
-  assert.match(carousel, /function giftCard\(b,i=0\)/);
-  const giftCard = carousel.slice(carousel.indexOf("function giftCard(b,i=0){"), carousel.indexOf("function giftStateMarkup"));
-  assert.match(giftCard, /ھەقسىز قەغەز سوۋغا/);
-  assert.doesNotMatch(giftCard, /home-carousel-price|data-cart-id/);
+  // the old gift books feature is gone from the storefront
+  assert.doesNotMatch(shop, /giftCard|ھەقسىز قەغەز سوۋغا/);
   const carouselCard = sliceBetween(shop, "function homeCarouselCard(b,i=0){", "async function setupHomeCarousel(){");
   assert.match(carouselCard, /cartButton\(b,"سېۋەتكە","home-carousel-cart add-to-cart"\)/);
   const mini = sliceBetween(shop, "function miniCard(b){", "function favoriteCard(b){");
