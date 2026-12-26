@@ -1,4 +1,4 @@
--- Stage 189 assertions (run after the stage 156 to 188 assertions, whose helpers it uses). Never production.
+-- Stage 190 assertions (run after the stage 156 to 188 assertions, whose helpers it uses). Never production.
 UPDATE public.reading_jobs SET status = 'succeeded' WHERE status IN ('queued', 'running');
 
 CREATE FUNCTION public.t_cover_only(p_key text, p_only boolean) RETURNS jsonb LANGUAGE plpgsql AS $$
@@ -23,14 +23,15 @@ BEGIN
   RETURN jsonb_build_object('editionId', ed, 'versionId', vid, 'state', st);
 END $$;
 
-SELECT public.t_cover_only('dg-t189on', true) AS a \gset
-SELECT public.t_cover_only('dg-t189off', false) AS b \gset
+SELECT public.t_cover_only('dg-t190on', true) AS a \gset
+SELECT public.t_cover_only('dg-t190off', false) AS b \gset
 SELECT public.t_check((:'a'::jsonb)#>>'{state,coverOnly}' = 'true' AND (:'b'::jsonb)#>>'{state,coverOnly}' = 'false', 'the upload remembers the choice');
 SELECT public.t_check((SELECT prep_params->>'coverOnly' = 'true' AND prep_params->>'coverPage' = '1' FROM public.reading_versions WHERE id = ((:'a'::jsonb)->>'versionId')::uuid), 'the runner is given it');
 SELECT public.t_check((SELECT NOT prep_params ? 'coverOnly' FROM public.reading_versions WHERE id = ((:'b'::jsonb)->>'versionId')::uuid), 'off leaves no key');
 SELECT public.t_check(public._reading_progress_json(((:'a'::jsonb)->>'editionId')::uuid)#>>'{version,coverOnly}' = 'true'
   AND public._reading_progress_json(((:'b'::jsonb)->>'editionId')::uuid)#>>'{version,coverOnly}' = 'false', 'the list knows it');
+SELECT public.t_check(public._reading_progress_json(((:'a'::jsonb)->>'editionId')::uuid) ? 'createdAt', 'the list keeps createdAt (newest first)');
 SELECT public.t_check(count(*) = 1, 'one upload function') FROM pg_proc WHERE proname = 'reading_admin_bind_upload';
 SELECT public.t_check(NOT has_function_privilege('anon', 'public.reading_admin_bind_upload(uuid, text, integer[], integer, boolean, boolean, boolean)', 'EXECUTE')
   AND has_function_privilege('authenticated', 'public.reading_admin_bind_upload(uuid, text, integer[], integer, boolean, boolean, boolean)', 'EXECUTE'), 'same grants as before');
-DO $$ BEGIN RAISE NOTICE 'PASS stage 189 cover page only'; END $$;
+DO $$ BEGIN RAISE NOTICE 'PASS stage 190 cover page only'; END $$;
