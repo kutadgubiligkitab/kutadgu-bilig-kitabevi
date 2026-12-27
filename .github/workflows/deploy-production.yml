@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (f38505f)'
+        description: 'Type the first 7 characters of the commit to deploy (60d1247)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: f38505fd49fc2800372ce030f97239a323cd7edb
+  EXPECTED_SHA: 60d1247a675ee9743f1b1a1a200443d5465b008d
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: f38505fd49fc2800372ce030f97239a323cd7edb
+          ref: 60d1247a675ee9743f1b1a1a200443d5465b008d
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Admin: smallest app build switch: PR #600 (f38505f)"
+            --message "Android App Links and Play link on post pages: PR #602 (60d1247)"
 
       - name: Record the new production version
         env:
@@ -175,6 +175,15 @@ jobs:
             if grep -q 'قولۇڭىزدا' "$RUNNER_TEMP/live-index.html"; then echo "::error::old spelling still on live homepage"; fail=1; fi
             grep -q 'قايسى ئۇچۇرلارنى يىغىمىز' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::new policy wording missing from live /privacy"; fail=1; }
             grep -q 'KUTAD TUR' "$RUNNER_TEMP/live-privacy.html" || { echo "::error::company name missing from live /privacy"; fail=1; }
+            # Android app links: both domains must answer with the file itself; a redirect (curl does not follow it here) breaks them.
+            for host in www.kutadgubilik.com kutadgubilik.com; do
+              got="$(curl -sS -o "$RUNNER_TEMP/live-assetlinks.json" -w '%{http_code} %{content_type}' "https://$host/.well-known/assetlinks.json")"
+              if [ "$got" = "200 application/json" ] && [ "$(jq -cS . "$RUNNER_TEMP/live-assetlinks.json")" = "$(jq -cS . .well-known/assetlinks.json)" ]; then
+                echo "match: https://$host/.well-known/assetlinks.json (200, no redirect)"
+              else
+                echo "::error::https://$host/.well-known/assetlinks.json differs from the reviewed commit ($got)"; fail=1
+              fi
+            done
             return $fail
           }
           for attempt in 1 2 3 4 5; do
