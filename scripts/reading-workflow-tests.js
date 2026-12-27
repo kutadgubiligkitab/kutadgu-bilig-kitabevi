@@ -46,6 +46,11 @@ test("least privilege and a shared lock on the bucket", () => {
     assert.doesNotMatch(src, /secrets: inherit|pull_request_target/);
   }
 });
+test("the Worker counts as many preparation slots as the workflow starts", () => {
+  const slots = prep.match(/slot: \[([^\]]*)\]/)[1].split(",").length;
+  const worker = fs.readFileSync(path.join(root, "cloudflare/reading-api.js"), "utf8");
+  assert.strictEqual(Number(worker.match(/const PREPARE_SLOTS = (\d+);/)[1]), slots);
+});
 test("scheduled run is inert without secrets and idle ticks install nothing", () => {
   assert.match(prep, /configured=false/);
   const idx = (needle) => prep.indexOf(needle);
