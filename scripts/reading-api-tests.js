@@ -342,27 +342,31 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     // throttled right after
     r = await call(penv, "STAFF");
     assert.strictEqual((await r.json()).throttled, true); assert.strictEqual(gh.length, 1);
-    // nothing is dispatched only when every one of the three slots already has a job waiting
+    // nothing is dispatched only when every one of the five slots already has a job waiting
     const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
     const again = async (nextRuns, nextJobs) => { runs = nextRuns; runJobs = nextJobs || {}; api.__resetGateMemo(); gh.length = 0; reads.length = 0; return (await call(penv, "STAFF")).json(); };
     const slot = (n, status) => ({ name: "prepare (" + n + ")", status });
+    const slots = (...statuses) => statuses.map((status, i) => slot(i + 1, status));   // slots 1, 2, 3 …
+    const all = (status) => slots(status, status, status, status, status);
     const run = (id, status, min) => ({ id, status, created_at: ago(min || 5) });
     for (const status of ["queued", "pending", "waiting", "requested"]) {
-      assert.deepStrictEqual(await again([run(1, status)], { 1: [slot(1, status), slot(2, status), slot(3, status)] }), { dispatched: false, pending: 2, waiting: true }, status);
+      assert.deepStrictEqual(await again([run(1, status)], { 1: all(status) }), { dispatched: false, pending: 2, waiting: true }, status);
       assert.strictEqual(gh.length, 0, status + ": no dispatch");
     }
     assert.strictEqual(reads[0], "https://gh.test/repos/kutadgubiligkitab/kutadgu-bilig-kitabevi/actions/workflows/reading-prepare.yml/runs?per_page=10");
     assert.strictEqual(reads[1], "https://gh.test/repos/kutadgubiligkitab/kutadgu-bilig-kitabevi/actions/runs/1/jobs?per_page=10");
     // the waiting jobs may belong to different runs
-    assert.strictEqual((await again([run(9, "pending"), run(7, "in_progress")], { 9: [slot(1, "completed"), slot(2, "completed"), slot(3, "pending")], 7: [slot(1, "queued"), slot(2, "pending"), slot(3, "in_progress")] })).waiting, true);
+    assert.strictEqual((await again([run(9, "pending"), run(7, "in_progress")], { 9: slots("completed", "completed", "pending", "completed", "pending"), 7: slots("queued", "pending", "in_progress", "waiting", "in_progress") })).waiting, true);
     assert.strictEqual(gh.length, 0);
     // a run so new that its jobs are not listed yet will take every slot
     assert.strictEqual((await again([run(1, "queued")])).waiting, true);
-    // one slot busy with a long book and waited for, the other two idle: dispatched, so the idle two take the next books
-    assert.strictEqual((await again([run(9, "pending"), run(7, "in_progress")], { 9: [slot(1, "completed"), slot(2, "completed"), slot(3, "pending")], 7: [slot(1, "completed"), slot(2, "completed"), slot(3, "in_progress")] })).dispatched, true);
+    // one slot busy with a long book and waited for, the other four idle: dispatched, so the idle four take the next books
+    assert.strictEqual((await again([run(9, "pending"), run(7, "in_progress")], { 9: slots("completed", "completed", "pending", "completed", "completed"), 7: slots("completed", "completed", "in_progress", "completed", "completed") })).dispatched, true);
     assert.strictEqual(gh.length, 1);
+    // four slots waited for and one not: still dispatched
+    assert.strictEqual((await again([run(9, "pending")], { 9: slots("pending", "pending", "pending", "pending", "completed") })).dispatched, true);
     // slots that run with nothing waiting behind them, an old stuck run, finished runs or nothing at all: dispatched
-    assert.strictEqual((await again([run(7, "in_progress")], { 7: [slot(1, "in_progress"), slot(2, "in_progress"), slot(3, "in_progress")] })).dispatched, true);
+    assert.strictEqual((await again([run(7, "in_progress")], { 7: all("in_progress") })).dispatched, true);
     assert.strictEqual((await again([run(2, "queued", 300)])).dispatched, true); assert.strictEqual(gh.length, 1);
     assert.strictEqual((await again([run(6, "completed")])).dispatched, true); assert.strictEqual(reads.length, 1, "a finished run's jobs are not read");
     assert.strictEqual((await again([])).dispatched, true);

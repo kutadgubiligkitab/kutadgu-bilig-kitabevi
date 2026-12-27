@@ -21,7 +21,7 @@
     queueNext:"كېيىنكى ھۆججەت:",
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
-    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",recommend:"تەۋسىيە",total:"جەمئىي N كىتاب",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
+    listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",recommend:"تەۋسىيە",total:"جەمئىي N كىتاب",publishAll:"ھەممىسىنى ئېلان قىلىش",publishAllAsk:"N كىتاب ئېلان قىلىنامدۇ؟",publishing:"ئېلان قىلىنىۋاتىدۇ…",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
     tabs:{all:"ھەممىسى",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان",locked:"قۇلۇپلانغان",preparing:"تەييارلىنىۋاتقان"},pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
@@ -835,6 +835,40 @@
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
     let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null,kids=null,kidsOnly="";
     const covered=new WeakSet();   // rows whose picture and shop title have been fetched
+    const bulk={busy:false,done:0,total:0,failed:[]};   // «ھەممىسىنى ئېلان قىلىش»
+    // the button, and while it works how far it is; nothing when no book is ready and hidden
+    function bulkHtml(){
+      if(!bulk.total&&!rows.some(readyHidden))return "";
+      return (bulk.total?'<small role="status">'+esc(TXT.publishing)+' <bdi dir="ltr">'+bulk.done+" / "+bulk.total+'</bdi></small>':'')+
+        '<button type="button" class="admin-primary" data-bulk="publish"'+(bulk.busy?" disabled":"")+'>'+TXT.publishAll+'</button>';
+    }
+    function failedHtml(){
+      if(!bulk.failed.length)return "";
+      return '<div class="rf-bulkfail" role="alert"><ul>'+bulk.failed.map(x=>'<li><strong>'+esc(x.title)+'</strong> — '+esc(x.why)+'</li>').join("")+
+        '</ul><button type="button" data-bulk="close" aria-label="'+esc(TXT.close)+'">\u00d7</button></div>';
+    }
+    function paintBulk(){const box=host.querySelector(".rf-bulk");if(box)box.innerHTML=bulkHtml()}
+    async function publishAll(){
+      if(bulk.busy)return;
+      bulk.busy=true;paintBulk();
+      try{
+        // read anew, so the number asked about is the number of books published
+        const r=await fetchRows();
+        if(r.error){message=Core.dbErrorText(r.error);return}
+        const books=rowsOf(r.data).filter(readyHidden);
+        if(!books.length||!(await askPublishAll(books.length)))return;
+        message="";bulk.failed=[];bulk.total=books.length;
+        bulk.failed=await publishBooks(books,i=>{bulk.done=i;paintBulk()});
+      }finally{
+        bulk.busy=false;bulk.done=0;bulk.total=0;
+        await load();
+      }
+    }
+    host.addEventListener("click",ev=>{
+      const t=ev.target.closest&&ev.target.closest("[data-bulk]");if(!t||t.disabled)return;
+      if(t.getAttribute("data-bulk")==="close"){bulk.failed=[];draw();return}
+      publishAll();
+    });
     const fetchRows=()=>one?A.rpc("reading_admin_progress",{p_edition_id:one}):A.rpc("reading_admin_books",{p_limit:500});
     // books being prepared stand on top, then the newest upload first; hiding or locking a published book moves nothing
     const rowsOf=data=>one?[data]:(data||[]).filter(p=>!sending.has(p.editionId)).sort(Core.compareUploaded);
@@ -931,7 +965,12 @@
       const kept=typed().filter(x=>x.key.indexOf(reset+"/")!==0);
       const said=message?'<p class="admin-help rf-listmsg" role="status">'+esc(message)+'</p>':"";
       let total="",list;
-      if(!one&&found.length)total='<p class="rf-total">'+esc((query.trim()||kids&&kidsOnly?TXT.found:TXT.total).replace("N",found.length))+'</p>';
+      if(!one){
+        // the count, and at the other end of its line the button for all ready books (whatever the tab or the search shows)
+        const count=found.length?'<p class="rf-total">'+esc((query.trim()||kids&&kidsOnly?TXT.found:TXT.total).replace("N",found.length))+'</p>':"",all=bulkHtml();
+        if(count||all)total='<div class="rf-totalrow">'+count+'<span class="rf-bulk">'+all+'</span></div>';
+        total+=failedHtml();
+      }
       if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended,kids)).join("")+'</ul>';
       else list='<p class="admin-help">'+(rows.length?TXT.noMatch:TXT.noQueue)+'</p>';
       if(!one){
@@ -1116,6 +1155,34 @@
       }finally{await load(id);if(err){const c=host.querySelector('li[data-edition="'+id+'"] .rf-chip');if(c){c.textContent=String(err).replace(/^!/,"");c.dataset.tone="warn"}}}
     });
     return {load:()=>load()};
+  }
+
+  // A book that is prepared and kept from customers («تەييار – خېرىدارلاردىن يوشۇرۇن») and whose «ئېلان قىلىش» can be pressed
+  // as it stands. One whose rights are not confirmed yet needs its own tick first, so it is left to its own button.
+  function readyHidden(p){
+    const v=(p&&p.version)||{};
+    return !!p&&p.audience==="preview"&&v.status==="prepared"&&!!v.verified&&p.permissionConfirmed===true&&Core.describe(p).state==="published";
+  }
+  // Publishes the books one after another, each exactly as its own button does. A book that was hidden, published or sent
+  // anew since the question is passed over. onStep runs before each book. Resolves to the books that could not be done.
+  async function publishBooks(books,onStep){
+    const A=api(),failed=[];
+    for(let i=0;i<books.length;i++){
+      const p=books[i];onStep(i);
+      let said="";
+      try{
+        const now=await A.rpc("reading_admin_progress",{p_edition_id:p.editionId});
+        if(now.error)said=Core.dbErrorText(now.error);
+        else if(readyHidden(now.data)&&now.data.version.id===p.version.id)said=await publishVersion(p.editionId,p.version.id,true,true);
+      }catch(e){said=Core.errorText("network")}
+      if(said)failed.push({title:p.title,why:String(said).replace(/^!/,"")});
+    }
+    return failed;
+  }
+  function askPublishAll(count){
+    const title=TXT.publishAllAsk.replace("N",count),ui=root.KutadguAdminNew;
+    if(ui&&ui.openDialog)return ui.openDialog({title,actions:[{label:OPS_TXT.publish,value:true,kind:"primary"},{label:TXT.cancel,value:false}],cancelValue:false});
+    return Promise.resolve(root.confirm(title));
   }
 
   // A cover on its own, as large as the screen allows. Closed by the X, a tap on the dark ground, or Esc: nothing changes.
