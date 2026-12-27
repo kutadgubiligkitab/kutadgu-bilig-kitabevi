@@ -154,7 +154,8 @@ const STYLE = "body{font-family:system-ui,sans-serif;margin:0;padding:24px 16px;
   + ".text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:17px;margin:0}.lead{font-weight:700;display:block}"
   + ".source{color:#6b645a;font-size:14px;margin:12px 0 0}img.picture{display:block;max-width:100%;height:auto;border-radius:10px;margin:14px 0 0}"
   + ".open{display:block;text-align:center;margin:20px 0 12px;padding:12px;border-radius:12px;background:#1f4d3a;color:#f7e7b4;text-decoration:none;font-weight:700}"
-  + ".badge{display:block;text-align:center}.badge img{height:40px;width:auto}.home{display:block;text-align:center;margin-top:18px;color:#8a6a1f;text-decoration:none}";
+  + ".stores{text-align:center}.badge{display:inline-block;margin:0 4px}.badge img{height:40px;width:auto}"
+  + ".store{display:inline-block;margin:0 4px;padding:9px 16px;border-radius:8px;background:#1f5a45;color:#fbf8f0;font-size:14px;text-decoration:none;vertical-align:top}.home{display:block;text-align:center;margin-top:18px;color:#8a6a1f;text-decoration:none}";
 
 // A writer's own font and paper colour (Stage 181). The database sends them only when the choice is open to everyone.
 const FONTS = { normal: '"UKIJ CJK",system-ui,sans-serif', book: '"KT Nasq","UKIJ CJK",serif', calligraphy: '"KT Ruqi","UKIJ CJK",serif' };
@@ -222,7 +223,10 @@ function postPage(post, links) {
       : post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
     + "</article>"
     + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
-    + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
+    + (links.ios || links.android ? '<div class="stores">'
+      + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
+      + (links.android ? '<a class="store" href="' + escapeHtml(links.android) + '">Google Play</a>' : "")
+      + "</div>" : "")
     + homeLink;
   return page(200, head, article, "public, max-age=60", postLook(post.style));
 }

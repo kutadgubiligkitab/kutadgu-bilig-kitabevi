@@ -1273,7 +1273,18 @@ jobs.push(test("app link files are public and other dot paths stay denied", asyn
   }
   const android = await (await preview.dispatch(request("https://www.kutadgubilik.com/.well-known/assetlinks.json"), env, deps)).json();
   assert.strictEqual(android[0].target.package_name, "com.kutadgubilig.kitabevi");
-  assert.deepStrictEqual(android[0].target.sha256_cert_fingerprints, [sha]);
+  // Play's own signing key (installs from Google Play), then the upload key (the test APKs)
+  assert.deepStrictEqual(android[0].target.sha256_cert_fingerprints, ["9E:7F:62:63:8A:76:FF:65:E6:74:34:B9:4A:4D:CC:94:FE:33:1E:FD:AA:C8:6E:F9:2D:3F:24:10:EB:A8:94:33", sha]);
+  // the bare domain serves them too, without a redirect; everything else there still goes to www
+  for (const filePath of ["/.well-known/assetlinks.json", "/.well-known/apple-app-site-association"]) {
+    const apex = await preview.dispatch(request("https://kutadgubilik.com" + filePath), env, deps);
+    assert.strictEqual(apex.status, 200);
+    assert.strictEqual(apex.headers.get("content-type"), "application/json");
+    assert.strictEqual(apex.headers.get("location"), null);
+  }
+  const moved = await preview.dispatch(request("https://kutadgubilik.com/books"), env, deps);
+  assert.strictEqual(moved.status, 308);
+  assert.strictEqual(moved.headers.get("location"), "https://www.kutadgubilik.com/books");
   assert.ok(android[0].relation.includes("delegate_permission/common.handle_all_urls"));
   const apple = await (await preview.dispatch(request("https://www.kutadgubilik.com/.well-known/apple-app-site-association"), env, deps)).json();
   assert.strictEqual(apple.applinks.details.length, 1);

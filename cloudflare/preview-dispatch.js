@@ -815,7 +815,9 @@ async function dispatch(request, env, deps) {
       "Cache-Control": "no-store"
     }, undefined, hostOf(request));
   }
-  if (images.hostMode(env) === "production" && normalizeHost(url.hostname) === "kutadgubilik.com" && classifyPath(url.pathname, url.search).kind !== "volume-group") {
+  // Phones check the app link files on the bare domain as well, and they do not follow a redirect there.
+  const kind = classifyPath(url.pathname, url.search).kind;
+  if (images.hostMode(env) === "production" && normalizeHost(url.hostname) === "kutadgubilik.com" && kind !== "volume-group" && kind !== "app-link") {
     return textResponse(308, null, env, {
       Location: "https://www.kutadgubilik.com" + url.pathname + url.search,
       "Cache-Control": "public, max-age=0, must-revalidate"
