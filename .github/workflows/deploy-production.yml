@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Android App Links and Play link on post pages: PR #602 (a2dfa13)"
+            --message "Reading: three books prepared at once again: PR #605 (a2dfa13)"
 
       - name: Record the new production version
         env:
