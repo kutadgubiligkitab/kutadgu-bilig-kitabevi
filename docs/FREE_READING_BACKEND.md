@@ -199,7 +199,7 @@ Verified locally against a real PostgreSQL (assertions 11, 13, 14 and the concur
   runner holds no `service_role` key. Rotate: generate a new token locally, insert **its SHA-256** (`printf %s "$T" | sha256sum`, so the token
   never enters a SQL console), update the GitHub secret, then set the old row `active=false`.
 * **Idle cost**: `reading_runner_pending(token)` lets the workflow stop before checkout/apt/pip when nothing is claimable.
-* **Concurrency in CI**: `reading-prepare` (production) runs three slots, `reading-prepare-slot-1..3`, so up to three books are
+* **Concurrency in CI**: `reading-prepare` (production) runs five slots, `reading-prepare-slot-1..5`, so up to five books are
   prepared at once on GitHub-hosted runners. A waiting book goes to one job only (`FOR UPDATE SKIP LOCKED`) and each attempt
   writes under its own version and attempt folder. Retention is manual, keeps versions in progress and recent objects, and keeps
   the group `reading-bucket`.

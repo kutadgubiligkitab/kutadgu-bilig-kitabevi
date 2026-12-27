@@ -881,6 +881,16 @@ body.kn .rf-picked,body.kn .rf-matches{background:var(--kn-card);border:1px soli
 body.kn .rf-picked strong,body.kn .rf-matches strong,body.kn .rf-matches-title{color:var(--kn-text)}
 body.kn .rf-picked-text small{color:var(--kn-muted)}
 body.kn .rf-total{margin:0 0 4px;font-size:13px;color:var(--kn-muted)}
+/* the count's line: «ھەممىسىنى ئېلان قىلىش», small, at its left end */
+body.kn .rf-totalrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 4px}
+body.kn .rf-totalrow .rf-total{margin:0}
+body.kn .rf-bulk{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
+body.kn .rf-bulk small{font-size:12.5px;color:var(--kn-muted);white-space:nowrap}
+body.kn #readingQueue .rf-bulk button{flex:none;width:auto;margin:0;min-height:32px;height:32px;padding:0 14px;font-size:12.5px;line-height:1.3;border-radius:9px;white-space:nowrap}
+body.kn #readingQueue .rf-bulk button:disabled{opacity:.55;cursor:default}
+body.kn .rf-bulkfail{display:flex;align-items:flex-start;gap:8px;margin:4px 0 8px;padding:8px 12px;border:1px solid #b4584b;border-radius:10px;font-size:13px;line-height:1.8}
+body.kn .rf-bulkfail ul{flex:1;min-width:0;margin:0;padding:0;list-style:none}
+body.kn #readingQueue .rf-bulkfail button{flex:none;width:28px;height:28px;min-height:0;padding:0;border:0;background:none;color:var(--kn-muted);font-size:20px;line-height:1;cursor:pointer}
 body.kn .rf-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 4px}
 body.kn #readingQueue .rf-pager button{flex:none;min-width:44px;min-height:40px;padding:0 14px}
 

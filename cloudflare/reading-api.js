@@ -40,7 +40,7 @@ let lastDispatchAt = 0;
 // reading-prepare.yml starts PREPARE_SLOTS jobs, one per slot, and a slot with no book to take ends at once. GitHub holds one waiting
 // job per slot (a further dispatch replaces it), so a dispatch adds nothing only when EVERY slot already has a job waiting. While any
 // slot has none it is dispatched: that slot may be idle, and only a new run lets it take the next queued book.
-const PREPARE_SLOTS = 3;
+const PREPARE_SLOTS = 5;
 const RUN_WAITING = ["queued", "pending", "waiting", "requested"];
 const RUN_FRESH_MS = 2 * 60 * 60 * 1000;   // an older run that still "waits" is stuck, and must not hold preparation back
 

@@ -1,6 +1,6 @@
 # Prepares uploaded reading PDFs (page images, blank detection, stable page ids). Runs only when a job is queued.
 # Triggers: the production Worker dispatches this workflow right after an upload is queued (workflow_dispatch, on main); the
-# schedule below is the backup. Each run starts three slots, so up to three books are prepared at the same time; each slot
+# schedule below is the backup. Each run starts five slots, so up to five books are prepared at the same time; each slot
 # drains the queue one book after another (bounded by the runner's job cap and time budget). The database gives a waiting
 # book to one job only, and every attempt writes its pages under its own version and attempt folder.
 # Needs repository secrets (see docs/FREE_READING_BACKEND.md): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, READING_RUNNER_TOKEN,
@@ -31,8 +31,8 @@ jobs:
     strategy:
       fail-fast: false        # one book's trouble never stops the others
       matrix:
-        slot: [1, 2, 3]
-    # One job at a time per slot, three slots: never more than three preparations. A queued tick waits instead of racing.
+        slot: [1, 2, 3, 4, 5]
+    # One job at a time per slot, five slots: never more than five preparations. A queued tick waits instead of racing.
     concurrency:
       group: reading-prepare-slot-${{ matrix.slot }}
       cancel-in-progress: false
