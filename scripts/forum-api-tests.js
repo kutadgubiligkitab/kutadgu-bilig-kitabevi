@@ -136,6 +136,16 @@ const open = async (w, id = POST) => {
     assert.ok(!p.html.includes("app-store-badge"), JSON.stringify(options));
   }
 
+  // Google Play follows the same switch: a link only once the admin has saved a Play address
+  const PLAY = "https://play.google.com/store/apps/details?id=com.kutadgubilig.kitabevi";
+  p = await open(world({ post: { found: true, post }, banner: { enabled: true, ios_url: "", android_url: PLAY } }));
+  assert.ok(p.html.includes('<a class="store" href="' + PLAY + '">Google Play</a>') && !p.html.includes("app-store-badge"));
+  for (const banner of [{ enabled: false, ios_url: "", android_url: PLAY }, { enabled: true, ios_url: IOS, android_url: "" },
+    { enabled: true, ios_url: "", android_url: "https://example.com/x" }]) {
+    p = await open(world({ post: { found: true, post }, banner }));
+    assert.ok(!p.html.includes('class="store"'), JSON.stringify(banner));
+  }
+
   // a recommendation names its book once, and the new kinds are named
   p = await open(world({ post: { found: true, post: { ...post, topic: "recommend", book: null, recommendation: { kind: "photo", title: "يىراق <يول>", author: "يازغۇچى" } } } }));
   assert.ok(p.html.includes("كىتاب تەۋسىيەسى") && p.html.includes("كىتاب: يىراق &lt;يول&gt; — يازغۇچى"));
