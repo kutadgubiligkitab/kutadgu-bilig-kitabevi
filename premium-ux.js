@@ -46,7 +46,7 @@
   function badges(book){
     const items=[];
     if(book.isNew===true)items.push("يېڭى");
-    if(book.isBestSeller===true)items.push("كۆپ سېتىلغان");
+    if(window.kutadguShop?.showBestSellers===true&&book.isBestSeller===true)items.push("كۆپ سېتىلغان");
     if(!items.length&&(book.isRecommended===true||book.isFeatured===true))items.push("تەۋسىيە");
     return items.slice(0,2).map(label=>`<span>${label}</span>`).join("");
   }
