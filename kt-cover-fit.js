@@ -29,6 +29,7 @@
   const waiting = new Map(); /* address -> pictures to draw when the answer arrives */
   let timer = 0;
   let off = false;
+  let waited = 0;
 
   /* Addresses are immutable (every upload has its own name), so an entry that was found stays right. */
   try {
@@ -135,10 +136,19 @@
   async function flush(){
     timer = 0;
     const config = window.KUTADGU_SUPABASE_CONFIG;
+    if (!config || !config.url || !config.anonKey) {
+      /*
+        This script runs before supabase-config.js, and a picture that has already loaded asks right away. The
+        questions stay queued until the settings are there: all deferred scripts have run once the page is complete,
+        and a few more tries cover a late one.
+      */
+      if (document.readyState !== "complete" || waited++ < 50) timer = setTimeout(flush, 100);
+      return;
+    }
     const keys = Array.from(pending).slice(0, BATCH);
     keys.forEach(function(key){ pending.delete(key); });
     if (pending.size) timer = setTimeout(flush, 0);
-    if (!keys.length || !config || !config.url || !config.anonKey) return;
+    if (!keys.length) return;
     let found = null;
     try {
       const response = await fetch(String(config.url).replace(/\/+$/, "") + "/rest/v1/rpc/get_cover_meta", {

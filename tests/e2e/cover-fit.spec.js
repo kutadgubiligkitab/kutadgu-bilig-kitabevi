@@ -17,8 +17,9 @@ const META = {
   [COVERS + "near/c.webp"]: meta(...SHAPES.near)
 };
 
-async function open(page, body, rpcStatus = 200) {
+async function open(page, body, rpcStatus = 200, lateConfig = false) {
   const asked = [];
+  const config = `window.KUTADGU_SUPABASE_CONFIG={url:"${SITE}/db",anonKey:"test"}`;
   await page.route(SITE + "/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/cover-fit-test") {
@@ -26,8 +27,17 @@ async function open(page, body, rpcStatus = 200) {
         .frame{width:140px;height:200px}.frame img{display:block;width:100%;height:100%;object-fit:contain}
         .cart-item-cover{width:84px;height:122px}.cart-item-cover img{display:block;width:84px;height:auto;aspect-ratio:2/3;padding:3px;box-sizing:border-box;object-fit:contain}
       </style><body>${body}
-      <script>window.KUTADGU_SUPABASE_CONFIG={url:"${SITE}/db",anonKey:"test"}</script>
-      <script>${read("kutadgu-cover-meta.js")}</script><script>${read("kt-cover-fit.js")}</script></body></html>` });
+      ${lateConfig
+        // the order of the real pages: these two first, the database settings in a later deferred script
+        ? '<script defer src="/kutadgu-cover-meta.js"></script><script defer src="/kt-cover-fit.js"></script><script defer src="/config.js"></script>'
+        : `<script>${config}</script><script>${read("kutadgu-cover-meta.js")}</script><script>${read("kt-cover-fit.js")}</script>`}</body></html>` });
+    }
+    if (url.pathname === "/kutadgu-cover-meta.js" || url.pathname === "/kt-cover-fit.js") {
+      return route.fulfill({ contentType: "application/javascript", body: read(url.pathname.slice(1)) });
+    }
+    if (url.pathname === "/config.js") {
+      await new Promise((done) => setTimeout(done, 600)); // the pictures have loaded long before this arrives
+      return route.fulfill({ contentType: "application/javascript", body: config });
     }
     if (url.pathname === "/db/rest/v1/rpc/get_cover_meta") {
       const urls = JSON.parse(route.request().postData()).p_urls;
@@ -73,6 +83,11 @@ test("a small copy of a cover uses the cover's entry, and a reused picture drops
 
   await page.locator("#a").evaluate((img, src) => { img.src = src; }, COVERS + "unknown/c.webp");
   await expect.poll(() => look(page, "a").then((x) => x.bands)).toBe("none");
+});
+
+test("a cover that loads before the database settings still gets its colors", async ({ page }) => {
+  await open(page, `<div class="frame"><img id="a" src="${COVERS}wide/c.webp"></div>`, 200, true);
+  await expect.poll(() => look(page, "a").then((x) => x.bands)).toContain("rgb(0, 0, 204)");
 });
 
 test("a cart picture takes its whole frame, so nothing is left around it or cut off", async ({ page }) => {
