@@ -1284,6 +1284,9 @@ function applyHomepageDocumentTitle(){
   document.title=HOMEPAGE_DOCUMENT_TITLE;
 }
 const appConfig=()=>window.KUTADGU_APP_CONFIG||{};
+/* Best sellers are hidden from readers for now. true brings back the home carousel tab, the sort and «تاللانما» choices
+   and the card badge (premium-ux.js reads it from window.kutadguShop). */
+const SHOW_BEST_SELLERS=false;
 const featureEnabled=name=>appConfig().featureFlags?.[name]!==false;
 const trackEvent=(name,data={})=>{try{window.KutadguAnalytics?.track?.(name,data)}catch(err){}};
 function noteStorefrontEngagement(action,bookId){
@@ -4441,7 +4444,7 @@ function searchEnhance(){
             <option value="author">ئاپتور بويىچە</option>
             <option value="priceLow">باھاسى ئەرزاندىن</option>
             <option value="priceHigh">باھاسى قىممەتتىن</option>
-            <option value="bestseller">كۆپ سېتىلغان تەرتىپ</option>
+            ${SHOW_BEST_SELLERS?'<option value="bestseller">كۆپ سېتىلغان تەرتىپ</option>':""}
             <option value="recommended">تەۋسىيەلىك تەرتىپ</option>
           </select>
         </div>
@@ -4454,7 +4457,7 @@ function searchEnhance(){
       </div>
       <div class="advanced-search-field">
         <label for="searchCollection">تاللانما</label>
-        <select id="searchCollection"><option value="">بارلىق كىتابلار</option><option value="new">يېڭى كەلگەنلەر</option><option value="bestseller">كۆپ سېتىلغانلار</option><option value="recommended">تەۋسىيەلىك كىتابلار</option></select>
+        <select id="searchCollection"><option value="">بارلىق كىتابلار</option><option value="new">يېڭى كەلگەنلەر</option>${SHOW_BEST_SELLERS?'<option value="bestseller">كۆپ سېتىلغانلار</option>':""}<option value="recommended">تەۋسىيەلىك كىتابلار</option></select>
       </div>
       <div class="advanced-search-field">
         <label for="searchMinPrice">ئەڭ تۆۋەن باھا</label>
@@ -4673,11 +4676,11 @@ function setupCatalogFilters(){
     bar.innerHTML=`
     <div class="catalog-filter-search"><label for="catalogFilterText">بۇ بۆلۈمدىن ئىزدەش</label><input id="catalogFilterText" type="search" placeholder="كىتاب ياكى ئاپتور ئىزدەڭ…"></div>
     <div class="catalog-filter-toolbar">
-      <div class="catalog-filter-field"><label for="catalogSort">تەرتىپلەش</label><select id="catalogSort">${isGlobalBooks?`<option value="discover" selected>بۇ قېتىملىق بايقاش تەرتىپى</option>`:""}<option value="relevance">مۇناسىۋەتلىك تەرتىپ</option><option value="new"${isCreditListing?" selected":""}>يېڭى قوشۇلغان</option><option value="title">كىتاب نامى</option><option value="author">ئاپتور</option><option value="priceLow">ئەرزاندىن قىممەتكە</option><option value="priceHigh">قىممەتتىن ئەرزانغا</option><option value="bestseller">كۆپ سېتىلغان تەرتىپ</option><option value="recommended">تەۋسىيەلىك تەرتىپ</option></select></div>
+      <div class="catalog-filter-field"><label for="catalogSort">تەرتىپلەش</label><select id="catalogSort">${isGlobalBooks?`<option value="discover" selected>بۇ قېتىملىق بايقاش تەرتىپى</option>`:""}<option value="relevance">مۇناسىۋەتلىك تەرتىپ</option><option value="new"${isCreditListing?" selected":""}>يېڭى قوشۇلغان</option><option value="title">كىتاب نامى</option><option value="author">ئاپتور</option><option value="priceLow">ئەرزاندىن قىممەتكە</option><option value="priceHigh">قىممەتتىن ئەرزانغا</option>${SHOW_BEST_SELLERS?'<option value="bestseller">كۆپ سېتىلغان تەرتىپ</option>':""}<option value="recommended">تەۋسىيەلىك تەرتىپ</option></select></div>
       <button type="button" class="category-filter-toggle" aria-expanded="false" aria-controls="catalogFilterExtra">سۈزگۈچ</button>
     </div>
     <div id="catalogFilterExtra" class="catalog-filter-extra" aria-hidden="true">
-      <div class="catalog-filter-field"><label for="catalogCollection">تاللانما</label><select id="catalogCollection"><option value="">بارلىق كىتابلار</option><option value="new">يېڭى كەلگەنلەر</option><option value="bestseller">كۆپ سېتىلغانلار</option><option value="recommended">تەۋسىيەلىك</option></select></div>
+      <div class="catalog-filter-field"><label for="catalogCollection">تاللانما</label><select id="catalogCollection"><option value="">بارلىق كىتابلار</option><option value="new">يېڭى كەلگەنلەر</option>${SHOW_BEST_SELLERS?'<option value="bestseller">كۆپ سېتىلغانلار</option>':""}<option value="recommended">تەۋسىيەلىك</option></select></div>
       <div class="catalog-filter-field"><label for="catalogMinPrice">ئەڭ تۆۋەن باھا</label><input id="catalogMinPrice" type="number" min="0" placeholder="0 ₺"></div>
       <div class="catalog-filter-field"><label for="catalogMaxPrice">ئەڭ يۇقىرى باھا</label><input id="catalogMaxPrice" type="number" min="0" placeholder="500 ₺"></div>
       <button type="button" class="catalog-filter-reset" id="catalogFilterReset">↺ تازىلاش</button>
@@ -6862,7 +6865,7 @@ async function setupHomeCarousel(){
   const dotsHost=document.querySelector("#homeCarouselDots");
   const tabs=[...document.querySelectorAll("[data-carousel-mode]")];
   if(!host||!viewport||!dotsHost)return;
-  const hasSales=(await countPositiveSales())>0;
+  const hasSales=SHOW_BEST_SELLERS&&(await countPositiveSales())>0;
   applyBestsellerHonesty(hasSales);
   if(viewport.dataset.kutadguCarouselReady==="1")return;
   viewport.dataset.kutadguCarouselReady="1";
@@ -7313,7 +7316,7 @@ function loadPremiumUX(){
     const directory=window.KutadguBookCategories;
     const boot=directory&&directory.boot?directory.boot():null;
     return loadAssetScript("/kutadgu-category-nav.js?v=6","kutadguCategoryNavScript").then(()=>boot);
-  }).then(()=>loadAssetScript("/premium-ux.js?v=25","kutadguPremiumUxScript"));
+  }).then(()=>loadAssetScript("/premium-ux.js?v=26","kutadguPremiumUxScript"));
 }
 let staticShellReady=false;
 function initStaticShell(){
@@ -7361,7 +7364,7 @@ function init(){
   decorateDetail();
   setupCatalogFilters();
   setupHomeCarousel();
-  countPositiveSales().then(n=>applyBestsellerHonesty(n>0));
+  if(SHOW_BEST_SELLERS)countPositiveSales().then(n=>applyBestsellerHonesty(n>0));
   // Refresh catalog-backed views after remote availability is known.
   // Selector/contact/checkout shells are already built by initStaticShell().
   renderHomeFeaturedBooks();
@@ -7430,5 +7433,5 @@ async function boot(){
   ensurePublicBookCardRowAlignmentCss();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
-window.kutadguShop={configState:()=>appConfigState,featureEnabled,retryAppConfig,usesSearchRelevance,searchRankKey,updateBadge,add,remove,toggleFav,cart,cartHas,isSetOnly:setOnlyInfo,isSetOnlyGroup,setOnlyNote,addWholeSet,setOnlyReady:()=>setOnlyReady,setBookCount:()=>setCartPhysicalQty(),cartLines,setCartState,setCartLines,addCompleteSet,removeCompleteSet,changeCompleteSetQty,hydrateSetCartGroups,primeVolumeCart,retryVolumeCartReads,favorites:()=>[...favs()],favHas,find,canonicalId,hydrateBooksByIds,shareBook,buildOrderText,showOrderPreview,copyOrder,shareOrder,orderWithWhatsApp,whatsappOrderUrl,getCatalog:()=>[...C],queryCatalog,getQueryState:()=>JSON.parse(JSON.stringify(catalogQueryState)),trackEvent,migratePersistedBookIds,renderBookGallery,normalizeGalleryImages,isStorefrontVisible,requiresRemoteProductAuthority,isUnauthorizedStaticDemoId,refreshStorefrontVisibility,applyBestsellerHonesty,countPositiveSales,storefrontAuthor,storefrontIsbn,isPlaceholderAuthor,aliasMap,HOMEPAGE_DOCUMENT_TITLE,isStorefrontHomepage,isBookDetailDocument,applyHomepageDocumentTitle,miniCard,homeFeatureCard,bookCardMarkup,favoriteCard,openCoverLightbox,coverSrc,coverImgHtml,isSampleDemoCover,isRetryableCoverUrl,handleCoverError,handleCoverLoad,assignCoverImage,getCoverRetryDebug,escapeHtml,escapeAttr,safeHref,isSafeCoverUrl,setDynamicMeta,colorPrintDetailValue,normalizeCatalogBook,cartHydrationPending,CART_DISPLAY_KEY,SET_CART_KEY,shopOwnerAllowsLocalDisplay,peekPersistedShopUserId,currentShopUserId,identityBootstrapPending,alignCartDisplayAfterMemberSync,migrateCartDisplaySnapshots,detailRecommendations,paintDetailDescription,storefrontCategoryHref,storefrontAppHref,DETAIL_RELATED_PAGE_SIZE,detailRelatedQueryInput,detailRelatedShouldQuery,COVER_RETRY_MAX,COVER_RETRY_DELAYS,COVER_RETRY_CONCURRENCY,stockInfo,isStockEnforcementEnabled,clampCartQuantitiesToStock,stockBadge,stockStateClass,wrapCoverHtml,applyCoverStockState,syncStaticCards,recoverOrphanedOwnerForGuestWrite,canRecoverOrphanedOwnerForGuestWrite,recoverStaleOwnerForGuestWrite,makeOrderId,toast,shareCartLink,cartShareVisible,noteCartShareIdentity,noteCartShareAuth,noteCartShareSignOut,ADABIYAT_HUB_SUBS,ADABIYAT_HUB_SOURCES,normalizeAdabiyatSub,adabiyatListingQuery,renderHomeFeaturedBooks,seriesCardLabel,seriesPriceText,seriesPartCount,homeCarouselCard};
+window.kutadguShop={showBestSellers:SHOW_BEST_SELLERS,configState:()=>appConfigState,featureEnabled,retryAppConfig,usesSearchRelevance,searchRankKey,updateBadge,add,remove,toggleFav,cart,cartHas,isSetOnly:setOnlyInfo,isSetOnlyGroup,setOnlyNote,addWholeSet,setOnlyReady:()=>setOnlyReady,setBookCount:()=>setCartPhysicalQty(),cartLines,setCartState,setCartLines,addCompleteSet,removeCompleteSet,changeCompleteSetQty,hydrateSetCartGroups,primeVolumeCart,retryVolumeCartReads,favorites:()=>[...favs()],favHas,find,canonicalId,hydrateBooksByIds,shareBook,buildOrderText,showOrderPreview,copyOrder,shareOrder,orderWithWhatsApp,whatsappOrderUrl,getCatalog:()=>[...C],queryCatalog,getQueryState:()=>JSON.parse(JSON.stringify(catalogQueryState)),trackEvent,migratePersistedBookIds,renderBookGallery,normalizeGalleryImages,isStorefrontVisible,requiresRemoteProductAuthority,isUnauthorizedStaticDemoId,refreshStorefrontVisibility,applyBestsellerHonesty,countPositiveSales,storefrontAuthor,storefrontIsbn,isPlaceholderAuthor,aliasMap,HOMEPAGE_DOCUMENT_TITLE,isStorefrontHomepage,isBookDetailDocument,applyHomepageDocumentTitle,miniCard,homeFeatureCard,bookCardMarkup,favoriteCard,openCoverLightbox,coverSrc,coverImgHtml,isSampleDemoCover,isRetryableCoverUrl,handleCoverError,handleCoverLoad,assignCoverImage,getCoverRetryDebug,escapeHtml,escapeAttr,safeHref,isSafeCoverUrl,setDynamicMeta,colorPrintDetailValue,normalizeCatalogBook,cartHydrationPending,CART_DISPLAY_KEY,SET_CART_KEY,shopOwnerAllowsLocalDisplay,peekPersistedShopUserId,currentShopUserId,identityBootstrapPending,alignCartDisplayAfterMemberSync,migrateCartDisplaySnapshots,detailRecommendations,paintDetailDescription,storefrontCategoryHref,storefrontAppHref,DETAIL_RELATED_PAGE_SIZE,detailRelatedQueryInput,detailRelatedShouldQuery,COVER_RETRY_MAX,COVER_RETRY_DELAYS,COVER_RETRY_CONCURRENCY,stockInfo,isStockEnforcementEnabled,clampCartQuantitiesToStock,stockBadge,stockStateClass,wrapCoverHtml,applyCoverStockState,syncStaticCards,recoverOrphanedOwnerForGuestWrite,canRecoverOrphanedOwnerForGuestWrite,recoverStaleOwnerForGuestWrite,makeOrderId,toast,shareCartLink,cartShareVisible,noteCartShareIdentity,noteCartShareAuth,noteCartShareSignOut,ADABIYAT_HUB_SUBS,ADABIYAT_HUB_SOURCES,normalizeAdabiyatSub,adabiyatListingQuery,renderHomeFeaturedBooks,seriesCardLabel,seriesPriceText,seriesPartCount,homeCarouselCard};
 })();
