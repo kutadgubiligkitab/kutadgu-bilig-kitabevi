@@ -9,6 +9,6 @@
 .kt-scan-note{min-height:1.5em;margin:12px 0;color:var(--ink-2)}
 .kt-scan-list{list-style:none;margin:12px 0;padding:0}
 .kt-scan-list a{display:flex;gap:12px;align-items:center;min-height:64px;padding:10px 4px;border-bottom:1px solid rgb(var(--ink-rgb) / .12);color:var(--ink);text-decoration:none}
-.kt-scan-list img{width:44px;height:62px;object-fit:contain;border-radius:6px;background:rgb(var(--ink-rgb) / .08);flex:none}
+.kt-scan-list img{width:44px;height:62px;object-fit:fill;border-radius:6px;background:rgb(var(--ink-rgb) / .08);flex:none}
 .kt-scan-list strong{display:block}.kt-scan-list small{color:var(--ink-2)}
 .kt-scan-result h2{font-size:18px;margin:16px 0 4px}

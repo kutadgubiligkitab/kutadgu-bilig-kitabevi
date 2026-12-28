@@ -1072,11 +1072,12 @@
     gallery.interior = interior;
     gallery.title = title;
     list.textContent = "";
+    var cover = coverUrl();
     allUrls().forEach(function (url, i) {
       var li = document.createElement("li");
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "kt-interior-thumb";
+      btn.className = url === cover ? "kt-interior-thumb is-cover" : "kt-interior-thumb";
       btn.setAttribute("data-index", String(i));
       btn.setAttribute("aria-label", i === 0 ? "مۇقاۋا" : "ئىچكى بەت " + i);
       var img = document.createElement("img");

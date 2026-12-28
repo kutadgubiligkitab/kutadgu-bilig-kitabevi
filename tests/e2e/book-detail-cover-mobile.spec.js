@@ -148,7 +148,7 @@ test.describe("mobile book detail cover frame", () => {
     expect(geo.padX).toBeLessThanOrEqual(16);
     expect(geo.minHeight === "0px" || Number.parseFloat(geo.minHeight) === 0).toBeTruthy();
     expect(geo.aspectRatio === "auto" || geo.aspectRatio === "none").toBeTruthy();
-    expect(geo.objectFit).toBe("contain"); // uniform frames, and the cover is never cut
+    expect(geo.objectFit).toBe("fill"); // every cover is stretched to fill its frame
     expect(geo.fillRatio).toBeGreaterThan(0.9);
     expect(geo.overflowX).toBeLessThanOrEqual(2);
   });
@@ -157,6 +157,9 @@ test.describe("mobile book detail cover frame", () => {
     await openDetail(page, 390);
     const thumbs = page.locator(".kt-interior-thumb");
     await expect.poll(async () => thumbs.count()).toBeGreaterThan(0);
+    const thumbFit = (i) => thumbs.nth(i).locator("img").evaluate((el) => getComputedStyle(el).objectFit);
+    expect(await thumbFit(0)).toBe("fill"); // the cover
+    expect(await thumbFit(1)).toBe("contain"); // an inner page is never stretched
     await thumbs.nth(1).click();
     await expect(thumbs.nth(1)).toHaveClass(/is-active/);
     /* The cover fades in (kt-img-fade), so wait for it to load before the click. */
@@ -174,7 +177,7 @@ test.describe("mobile book detail cover frame", () => {
       const geo = await page.evaluate(coverMetrics());
       expect(geo.missing, String(width)).toBeFalsy();
       expect(geo.overflowX, String(width)).toBeLessThanOrEqual(2);
-      expect(geo.objectFit, String(width)).toBe("contain"); // uniform frames, and the cover is never cut
+      expect(geo.objectFit, String(width)).toBe("fill"); // every cover is stretched to fill its frame
     }
     await openDetail(page, 1366);
     const desktop = await page.evaluate(coverMetrics());
@@ -191,7 +194,7 @@ test.describe("mobile book detail cover frame", () => {
         document.documentElement.setAttribute("data-theme", next === "dark" ? "night" : "day");
       }, mode);
       const geo = await page.evaluate(coverMetrics());
-      expect(geo.objectFit, mode).toBe("contain"); // uniform frames, and the cover is never cut
+      expect(geo.objectFit, mode).toBe("fill"); // every cover is stretched to fill its frame
       expect(geo.padX, mode).toBeLessThanOrEqual(16);
     }
   });

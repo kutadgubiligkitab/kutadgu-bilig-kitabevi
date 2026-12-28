@@ -59,7 +59,7 @@ function stripCards1bCartLabel(src) {
 }
 
 test("1B keeps Cards 1A cover contain, two-line clamp, and reserved title height", () => {
-  assert.match(body, /object-fit:\s*contain\s*!important/);
+  assert.match(body, /object-fit:\s*fill\s*!important/);
   assert.doesNotMatch(body, /object-fit:\s*cover/);
   assert.match(body, /-webkit-line-clamp:\s*2/);
   assert.match(body, /line-clamp:\s*2/);
@@ -114,7 +114,7 @@ test("cart still has a single add handler and OOS disable", () => {
 test("overlay still avoids grid-template-columns and loads last", () => {
   assert.doesNotMatch(body, /grid-template-columns/);
   assert.match(indexHtml, assetPattern("shop.js"));
-  assert.match(shop, /storefront-cards-1a-polish\.css\?v=4/);
+  assert.match(shop, /storefront-cards-1a-polish\.css\?v=5/);
 });
 
 test("ordinary generators keep cart labels and grouped cards stay compact", () => {

@@ -32,7 +32,7 @@ test("discovery cards use natural height instead of grid stretch", () => {
   assert.match(block, /height:\s*auto/);
   assert.match(block, /flex:\s*0 0 auto/);
   assert.match(block, /-webkit-line-clamp:\s*2/);
-  assert.match(block, /object-fit:\s*contain/);
+  assert.match(block, /object-fit:\s*fill/);
   assert.doesNotMatch(block, /\.premium-book-card\{[^}]*height:\s*100%/);
   assert.doesNotMatch(block, /margin-top:\s*auto/);
 });

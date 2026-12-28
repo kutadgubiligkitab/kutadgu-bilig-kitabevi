@@ -118,14 +118,13 @@
   width: 100%;
   height: 100%;
   aspect-ratio: 1 / 1.45;
-  object-fit: contain;
+  object-fit: fill;
   object-position: center;
   border-radius: 2px;
 }
 .cart-item-cover.is-stock-out img { opacity: 0.55; }
-/* covers.css gives cart images its own 2:3 ratio, a little taller than this frame, which cut off
-   the bottom few pixels of the cover: the image takes the frame's size instead. */
-.cart-item .cart-item-cover img { height: 100% !important; aspect-ratio: auto !important; }
+/* covers.css gives cart images its own 2:3 ratio and a 3px inset; here the cover fills this frame edge to edge. */
+.cart-item .cart-item-cover img { height: 100% !important; aspect-ratio: auto !important; padding: 0 !important; }
 
 .cart-item-body {
   min-width: 0;

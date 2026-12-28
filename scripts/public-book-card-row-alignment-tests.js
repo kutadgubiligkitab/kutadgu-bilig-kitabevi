@@ -173,7 +173,7 @@ test("public alignment CSS loads last after premium cart-row safety", () => {
   assert.match(shopJs, /public-book-card-row-alignment-safety\.css\?v=1/);
   assert.match(shopJs, /data-kutadgu-public-book-card-row-alignment/);
   const loadPremium = sliceBetween(shopJs, "function loadPremiumUX(){", "let staticShellReady=false;");
-  const premiumAt = loadPremium.indexOf("premium-ux.css?v=10");
+  const premiumAt = loadPremium.indexOf("premium-ux.css?v=11");
   const cartRowAt = loadPremium.indexOf("ensurePremiumCartRowAlignmentCss()");
   const publicAt = loadPremium.lastIndexOf("ensurePublicBookCardRowAlignmentCss()");
   assert.ok(premiumAt >= 0 && cartRowAt > premiumAt && publicAt > cartRowAt, "loadPremiumUX order");
