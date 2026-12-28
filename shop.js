@@ -7224,7 +7224,7 @@ function ensureCoverSystemCss(){
   if(!el){
     el=document.createElement("link");
     el.rel="stylesheet";
-    el.href="/covers.css?v=2";
+    el.href="/covers.css?v=3";
     el.dataset.kutadguCovers="1";
   }
   document.head.appendChild(el);
@@ -7268,7 +7268,7 @@ function ensureStorefrontCards1aPolishCss(){
   if(!el){
     el=document.createElement("link");
     el.rel="stylesheet";
-    el.href="/storefront-cards-1a-polish.css?v=4";
+    el.href="/storefront-cards-1a-polish.css?v=5";
     el.setAttribute("data-kutadgu-storefront-cards-1a","1");
   }
   document.head.appendChild(el);
@@ -7279,7 +7279,7 @@ function ensureStorefrontCoverPresentationCss(){
   if(!el){
     el=document.createElement("link");
     el.rel="stylesheet";
-    el.href="/storefront-cover-presentation.css?v=1";
+    el.href="/storefront-cover-presentation.css?v=2";
     el.setAttribute("data-kutadgu-cover-presentation","1");
   }
   document.head.appendChild(el);
@@ -7305,7 +7305,7 @@ function loadPremiumUX(){
   ensureCompactFilterCss();
   if(document.querySelector("#cartItems,#favoritesList,#myBooksApp"))return Promise.resolve();
   if(!document.querySelector('link[data-kutadgu-premium-ux]')){
-    const link=document.createElement("link");link.rel="stylesheet";link.href="/premium-ux.css?v=10";link.dataset.kutadguPremiumUx="1";document.head.appendChild(link);
+    const link=document.createElement("link");link.rel="stylesheet";link.href="/premium-ux.css?v=11";link.dataset.kutadguPremiumUx="1";document.head.appendChild(link);
   }
   ensureCoverSystemCss();
   ensureStage4b2HomepageDiscoveryCss();
