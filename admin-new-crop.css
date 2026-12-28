@@ -1,0 +1,46 @@
+/* The scan screen (admin-new-crop.js). It brings its own look, so it is the same in the admin and on the staff page.
+   Loaded only when a photo is chosen. */
+#knCrop{--ks-bg:var(--kn-bg,var(--cream,#f6f0e5));--ks-surface:var(--kn-surface,var(--card,#fffdf9));--ks-card:var(--kn-card,var(--card,#fffdf9));
+  --ks-text:var(--kn-text,var(--text,#44352d));--ks-muted:var(--kn-muted,var(--soft,#806f62));--ks-line:var(--kn-line,var(--border,#e8dccb));
+  --ks-brand:var(--kn-brand,var(--brown,#70503d));--ks-on-brand:var(--kn-brand-text,#fffdf9);
+  position:fixed;inset:0;z-index:50000;display:flex;flex-direction:column;background:var(--ks-bg);color:var(--ks-text);direction:rtl;text-align:right}
+/* the staff page has a fixed theme button at 99999; the admin's own dialogs must stay above the scan screen */
+body[data-book-staff-page] #knCrop{z-index:100000}
+body.dark-mode #knCrop{--ks-bg:#1b1714;--ks-surface:#242019;--ks-card:#2b261f;--ks-text:#f1e8da;--ks-muted:#b7ab9a;--ks-line:#453c31;--ks-brand:#d9b98f;--ks-on-brand:#241a12}
+body.kn-crop-open{overflow:hidden}
+#knCrop [hidden]{display:none!important}
+#knCrop[hidden]{display:none}
+#knCrop *{box-sizing:border-box}
+#knCrop button{font:inherit;cursor:pointer;margin:0;width:auto;box-shadow:none}
+#knCrop button:disabled{opacity:.55;cursor:default}
+
+#knCrop .ks-top{display:flex;align-items:center;gap:10px;padding:6px 12px;padding-top:max(6px,env(safe-area-inset-top));background:var(--ks-surface);border-bottom:1px solid var(--ks-line)}
+#knCrop .ks-top h2{flex:1;margin:0;font-size:16px;line-height:1.6;color:var(--ks-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#knCrop .ks-back{width:36px;height:36px;min-height:0;flex:none;display:grid;place-items:center;padding:0;border:1px solid var(--ks-line);border-radius:10px;background:var(--ks-card);color:var(--ks-brand)}
+#knCrop svg.ks-icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+#knCrop .ks-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:14px;position:relative;overflow:hidden;background:#17120e}
+#knCrop .ks-pane{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+#knCrop .ks-pane figcaption{font-size:12px;line-height:20px;height:20px;color:#e9dfcd}
+#knCrop .ks-wrap{position:relative;touch-action:none}
+#knCrop canvas{display:block}
+#knCrop .ks-svg{position:absolute;overflow:visible;touch-action:none;-webkit-user-select:none;user-select:none}
+#knCrop .ks-h{cursor:grab}
+#knCrop .ks-loupe{position:absolute;pointer-events:none;border-radius:50%;box-shadow:0 2px 12px rgba(0,0,0,.5);width:104px;height:104px}
+#knCrop .ks-compare{position:absolute;left:10px;bottom:10px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid rgba(246,236,208,.5);border-radius:50%;background:rgba(23,18,14,.72);color:#f6ecd0}
+#knCrop .ks-compare[aria-pressed="true"]{background:#f6ecd0;color:#17120e}
+#knCrop .ks-busy{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#f6ecd0;background:rgba(18,13,9,.55);font-size:14px}
+#knCrop .ks-spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(246,236,208,.3);border-top-color:#f6ecd0;animation:ks-spin .8s linear infinite}
+@keyframes ks-spin{to{transform:rotate(360deg)}}
+
+#knCrop .ks-hint{margin:6px 12px;min-height:20px;font-size:12.5px;line-height:1.6;color:var(--ks-muted);text-align:center}
+#knCrop .ks-bar{display:flex;flex-direction:column;gap:7px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--ks-surface);border-top:1px solid var(--ks-line);width:100%}
+#knCrop .ks-modes,#knCrop .ks-row,#knCrop .ks-pair{display:flex;gap:6px;width:100%;max-width:520px;margin:0 auto}
+#knCrop .ks-row>button,#knCrop .ks-pair>button{flex:1 1 0;min-width:0}
+#knCrop .ks-btn{min-height:44px;padding:0 6px;border:1px solid var(--ks-line);border-radius:10px;background:var(--ks-card);color:var(--ks-text);font-size:13.5px;font-weight:700;line-height:1.5}
+#knCrop .ks-btn.ks-primary{background:var(--ks-brand);border-color:var(--ks-brand);color:var(--ks-on-brand)}
+#knCrop .ks-cancel{align-self:center;min-width:120px;padding:0 18px;font-weight:400}
+#knCrop .ks-modes{justify-content:center}
+#knCrop .ks-mode{flex:0 1 auto;min-height:32px;padding:0 12px;border:1px solid var(--ks-line);border-radius:999px;background:var(--ks-card);color:var(--ks-text);font-size:13px;line-height:1.5;white-space:nowrap}
+#knCrop .ks-mode[aria-pressed="true"]{background:var(--ks-brand);border-color:var(--ks-brand);color:var(--ks-on-brand);font-weight:700}
+@media (max-width:359px){#knCrop .ks-bar{padding-inline:8px}#knCrop .ks-modes,#knCrop .ks-row,#knCrop .ks-pair{gap:4px}#knCrop .ks-mode{padding:0 8px;font-size:12px}#knCrop .ks-btn{font-size:12.5px}}

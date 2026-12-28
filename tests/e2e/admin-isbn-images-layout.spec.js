@@ -259,13 +259,15 @@ test.describe("several inner pages at once", () => {
     await expect(page.locator("#knGalleryCamBtn")).toBeHidden();
   });
 
-  test("cancel on the crop screen drops the whole choice", async ({ page }) => {
+  test("«بىكار قىلىش» keeps that picture as chosen; the back button drops the whole choice", async ({ page }) => {
     await boot(page, { crop: true });
     await page.locator("#bookGallery").setInputFiles([picture("a.png", 1), picture("b.png", 2), picture("c.png", 3)]);
     await expect(page.locator("#knCropTitle")).toHaveText("ئىچكى بەت 1 / 3");
     await page.locator("#knCropPlain").click();
     await expect(page.locator("#knCropTitle")).toHaveText("ئىچكى بەت 2 / 3");
     await page.locator("#knCropCancel").click();
+    await expect(page.locator("#knCropTitle")).toHaveText("ئىچكى بەت 3 / 3");
+    await page.locator("#knCropBack").click();
     await expect(page.locator("#knCrop")).toBeHidden();
     await page.waitForTimeout(300);
     expect(await galleryNames(page)).toEqual([]);

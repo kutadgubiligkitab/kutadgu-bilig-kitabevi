@@ -7,6 +7,9 @@
  * - matching ignores spelling variants (ي/ى, ە/ې/ه, ك/ڭ, و/ۇ/ۆ/ۈ, hamza, extra spaces, zero-width marks)
  * - matches anywhere in the word
  * - most used values first, with the number of books next to each value
+ * - a list may carry other spellings of a value (items.also): they find it, and the value itself is shown and filled in
+ * - with {manual: true} nothing is highlighted until an arrow key is pressed, so Enter never swaps a newly typed
+ *   value for an existing one; the list also closes when the field is left
  */
 (function (root) {
   'use strict';
@@ -53,9 +56,10 @@
     var needle = key(query);
     if (!needle) return [];
     var counts = items && items.counts || {};
+    var also = items && items.also || {};
     var list = (Array.isArray(items) ? items : []).map(function (t, i) {
-      var k = key(t);
-      var at = k.indexOf(needle);
+      var found = [t].concat(also[t] || []).map(function (v) { return key(v).indexOf(needle); }).filter(function (n) { return n >= 0; });
+      var at = found.length ? Math.min.apply(Math, found) : -1;
       return at < 0 ? null : { t: t, at: at, i: i, n: counts[t] || 0 };
     }).filter(Boolean);
     list.sort(function (a, b) { return b.n - a.n || (a.at === 0 ? 0 : 1) - (b.at === 0 ? 0 : 1) || a.i - b.i; });
@@ -75,7 +79,8 @@
     return w;
   }
 
-  S.attachCombobox = function (input, getItems) {
+  S.attachCombobox = function (input, getItems, options) {
+    var manual = !!(options && options.manual);
     if (!input || !input.parentNode || input.dataset.kutadguComboBound === '1') return null;
     input.dataset.kutadguComboBound = '1';
     seq += 1;
@@ -138,7 +143,7 @@
       ul.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       place();
-      setActive(0);
+      if (manual) { active = -1; input.removeAttribute('aria-activedescendant'); } else setActive(0);
     }
     input.addEventListener('input', render);
     input.addEventListener('focus', function () {
@@ -152,10 +157,18 @@
       if (ul.hidden) { if (e.key === 'ArrowDown' && text(input.value)) { e.preventDefault(); render(); } return; }
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
-      else if (e.key === 'Enter') { if (active >= 0 && shown[active]) { e.preventDefault(); apply(shown[active].t); } }
+      else if (e.key === 'Enter') {
+        if (active >= 0 && shown[active]) { e.preventDefault(); apply(shown[active].t); }
+        else if (manual) { e.preventDefault(); close(); }
+      }
       else if (e.key === 'Escape') { e.preventDefault(); close(); }
     });
     document.addEventListener('mousedown', function (e) { if (!wrap.contains(e.target)) close(); });
+    if (manual) {
+      input.addEventListener('blur', close);
+      // dragging the list's scroll bar must not count as leaving the field
+      ul.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    }
     if (root.visualViewport) root.visualViewport.addEventListener('resize', place);
     return { close: close, render: render, getVisible: function () { return shown.map(function (x) { return x.t; }); } };
   };
