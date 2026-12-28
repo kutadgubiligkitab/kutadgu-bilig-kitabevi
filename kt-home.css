@@ -603,7 +603,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box::after { inset: 8px; }
 .kt-cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
 }
 
@@ -1437,7 +1437,7 @@ html.kt-theme-anim *::after {
 }
 .kt-fly img {
   display: block; width: 100%; height: 100%;
-  object-fit: cover; object-position: center;
+  object-fit: contain; object-position: center;
 }
 .kt-fly::after {
   content: "";

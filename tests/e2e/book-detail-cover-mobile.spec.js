@@ -148,7 +148,7 @@ test.describe("mobile book detail cover frame", () => {
     expect(geo.padX).toBeLessThanOrEqual(16);
     expect(geo.minHeight === "0px" || Number.parseFloat(geo.minHeight) === 0).toBeTruthy();
     expect(geo.aspectRatio === "auto" || geo.aspectRatio === "none").toBeTruthy();
-    expect(geo.objectFit).toBe("cover"); // redesign: uniform cover frames
+    expect(geo.objectFit).toBe("contain"); // uniform frames, and the cover is never cut
     expect(geo.fillRatio).toBeGreaterThan(0.9);
     expect(geo.overflowX).toBeLessThanOrEqual(2);
   });
@@ -174,7 +174,7 @@ test.describe("mobile book detail cover frame", () => {
       const geo = await page.evaluate(coverMetrics());
       expect(geo.missing, String(width)).toBeFalsy();
       expect(geo.overflowX, String(width)).toBeLessThanOrEqual(2);
-      expect(geo.objectFit, String(width)).toBe("cover"); // redesign: uniform cover frames
+      expect(geo.objectFit, String(width)).toBe("contain"); // uniform frames, and the cover is never cut
     }
     await openDetail(page, 1366);
     const desktop = await page.evaluate(coverMetrics());
@@ -191,7 +191,7 @@ test.describe("mobile book detail cover frame", () => {
         document.documentElement.setAttribute("data-theme", next === "dark" ? "night" : "day");
       }, mode);
       const geo = await page.evaluate(coverMetrics());
-      expect(geo.objectFit, mode).toBe("cover"); // redesign: uniform cover frames
+      expect(geo.objectFit, mode).toBe("contain"); // uniform frames, and the cover is never cut
       expect(geo.padX, mode).toBeLessThanOrEqual(16);
     }
   });
