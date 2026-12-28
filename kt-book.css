@@ -172,7 +172,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
   width: 100% !important;
   height: 100% !important;
   aspect-ratio: 1 / 1.45 !important;
-  object-fit: cover !important;
+  object-fit: contain !important;
   object-position: center !important;
   border-radius: 2px !important;
   max-width: none;
@@ -612,7 +612,7 @@ html body.kt-book-body .kt-book-cover .book-cover-box img {
 }
 .kt-interior-thumb img {
   display: block; width: 100%; height: 100%;
-  object-fit: cover; object-position: center;
+  object-fit: contain; object-position: center;
 }
 .kt-interior-thumb:focus-visible,
 .kt-interior-thumb.is-active { outline: 1px solid var(--lapis); outline-offset: 2px; }
@@ -743,7 +743,7 @@ html[data-theme="night"] { --buy-shadow: rgba(0, 0, 0, 0.5); }
     background: var(--cream);
     box-shadow: var(--cover-shadow);
   }
-  .kt-buy-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  .kt-buy-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
   .kt-buy-thumb::after {
     content: "";
     position: absolute;

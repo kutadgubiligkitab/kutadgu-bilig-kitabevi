@@ -229,12 +229,16 @@ async function staffAccessToken(client){
 }
 async function uploadStaffPreparedImage(client,objectKey,prepared){
   const token=await staffAccessToken(client);
-  return coverImageApi().postR2CoverUpload({
+  const contentType=prepared&&prepared.options&&prepared.options.contentType;
+  const url=await coverImageApi().postR2CoverUpload({
     token,
     objectKey:"book-covers/"+String(objectKey||"").replace(/^\/+/,""),
-    contentType:prepared&&prepared.options&&prepared.options.contentType,
+    contentType,
     body:prepared&&prepared.body
   });
+  // Shape and edge colors of the picture that was just stored. Never blocks the submission.
+  if(window.KutadguCoverMeta)await window.KutadguCoverMeta.saveForUpload(client,url,prepared&&prepared.body,contentType);
+  return url;
 }
 const KNOWN_SAMPLE_COVER_SHA256={
   "596d3ed8ffab73b6c5b9059cd97cba5e12e9222da66dd0efe5bf3eaaa4aae183":true,

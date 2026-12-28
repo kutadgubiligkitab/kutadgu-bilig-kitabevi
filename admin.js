@@ -5495,12 +5495,16 @@ async function adminAccessToken(){
 }
 async function uploadPreparedBookImage(objectKey,prepared){
   const token=await adminAccessToken();
-  return coverImageApi().postR2CoverUpload({
+  const contentType=prepared&&prepared.options&&prepared.options.contentType;
+  const url=await coverImageApi().postR2CoverUpload({
     token,
     objectKey,
-    contentType:prepared&&prepared.options&&prepared.options.contentType,
+    contentType,
     body:prepared&&prepared.body
   });
+  // Shape and edge colors of the picture that was just stored (cover, inner page or set part). Never blocks the save.
+  if(window.KutadguCoverMeta)await window.KutadguCoverMeta.saveForUpload(db,url,prepared&&prepared.body,contentType);
+  return url;
 }
 async function uploadGalleryFile(id,file){
   assertCoverFileSize(file);
