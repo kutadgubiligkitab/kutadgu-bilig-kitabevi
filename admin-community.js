@@ -250,7 +250,7 @@
       '<label class="cm-check"><input type="checkbox" name="askAgain"><span>ئەزالاردىن قايتا قوشۇلۇشنى سوراش</span></label>'+
       '<div class="cm-actions"><button type="submit" class="kn-btn kn-btn-primary">ساقلاش</button><button type="button" class="kn-btn" data-cm="rules-cancel">'+CANCEL+'</button></div></form></details>'+
       '<details class="kn-fold kn-card" data-cm-fold="features"><summary>يېڭى ئىقتىدارلار</summary>'+
-      '<p class="kn-hint">«پەقەت باشقۇرغۇچى» تا سىز ئەپتە سىناپ كۆرىسىز، ئەزالار كۆرمەيدۇ.</p><ul class="cm-list" data-cm-features></ul></details>'+
+      '<p class="kn-hint">«پەقەت باشقۇرغۇچى» تا سىز ئەپتە سىناپ كۆرىسىز، ئوقۇرمەنلەر كۆرمەيدۇ.</p><ul class="cm-list" data-cm-features></ul></details>'+
       '<p class="kn-hint">تېما تاقالسا، ھېچنېمە ئۆچۈرۈلمەيدۇ: يازمىلار كۆرۈنۈۋېرىدۇ، پەقەت يېڭى ئىنكاس يازغىلى بولمايدۇ.</p>'+
       '<p class="kn-hint" data-cm-status role="status" hidden></p><ul class="cm-list" data-cm-posts></ul>'+
       '<button type="button" class="kn-btn kn-btn-block" data-cm="posts-more" hidden>تېخىمۇ كۆپ</button>';

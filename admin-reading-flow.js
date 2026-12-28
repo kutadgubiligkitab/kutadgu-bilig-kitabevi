@@ -106,6 +106,42 @@
     }catch(e){return "kept"}
   }
 
+  // ------------------------------------------------------------------ author names already on the website
+  // Suggested under «ئاپتورى»: the «ئاپتورلار» list (it knows merged spellings), and the authors only a free-reading
+  // book carries. Only the name is saved, and the site links a book to an author by that exact name.
+  let authorsAsked=null,authorsKnown=[],readingAuthors=[];
+  const NO_AUTHOR=["نامەلۇم","يېزىلمىغان"];
+  // asked once: the database works out every author's book count, which takes a few seconds. A failure is asked again.
+  function loadAuthors(){
+    if(!authorsAsked)authorsAsked=Promise.resolve(api().rpc("reading_admin_authors")).then(r=>{
+      if(r.error||!Array.isArray(r.data))throw new Error("authors");
+      authorsKnown=r.data;return true;
+    }).catch(()=>{authorsAsked=null;return false});
+    return authorsAsked;
+  }
+  function authorNames(){
+    const S=root.KutadguBookEntrySuggest,key=S&&S.matchKey||(v=>String(v).trim());
+    const names=[],counts={},also={},seen=new Set(),extra={};
+    authorsKnown.forEach(a=>{
+      const name=String(a.name||"").trim();if(!name)return;
+      names.push(name);counts[name]=Number(a.books)||0;also[name]=(a.merged||[]).map(m=>String(m.name||""));
+      [name,...also[name]].forEach(v=>seen.add(key(v)));
+    });
+    readingAuthors.forEach(name=>{if(!seen.has(key(name)))extra[name]=(extra[name]||0)+1});
+    Object.keys(extra).forEach(name=>{names.push(name);counts[name]=extra[name]});
+    names.sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,"ug"));
+    names.counts=counts;names.also=also;
+    return names;
+  }
+  // the same list and look as the book editor's author field; without the shared helper the field stays a plain one
+  function suggestAuthors(input){
+    const S=root.KutadguBookEntrySuggest;
+    if(!S||!S.attachCombobox)return;
+    input.setAttribute("aria-label",TXT.author);
+    const list=S.attachCombobox(input,authorNames,{manual:true});
+    if(list)input.addEventListener("focus",()=>loadAuthors().then(ok=>{if(ok&&root.document.activeElement===input)list.render()}));
+  }
+
   // ------------------------------------------------------------------ the form
   function formHtml(){
     return '<form class="rf rf-wizard" novalidate data-step="1">'+
@@ -174,6 +210,7 @@
     const S={file:null,book:null,existing:null,seq:0,ctl:null,editionId:null,busy:false,confirmedAlready:false,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,hash:null,coverSeq:0,reupload:false,resumeWith:"resume",running:null,orphan:null,stopping:false,sent:false,away:null};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
+    suggestAuthors(q("author"));
 
     function setStatus(text,o){
       o=o||{};
@@ -580,7 +617,7 @@
         if(!good.length){S.file=null;if(bad)setStatus(bad,{tone:"warn"})}
         else{S.file=good[0];setStatus(bad,{tone:"warn"})}
         showPages();
-        if(S.file){go(2);return}
+        if(S.file){loadAuthors();go(2);return}
       }
       refresh();
     });
@@ -1000,6 +1037,7 @@
       if(mine!==seq)return;
       if(r.error){drawSeq++;host.innerHTML='<p class="admin-status warn">'+esc(Core.dbErrorText(r.error))+'</p>';return}
       const next=rowsOf(r.data);
+      if(!one)readingAuthors=(r.data||[]).filter(p=>!p.bookId).map(p=>String(p.author||"").trim()).filter(a=>a&&!NO_AUTHOR.includes(a));
       let said="";
       if(!one){
         const n=await A.rpc("reading_admin_notice");
