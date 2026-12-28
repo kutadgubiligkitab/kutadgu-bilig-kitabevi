@@ -453,11 +453,34 @@ function setCoverFileStatus(file){
   if(!el)return;
   el.textContent=file?coverFileLabel(file):"رەسىم تاللانمىدى";
 }
+// the document-scan step (admin-new-photo.js); a GIF or anything else goes on as chosen
+function canScan(file){
+  return !!(window.KnPhoto&&window.KnPhoto.cropOne&&file&&/^image\/(jpeg|png|webp)$/.test(String(file.type||"")));
+}
+function scanImage(file,title,kind){
+  return window.KnPhoto.cropOne(file,title,null,kind);
+}
+async function scanCover(input){
+  const file=input.files&&input.files[0];
+  if(!canScan(file)||typeof DataTransfer==="undefined")return;
+  const res=await scanImage(file,"مۇقاۋىنى كېسىش","cover");
+  if(!input.files||input.files[0]!==file)return; // another picture was chosen meanwhile
+  if(!res||!res.file){input.value="";setCoverFileStatus(null);return}
+  if(res.file!==file){
+    const list=new DataTransfer();
+    list.items.add(res.file);
+    input.files=list.files;
+  }
+  setCoverFileStatus(res.file);
+}
 function bindCoverPicker(){
   const input=$("#staffCoverFile");
   const btn=$("#staffCoverPickBtn");
   if(btn&&input)btn.addEventListener("click",()=>input.click());
-  if(input)input.addEventListener("change",()=>setCoverFileStatus(input.files&&input.files[0]));
+  if(input)input.addEventListener("change",()=>{
+    setCoverFileStatus(input.files&&input.files[0]);
+    scanCover(input);
+  });
 }
 function galleryPreviewUrl(file){
   try{
@@ -523,14 +546,36 @@ function resetGallerySelection(){
   const input=$("#staffGalleryFiles");if(input)input.value="";
   renderGalleryDraft();
 }
+// each chosen inner page passes the scan step in turn; the back button adds none of them
+async function scanGallery(files){
+  const out=[];
+  for(let i=0;i<files.length;i++){
+    if(!canScan(files[i])){out.push(files[i]);continue}
+    const title=files.length>1?"ئىچكى بەت "+(i+1)+" / "+files.length:"ئىچكى بەتنى كېسىش";
+    const res=await scanImage(files[i],title,"inner");
+    if(!res)return [];
+    if(res.file)out.push(res.file);
+  }
+  return out;
+}
 function bindGalleryPicker(){
   const input=$("#staffGalleryFiles");
   const btn=$("#staffGalleryPickBtn");
   if(btn&&input)btn.addEventListener("click",()=>input.click());
-  if(input)input.addEventListener("change",()=>{
-    const result=addGalleryFiles(input.files);
-    input.value="";
+  const report=result=>{
     if(!result.ok)setStatus($("#staffSubmitStatus"),staffFriendlyMessage(result.error),"error");
+  };
+  if(input)input.addEventListener("change",()=>{
+    const files=Array.from(input.files||[]);
+    // nothing to scan, or too many pictures (refused as before, without scanning them first)
+    if(!files.some(canScan)||galleryDraft.length+files.length>MAX_STAFF_GALLERY){
+      report(addGalleryFiles(input.files));
+      input.value="";
+      return;
+    }
+    input.value="";
+    // added one by one: a picture that is refused does not take the scanned ones with it
+    scanGallery(files).then(list=>list.forEach(file=>report(addGalleryFiles([file]))));
   });
 }
 const STAFF_GENERIC_ERROR="مەشغۇلات تاماملانمىدى. سەل تۇرۇپ قايتا سىناڭ.";

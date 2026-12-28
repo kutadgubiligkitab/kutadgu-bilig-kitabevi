@@ -406,26 +406,6 @@ body.kn .kn-btn:disabled{opacity:.5}
 body.kn .kn-photo-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 body.kn .kn-photo-row .kn-btn{min-height:56px;padding:0 8px;font-size:15.5px;line-height:1.4}
 body.kn .kn-photo-row [hidden]{display:none}
-body.kn-crop-open{overflow:hidden}
-body.kn .kn-crop{position:fixed;inset:0;z-index:50000;display:flex;flex-direction:column;background:var(--kn-bg);color:var(--kn-text)}
-body.kn .kn-crop[hidden]{display:none}
-body.kn .kn-crop .kn-top h2{flex:1;margin:0;font-size:19px}
-body.kn .kn-crop-stage{flex:1;min-height:0;display:grid;place-items:center;background:#120d09;position:relative;overflow:hidden}
-body.kn .kn-crop-wrap{position:relative;touch-action:none}
-body.kn .kn-crop-wrap canvas{display:block}
-body.kn .kn-crop-svg{position:absolute;inset:0;touch-action:none;-webkit-user-select:none;user-select:none}
-body.kn .kn-crop-svg .kn-crop-h{cursor:grab}
-body.kn .kn-crop-loupe{position:absolute;pointer-events:none;border-radius:50%;box-shadow:0 2px 12px rgba(0,0,0,.5);width:104px;height:104px}
-body.kn .kn-crop-busy{position:absolute;inset:0;display:grid;place-items:center;color:#f6ecd0;background:rgba(18,13,9,.7);font-size:16px}
-body.kn .kn-crop-busy[hidden]{display:none}
-body.kn .kn-crop-hint{margin:8px 14px 0;min-height:22px}
-body.kn .kn-crop-bar{padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:var(--kn-surface);border-top:1px solid var(--kn-line);display:grid;gap:8px}
-body.kn .kn-crop-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-body.kn .kn-crop-row .kn-btn{min-height:50px;padding:0 6px;font-size:15px}
-/* crop and «use without cropping» side by side; the second one leaves the row after cropping */
-body.kn .kn-crop-pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
-body.kn .kn-crop-pair .kn-btn{min-height:50px;padding:0 6px}
-
 /* save and add next */
 body.kn .kn-save-actions{flex-wrap:wrap}
 body.kn .kn-save-actions .kn-next{display:none;flex:1 1 100%;order:-1;background:var(--kn-card);border-color:var(--kn-brand);color:var(--kn-brand)}
@@ -628,7 +608,7 @@ body.kn .kn-row-btn.is-hidden{opacity:.6}
 body.kn{--kn-h:46px}
 body.kn .kn-search input,body.kn .kn-filters input,body.kn .kn-filters select,body.kn .kn-pane #knOrderFilters input,body.kn .kn-pane #knOrderFilters select,body.kn .kn-pane .admin-search input,body.kn #knBookSearch,body.kn #knSetSearch,body.kn .kn-pane input.admin-search,body.kn .kn-pane input#adminSearch,body.kn .kn-pane input#pendingSubmissionSearch,body.kn .kn-pane input#bookReviewSearch,body.kn .kn-pane input#memberSearch,body.kn .kn-pane input#adminOrderSearch,body.kn .kn-pane #memberStatusFilter,body.kn .kn-pane #memberCartFilter{box-sizing:border-box;height:var(--kn-h);min-height:var(--kn-h)}
 body.kn .kn-photo-row{display:flex;flex-wrap:wrap;gap:8px}
-body.kn .kn-photo-row .kn-btn,body.kn .kn-crop-row .kn-btn,body.kn .kn-tools .kn-btn,body.kn .kn-selbar-row .kn-btn,body.kn .kn-upload .kn-btn,body.kn .kn-carry-actions .kn-btn,
+body.kn .kn-photo-row .kn-btn,body.kn .kn-tools .kn-btn,body.kn .kn-selbar-row .kn-btn,body.kn .kn-upload .kn-btn,body.kn .kn-carry-actions .kn-btn,
 body.kn .kn-detail .admin-order-status-form .admin-secondary{min-height:var(--kn-h)}
 body.kn .kn-upload .kn-btn{width:auto}
 body.kn .kn-detail .admin-order-status-form .admin-secondary{justify-self:start}
@@ -666,7 +646,7 @@ body.kn .admin-staff-row,body.kn .admin-submission-row{padding:14px 0;border:0;b
 body.kn .admin-staff-row:last-child,body.kn .admin-submission-row:last-child{border-bottom:0}
 body.kn .admin-staff-actions{display:flex;flex-wrap:wrap;gap:8px}
 body.kn .admin-staff-actions button{flex:none;min-height:var(--kn-h)}
-body.kn .kn-crop-bar>.kn-btn,body.kn .kn-sheet-card>.kn-btn-block,body.kn .kn-add{justify-self:center}
+body.kn .kn-sheet-card>.kn-btn-block,body.kn .kn-add{justify-self:center}
 body.kn .kn-add{margin-bottom:10px}
 body.kn .rf-actions{margin-bottom:14px}
 html[data-theme="night"] body.kn .rf-steps li[aria-current],html[data-theme="night"] body.kn .rf-steps li.is-done b{color:var(--kn-text)}
@@ -967,7 +947,7 @@ body.kn .kn-fold:not(:has(>.admin-card))>summary{margin:0 -16px}
 body.kn .kn-fold:not(:has(>.admin-card))[open]{padding-bottom:16px}
 /* one inner space for the small buttons, tabs and pills; a crowded row only makes --kn-inset a little smaller */
 body.kn{--kn-inset:12px}
-body.kn :is(.cm-report .cm-actions .kn-btn,.rq-actions .kn-btn,.kn-tools .kn-btn,.kn-photo-row .kn-btn,.kn-crop-row .kn-btn,.kn-crop-pair .kn-btn,[data-kn-screen="books"]>.kn-tabs>.kn-tab,.cm-meta .cm-selected,.rf-item-chips .rf-chip,#readingQueue .rf-tabs button,#readingQueue .rf-item-actions button,#readingQueue .rf-item-actions .rf-lock-note){padding-inline:var(--kn-inset)}
+body.kn :is(.cm-report .cm-actions .kn-btn,.rq-actions .kn-btn,.kn-tools .kn-btn,.kn-photo-row .kn-btn,[data-kn-screen="books"]>.kn-tabs>.kn-tab,.cm-meta .cm-selected,.rf-item-chips .rf-chip,#readingQueue .rf-tabs button,#readingQueue .rf-item-actions button,#readingQueue .rf-item-actions .rf-lock-note){padding-inline:var(--kn-inset)}
 /* the three modes of a feature: one small group, one line, one height */
 body.kn .cm-feature .cm-actions{display:inline-flex;max-width:100%;gap:0;border:1px solid var(--kn-line);border-radius:10px;background:var(--kn-card)}
 body.kn .cm-feature .cm-actions .kn-btn{min-height:38px;padding:4px 14px;border:0;border-inline-start:1px solid var(--kn-line);border-radius:0;font-size:13.5px;font-weight:400;line-height:1.6}

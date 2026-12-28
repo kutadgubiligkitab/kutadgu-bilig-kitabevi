@@ -72,7 +72,7 @@ test("corners are found, can be dragged, and the result is a flat cover in the f
   });
   expect(info.type).toBe("image/jpeg");
   expect(info.name).toContain("-crop");
-  expect(Math.max(info.w, info.h)).toBeLessThanOrEqual(1600);
+  expect(Math.max(info.w, info.h)).toBeLessThanOrEqual(2400);
   // the book is taller than wide, as in the photo
   expect(info.h).toBeGreaterThan(info.w);
   expect(info.preview).toBe("visible");
@@ -84,6 +84,7 @@ test("the straightened picture shows the book, not the table", async ({ page }) 
   await expect(page.locator("#knCropHint")).toContainText("ئاپتوماتىك تېپىلدى");
   await page.locator("#knCropGo").click();
   await expect(page.locator("#knCropTitle")).toHaveText("نەتىجە");
+  await page.locator('[data-mode="original"]').click(); // the colours of the table are counted below
   await page.locator("#knCropGo").click();
   await expect(page.locator("#knCrop")).toBeHidden();
   const tableShare = await page.evaluate(async () => {

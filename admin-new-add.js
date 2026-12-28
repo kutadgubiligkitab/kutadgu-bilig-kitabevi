@@ -177,6 +177,7 @@ function setFiles(input,files){
     const dt=new DataTransfer();
     files.forEach(f=>dt.items.add(f));
     input.files=dt.files;
+    input.dataset.knCropped="1"; // these pictures have been through the scan step already
     input.dispatchEvent(new Event("change",{bubbles:true}));
   }catch(e){}
 }
