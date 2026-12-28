@@ -1,9 +1,10 @@
 /*
-  admin-new-photo.js: connects the photo buttons of the new-book form to the scanner-style crop screen.
-  The crop code (admin-new-crop-core.js, admin-new-crop.js) is downloaded only when a photo is chosen
-  or a photo button is touched, so the admin opens as fast as before.
-  A cropped picture is put back into the same file box the old code reads, so saving and uploading
-  (including the R2 path) are untouched. A picture used without cropping is passed on exactly as chosen.
+  admin-new-photo.js: connects the photo buttons of the new-book form to the document-scan screen.
+  The scan code (admin-new-crop.css, admin-new-crop-core.js, admin-new-crop.js) is downloaded only when a
+  photo is chosen or a photo button is touched, so the admin opens as fast as before.
+  A scanned picture is put back into the same file box the old code reads, so saving and uploading
+  (including the R2 path) are untouched. A picture used without scanning is passed on exactly as chosen.
+  The set editor and the staff page (book-staff.html) use the same step through window.KnPhoto.
   Up to four inner pages can be chosen at once; they are shown in order under the photo buttons.
 */
 (function(){
@@ -20,12 +21,46 @@ function loadScript(src){
     document.head.appendChild(s);
   });
 }
+function loadStyle(href){
+  return new Promise((resolve,reject)=>{
+    const l=document.createElement("link");
+    l.rel="stylesheet";l.href=href;
+    l.onload=resolve;l.onerror=()=>{l.remove();reject(new Error("load "+href))};
+    document.head.appendChild(l);
+  });
+}
 function loadCrop(){
   if(window.KnCrop)return Promise.resolve(window.KnCrop);
   if(!loading){
-    loading=loadScript("admin-new-crop-core.js?v=1").then(()=>loadScript("admin-new-crop.js?v=3")).then(()=>window.KnCrop).catch(e=>{loading=null;throw e});
+    loading=loadStyle("admin-new-crop.css?v=1").then(()=>loadScript("admin-new-crop-core.js?v=2")).then(()=>loadScript("admin-new-crop.js?v=4"))
+      .then(()=>{if(!window.KnCrop)throw new Error("no scan screen");return window.KnCrop}).catch(e=>{loading=null;throw e});
   }
   return loading;
+}
+
+// a small turning ring while the scan code arrives, with its own «بىكار قىلىش»
+function waiting(onCancel){
+  const box=document.createElement("div");
+  box.id="knScanWait";
+  box.style.cssText="position:fixed;inset:0;z-index:50001;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(18,13,9,.5)";
+  const ring=document.createElement("i");
+  ring.style.cssText="width:24px;height:24px;border-radius:50%;border:2px solid rgba(246,236,208,.3);border-top-color:#f6ecd0";
+  const cancel=document.createElement("button");
+  cancel.type="button";cancel.textContent="بىكار قىلىش";
+  cancel.style.cssText="min-height:36px;width:auto;padding:0 18px;border:1px solid rgba(246,236,208,.5);border-radius:10px;background:transparent;color:#f6ecd0;font:inherit;font-size:13.5px";
+  cancel.addEventListener("click",onCancel);
+  box.append(ring,cancel);
+  document.body.appendChild(box);
+  if(ring.animate)ring.animate([{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],{duration:800,iterations:Infinity});
+  return box;
+}
+// the scan step failed: say so shortly; the original picture goes on
+function failedNote(){
+  const note=document.createElement("div");
+  note.className="kn-scan-note";note.setAttribute("role","status");note.textContent="كېسىش مەغلۇپ بولدى.";
+  note.style.cssText="position:fixed;z-index:50002;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:#2b2019;color:#f6ecd0;font-size:13px;white-space:nowrap";
+  document.body.appendChild(note);
+  setTimeout(()=>note.remove(),5000);
 }
 
 function isImage(file){
@@ -39,7 +74,7 @@ function putFiles(input,files){
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
 
-/* When the crop screen cannot open, a big photo is made smaller first (long side 1600). */
+/* When the scan screen cannot open, a big photo is made smaller first (long side 1600). */
 async function shrink(file){
   try{
     if(!file||typeof createImageBitmap!=="function"||/heic|heif/i.test((file.type||"")+file.name))return file;
@@ -59,11 +94,23 @@ async function shrink(file){
   }catch(e){return file}
 }
 
-async function cropOne(file,title,camera){
-  let KnCrop;
-  try{KnCrop=await loadCrop()}catch(e){return {file:await shrink(file),plain:true,failed:true}}
-  const res=await KnCrop.open(file,{title,onRetake:camera?()=>camera.click():null});
-  if(res&&res.failed&&res.file)res.file=await shrink(res.file);
+// kind: "cover" or "inner"
+async function cropOne(file,title,camera,kind){
+  let KnCrop=window.KnCrop;
+  if(!KnCrop){
+    const left={};
+    let stop;
+    const cancelled=new Promise(resolve=>{stop=()=>resolve(left)});
+    const ring=waiting(stop);
+    try{KnCrop=await Promise.race([loadCrop(),cancelled])}
+    catch(e){failedNote();return {file:await shrink(file),plain:true,failed:true}}
+    finally{ring.remove()}
+    if(KnCrop===left)return {file,plain:true}; // «بىكار قىلىش»: the picture as chosen
+  }
+  let res;
+  try{res=await KnCrop.open(file,{title,kind,onRetake:camera?()=>camera.click():null})}
+  catch(e){res={file,plain:true,failed:true}}
+  if(res&&res.failed&&res.file){failedNote();res.file=await shrink(res.file)}
   return res;
 }
 
@@ -123,7 +170,7 @@ function bindCover(){
     if(!isImage(file))return;
     e.stopImmediatePropagation();
     const useIsbn=barcode([file]);
-    const res=await cropOne(file,"مۇقاۋىنى كېسىش",camera);
+    const res=await cropOne(file,"مۇقاۋىنى كېسىش",camera,"cover");
     if(!res||res.retake){input.value="";return}
     putFiles(input,[res.file]);
     useIsbn();
@@ -150,8 +197,8 @@ function bindGallery(){
     let out=[];
     for(let i=0;i<files.length;i++){
       const title=files.length>1?"ئىچكى بەت "+(i+1)+" / "+files.length:"ئىچكى بەتنى كېسىش";
-      const res=await cropOne(files[i],title,camera);
-      if(!res){out=[];break} // «بىكار قىلىش» drops the whole selection
+      const res=await cropOne(files[i],title,camera,"inner");
+      if(!res){out=[];break} // the back button drops the whole selection
       if(res.retake)break;
       if(res.file)out.push(res.file);
     }

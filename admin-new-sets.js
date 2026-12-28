@@ -353,9 +353,9 @@ function chooser(accept,camera,multiple,done){
 }
 
 // null: «بىكار قىلىش»; {retake:true}; or {file}
-async function cropped(file,title,retake){
+async function cropped(file,title,retake,kind){
   if(!window.KnPhoto||!window.KnPhoto.cropOne)return {file};
-  return window.KnPhoto.cropOne(file,title,{click:retake});
+  return window.KnPhoto.cropOne(file,title,{click:retake},kind);
 }
 // the ISBN barcode of the pictures as chosen; an entered number is only replaced after a yes
 function volumeBarcode(key,files){
@@ -387,7 +387,7 @@ function pickCover(key,camera){
   const mine=state;
   chooser("image/*",camera,false,async files=>{
     const useIsbn=volumeBarcode(key,[files[0]]);
-    const res=await cropped(files[0],"مۇقاۋىنى كېسىش",()=>pickCover(key,true));
+    const res=await cropped(files[0],"مۇقاۋىنى كېسىش",()=>pickCover(key,true),"cover");
     const v=state===mine&&mine.volumes.find(x=>x.key===key);
     if(!res||!res.file||!v)return;
     setCover(v,res.file);
@@ -410,8 +410,8 @@ function pickInner(key,camera){
     let chosen=[];
     for(let i=0;i<files.length;i++){
       const title=files.length>1?"ئىچكى بەت "+(i+1)+" / "+files.length:"ئىچكى بەتنى كېسىش";
-      const res=await cropped(files[i],title,()=>pickInner(key,true));
-      if(!res){chosen=[];break} // «بىكار قىلىش» drops the whole selection
+      const res=await cropped(files[i],title,()=>pickInner(key,true),"inner");
+      if(!res){chosen=[];break} // the back button drops the whole selection
       if(res.retake)break;
       if(res.file)chosen.push(res.file);
     }
