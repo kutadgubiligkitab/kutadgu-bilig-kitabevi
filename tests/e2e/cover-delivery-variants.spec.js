@@ -130,7 +130,7 @@ test("cards and narrow sources follow the same availability", async ({ browser }
     for (const mode of ["", "dark-mode"]) {
       await page.evaluate((name) => { document.body.className = name; }, mode);
       expect(await page.locator(".book-card .book-image").first().evaluate((node) => getComputedStyle(node).aspectRatio)).toBe("2 / 3");
-      expect(await page.locator(".book-card img").first().evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
+      expect(await page.locator(".book-card img").first().evaluate((node) => getComputedStyle(node).objectFit)).toBe("fill");
     }
     await context.close();
   }

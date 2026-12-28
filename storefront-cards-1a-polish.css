@@ -26,7 +26,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 
@@ -71,7 +71,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 #premiumDiscoveryResults .premium-card-cover img.is-cover-retrying,
@@ -116,7 +116,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 
@@ -146,7 +146,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 
@@ -165,7 +165,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 
@@ -199,7 +199,7 @@
 #myBooksApp .mybooks-grid:not([data-recently-viewed]) .shop-mini-card img,
 [data-detail-related] .detail-related-grid .shop-mini-card img,
 [data-recently-viewed] .shop-mini-card img{
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 
@@ -220,7 +220,7 @@
   height:auto !important;
   max-width:100% !important;
   max-height:100% !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
 }
 

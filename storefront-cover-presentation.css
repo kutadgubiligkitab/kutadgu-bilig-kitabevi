@@ -64,7 +64,7 @@ body.dark-mode{
   max-width:100% !important;
   max-height:100% !important;
   margin:0 auto !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
   background:transparent !important;
 }
@@ -76,7 +76,7 @@ body.dark-mode{
   max-width:100% !important;
   max-height:min(72vh, 560px) !important;
   margin-inline:auto !important;
-  object-fit:contain !important;
+  object-fit:fill !important;
   object-position:center center !important;
   background:transparent !important;
 }

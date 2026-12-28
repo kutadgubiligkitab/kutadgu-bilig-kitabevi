@@ -88,7 +88,7 @@ test("safety and shared geometry files stay byte-identical to origin/main", () =
   assert.match(similarSafety, /height:auto\s*!important/);
   assert.match(recentSafety, /height:auto\s*!important/);
   assert.match(coverMobile, /\.detail-page-body \.book-cover-box:not\(\.no-cover\)/);
-  assert.match(covers, /object-fit:contain/);
+  assert.match(covers, /object-fit:fill/);
   assert.ok(mobile.length > 100);
   assert.match(theme, /--button-primary-bg/);
   assert.match(shopJs, /function miniCard\(b\)\{/);

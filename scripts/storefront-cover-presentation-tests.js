@@ -22,7 +22,7 @@ function test(name, fn) {
 }
 
 test("cover images stay fully visible and centered", () => {
-  assert.match(body, /object-fit:\s*contain\s*!important/);
+  assert.match(body, /object-fit:\s*fill\s*!important/);
   assert.match(body, /object-position:\s*center center\s*!important/);
   assert.doesNotMatch(body, /object-fit:\s*cover/);
   assert.match(body, /max-width:\s*100%\s*!important/);
@@ -57,7 +57,7 @@ test("shop.js loads the presentation sheet after the card polish sheet", () => {
   const end = shop.indexOf("function ensureStorefrontCoverPresentationCss(){");
   assert.ok(start >= 0 && end > start);
   assert.match(shop.slice(start, end), /ensureStorefrontCoverPresentationCss\(\)/);
-  assert.match(shop, /storefront-cover-presentation\.css\?v=1/);
+  assert.match(shop, /storefront-cover-presentation\.css\?v=2/);
   assert.match(shop, /data-kutadgu-cover-presentation/);
 });
 
