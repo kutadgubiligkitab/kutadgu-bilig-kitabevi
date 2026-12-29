@@ -33,6 +33,7 @@ html { background: var(--ivory); }
 .kt-book-body .detail-topbar,
 .kt-book-body .detail-boot-notice,
 .kt-book-body .shop-floating,
+.kt-book-body .member-standalone-floating,
 .kt-book-body .site-footer,
 .kt-book-body [class*="toast"] {
   display: none !important;
