@@ -2,8 +2,8 @@ const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
 /*
-  Book page on a phone: the floating «كىرىش / ئەزا بولۇش» button stays above the bottom bar and above the
-  sticky buy bar, so it never covers a tab (also in the shorter window of an in-app browser).
+  Book page: the floating «كىرىش / ئەزا بولۇش» button is hidden, as on the other redesigned pages, so it covers nothing.
+  The account page is reached from the bottom bar on a phone and from the header on a computer.
 */
 
 const BOOK = {
@@ -23,43 +23,31 @@ async function setup(page) {
   await page.route("**/rest/v1/rpc/**", (route) => route.fulfill(json([])));
 }
 
-const boxes = (page) => page.evaluate(() => {
-  const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-  const bar = document.querySelector(".kt-buy-bar");
-  return {
-    pill: box(document.querySelector(".member-standalone-floating .member-account-button")),
-    nav: box(document.querySelector(".kt-bottom-nav")),
-    tabs: [...document.querySelectorAll(".kt-bottom-nav a")].map(box),
-    buy: bar.classList.contains("is-shown") ? box(bar) : null,
-    height: window.innerHeight
-  };
-});
-const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const pill = (page) => page.locator(".member-standalone-floating");
 
-for (const [width, height] of [[390, 664], [390, 844], [320, 568]]) {
-  test(`the account button covers no tab or buy button at ${width}x${height}`, async ({ page }) => {
+for (const [width, height] of [[390, 664], [390, 844]]) {
+  test(`no floating account button on the book page at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await setup(page);
     await H.openFresh(page, "/book-shell.html?id=901");
-    await expect(page.locator(".member-standalone-floating .member-account-button")).toBeVisible({ timeout: 45_000 });
-    await expect(page.locator("#ktAddCart")).toBeVisible();
+    await expect(page.locator("#ktAddCart")).toBeVisible({ timeout: 45_000 });
+    await expect(pill(page).locator(".member-account-button")).toHaveCount(1);
+    await expect(pill(page)).toBeHidden();
+    await expect(page.locator(".kt-bottom-nav a[href='/account']")).toBeVisible();
 
-    await expect.poll(async () => { const b = await boxes(page); return b.pill.bottom <= b.nav.top; }).toBe(true);
-    let now = await boxes(page);
-    expect(now.tabs).toHaveLength(6);
-    for (const tab of now.tabs) expect(overlaps(now.pill, tab)).toBe(false);
-    expect(now.pill.top).toBeGreaterThan(0);
-
-    // past the main buttons the buy bar slides in above the bottom bar
+    // past the main buttons the buy bar slides in; still nothing floats over it
     await page.addStyleTag({ content: ".kt-book-page { padding-bottom: 1500px }" });
     await page.evaluate(() => window.scrollTo(0, document.querySelector(".kt-book-actions").getBoundingClientRect().bottom + window.scrollY + 120));
     await expect(page.locator("#ktBuyBar")).toBeVisible();
-    await expect.poll(async () => { const b = await boxes(page); return Boolean(b.buy) && b.pill.bottom <= b.buy.top; }).toBe(true);
-    now = await boxes(page);
-    for (const tab of now.tabs) expect(overlaps(now.pill, tab)).toBe(false);
-
-    // back at the top it sits just above the bottom bar again
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await expect.poll(async () => { const b = await boxes(page); return Math.round(b.nav.top - b.pill.bottom); }).toBe(8);
+    await expect(pill(page)).toBeHidden();
   });
 }
+
+test("on a computer the book page keeps the account link in the header", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await setup(page);
+  await H.openFresh(page, "/book-shell.html?id=901");
+  await expect(page.locator("#ktAddCart")).toBeVisible({ timeout: 45_000 });
+  await expect(pill(page)).toBeHidden();
+  await expect(page.locator("header.kt-header a[href='/account']")).toBeVisible();
+});
