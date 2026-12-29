@@ -814,6 +814,23 @@ html[data-theme="night"] { --buy-shadow: rgba(0, 0, 0, 0.5); }
   .kt-buy-bar { transition: none; }
 }
 
+/* Phones: the floating account button (member.js) stays just above the bottom bar, and above the buy bar while that
+   is shown, so it never covers a tab or a button. --kt-buy-offset is the bar's measured height (kt-book.js). */
+@media (max-width: 768px) {
+  body.kt-book-body > .member-standalone-floating {
+    bottom: calc(var(--kt-buy-offset, calc(61px + env(safe-area-inset-bottom))) + 8px);
+    transition: bottom 200ms ease;
+  }
+}
+@media (max-width: 767.98px) {
+  body.kt-book-body > .kt-buy-bar.is-shown ~ .member-standalone-floating {
+    bottom: calc(var(--kt-buy-offset, calc(61px + env(safe-area-inset-bottom))) + 72px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.kt-book-body > .member-standalone-floating { transition: none; }
+}
+
 /* ---------- Book page loading placeholders (body.kt-book-loading, set in book-shell.html) ----------
    The cover box keeps the real 1 / 1.45 frame while loading, so the cover does not jump in. */
 .kt-book-loading .book-cover-box::before {
