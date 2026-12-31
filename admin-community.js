@@ -23,11 +23,11 @@
   };
   // the parts of «سۆھبەت» that can be tried by the shop alone before members see them
   const FEATURES={types:"يازما تۈرلىرى ۋە كىتاب تەۋسىيەسى",long_text:"ئۇزۇن يازما ۋە خالىغان ۋاقىتتا تەھرىرلەش",drafts:"داۋاملىشىۋاتقان يازمىلار",
-    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى",style:"خەت نۇسخىسى ۋە قەغەز رەڭگى",requests:"كىتاب تەلەپلىرى (يېڭى)"};
+    selected:"تاللانغان يازما",quotes:"ئىنكاستىن نەقىل ئېلىش",rules:"يېڭى قائىدە ئېكرانى",style:"خەت نۇسخىسى ۋە قەغەز رەڭگى",requests:"كىتاب تەلەپلىرى (يېڭى)",notes:"كىتاب خاتىرىلىرىم"};
   // a post's own font and paper (Stage 181); null while that choice is switched off
   const FONTS=["normal","book","calligraphy"],COLORS=["white","green","gold","blue","rose"];
   const MODES={off:"تاقاق",admin:"پەقەت باشقۇرغۇچى",all:"ھەممىگە"};
-  const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى"};
+  const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى",note:"ئەرز قىلىنغان كىتاب خاتىرىسى"};
   const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا",
     poem:"شېئىر",article:"ماقالە",review:"ئوبزور",opinion:"كۆز قاراش",creative:"ئەدەبىي ئىجادىيەت",recommend:"كىتاب تەۋسىيەسى",free:"ئىختىيارىي يازما"};
   const FAILED="مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ.";
