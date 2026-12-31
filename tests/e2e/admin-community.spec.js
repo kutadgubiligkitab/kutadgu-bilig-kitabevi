@@ -17,7 +17,7 @@ const answers = () => ({
   reading_admin_resolve_report: { result: "removed" },
   reading_admin_moderate: { result: "hidden" },
   reading_admin_ban: { result: "banned", until: "2026-12-27T10:00:00Z" },
-  reading_admin_forum_settings: { features: { types: "admin", long_text: "admin", drafts: "admin", selected: "admin", quotes: "admin", rules: "admin", style: "admin", requests: "admin" }, rules: { body: "بىرىنچى قائىدە\nئىككىنچى قائىدە", version: 1 } },
+  reading_admin_forum_settings: { features: { types: "admin", long_text: "admin", drafts: "admin", selected: "admin", quotes: "admin", rules: "admin", style: "admin", requests: "admin", notes: "admin" }, rules: { body: "بىرىنچى قائىدە\nئىككىنچى قائىدە", version: 1 } },
   reading_admin_feature_set: { result: "ok" },
   reading_admin_rules_save: { result: "ok", version: 2 },
   reading_admin_word_add: { added: 2 },
@@ -93,6 +93,25 @@ test.describe("new admin: reading community", () => {
     }
   });
 
+  test("a reported note on a book: labelled, read whole, removed only after asking", async ({ page }) => {
+    await open(page, "community", { reading_admin_report_cards: [card("n1", { kind: "note", title: "باھادىرنامە", body: "خاتىرە", long: true })],
+      reading_admin_text: { found: true, text: "خاتىرىنىڭ ھەممىسى" } });
+    const note = page.locator("#knCommunityHost .cm-report");
+    await expect(note.locator(".cm-meta")).toContainText("ئەرز قىلىنغان كىتاب خاتىرىسى");
+    await expect(note.locator(".cm-meta")).toContainText("باھادىرنامە");
+    await expect(note.locator(".cm-actions button")).toHaveText(["يوشۇرۇش", "ئۆچۈرۈش", "مەسىلە يوق", "توسۇش"]);
+    await actionsOnOneLine(note.locator(".cm-actions"));
+    await note.locator('[data-cm="full"]').click();
+    await expect(note.locator(".cm-body")).toHaveText("خاتىرىنىڭ ھەممىسى");
+    expect(await called(page, "reading_admin_text")).toEqual([{ p_kind: "note", p_target: "n1" }]);
+    await note.locator('[data-cm="delete"]').click();
+    await cancel(page);
+    expect(await called(page, "reading_admin_moderate")).toEqual([]);
+    await note.locator('[data-cm="delete"]').click();
+    await confirm(page, "ئۆچۈرۈش");
+    await expect.poll(async () => (await called(page, "reading_admin_moderate")).at(-1)).toEqual({ p_kind: "note", p_target: "n1", p_action: "delete" });
+  });
+
   test("a long text is sent short and read whole on request, in reports and in topics", async ({ page }) => {
     const whole = "بىرىنچى قۇر\n".repeat(400) + "ئاخىرقى قۇر";
     await open(page, "community", { reading_admin_report_cards: [card("p1", { kind: "post", body: "بىرىنچى قۇر", long: true }), card("c1")], reading_admin_text: { found: true, text: whole } });
@@ -131,7 +150,8 @@ test.describe("new admin: reading community", () => {
     await open(page, "forum", { reading_admin_posts: { items: [], more: false } });
     const fold = page.locator('#knForumHost [data-cm-fold="features"]');
     await fold.locator("summary").click();
-    await expect(fold.locator("[data-feature]")).toHaveCount(8);
+    await expect(fold.locator("[data-feature]")).toHaveCount(9);
+    await expect(fold.locator('[data-feature="notes"]')).toContainText("كىتاب خاتىرىلىرىم");
     await expect(fold.locator('[data-feature="requests"]')).toContainText("كىتاب تەلەپلىرى (يېڭى)");
     const style = fold.locator('[data-feature="style"]');
     await expect(style).toContainText("خەت نۇسخىسى ۋە قەغەز رەڭگى");
