@@ -73,6 +73,24 @@ BEGIN
 END
 $$;
 
+-- Final check: nothing is kept unless all eight places now ask for the code.
+DO $$
+DECLARE v_fn text;
+BEGIN
+  FOREACH v_fn IN ARRAY ARRAY['public.save_cover_meta(text,jsonb)', 'private.reading_feature(text,uuid)',
+      'public.reading_note_save(uuid,text,text,integer,text,text,integer)', 'public.search_reading_books(text)',
+      'public.reading_daily_quote(date)', 'private.reading_name_change_at(uuid)', 'private.reading_name_limit()'] LOOP
+    IF position('aal2' IN (SELECT prosrc FROM pg_proc WHERE oid = v_fn::regprocedure)) = 0 THEN
+      RAISE EXCEPTION 'Stage 196: % does not ask for the code', v_fn;
+    END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND permissive = 'RESTRICTIVE' AND qual ~ 'aal2'
+       AND (tablename, policyname) IN (('book_reviews', 'hide blocked review authors'), ('book_review_replies', 'hide blocked reply authors'))) <> 2 THEN
+    RAISE EXCEPTION 'Stage 196: the two review rules do not ask for the code';
+  END IF;
+END
+$$;
+
 NOTIFY pgrst, 'reload schema';
 
 COMMIT;
