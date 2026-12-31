@@ -4,6 +4,7 @@
 -- copies when an account is deleted, where each ban came from, and the reading of one report copy that the admin
 -- page uses. The Stage 193 undo removes those too. Safe to run twice.
 -- Roll back the send-push function only after this, or not at all: it works with and without the check.
+-- reading_note_save and reading_notes_list go back to their Stage 193 parameters: take back an app that calls the new ones first.
 
 BEGIN;
 
@@ -150,6 +151,17 @@ RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
     AND EXISTS (SELECT 1 FROM public.reading_reports r WHERE r.target_type = 'note' AND r.target_id = n.id)
 $$;
 
+DROP FUNCTION IF EXISTS public.reading_note_save(uuid, text, text, integer, text, text, integer);
+DROP FUNCTION IF EXISTS public.reading_notes_list(text, uuid, integer, uuid, integer, timestamptz);
+CREATE OR REPLACE FUNCTION private.reading_note_json(n public.reading_notes, p_viewer uuid, p_full boolean)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+  SELECT jsonb_build_object('id', n.id, 'editionId', n.edition_key, 'pageId', n.page_id, 'pageNumber', n.page_number,
+      'printedPage', n.printed_page, 'body', CASE WHEN p_full THEN n.body ELSE left(n.body, 600) END,
+      'long', NOT p_full AND char_length(n.body) > 600, 'mine', n.user_id = p_viewer, 'createdAt', n.created_at, 'updatedAt', n.updated_at)
+    || CASE WHEN n.user_id = p_viewer THEN jsonb_build_object('visibility', n.visibility, 'hidden', n.status = 'hidden',
+         'hiddenByAdmin', n.status = 'hidden' AND n.hidden_by_admin) ELSE '{}'::jsonb END
+$$;
+
 CREATE OR REPLACE FUNCTION public.reading_note_save(p_id uuid, p_edition_id text, p_page_id text, p_printed_page integer, p_body text, p_visibility text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE v_uid uuid := private.reading_member(); v_vis text := coalesce(p_visibility, 'me'); v_body text; v_title text; v_number integer;
@@ -267,6 +279,11 @@ DROP INDEX IF EXISTS public.reading_notes_book_once;
 DROP INDEX IF EXISTS public.reading_notes_page_once;
 CREATE UNIQUE INDEX reading_notes_book_once ON public.reading_notes (user_id, edition_key) WHERE page_id IS NULL AND status <> 'removed';
 CREATE UNIQUE INDEX reading_notes_page_once ON public.reading_notes (user_id, edition_key, page_id) WHERE page_id IS NOT NULL AND status <> 'removed';
+REVOKE ALL ON FUNCTION public.reading_note_save(uuid, text, text, integer, text, text), public.reading_notes_list(text, uuid, integer, integer) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.reading_note_save(uuid, text, text, integer, text, text), public.reading_notes_list(text, uuid, integer, integer) TO authenticated;
+
+DROP INDEX IF EXISTS public.reading_notes_list_idx;
+ALTER TABLE public.reading_notes DROP COLUMN IF EXISTS revision;
 ALTER TABLE public.reading_notes DROP COLUMN IF EXISTS edition_id;
 DROP TABLE IF EXISTS public.reading_note_creations;
 DROP TABLE IF EXISTS public.reading_note_fanout;

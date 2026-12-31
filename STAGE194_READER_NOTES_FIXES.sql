@@ -11,6 +11,12 @@
 --  9. A ban remembers where it came from, so undoing notes can treat bans given from a note.
 -- 10. The shop reads exactly the report copy a card shows.
 --     Notes are not usable on children's books.
+-- 11. A change names the revision it was made from, so an older copy cannot write over a newer note or share it again.
+-- 12. The marks carry each note's page number.
+-- 13. A new page note finds the writer's note from a replaced upload by its page number.
+-- 14. The list goes on after the last note shown, not from a count.
+--
+-- reading_note_save and reading_notes_list get new parameters: an app that calls them needs this stage first.
 --
 -- Needs Stage 193. Existing functions that are not about notes are changed by replacing phrases inside them, so
 -- the live wording is left as it is. Safe to run twice.
@@ -50,6 +56,9 @@ DELETE FROM public.reading_reports WHERE target_type = 'note' AND author_id IS N
 -- ------------------------------------------------------------------ tables
 -- the edition a note was written on; an edition's id is never used again, its key can be
 ALTER TABLE public.reading_notes ADD COLUMN IF NOT EXISTS edition_id uuid;
+-- goes up each time the writer saves a change
+ALTER TABLE public.reading_notes ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS reading_notes_list_idx ON public.reading_notes (user_id, edition_key, page_number NULLS FIRST, created_at, id);
 UPDATE public.reading_notes n SET edition_id = e.id FROM public.reading_editions e
  WHERE n.edition_id IS NULL AND e.edition_key = n.edition_key AND e.created_at <= n.created_at;
 DROP INDEX IF EXISTS public.reading_notes_book_once;
@@ -198,7 +207,20 @@ REVOKE ALL ON FUNCTION private.reading_note_tick(), private.reading_note_notice_
   private.reading_note_admin_text(uuid) FROM public, anon, authenticated;
 
 -- ------------------------------------------------------------------ what the app calls
-CREATE OR REPLACE FUNCTION public.reading_note_save(p_id uuid, p_edition_id text, p_page_id text, p_printed_page integer, p_body text, p_visibility text)
+-- the revision is for the writer only, like the visibility
+CREATE OR REPLACE FUNCTION private.reading_note_json(n public.reading_notes, p_viewer uuid, p_full boolean)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+  SELECT jsonb_build_object('id', n.id, 'editionId', n.edition_key, 'pageId', n.page_id, 'pageNumber', n.page_number,
+      'printedPage', n.printed_page, 'body', CASE WHEN p_full THEN n.body ELSE left(n.body, 600) END,
+      'long', NOT p_full AND char_length(n.body) > 600, 'mine', n.user_id = p_viewer, 'createdAt', n.created_at, 'updatedAt', n.updated_at)
+    || CASE WHEN n.user_id = p_viewer THEN jsonb_build_object('visibility', n.visibility, 'hidden', n.status = 'hidden',
+         'hiddenByAdmin', n.status = 'hidden' AND n.hidden_by_admin, 'revision', n.revision) ELSE '{}'::jsonb END
+$$;
+
+-- the old signature goes first, so that a call can only mean one function
+DROP FUNCTION IF EXISTS public.reading_note_save(uuid, text, text, integer, text, text);
+CREATE OR REPLACE FUNCTION public.reading_note_save(p_id uuid, p_edition_id text, p_page_id text, p_printed_page integer, p_body text, p_visibility text,
+  p_revision integer DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE v_uid uuid := private.reading_member(); v_vis text := coalesce(p_visibility, 'me'); v_body text; v_title text; v_number integer;
   e public.reading_editions; n public.reading_notes;
@@ -223,10 +245,16 @@ BEGIN
                WHERE x.id = p_id AND x.user_id = v_uid AND k.is_kids) THEN
       RAISE EXCEPTION 'Not for children''s books' USING errcode = '22023';
     END IF;
+    -- only the copy the writer is looking at may be changed; a missing revision counts as an old one
     UPDATE public.reading_notes x SET body = v_body, visibility = v_vis,
-        printed_page = CASE WHEN x.page_id IS NULL THEN NULL ELSE p_printed_page END, updated_at = clock_timestamp()
-     WHERE x.id = p_id AND x.user_id = v_uid AND x.status <> 'removed' RETURNING * INTO n;
-    IF n.id IS NULL THEN RAISE EXCEPTION 'Not found' USING errcode = 'P0002'; END IF;
+        printed_page = CASE WHEN x.page_id IS NULL THEN NULL ELSE p_printed_page END, updated_at = clock_timestamp(), revision = x.revision + 1
+     WHERE x.id = p_id AND x.user_id = v_uid AND x.status <> 'removed' AND x.revision = p_revision RETURNING * INTO n;
+    IF n.id IS NULL THEN
+      IF EXISTS (SELECT 1 FROM public.reading_notes x WHERE x.id = p_id AND x.user_id = v_uid AND x.status <> 'removed') THEN
+        RETURN jsonb_build_object('result', 'stale', 'id', p_id);
+      END IF;
+      RAISE EXCEPTION 'Not found' USING errcode = 'P0002';
+    END IF;
     RETURN jsonb_build_object('result', 'saved', 'id', n.id);
   END IF;
   SELECT * INTO e FROM public.reading_editions x WHERE x.edition_key = p_edition_id AND x.status = 'published'
@@ -241,6 +269,13 @@ BEGIN
   END IF;
   SELECT * INTO n FROM public.reading_notes x WHERE x.user_id = v_uid AND x.edition_id = e.id
      AND x.page_id IS NOT DISTINCT FROM p_page_id AND x.status <> 'removed';
+  -- after a new upload a page has a new id: the note left on the replaced page with this number is this page's note
+  IF n.id IS NULL AND p_page_id IS NOT NULL THEN
+    SELECT * INTO n FROM public.reading_notes x WHERE x.user_id = v_uid AND x.edition_id = e.id AND x.page_number = v_number
+       AND x.status <> 'removed'
+       AND NOT EXISTS (SELECT 1 FROM public.reading_pages p WHERE p.version_id = e.published_version_id AND p.page_id = x.page_id)
+     ORDER BY x.updated_at DESC, x.id LIMIT 1;
+  END IF;
   -- never write over a note the phone had not opened
   IF n.id IS NOT NULL THEN RETURN jsonb_build_object('result', 'exists', 'id', n.id); END IF;
   -- counted under the writer's lock, so two saves at once cannot both take the last place
@@ -256,6 +291,8 @@ BEGIN
   RETURN jsonb_build_object('result', 'created', 'id', n.id);
 END
 $$;
+REVOKE ALL ON FUNCTION public.reading_note_save(uuid, text, text, integer, text, text, integer) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.reading_note_save(uuid, text, text, integer, text, text, integer) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.reading_note_get(p_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
@@ -274,7 +311,7 @@ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_cata
 DECLARE v_uid uuid := private.reading_member();
 BEGIN
   IF NOT private.reading_feature('notes', v_uid) THEN RETURN '[]'::jsonb; END IF;
-  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id', n.id, 'pageId', n.page_id) ORDER BY n.page_number NULLS FIRST)
+  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id', n.id, 'pageId', n.page_id, 'pageNumber', n.page_number) ORDER BY n.page_number NULLS FIRST)
     FROM public.reading_notes n JOIN public.reading_editions e ON e.id = n.edition_id AND e.edition_key = p_edition_id
     WHERE n.user_id = v_uid AND n.status <> 'removed'), '[]'::jsonb);
 END
@@ -299,7 +336,10 @@ BEGIN
 END
 $$;
 
-CREATE OR REPLACE FUNCTION public.reading_notes_list(p_edition_id text, p_member_key uuid DEFAULT NULL, p_offset integer DEFAULT 0, p_limit integer DEFAULT 30)
+-- the next notes are the ones standing after the last one shown, so nothing is skipped when an earlier note has gone
+DROP FUNCTION IF EXISTS public.reading_notes_list(text, uuid, integer, integer);
+CREATE OR REPLACE FUNCTION public.reading_notes_list(p_edition_id text, p_member_key uuid DEFAULT NULL, p_limit integer DEFAULT 30,
+  p_after_id uuid DEFAULT NULL, p_after_page integer DEFAULT NULL, p_after_created timestamptz DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE v_uid uuid := private.reading_member(); v_owner uuid; v_limit integer := least(greatest(coalesce(p_limit, 30), 1), 50);
   v_items jsonb; v_count integer;
@@ -308,16 +348,20 @@ BEGIN
   IF v_owner IS NULL THEN RETURN jsonb_build_object('items', '[]'::jsonb, 'more', false); END IF;
   SELECT count(*), coalesce(jsonb_agg(private.reading_note_json(x.note, v_uid, false) ORDER BY x.rn), '[]'::jsonb) INTO v_count, v_items
   FROM (
-    SELECT n AS note, row_number() OVER (ORDER BY n.page_number NULLS FIRST, n.created_at) AS rn
+    SELECT n AS note, row_number() OVER (ORDER BY n.page_number NULLS FIRST, n.created_at, n.id) AS rn
     FROM public.reading_notes n
     WHERE n.user_id = v_owner AND n.edition_key = p_edition_id
       AND private.reading_note_visible(v_uid, n.user_id, n.visibility, n.status, n.edition_id)
-    ORDER BY n.page_number NULLS FIRST, n.created_at OFFSET greatest(coalesce(p_offset, 0), 0) LIMIT v_limit + 1
+      -- the values are compared, not the note looked up, so this also works when that note is gone; no page is 0
+      AND (p_after_id IS NULL OR (coalesce(n.page_number, 0), n.created_at, n.id) > (coalesce(p_after_page, 0), p_after_created, p_after_id))
+    ORDER BY n.page_number NULLS FIRST, n.created_at, n.id LIMIT v_limit + 1
   ) x;
   IF v_count > v_limit THEN v_items := v_items - v_limit; END IF;
   RETURN jsonb_build_object('items', v_items, 'more', v_count > v_limit);
 END
 $$;
+REVOKE ALL ON FUNCTION public.reading_notes_list(text, uuid, integer, uuid, integer, timestamptz) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.reading_notes_list(text, uuid, integer, uuid, integer, timestamptz) TO authenticated;
 
 -- ------------------------------------------------------------------ 5. who may still get a message
 -- One rule for taking messages from the line and for the check just before each batch is sent.

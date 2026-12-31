@@ -84,6 +84,18 @@ sleep 0.5
 second="$(q -tA -c "$(save p0003)" 2>&1 || true)"
 wait "$first"
 [[ "$second" == *"Daily note limit"* ]] || { echo "a delete gave a place back: $second" >&2; exit 1; }
+
+# two changes made from the same copy at the same moment: only one is kept
+id="$(q -tA -c "SELECT t.as_user(3); SELECT public.reading_note_save(NULL, 'dg-open', 'p0001', NULL, 'as read', 'me')->>'id'" | tail -1)"
+change() { echo "SELECT t.as_user(3); SELECT public.reading_note_save('$id', NULL, NULL, NULL, '$1', 'me', 1)"; }
+q >/dev/null -c "BEGIN" -c "$(change 'from one phone')" -c "SELECT pg_sleep(2)" -c "COMMIT" &
+first=$!
+sleep 0.8
+second="$(q -tA -c "$(change 'from another')" 2>&1 || true)"
+wait "$first"
+[[ "$second" == *'"stale"'* ]] || { echo "the second change from the same copy was not refused: $second" >&2; exit 1; }
+[[ "$(q -tA -c "SELECT body || ':' || revision FROM public.reading_notes WHERE id = '$id'")" == "from one phone:2" ]] \
+  || { echo "the first change was not the one kept" >&2; exit 1; }
 echo "two writers at once: PASS"
 
 STAGE194_DB="$DB" node "$ROOT/scripts/stage194-push-tests.mjs"

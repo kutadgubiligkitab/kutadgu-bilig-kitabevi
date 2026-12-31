@@ -164,7 +164,7 @@ SELECT t.as_user(6); SELECT public.reading_report('note', pg_temp.id('old-page')
 SELECT t.check(t.sees(6, pg_temp.id('old-page')) AND t.sees(3, pg_temp.id('old-book')), 'shared while the book is out');
 SELECT t.as_admin();
 SELECT public.reading_admin_delete_edition((SELECT id FROM first_edition));
-SELECT t.as_user(22); SELECT public.reading_note_save(pg_temp.id('old-page'), NULL, NULL, NULL, 'changed after the book went', 'all');
+SELECT t.as_user(22); SELECT public.reading_note_save(pg_temp.id('old-page'), NULL, NULL, NULL, 'changed after the book went', 'all', 1);
 SELECT t.check(NOT t.sees(6, pg_temp.id('old-page')) AND t.sees(22, pg_temp.id('old-page')), 'with the book gone only the writer sees it');
 SELECT t.as_admin();
 SELECT t.check(public.reading_admin_text('note', pg_temp.id('old-page'))->>'text' = 'old page note', 'the shop gets the report copy, not the current text');
@@ -326,6 +326,118 @@ INSERT INTO public.reading_comment_reports (id, author_name, snapshot, reason, e
 SELECT t.check(public.reading_admin_report_text(t.uid(9200))->>'text' = 'a comment copy', 'a book comment''s copy too');
 SELECT t.as_user(62);
 SELECT t.check(t.code($q$SELECT public.reading_admin_report_text(gen_random_uuid())$q$) = '42501', 'for the shop only');
+
+-- ================================================================ 11. an older copy cannot write over a newer one
+SELECT t.check(to_regprocedure('public.reading_note_save(uuid,text,text,integer,text,text)') IS NULL
+  AND to_regprocedure('public.reading_notes_list(text,uuid,integer,integer)') IS NULL, 'the old signatures are gone');
+SELECT t.check(NOT has_function_privilege('anon', 'public.reading_note_save(uuid,text,text,integer,text,text,integer)', 'execute')
+  AND NOT has_function_privilege('anon', 'public.reading_notes_list(text,uuid,integer,uuid,integer,timestamptz)', 'execute')
+  AND has_function_privilege('authenticated', 'public.reading_note_save(uuid,text,text,integer,text,text,integer)', 'execute')
+  AND has_function_privilege('authenticated', 'public.reading_notes_list(text,uuid,integer,uuid,integer,timestamptz)', 'execute'), 'for signed-in readers only');
+SELECT t.readers(90, 93);
+SELECT t.follow(91, 90), t.follow(90, 91);
+INSERT INTO ids VALUES ('rev', t.note(90, 'dg-open', 'p0001', 'all', 'first words')), ('rev-book', t.note(90, 'dg-open', NULL, 'me'));
+CREATE FUNCTION pg_temp.own() RETURNS jsonb LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM t.as_user(90);
+  RETURN public.reading_note_get(pg_temp.id('rev'))->'note';
+END $$;
+CREATE FUNCTION pg_temp.change(p_body text, p_vis text, p_revision integer) RETURNS jsonb LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM t.as_user(90);
+  RETURN public.reading_note_save(p_id => pg_temp.id('rev'), p_edition_id => NULL, p_page_id => NULL, p_printed_page => NULL,
+    p_body => p_body, p_visibility => p_vis, p_revision => p_revision);
+END $$;
+SELECT t.check((pg_temp.own()->>'revision')::integer = 1, 'a new note is revision 1');
+SELECT t.check(pg_temp.change('my own now', 'me', 1)->>'result' = 'saved', 'a change from the newest copy');
+SELECT t.check((pg_temp.own()->>'revision')::integer = 2, 'a save raises the revision');
+-- the older copy, from before it was made private
+SELECT t.check(pg_temp.change('first words', 'all', 1) = jsonb_build_object('result', 'stale', 'id', pg_temp.id('rev')), 'an older copy is refused');
+SELECT t.check(pg_temp.change('first words', 'all', NULL)->>'result' = 'stale', 'a change without a revision is old');
+SELECT t.check(public.reading_note_save(pg_temp.id('rev'), NULL, NULL, NULL, 'first words', 'all')->>'result' = 'stale', 'also when it is left out');
+SELECT t.check(pg_temp.own()->>'body' = 'my own now' AND pg_temp.own()->>'visibility' = 'me' AND (pg_temp.own()->>'revision')::integer = 2,
+  'a refused change leaves the words and who may read them');
+SELECT t.check(NOT t.sees(91, pg_temp.id('rev')), 'so it is not shared again');
+SELECT t.check(pg_temp.change('shared again', 'all', 2)->>'result' = 'saved', 'the newest copy can share it');
+-- the revision is the writer's alone
+SELECT t.as_user(91);
+SELECT t.check((public.reading_note_get(pg_temp.id('rev'))->>'found')::boolean AND NOT (public.reading_note_get(pg_temp.id('rev'))->'note') ? 'revision',
+  'another reader gets no revision');
+SELECT t.check((SELECT count(*) > 0 AND bool_and(NOT x ? 'revision') FROM jsonb_array_elements(public.reading_notes_list('dg-open', t.key(90))->'items') x),
+  'nor in the list');
+SELECT t.check(t.code($q$SELECT public.reading_note_save(pg_temp.id('rev'), NULL, NULL, NULL, 'x', 'me', 3)$q$) = 'P0002', 'nor can they change it');
+SELECT t.as_user(90);
+SELECT t.check((SELECT bool_and(x ? 'revision') FROM jsonb_array_elements(public.reading_notes_list('dg-open')->'items') x), 'the writer''s list has it');
+SELECT t.check(public.reading_note_delete(pg_temp.id('rev'))->>'result' = 'ok', 'deleted');
+SELECT t.check(t.code($q$SELECT pg_temp.change('x', 'me', 3)$q$) = 'P0002', 'a note that is gone is not stale');
+
+-- ================================================================ 12. marks
+INSERT INTO ids VALUES ('mark', t.note(90, 'dg-open', 'p0007', 'me'));
+SELECT t.check(public.reading_note_marks('dg-open') = jsonb_build_array(
+  jsonb_build_object('id', pg_temp.id('rev-book'), 'pageId', NULL, 'pageNumber', NULL),
+  jsonb_build_object('id', pg_temp.id('mark'), 'pageId', 'p0007', 'pageNumber', 7)), 'marks carry the page number');
+
+-- ================================================================ 14. going on after the last note shown
+INSERT INTO ids VALUES ('a', t.note(93, 'dg-open', NULL, 'me')), ('b', t.note(93, 'dg-open', 'p0002', 'me')), ('c', t.note(93, 'dg-open', 'p0003', 'me')),
+  ('d', t.note(93, 'dg-open', 'p0004', 'me')), ('e', t.note(93, 'dg-open', 'p0008', 'me'));
+-- the next notes after the last one of a reply, with its values sent back as they came
+CREATE FUNCTION pg_temp.after(p_last jsonb, p_limit integer) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.reading_notes_list('dg-open', NULL, p_limit, (p_last->>'id')::uuid, (p_last->>'pageNumber')::integer, (p_last->>'createdAt')::timestamptz) $$;
+CREATE FUNCTION pg_temp.ids_of(p jsonb) RETURNS uuid[] LANGUAGE sql AS $$
+  SELECT coalesce(array_agg((x->>'id')::uuid ORDER BY o), '{}') FROM jsonb_array_elements(p->'items') WITH ORDINALITY v(x, o) $$;
+CREATE TEMP TABLE pages (n integer PRIMARY KEY, reply jsonb);
+SELECT t.as_user(93);
+INSERT INTO pages VALUES (1, public.reading_notes_list('dg-open', NULL, 2));
+SELECT t.check(pg_temp.ids_of(reply) = ARRAY[pg_temp.id('a'), pg_temp.id('b')] AND (reply->>'more')::boolean, 'the first two') FROM pages WHERE n = 1;
+SELECT t.check(pg_temp.ids_of(pg_temp.after((SELECT reply->'items'->0 FROM pages WHERE n = 1), 1)) = ARRAY[pg_temp.id('b')], 'after the whole-book note');
+-- both listed notes go, the one paged from among them
+SELECT public.reading_note_delete(pg_temp.id('a')), public.reading_note_delete(pg_temp.id('b'));
+INSERT INTO pages SELECT 2, pg_temp.after(reply->'items'->1, 2) FROM pages WHERE n = 1;
+INSERT INTO pages SELECT 3, pg_temp.after(reply->'items'->1, 2) FROM pages WHERE n = 2;
+SELECT t.check(pg_temp.ids_of(reply) = ARRAY[pg_temp.id('c'), pg_temp.id('d')] AND (reply->>'more')::boolean, 'nothing skipped') FROM pages WHERE n = 2;
+SELECT t.check(pg_temp.ids_of(reply) = ARRAY[pg_temp.id('e')] AND NOT (reply->>'more')::boolean, 'nothing repeated') FROM pages WHERE n = 3;
+-- two notes on one page number, written at the same moment
+INSERT INTO public.reading_notes (user_id, edition_key, edition_id, page_id, page_number, body, visibility, created_at)
+  SELECT t.uid(93), 'dg-open', e.id, k, 20, k, 'me', '2026-05-01 10:00:00.123456+00' FROM public.reading_editions e, unnest(ARRAY['y1', 'y2', 'y3']) k
+   WHERE e.edition_key = 'dg-open';
+CREATE FUNCTION pg_temp.one_by_one() RETURNS uuid[] LANGUAGE plpgsql AS $$
+DECLARE r jsonb; v uuid[] := '{}';
+BEGIN
+  r := public.reading_notes_list('dg-open', NULL, 1);
+  LOOP
+    v := v || pg_temp.ids_of(r);
+    EXIT WHEN NOT (r->>'more')::boolean OR cardinality(v) > 20;
+    r := pg_temp.after(r->'items'->0, 1);
+  END LOOP;
+  RETURN v;
+END $$;
+SELECT t.check(pg_temp.one_by_one() = pg_temp.ids_of(public.reading_notes_list('dg-open', NULL, 50)) AND cardinality(pg_temp.one_by_one()) = 6,
+  'one at a time gives every note once');
+
+-- ================================================================ 13. after a new upload
+INSERT INTO ids VALUES ('p5', t.note(92, 'dg-open', 'p0005', 'me')), ('p9', t.note(92, 'dg-open', 'p0009', 'me')), ('p10', t.note(92, 'dg-open', 'p0010', 'me'));
+-- an older note on page 9 from an upload before that one
+INSERT INTO public.reading_notes (user_id, edition_key, edition_id, page_id, page_number, body, visibility, updated_at)
+  SELECT t.uid(92), 'dg-open', e.id, 'z0009', 9, 'older', 'me', now() - interval '1 day' FROM public.reading_editions e WHERE e.edition_key = 'dg-open';
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.reading_versions (edition_id, seq, version, status, source_key)
+  SELECT id, 2, 'v2', 'prepared', 'reading-source/t-open-2' FROM public.reading_editions WHERE edition_key = 'dg-open';
+-- every page has a new id, except that the old page 10 now stands sixth
+INSERT INTO public.reading_pages (version_id, page_id, ord, number, fit_key, fit_width, fit_height, fingerprint)
+  SELECT v.id, CASE WHEN n = 6 THEN 'p0010' ELSE 'q' || lpad(n::text, 4, '0') END, n, n, 'reading-pages/t2/' || n, 100, 100, '0123456789abcdef'
+  FROM public.reading_versions v, generate_series(1, 40) n WHERE v.source_key = 'reading-source/t-open-2';
+UPDATE public.reading_editions e SET published_version_id = v.id FROM public.reading_versions v WHERE v.edition_id = e.id AND v.source_key = 'reading-source/t-open-2';
+SET LOCAL session_replication_role = origin;
+CREATE FUNCTION pg_temp.on_page(p_page text) RETURNS jsonb LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM t.as_user(92);
+  RETURN public.reading_note_save(NULL, 'dg-open', p_page, NULL, 'again', 'me');
+END $$;
+SELECT t.check(pg_temp.on_page('q0005') = jsonb_build_object('result', 'exists', 'id', pg_temp.id('p5')), 'found by its page number');
+SELECT t.check(pg_temp.on_page('q0009') = jsonb_build_object('result', 'exists', 'id', pg_temp.id('p9')), 'the last changed of two');
+SELECT t.check(pg_temp.on_page('p0010') = jsonb_build_object('result', 'exists', 'id', pg_temp.id('p10')), 'the same page id comes first');
+SELECT t.check((SELECT count(*) FROM public.reading_notes WHERE user_id = t.uid(92)) = 4, 'nothing was created');
+SELECT t.check(pg_temp.on_page('q0010')->>'result' = 'created', 'a note whose page is still in the book is not taken by its number');
 
 SELECT 'STAGE194 assertions: PASS';
 ROLLBACK;
