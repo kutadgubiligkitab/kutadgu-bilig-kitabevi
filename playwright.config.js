@@ -2,6 +2,15 @@
 const { defineConfig, devices } = require("@playwright/test");
 const target = require("./scripts/ci-resolve-e2e-target");
 
+// Browser tests never touch the live database or website: see tests/fake-backend/.
+process.env.KUTADGU_FAKE_BACKEND = "1";
+require("./tests/fake-backend/guard");
+// The browser's only way out is the fake database's proxy, which forwards nothing outside this machine.
+const BROWSER_PROXY = {
+  server: `http://127.0.0.1:${Number(process.env.KUTADGU_FAKE_HTTP_PORT || 4178)}`,
+  bypass: "127.0.0.1,localhost"
+};
+
 const PREVIEW = String(process.env.KUTADGU_PREVIEW_URL || "").trim();
 const EXPLICIT = String(process.env.KUTADGU_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || "").trim();
 const PRODUCTION = "https://www.kutadgubilik.com";
@@ -63,14 +72,26 @@ module.exports = defineConfig({
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "off",
-    extraHTTPHeaders
+    extraHTTPHeaders,
+    proxy: BROWSER_PROXY,
+    // the fake database makes its own certificate on each run
+    launchOptions: { args: ["--ignore-certificate-errors"], proxy: BROWSER_PROXY }
   },
-  webServer: process.env.KUTADGU_USE_LOCAL_STATIC === "1" ? {
-    command: "node scripts/static-preview-server.js",
-    url: "http://127.0.0.1:4173/",
-    reuseExistingServer: true,
-    timeout: 30_000
-  } : undefined,
+  globalSetup: "./tests/fake-backend/global-setup.js",
+  webServer: [
+    {
+      command: "node tests/fake-backend/server.js",
+      url: `http://127.0.0.1:${Number(process.env.KUTADGU_FAKE_HTTP_PORT || 4178)}/health`,
+      reuseExistingServer: true,
+      timeout: 30_000
+    },
+    {
+      command: "node scripts/static-preview-server.js",
+      url: "http://127.0.0.1:4173/",
+      reuseExistingServer: true,
+      timeout: 30_000
+    }
+  ],
   metadata: {
     baseURL,
     preview: PREVIEW || "",

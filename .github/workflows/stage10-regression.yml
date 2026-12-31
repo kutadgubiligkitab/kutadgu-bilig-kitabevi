@@ -8,21 +8,15 @@ on:
         description: "Space-separated spec files under tests/e2e/ to run alone (leave empty for the full shard suite)"
         required: false
         default: ""
-      target_url:
-        description: "Optional non-production base URL. Empty runs the checked-out branch on 127.0.0.1."
-        required: false
-        default: ""
 
 permissions:
   contents: read
   deployments: read
 
-# Normal pull requests use the checked-out candidate. Set the repository variable
-# KUTADGU_E2E_PREVIEW to 1 to wait for a Vercel preview on pull_request runs.
-# workflow_dispatch requires a non-production KUTADGU_PREVIEW_URL or KUTADGU_BASE_URL.
-# www.kutadgubilik.com and kutadgubilik.com are refused even when those variables are set.
-# A trailing DNS dot is still a production hostname. A redirect to production is refused before that hop, including when Playwright is started directly.
-# A manual run without a non-production URL stops. It does not use production.
+# Browser tests never read or write the live database or website. They run the checked-out branch on 127.0.0.1 with a
+# small stand-in database (tests/fake-backend/), and the run refuses to start if the browser could reach anything else.
+# No live password or key is given to them, so a non-production KUTADGU_PREVIEW_URL or KUTADGU_BASE_URL elsewhere is
+# refused too. www.kutadgubilik.com and kutadgubilik.com are refused as before.
 concurrency:
   group: stage10-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -51,20 +45,11 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Many specs read the live catalogue. Six shards at once (twelve browsers) made the shop's database cancel customers'
-      # queries on 2026-12-25, so two run at a time.
-      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     env:
-      KUTADGU_PREVIEW_URL: ${{ vars.KUTADGU_PREVIEW_URL }}
-      KUTADGU_BASE_URL: ${{ vars.KUTADGU_BASE_URL }}
-      KUTADGU_E2E_PREVIEW: ${{ vars.KUTADGU_E2E_PREVIEW }}
-      KUTADGU_ADMIN_EMAIL: ${{ secrets.KUTADGU_ADMIN_EMAIL }}
-      KUTADGU_ADMIN_PASSWORD: ${{ secrets.KUTADGU_ADMIN_PASSWORD }}
-      KUTADGU_MEMBER_EMAIL: ${{ secrets.KUTADGU_MEMBER_EMAIL }}
-      KUTADGU_MEMBER_PASSWORD: ${{ secrets.KUTADGU_MEMBER_PASSWORD }}
-      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      KUTADGU_BASE_URL: http://127.0.0.1:4173
+      KUTADGU_E2E_PREVIEW: "0"
     steps:
       # Full history: tests/e2e/website-feedback-warm-cache.spec.js reads older
       # shop.js/member.js/feedback.js versions with git show at load time.
@@ -77,24 +62,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # A second lock besides the test setup's own: on this machine the live names lead nowhere.
+      - name: Block the live database and website
+        run: echo "127.0.0.1 fxlojnqwyojqjskfggmh.supabase.co kutadgubilik.com www.kutadgubilik.com" | sudo tee -a /etc/hosts
       - name: Resolve target URL
         env:
           GH_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci-resolve-e2e-target.js
-      - name: Serve PR checkout when Preview is not usable
-        if: env.KUTADGU_USE_LOCAL_STATIC == '1'
-        run: |
-          node scripts/static-preview-server.js &
-          for i in $(seq 1 30); do
-            if curl -sf "http://127.0.0.1:4173/" >/dev/null; then
-              echo "[e2e-target] local checkout server ready host=127.0.0.1"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "[e2e-target] local checkout server failed to start" >&2
-          exit 1
       - name: Run Playwright shard
         id: playwright
         run: npx playwright test --shard=${{ matrix.shard }}/6
@@ -130,13 +105,8 @@ jobs:
     timeout-minutes: 30
     env:
       SELECTED_SPECS: ${{ inputs.specs }}
-      KUTADGU_BASE_URL: ${{ inputs.target_url || 'http://127.0.0.1:4173' }}
-      KUTADGU_E2E_PREVIEW: ${{ vars.KUTADGU_E2E_PREVIEW }}
-      KUTADGU_ADMIN_EMAIL: ${{ secrets.KUTADGU_ADMIN_EMAIL }}
-      KUTADGU_ADMIN_PASSWORD: ${{ secrets.KUTADGU_ADMIN_PASSWORD }}
-      KUTADGU_MEMBER_EMAIL: ${{ secrets.KUTADGU_MEMBER_EMAIL }}
-      KUTADGU_MEMBER_PASSWORD: ${{ secrets.KUTADGU_MEMBER_PASSWORD }}
-      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      KUTADGU_BASE_URL: http://127.0.0.1:4173
+      KUTADGU_E2E_PREVIEW: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,6 +117,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # A second lock besides the test setup's own: on this machine the live names lead nowhere.
+      - name: Block the live database and website
+        run: echo "127.0.0.1 fxlojnqwyojqjskfggmh.supabase.co kutadgubilik.com www.kutadgubilik.com" | sudo tee -a /etc/hosts
       - name: Validate selected spec files
         run: |
           set -euo pipefail
@@ -163,19 +136,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.sha }}
         run: node scripts/ci-resolve-e2e-target.js
-      - name: Serve the checked-out branch on 127.0.0.1
-        if: contains(env.KUTADGU_BASE_URL, '127.0.0.1')
-        run: |
-          node scripts/static-preview-server.js &
-          for i in $(seq 1 30); do
-            if curl -sf "http://127.0.0.1:4173/" >/dev/null; then
-              echo "[e2e-target] local checkout server ready host=127.0.0.1"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "[e2e-target] local checkout server failed to start" >&2
-          exit 1
       - name: Run selected specs
         run: npx playwright test $SELECTED_SPECS --reporter=list --trace off
 
