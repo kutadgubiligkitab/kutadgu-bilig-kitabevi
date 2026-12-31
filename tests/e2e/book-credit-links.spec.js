@@ -14,6 +14,9 @@ test.describe("book page credit links", () => {
   test.beforeEach(async ({ page }) => {
     await H.installReadSafeNetwork(page);
     H.allowLiveCatalogReads(page);
+    /* The page later redraws the names from the credit records, and on 127.0.0.1 that redraw writes the file form
+       (books.html?author=…), which has no short address. Hold that redraw back so the first drawing is what is checked. */
+    await page.route(/\/rest\/v1\/book_credits\?/, (route) => route.abort());
   });
 
   test("author, translator and publisher link to the catalog name filter", async ({ page }) => {
