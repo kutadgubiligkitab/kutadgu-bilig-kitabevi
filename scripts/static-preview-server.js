@@ -6,6 +6,9 @@ const path = require("path");
 const { URL } = require("url");
 
 const root = path.join(__dirname, "..");
+// In a browser-test run (playwright.config.js, CI) the server's own database lookups go to the fake database.
+const FAKE_BACKEND = process.env.KUTADGU_FAKE_BACKEND === "1";
+if (FAKE_BACKEND) require(path.join(root, "tests", "fake-backend", "guard.js"));
 const port = Number(process.env.PORT || 4173);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -111,6 +114,10 @@ const ADMIN_PAGES = new Map([
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
+  if (url.pathname === "/__test-backend") {
+    send(res, FAKE_BACKEND ? 204 : 404, FAKE_BACKEND ? { "X-Kutadgu-Fake-Backend": "1" } : {}, "");
+    return;
+  }
   if (url.pathname === "/index.html") {
     send(res, 308, { Location: `/${url.search}` }, "");
     return;

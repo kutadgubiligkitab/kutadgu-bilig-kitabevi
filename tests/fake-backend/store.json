@@ -1,0 +1,102 @@
+{
+ "store_announcement_settings": [
+  {
+   "id": 1,
+   "rotation_interval_seconds": 3,
+   "updated_at": "2026-09-01T04:10:51.619+00:00"
+  }
+ ],
+ "store_announcements": [],
+ "store_hero_settings": [
+  {
+   "id": 1,
+   "rotation_interval_seconds": 5,
+   "eyebrow": null,
+   "trust_line": "2013-يىلدىن  ھازىرغىچە .",
+   "body": "قۇتادغۇبىلىك كىتابخانىسى — قەدىمكى تۈرك ئەدەبىياتىدىن زامانىۋى ئىلىم-پەنگىچە بولغان تۈرلۈك كىتابلارنى بىر يەرگە جەم قىلىپ، خەلقىمىزنىڭ بىلىم ۋە مەنىۋى ئېھتىياجىغا خىزمەت قىلىدىغان كىتابخانىدۇر.",
+   "primary_label": null,
+   "primary_href": null,
+   "secondary_label": null,
+   "secondary_href": null,
+   "updated_at": "2026-09-18T19:11:39.87+00:00"
+  }
+ ],
+ "store_hero_store_slides": [
+  {
+   "id": "841a7f53-cfef-4aed-8897-bd169269b16e",
+   "enabled": true,
+   "sort_order": 1,
+   "origin": "repo",
+   "repo_key": "library",
+   "image_url": null,
+   "object_path": null,
+   "alt_text": null,
+   "created_at": "2026-09-07T18:53:31.727992+00:00",
+   "updated_at": "2026-09-07T18:53:31.727992+00:00"
+  },
+  {
+   "id": "4aeed3ec-b7cc-40d0-9015-07e302afdf13",
+   "enabled": true,
+   "sort_order": 2,
+   "origin": "repo",
+   "repo_key": "exterior",
+   "image_url": null,
+   "object_path": null,
+   "alt_text": null,
+   "created_at": "2026-09-07T18:53:31.727992+00:00",
+   "updated_at": "2026-09-07T18:53:31.727992+00:00"
+  },
+  {
+   "id": "3ea13d9b-30a2-485e-857a-c1b4b0ae30c7",
+   "enabled": true,
+   "sort_order": 0,
+   "origin": "repo",
+   "repo_key": "main",
+   "image_url": null,
+   "object_path": null,
+   "alt_text": null,
+   "created_at": "2026-09-07T18:53:31.727992+00:00",
+   "updated_at": "2026-09-18T19:11:39.399+00:00"
+  }
+ ],
+ "store_hero_campaigns": [],
+ "store_homepage_about": [
+  {
+   "id": 1,
+   "content": {
+    "chip1": "كىتاب ۋە ئوقۇش قوراللىرى سېتىش",
+    "chip3": "كۈتۈپخانا",
+    "intro": "«بەخت ئېلىپ كېلىدىغان بىلىم» مەنىسىدىكى «قۇتادغۇبىلىك» نامىنى قوللانغان كىتابخانىمىز 2013-يىلى قۇرۇلغان.",
+    "title": "بىز ھەققىدە",
+    "closing": "بىلىم — ئۆزىمىزنى كۈچلەندۈرۈشنىڭ ئەڭ مۇھىم يولى. كىتابخانىمىز سىزنى ھەر ۋاقىت قارشى ئالىدۇ.",
+    "paragraph1": "خەلقىمىزنىڭ بىلىمگە بولغان تەشنالىقى ۋە مەنىۋى ئېھتىياجىنى قاندۇرۇش، مىللىتىمىزنىڭ مەنىۋى ساپاسىنى بېيىتىش غايىمىزدۇر.",
+    "paragraph2": "قۇتادغۇبىلىك كىتابخانىسى كىتاب ۋە ئوقۇش قوراللىرى سېتىش ۋە كۈتۈپخانا قاتارلىق ئىككى ئاساسلىق بۆلۈمدىن تەركىب تاپقان بولۇپ، تۈركىيە ئىچى ۋە سىرتىدىكى ئوقۇرمەنلىرىمىزنى ھەر خىل كىتابلار بىلەن تەمىنلەپ كەلمەكتە."
+   },
+   "updated_at": "2026-12-19T18:06:17.696708+00:00"
+  }
+ ],
+ "store_app_banner": [
+  {
+   "id": 1,
+   "enabled": true,
+   "ios_url": "https://apps.apple.com/app/id6836555580",
+   "android_url": "https://play.google.com/store/apps/details?id=com.kutadgubilig.kitabevi&pcampaignid=web_share",
+   "updated_at": "2026-12-30T21:59:45.343+00:00"
+  }
+ ],
+ "store_settings": [
+  {
+   "key": "maintenance_mode",
+   "value": false,
+   "updated_at": "2026-10-03T02:20:47.22+00:00"
+  }
+ ],
+ "app_min_version": [
+  {
+   "id": 1,
+   "ios_build": 0,
+   "android_build": 0,
+   "updated_at": "2026-12-26T23:33:15.402+00:00"
+  }
+ ]
+}

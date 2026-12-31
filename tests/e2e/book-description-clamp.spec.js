@@ -10,7 +10,8 @@ const LONG = `${PARA}\n\n${PARA}`.repeat(8);
 async function openBook(page, width) {
   await H.installReadSafeNetwork(page);
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/book-shell.html?id=1", { waitUntil: "domcontentloaded" });
+  /* A book that exists: for an unknown number the page hides the description as soon as the lookup answers. */
+  await page.goto("/book-shell.html?id=415", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#ktDescToggle")).toHaveCount(1);
   // The book boot can still hide the description section after load (unknown book), so let it settle first.
   await expect(page.locator("body")).not.toHaveClass(/kt-book-loading/);
