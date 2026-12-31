@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (9db4067)'
+        description: 'Type the first 7 characters of the commit to deploy (419c0ae)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 9db40671f2e41201d00d06af425016022499d521
+  EXPECTED_SHA: 419c0ae4159265aff6e14cea3c52facd0dfc0884
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 9db40671f2e41201d00d06af425016022499d521
+          ref: 419c0ae4159265aff6e14cea3c52facd0dfc0884
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Readers notes on books, database and admin panel: PR #622 (9db4067)"
+            --message "Readers notes review fixes, database and admin panel: PR #624 (419c0ae)"
 
       - name: Record the new production version
         env:
