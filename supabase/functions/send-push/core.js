@@ -25,7 +25,28 @@ async function postJson(fetchFn, url, body) {
   }
 }
 
-async function sendQueued({ rpc, fetchFn }) {
+const pairOf = (message) => `${message.outboxId} ${message.token}`;
+
+// Follows, blocks, settings and switches can change between taking a message from the line and sending it, so the
+// database is asked again for each batch. Gives back what may still go, or null when it could not be asked.
+async function stillAllowed({ rpc, log }, part) {
+  try {
+    const rows = await rpc("reading_sender_recheck", {
+      p_ids: [...new Set(part.map((m) => m.outboxId))], p_tokens: [...new Set(part.map((m) => m.token))],
+    });
+    if (!Array.isArray(rows)) throw new Error("reading_sender_recheck: no list");
+    const allowed = new Set(rows.map(pairOf));
+    return part.filter((m) => allowed.has(pairOf(m)));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "failed";
+    // a database that does not have this check yet (Stage 194 not applied) sends as before
+    if (reason.includes("PGRST202")) return part;
+    log({ fn: "send-push", recheck: reason });
+    return null;
+  }
+}
+
+async function sendQueued({ rpc, fetchFn, log }) {
   const claim = await rpc("reading_sender_claim", {});
   const ids = claim?.ids ?? [];
   if (!ids.length) return { claimed: 0, accepted: 0, failed: 0 };
@@ -34,7 +55,11 @@ async function sendQueued({ rpc, fetchFn }) {
   const tried = new Set();
   const delivered = new Set();
   let refused = 0;
-  for (const part of chunks(claim.messages ?? [], CHUNK)) {
+  for (const batch of chunks(claim.messages ?? [], CHUNK)) {
+    const part = await stillAllowed({ rpc, log }, batch);
+    // not known who may still get these: send none of them now, they are tried again
+    if (!part) batch.forEach((message) => tried.add(message.outboxId));
+    if (!part?.length) continue;
     const answer = await postJson(fetchFn, EXPO_SEND_URL,
       part.map((m) => ({ to: m.token, title: m.title, body: m.body, data: m.data, sound: "default" })));
     const results = Array.isArray(answer?.data) ? answer.data : null;
@@ -95,7 +120,7 @@ async function removeOrphans({ rpc, removeFiles, log }, listName = "reading_send
 export async function handlePush({ method, secret, rpc, fetchFn, removeFiles, removePostFiles, log = () => {} }) {
   if (method !== "POST") return { status: 405, body: { ok: false } };
   if (!secret || (await rpc("reading_sender_check", { p_secret: secret })) !== true) return { status: 401, body: { ok: false } };
-  const sent = await sendQueued({ rpc, fetchFn });
+  const sent = await sendQueued({ rpc, fetchFn, log });
   const receipts = await checkReceipts({ rpc, fetchFn });
   const removed = await removeOrphans({ rpc, removeFiles, log })
     + await removeOrphans({ rpc, removeFiles: removePostFiles, log }, "reading_sender_post_orphans");

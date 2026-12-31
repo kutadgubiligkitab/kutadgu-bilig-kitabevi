@@ -11,6 +11,10 @@
 
 BEGIN;
 
+DO $$ BEGIN
+  IF to_regclass('public.reading_note_fanout') IS NOT NULL THEN RAISE EXCEPTION 'Stage 194 is applied: running Stage 193 again would undo its fixes'; END IF;
+END $$;
+
 -- ------------------------------------------------------------------ tables
 CREATE TABLE IF NOT EXISTS public.reading_notes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

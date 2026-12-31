@@ -27,7 +27,7 @@
   // a post's own font and paper (Stage 181); null while that choice is switched off
   const FONTS=["normal","book","calligraphy"],COLORS=["white","green","gold","blue","rose"];
   const MODES={off:"تاقاق",admin:"پەقەت باشقۇرغۇچى",all:"ھەممىگە"};
-  const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئەزا بېتى",note:"ئەرز قىلىنغان كىتاب خاتىرىسى"};
+  const KINDS={comment:"كىتاب ئىنكاسى",post:"سۆھبەت يازمىسى",reply:"سۆھبەت ئىنكاسى",member:"ئوقۇرمەن بېتى",note:"ئەرز قىلىنغان كىتاب خاتىرىسى"};
   const TOPICS={books:"كىتاب ھەققىدە",history:"تارىخ",language:"تىل ۋە ئەدەبىيات",verse:"ئايەت ۋە ھەدىس",sayings:"پايدىلىق سۆزلەر",other:"باشقا",
     poem:"شېئىر",article:"ماقالە",review:"ئوبزور",opinion:"كۆز قاراش",creative:"ئەدەبىي ئىجادىيەت",recommend:"كىتاب تەۋسىيەسى",free:"ئىختىيارىي يازما"};
   const FAILED="مەشغۇلات مەغلۇپ بولدى. قايتا سىناڭ.";
@@ -87,8 +87,8 @@
   }
   function reportHtml(x){
     const kind=x.kind||"comment",photo=photoUrl(x.photo),picture=postImageUrl(x.image);
-    return '<li class="kn-card cm-report" data-kind="'+esc(kind)+'" data-target="'+esc(x.target)+'">'+
-      '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(KINDS[kind]||kind)+'</span>'+(x.title&&x.title!==KINDS[kind]?'<span>'+esc(x.title)+'</span>':'')+
+    return '<li class="kn-card cm-report" data-kind="'+esc(kind)+'" data-target="'+esc(x.target)+'" data-report="'+esc(x.reportId)+'">'+
+      '<p class="cm-meta"><strong>'+esc(x.author)+'</strong><span>'+esc(KINDS[kind]||kind)+'</span>'+(x.title&&kind!=="member"&&x.title!==KINDS[kind]?'<span>'+esc(x.title)+'</span>':'')+
       '<span>'+esc(when(x.createdAt))+'</span></p>'+
       (x.hidden&&x.status==="open"?'<p class="cm-hidden">ئەرز كۆپ بولغانلىقتىن يوشۇرۇلغان. قارار قىلغۇچە باشقىلارغا كۆرۈنمەيدۇ.</p>':'')+
       (x.banned?'<p class="cm-hidden">يازغۇچى توسۇلغان: '+esc(untilText(x.banned.until))+'</p>':'')+
@@ -114,7 +114,9 @@
       button.setAttribute("aria-expanded","false");button.textContent="تولۇق ئوقۇش";return;
     }
     button.disabled=true;
-    const r=await rpc("reading_admin_text",{p_kind:card.getAttribute("data-post")?"post":card.getAttribute("data-kind"),p_target:card.getAttribute("data-post")||card.getAttribute("data-target")});
+    // a report card opens the copy it shows, by the report's own id; a topic opens the post as it is now
+    const post=card.getAttribute("data-post");
+    const r=post?await rpc("reading_admin_text",{p_kind:"post",p_target:post}):await rpc("reading_admin_report_text",{p_report_id:card.getAttribute("data-report")});
     button.disabled=false;
     if(r.error||!r.data||!r.data.found){say(host,errorText(r.error));return}
     body.dataset.short=body.textContent;body.textContent=r.data.text;body.classList.add("is-full");
@@ -263,8 +265,9 @@
     const s=state.settings;if(!s)return;
     const form=host.querySelector("[data-cm-rules]");
     if(!state.rulesDirty){form.body.value=(s.rules&&s.rules.body)||"";form.askAgain.checked=false}
-    host.querySelector("[data-cm-features]").innerHTML=Object.keys(FEATURES).map(key=>{
-      const mode=(s.features||{})[key]||"off";
+    // only the switches the database has: one that was taken out there is not offered here
+    host.querySelector("[data-cm-features]").innerHTML=Object.keys(FEATURES).filter(key=>(s.features||{})[key]).map(key=>{
+      const mode=s.features[key];
       return '<li class="cm-feature" data-feature="'+key+'"><span>'+FEATURES[key]+'</span><div class="cm-actions" role="group" aria-label="'+FEATURES[key]+'">'+
         Object.keys(MODES).map(m=>'<button type="button" class="kn-btn'+(m===mode?" kn-btn-primary":"")+'" data-cm="mode" data-mode="'+m+'" aria-pressed="'+(m===mode)+'">'+MODES[m]+'</button>').join("")+
         '</div></li>';

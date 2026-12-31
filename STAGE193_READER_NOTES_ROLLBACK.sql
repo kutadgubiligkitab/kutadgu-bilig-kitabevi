@@ -1,7 +1,12 @@
 -- Undoes Stage 193. Removes only what that stage added. What is lost: ALL readers' notes, the reports about them,
--- their notifications, and every reader's choice for the note notification. Safe to run twice.
+-- their notifications, and every reader's choice for the note notification. A ban given from a note is lifted and
+-- an earlier ban it replaced is put back. After Stage 194, run its undo first. Safe to run twice.
 
 BEGIN;
+
+DO $$ BEGIN
+  IF to_regclass('public.reading_note_fanout') IS NOT NULL THEN RAISE EXCEPTION 'Run STAGE194_READER_NOTES_FIXES_ROLLBACK.sql first'; END IF;
+END $$;
 
 -- Puts one phrase of an existing function back. Does nothing if the stage's phrase is not there.
 CREATE OR REPLACE FUNCTION pg_temp.unpatch(p_fn text, p_old text, p_new text)
@@ -72,6 +77,36 @@ SELECT pg_temp.unpatch('public.reading_notify_settings_get()', '''postLike'', co
   '''postLike'', coalesce(s.post_like, true), ''note'', coalesce(s.note, true)');
 SELECT pg_temp.unpatch('public.reading_notify_settings_set(jsonb)', 'post_like = coalesce((v->>''postLike'')::boolean, post_like),',
   'post_like = coalesce((v->>''postLike'')::boolean, post_like), note = coalesce((v->>''note'')::boolean, note),');
+
+-- What the Stage 194 undo keeps. A ban given from a note goes with the notes; a ban it had replaced comes back.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reading_comment_bans' AND column_name = 'source') THEN
+    UPDATE public.reading_comment_bans b SET display_name = b.before_note->>'display_name',
+        created_at = (b.before_note->>'created_at')::timestamptz,
+        created_by = (SELECT u.id FROM auth.users u WHERE u.id = (b.before_note->>'created_by')::uuid),
+        expires_at = (b.before_note->>'expires_at')::timestamptz,
+        source = b.before_note->>'source'
+     WHERE b.source = 'note' AND b.before_note IS NOT NULL;
+    DELETE FROM public.reading_comment_bans WHERE source = 'note';
+  END IF;
+END
+$$;
+SELECT pg_temp.unpatch('public.reading_admin_ban(text,uuid,integer)',
+  $p$INSERT INTO public.reading_comment_bans (user_id, display_name, created_by, expires_at) VALUES (v_author, v_name, v_admin, v_until)
+  ON CONFLICT (user_id) DO UPDATE SET display_name = excluded.display_name, created_by = excluded.created_by, expires_at = excluded.expires_at, created_at = now();$p$,
+  $p$INSERT INTO public.reading_comment_bans (user_id, display_name, created_by, expires_at, source) VALUES (v_author, v_name, v_admin, v_until, p_kind)
+  ON CONFLICT (user_id) DO UPDATE SET display_name = excluded.display_name, created_by = excluded.created_by, expires_at = excluded.expires_at, created_at = now(), source = excluded.source;$p$);
+SELECT pg_temp.unpatch('public.reading_admin_resolve_report(uuid,text)',
+  $p$INSERT INTO public.reading_comment_bans (user_id, display_name, created_by) VALUES (v_author, v_name, v_admin) ON CONFLICT (user_id) DO UPDATE SET expires_at = NULL, created_by = excluded.created_by;$p$,
+  $p$INSERT INTO public.reading_comment_bans (user_id, display_name, created_by, source) VALUES (v_author, v_name, v_admin, CASE WHEN v_social THEN s.target_type ELSE 'comment' END) ON CONFLICT (user_id) DO UPDATE SET expires_at = NULL, created_by = excluded.created_by, source = excluded.source;$p$);
+DROP TRIGGER IF EXISTS reading_comment_bans_keep_previous ON public.reading_comment_bans;
+DROP FUNCTION IF EXISTS private.reading_ban_keep_previous();
+ALTER TABLE public.reading_comment_bans DROP COLUMN IF EXISTS source;
+ALTER TABLE public.reading_comment_bans DROP COLUMN IF EXISTS before_note;
+DROP TRIGGER IF EXISTS reading_reports_forget_note ON public.reading_reports;
+DROP FUNCTION IF EXISTS private.reading_report_forget_note();
+DROP FUNCTION IF EXISTS public.reading_admin_report_text(uuid);
 
 DROP FUNCTION IF EXISTS public.reading_note_save(uuid, text, text, integer, text, text);
 DROP FUNCTION IF EXISTS public.reading_note_delete(uuid);

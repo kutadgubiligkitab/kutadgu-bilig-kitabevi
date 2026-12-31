@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, handlePush } from "../supabase/functions/send-push/core.js";
 
-function world({ messages = [], ids, due = [], send, receipts = {}, orphans, postOrphans }) {
+function world({ messages = [], ids, due = [], send, receipts = {}, orphans, postOrphans, recheck }) {
   const calls = [];
   const posts = [];
   const rpc = async (name, args) => {
@@ -12,6 +12,11 @@ function world({ messages = [], ids, due = [], send, receipts = {}, orphans, pos
     if (name === "reading_sender_check") return args.p_secret === "right";
     if (name === "reading_sender_claim") return { ids: ids ?? [...new Set(messages.map((m) => m.outboxId))], messages };
     if (name === "reading_sender_receipts") return due;
+    if (name === "reading_sender_recheck") {
+      const asked = messages.filter((m) => args.p_ids.includes(m.outboxId) && args.p_tokens.includes(m.token))
+        .map(({ outboxId, token }) => ({ outboxId, token }));
+      return recheck ? recheck(asked) : asked;
+    }
     if (name === "reading_sender_orphans") {
       if (orphans instanceof Error) throw orphans;
       return orphans ?? [];
@@ -89,6 +94,34 @@ assert.deepEqual([cleaned.body.removed, gone], [3, { avatars: ["k/a.jpg"], posts
 // a failure there stops nothing
 w = world({ postOrphans: ["p/1.jpg"] });
 assert.equal((await w.run({ removePostFiles: async () => { throw new Error("down"); } })).status, 200);
+
+// who may still get a message is asked again before every batch: what is no longer allowed is not sent
+w = world({ messages: [msg(1, "a"), msg(1, "b"), msg(2, "c")], recheck: (asked) => asked.filter((m) => m.token !== "b" && m.outboxId !== 2) });
+await w.run();
+assert.deepEqual(w.posts[0].body.map((m) => m.to), ["a"]);
+assert.deepEqual(args(w, "reading_sender_finish").p_failed, []);
+const batches = Array.from({ length: 250 }, (_, i) => msg(i + 1, `token-${i}`));
+w = world({ messages: batches });
+await w.run();
+assert.equal(w.calls.filter((c) => c[0] === "reading_sender_recheck").length, 3);
+// each time only about the phones of that batch
+assert.deepEqual(w.calls.filter((c) => c[0] === "reading_sender_recheck").map((c) => c[1].p_tokens.length), [100, 100, 50]);
+assert.deepEqual(w.calls.map((c) => c[0]).filter((n) => n === "reading_sender_recheck" || n === "reading_sender_claim").length, 4);
+// nothing left to send: Expo is not called
+w = world({ messages: [msg(1, "a")], recheck: () => [] });
+await w.run();
+assert.equal(w.posts.length, 0);
+// the check cannot be asked: nothing is sent, and the message is tried again
+for (const broken of [() => { throw new Error("reading_sender_recheck: 57014"); }, () => ({ result: "ok" })]) {
+  w = world({ messages: [msg(1, "a")], recheck: broken });
+  await w.run();
+  assert.equal(w.posts.length, 0);
+  assert.deepEqual(args(w, "reading_sender_finish").p_failed, [1]);
+}
+// a database without the check yet sends as before
+w = world({ messages: [msg(1, "a")], recheck: () => { throw new Error("reading_sender_recheck: PGRST202"); } });
+await w.run();
+assert.deepEqual(w.posts[0].body.map((m) => m.to), ["a"]);
 
 // the function folder is never served by the website
 assert.match(fs.readFileSync(new URL("../.assetsignore", import.meta.url), "utf8"), /^supabase$/m);
