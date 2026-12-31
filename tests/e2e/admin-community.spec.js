@@ -95,7 +95,7 @@ test.describe("new admin: reading community", () => {
 
   test("a reported note on a book: labelled, read whole, removed only after asking", async ({ page }) => {
     await open(page, "community", { reading_admin_report_cards: [card("n1", { kind: "note", title: "باھادىرنامە", body: "خاتىرە", long: true })],
-      reading_admin_text: { found: true, text: "خاتىرىنىڭ ھەممىسى" } });
+      reading_admin_report_text: { found: true, text: "خاتىرىنىڭ ھەممىسى" } });
     const note = page.locator("#knCommunityHost .cm-report");
     await expect(note.locator(".cm-meta")).toContainText("ئەرز قىلىنغان كىتاب خاتىرىسى");
     await expect(note.locator(".cm-meta")).toContainText("باھادىرنامە");
@@ -103,7 +103,8 @@ test.describe("new admin: reading community", () => {
     await actionsOnOneLine(note.locator(".cm-actions"));
     await note.locator('[data-cm="full"]').click();
     await expect(note.locator(".cm-body")).toHaveText("خاتىرىنىڭ ھەممىسى");
-    expect(await called(page, "reading_admin_text")).toEqual([{ p_kind: "note", p_target: "n1" }]);
+    expect(await called(page, "reading_admin_report_text")).toEqual([{ p_report_id: "r-n1" }]);
+    expect(await called(page, "reading_admin_text")).toEqual([]);
     await note.locator('[data-cm="delete"]').click();
     await cancel(page);
     expect(await called(page, "reading_admin_moderate")).toEqual([]);
@@ -114,17 +115,58 @@ test.describe("new admin: reading community", () => {
 
   test("a long text is sent short and read whole on request, in reports and in topics", async ({ page }) => {
     const whole = "بىرىنچى قۇر\n".repeat(400) + "ئاخىرقى قۇر";
-    await open(page, "community", { reading_admin_report_cards: [card("p1", { kind: "post", body: "بىرىنچى قۇر", long: true }), card("c1")], reading_admin_text: { found: true, text: whole } });
+    await open(page, "community", { reading_admin_report_cards: [card("p1", { kind: "post", body: "بىرىنچى قۇر", long: true }), card("c1")], reading_admin_report_text: { found: true, text: whole } });
     const cards = page.locator("#knCommunityHost .cm-report");
     await expect(cards.nth(1).locator('[data-cm="full"]')).toHaveCount(0);
     const full = cards.first().locator('[data-cm="full"]');
     await full.click();
     await expect(cards.first().locator(".cm-body")).toHaveText(whole);
-    expect(await called(page, "reading_admin_text")).toEqual([{ p_kind: "post", p_target: "p1" }]);
+    expect(await called(page, "reading_admin_report_text")).toEqual([{ p_report_id: "r-p1" }]);
     await expect(full).toHaveText("قىسقارتىش");
     await full.click();
     await expect(cards.first().locator(".cm-body")).toHaveText("بىرىنچى قۇر");
     await actionsOnOneLine(cards.first().locator(".cm-actions"));
+  });
+
+  test("closed reports: «read in full» asks for the copy of the card shown, and a member page is named once", async ({ page }) => {
+    await open(page, "community");
+    await expect(page.locator("#knCommunityHost .cm-report")).toHaveCount(2);
+    // from here the answers are those of the closed tab
+    await page.evaluate((closed) => {
+      window.__reading.answers.reading_admin_report_cards = closed;
+      window.__reading.answers.reading_admin_report_text = { found: true, text: "تاقالغان ئەرزنىڭ نۇسخىسى" };
+    }, [card("p1", { kind: "post", reportId: "r-closed", status: "dismissed", long: true, body: "تاقالغان" }),
+      card("m1", { kind: "member", status: "dismissed", title: "ئوقۇرمەن بېتى" })]);
+    await page.locator('#knCommunityHost [data-cm="closed"]').click();
+    const post = page.locator('#knCommunityHost .cm-report[data-kind="post"]');
+    await post.locator('[data-cm="full"]').click();
+    await expect(post.locator(".cm-body")).toHaveText("تاقالغان ئەرزنىڭ نۇسخىسى");
+    expect(await called(page, "reading_admin_report_text")).toEqual([{ p_report_id: "r-closed" }]);
+    expect(await called(page, "reading_admin_text")).toEqual([]);
+    const meta = page.locator('#knCommunityHost .cm-report[data-kind="member"] .cm-meta');
+    await expect(meta.getByText("ئوقۇرمەن بېتى")).toHaveCount(1);
+    await expect(meta).not.toContainText("ئەزا بېتى");
+  });
+
+  test("the notes switch is set like the others", async ({ page }) => {
+    await open(page, "forum", { reading_admin_posts: { items: [], more: false } });
+    const fold = page.locator('#knForumHost [data-cm-fold="features"]');
+    await fold.locator("summary").click();
+    const notes = fold.locator('[data-feature="notes"]');
+    await expect(notes.locator('[data-mode="admin"]')).toHaveAttribute("aria-pressed", "true");
+    await notes.locator('[data-mode="all"]').click();
+    await confirm(page, "ئۆزگەرتىش");
+    await expect.poll(() => called(page, "reading_admin_feature_set")).toEqual([{ p_feature: "notes", p_mode: "all" }]);
+  });
+
+  test("a switch the database does not list is not offered", async ({ page }) => {
+    const features = Object.assign({}, answers().reading_admin_forum_settings.features);
+    delete features.notes;
+    await open(page, "forum", { reading_admin_posts: { items: [], more: false },
+      reading_admin_forum_settings: { features, rules: { body: "x", version: 1 } } });
+    await page.locator('#knForumHost [data-cm-fold="features"] summary').click();
+    await expect(page.locator("#knForumHost [data-feature]")).toHaveCount(8);
+    await expect(page.locator('#knForumHost [data-feature="notes"]')).toHaveCount(0);
   });
 
   test("forum rules: loaded, cancelled without saving, saved only after confirming", async ({ page }) => {
