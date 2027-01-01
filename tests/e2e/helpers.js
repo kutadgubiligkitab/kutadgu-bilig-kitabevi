@@ -1008,7 +1008,7 @@ async function waitForDetailTitle(page, expectedTitle) {
   try {
     await page.waitForFunction((expected) => {
       const h1 = document.querySelector(".book-detail-info h1");
-      const t = h1 && h1.textContent && h1.textContent.trim();
+      const t = h1 && h1.innerText && h1.innerText.trim();
       if (!t || t === "كىتاب" || t.length < 2) return false;
       if (!expected) return true;
       return t === expected || t.includes(expected) || expected.includes(t);
