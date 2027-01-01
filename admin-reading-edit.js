@@ -8,10 +8,10 @@
   // The details part of a reading book's «تەھرىرلەش» window (Stage 202). A book that is not linked to a shop book: its
   // title, author and cover can be changed, and the last change taken back. A linked book: they are only shown, because
   // they are changed on the shop's edit page. Nothing is uploaded or saved before the window's «ساقلاش».
-  const TXT={title:"كىتاب نامى",author:"ئاپتورى",linkedNote:"[linkedNote]",currentCover:"ھازىرقى مۇقاۋا",newCover:"يېڭى مۇقاۋا",
-    chooseImage:"رەسىم تاللاش",pickPage:"[pickPage]",pdfCover:"[pdfCover]",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",page:"بەت",
-    cancel:"بىكار قىلىش",previous:"ئالدىنقى",restore:"ئەسلىگە قايتۇرۇش",restored:"[restored]",
-    badType:"پەقەت JPEG / PNG / WebP رەسىم قوبۇل قىلىنىدۇ. SVG يوق.",tooBig:"[tooBig]",uploadFailed:"[uploadFailed]",titleRequired:"[titleRequired]",
+  const TXT={title:"كىتاب نامى",author:"ئاپتورى",linkedNote:"بۇ كىتاب دۇكاندىكى كىتابقا ئۇلانغان. نامى ۋە ئاپتورىنى دۇكاندىكى كىتابنى تەھرىرلەش بېتىدە ئۆزگەرتىڭ.",currentCover:"ھازىرقى مۇقاۋا",newCover:"يېڭى مۇقاۋا",
+    chooseImage:"رەسىم تاللاش",pickPage:"PDF بېتىدىن تاللاش",pdfCover:"PDF مۇقاۋىسى",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",page:"بەت",
+    cancel:"بىكار قىلىش",previous:"ئالدىنقى",restore:"ئەسلىگە قايتۇرۇش",restored:"ئەسلىگە قايتۇرۇلدى.",
+    badType:"پەقەت JPEG / PNG / WebP رەسىم قوبۇل قىلىنىدۇ. SVG يوق.",tooBig:"رەسىم بەك چوڭ، 10 MB دىن ئاشمىسۇن.",uploadFailed:"مۇقاۋا يوللانمىدى. قايتا سىناڭ.",titleRequired:"كىتاب نامىنى يېزىڭ.",
     stale:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ، قايتا سىناڭ."};
   const TYPES=["image/jpeg","image/png","image/webp"],MAX_BYTES=10*1024*1024;
   const api=()=>root.KutadguAdminReading&&root.KutadguAdminReading._api;
