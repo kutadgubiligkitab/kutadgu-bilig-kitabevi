@@ -181,10 +181,16 @@ function isSafeCoverUrl(raw){
   const api=safeUrlApi();
   if(api&&api.isSafeCoverUrl)return api.isSafeCoverUrl(raw);
   const t=String(raw||"").trim();
-  if(!t||/^(?:javascript|data|vbscript|file|blob)\s*:/i.test(t)||/[<>"'\s]/.test(t)||t.startsWith("//"))return false;
+  if(!t||hasUnsafeAddress(t)||/^(?:javascript|data|vbscript|file|blob)\s*:/i.test(t)||/[<>"'\s]/.test(t)||t.startsWith("//"))return false;
   if(/^https?:\/\//i.test(t))return true;
   if(t.startsWith("/")&&!t.startsWith("//"))return true;
   return !/^[a-z][a-z0-9+.-]*:/i.test(t);
+}
+// the same refusals as kutadgu-safe-url.js, for when it did not load
+function hasUnsafeAddress(t){
+  if(/[\u0000-\u001F\u007F-\u009F\\]/.test(t))return true;
+  try{const protocol=new URL(t,"https://relative.invalid/").protocol;return protocol!=="https:"&&protocol!=="http:"}
+  catch(error){return true}
 }
 function safeCoverUrl(raw,opts){
   const api=safeUrlApi();
@@ -198,7 +204,7 @@ function safeHref(raw,fallback){
   if(api&&api.safeHref)return api.safeHref(raw,fallback);
   const t=String(raw||"").trim();
   if(!t)return fallback==null?"#":fallback;
-  if(/^(?:javascript|data|vbscript|file|blob)\s*:/i.test(t)||t.startsWith("//"))return fallback==null?"#":fallback;
+  if(hasUnsafeAddress(t)||/^(?:javascript|data|vbscript|file|blob)\s*:/i.test(t)||t.startsWith("//"))return fallback==null?"#":fallback;
   if(/^https?:\/\//i.test(t)||t.startsWith("#")||t.startsWith("?")||t.startsWith("/")||t.startsWith("./")||t.startsWith("../"))return t;
   if(!/^[a-z][a-z0-9+.-]*:/i.test(t))return t;
   return fallback==null?"#":fallback;

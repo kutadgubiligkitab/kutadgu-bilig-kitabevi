@@ -43,6 +43,47 @@ test("javascript href is not kept",()=>{
   assert.strictEqual(Safe.safeHref("book.html?id=102"),"book.html?id=102");
 });
 
+// addresses a browser reads as something else than they look: none may pass, by the shared file or by shop.js alone
+const DISGUISED=["java\nscript:alert(1)","java\tscript:alert(1)","java\rscript:alert(1)","javascript\n:alert(1)",
+  "\u0001javascript:alert(1)","\u0000javascript:alert(1)","data\n:text/html,x","vb\tscript:x","/\\evil.example/x",
+  "\\\\evil.example/x","/\t/evil.example/x","\t//evil.example/x","https://shop.example\\@evil.example/","mailto:a@b.example","tel:123",
+  "javascript:alert(1)","//evil.example/x"];
+const ORDINARY=["/book/102","book.html?id=102","./a.png","../a.png","#top","?q=1","https://cdn.example/a.webp","http://cdn.example/a.webp",
+  "sample-book-cover.png","/covers/كىتاب.webp","/search?q=a%0Ab"];
+function shopFallbacks(){
+  const source=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","shop.js"),"utf8").replace(/\r\n/g,"\n");
+  const take=name=>{const found=source.match(new RegExp("\\nfunction "+name+"\\([^]*?\\n}\\n"));assert.ok(found,name);return found[0]};
+  return new Function("safeUrlApi",take("hasUnsafeAddress")+take("isSafeCoverUrl")+take("safeHref")+"return {isSafeCoverUrl,safeHref}")(()=>null);
+}
+
+test("disguised addresses are refused and ordinary ones kept",()=>{
+  const fallback=shopFallbacks();
+  for(const bad of DISGUISED){
+    const name=JSON.stringify(bad);
+    assert.strictEqual(Safe.isSafeHref(bad),false,"href "+name);
+    assert.strictEqual(Safe.safeHref(bad),"#","safeHref "+name);
+    assert.strictEqual(Safe.isSafeCoverUrl(bad),false,"cover "+name);
+    assert.strictEqual(fallback.safeHref(bad),"#","shop.js href "+name);
+    assert.strictEqual(fallback.isSafeCoverUrl(bad),false,"shop.js cover "+name);
+  }
+  for(const good of ORDINARY){
+    assert.strictEqual(Safe.safeHref(good),good,"href "+good);
+    assert.strictEqual(fallback.safeHref(good),good,"shop.js href "+good);
+  }
+});
+
+test("whatever passes is a web address to the browser",()=>{
+  const pieces=["java","script",":","alert(1)","/","\\","\n","\t","\u0001"," ","data","https","//","x.example","?","#"];
+  let seed=7;const pick=()=>pieces[(seed=(seed*48271)%2147483647)%pieces.length];
+  for(let i=0;i<20000;i++){
+    const raw=pick()+pick()+pick()+pick()+(i%2?pick():"");
+    if(!Safe.isSafeHref(raw))continue;
+    const url=new URL(raw.trim(),"https://shop.example/page");
+    assert.ok(url.protocol==="https:"||url.protocol==="http:",JSON.stringify(raw));
+    if(!/^https?:/i.test(raw.trim()))assert.strictEqual(url.host,"shop.example","left the site: "+JSON.stringify(raw));
+  }
+});
+
 test("quick edit rejects dangerous cover without rewriting other fields",()=>{
   const built=P.buildQuickEditPatch({
     title:"Alpha",
