@@ -14,6 +14,7 @@ const images = require("../kutadgu-image-storage.js");
 const stockRules = require("../kutadgu-stock.js");
 const readingCover = require("../kutadgu-reading-cover.js");
 const forum = require("./forum-api.js");
+const coverEdit = require("./reading-cover-edit.js");
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -168,6 +169,9 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (parts.length === 2 && parts[1] === "sign-covers") return await handleSignCovers(request, env, fetchImpl, token);
   if (parts.length === 2 && parts[1] === "lock") return await handleAdminLock(request, env, fetchImpl, token);
   if (parts.length === 2 && parts[1] === "notice") return await handleAdminNotice(request, env, fetchImpl, token);
+  if (parts.length === 3 && parts[1] === "cover") {
+    return await coverEdit.handleCoverEdit(request, env, { editionId: parts[2], token, fetchImpl, rpc, rpcFailure, json, fail, bucket: readingBucket(env) });
+  }
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   const serviceKey = env.SUPABASE_SECRET_KEY;

@@ -590,7 +590,7 @@ async function removeCropCovers(covers, coverUrl, kept) {
 
 /**
  * Removes every stored file of a deleted edition: page images and covers of all its versions, its PDFs, from every bucket the
- * Worker has, and its cropped cover. Safe to repeat. keepOpen leaves the record unfinished for a later pass (a preparation was
+ * Worker has, its cropped cover and the covers chosen for it. Safe to repeat. keepOpen leaves the record unfinished for a later pass (a preparation was
  * still running and may write once more).
  */
 async function cleanupDeleted(deps, cleanupId, c, options) {
@@ -606,6 +606,10 @@ async function cleanupDeleted(deps, cleanupId, c, options) {
     }
   }
   try { files += await removeCropCovers(deps.covers, c.coverUrl, c.keptCovers); } catch (err) { incomplete = true; }
+  // covers an admin chose for this book; the address of each one names the book, so no other book shows them
+  if (deps.covers && typeof deps.covers.list === "function" && UUID_RE.test(String(c.editionId || ""))) {
+    try { files += await emptyPrefix(deps.covers, "book-covers/reading-edit/" + String(c.editionId).toLowerCase() + "/"); } catch (err) { incomplete = true; }
+  }
   const editionId = c.editionId || null;
   if (incomplete) {
     await deps.rpc("reading_storage_cleanup_failed", { p_cleanup_id: cleanupId, p_error: "files_left" });
