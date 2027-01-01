@@ -860,6 +860,24 @@ async function handleNotice(request, env, deps) {
 
 // One reader view per device per edition per UTC day. The stored key is an HMAC of (device, edition, day) under the Worker's
 // signing secret: the raw device id is never written, and the key cannot be reversed or linked across days.
+// The Worker records with the server key (Stage 198). One network is also limited to VIEWS_PER_NETWORK_DAY counted devices
+// per edition per day.
+const VIEWS_PER_NETWORK_DAY = 20;
+
+/** The network a request comes from: the IPv4 address, or the /64 of an IPv6 address (one line holds a whole /64). */
+function networkOf(address) {
+  const ip = String(address || "").trim().toLowerCase().split("%")[0];
+  if (!ip) return "unknown";
+  if (ip.indexOf(":") === -1) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (mapped) return mapped[1];
+  const halves = ip.split("::");
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const gap = halves.length > 1 ? new Array(Math.max(0, 8 - head.length - tail.length)).fill("0") : [];
+  return head.concat(gap, tail).slice(0, 4).map((part) => part.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 async function handleView(request, env, deps, editionKey) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
   const now = (deps && deps.now) ? deps.now() : Date.now();
@@ -869,15 +887,23 @@ async function handleView(request, env, deps, editionKey) {
   const device = request.headers.get("X-Reading-Device") || "";
   if (!DEVICE_RE.test(device)) return fail(400, "bad_device");
   const secret = urlSecretOf(env);
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
   const nothing = new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
-  if (!secret) return nothing;
-  // A loose per-address cap on counting only (a counted read is never shown to the reader). Failure to count is silent.
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  if (!secret || !serviceKey) return nothing;
+  // Limits on counting only (a counted read is never shown to the reader). Failure to count is silent.
+  const network = networkOf(request.headers.get("cf-connecting-ip"));
   const day = new Date(now).toISOString().slice(0, 10);
   const sessionHash = await hmacHex(secret, "view|" + editionKey + "|" + day + "|" + device);
-  const limit = await meterCall(env, "v:" + ip, { owner: globalThis.crypto.randomUUID(), edition: editionKey, pages: [sessionHash], minuteLimit: 30, hourLimit: 300 });
+  const limit = await meterCall(env, "v:" + network, { owner: globalThis.crypto.randomUUID(), edition: editionKey, pages: [sessionHash], minuteLimit: 30, hourLimit: 300 });
   if (!limit.ok) return nothing;
-  await rpc(fetchImpl, "reading_record_view", { p_edition_key: editionKey, p_session_hash: sessionHash }, null);
+  const daily = await meterCall(env, "vd:" + network + "|" + editionKey, { op: "day", day: day, key: sessionHash, limit: VIEWS_PER_NETWORK_DAY });
+  if (!daily.ok) return nothing;
+  try {
+    const recorded = await serviceRpc(fetchImpl, "reading_record_view", { p_edition_key: editionKey, p_session_hash: sessionHash }, serviceKey);
+    if (!recorded.ok) console.warn(JSON.stringify({ event: "reading_view_not_counted", status: recorded.status }));
+  } catch (err) {
+    console.warn(JSON.stringify({ event: "reading_view_not_counted", status: 0 }));
+  }
   return nothing;
 }
 
