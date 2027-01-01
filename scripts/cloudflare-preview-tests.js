@@ -396,7 +396,7 @@ jobs.push(test("static homepage, books rewrite, cache headers, and 404 stay inta
   assert.match(homeHtml, /<html/i);
   assert.strictEqual(home.headers.get("X-Content-Type-Options"), "nosniff");
   assert.strictEqual(home.headers.get("Strict-Transport-Security"), null);
-  assert.strictEqual(home.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.strictEqual(home.headers.get("Content-Security-Policy"), headers.ENFORCED_CSP);
   assert.strictEqual(home.headers.get("Content-Security-Policy-Report-Only"), headers.PRODUCTION_CSP_REPORT_ONLY);
   assert.ok(home.headers.get("Content-Security-Policy-Report-Only").includes("https://fxlojnqwyojqjskfggmh.supabase.co"));
   const indexRedirect = await preview.dispatch(request("http://127.0.0.1:8787/index.html?x=1"), {}, deps);
@@ -473,7 +473,7 @@ jobs.push(test("production hosts are refused and R2 can be added beside Supabase
   assert.ok(csp.includes("https://fxlojnqwyojqjskfggmh.supabase.co"));
   assert.ok(csp.includes("https://covers.example.com"));
   assert.doesNotMatch(csp, /\*/);
-  assert.strictEqual(home.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.strictEqual(home.headers.get("Content-Security-Policy"), headers.ENFORCED_CSP);
   assert.ok(!csp.split("connect-src")[1].includes("covers.example.com"));
   const bad = headers.cspReportOnly({ KUTADGU_R2_PUBLIC_BASE_URL: "http://covers.example.com" });
   assert.strictEqual(bad, headers.PRODUCTION_CSP_REPORT_ONLY);
@@ -1057,7 +1057,7 @@ jobs.push(test("private preview R2 reads stay same-origin, verified, and off for
   assert.strictEqual(got.headers.get("etag"), '"etag-106"');
   assert.strictEqual(got.headers.get("content-length"), String(payload.length));
   assert.strictEqual(got.headers.get("location"), null);
-  assert.strictEqual(got.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.strictEqual(got.headers.get("Content-Security-Policy"), headers.ENFORCED_CSP);
   assert.deepStrictEqual(calls, [["get", "book-covers/book/106.webp"]]);
   const head = await preview.dispatch(request(readUrl, "HEAD"), env, deps);
   assert.strictEqual(head.status, 200);
@@ -1193,7 +1193,7 @@ jobs.push(test("preview and production host policies stay independent", async ()
   const local = await preview.dispatch(request("http://127.0.0.1:8787/"), productionEnv, deps);
   assert.strictEqual(local.status, 200);
   assert.strictEqual(local.headers.get("Strict-Transport-Security"), null);
-  assert.strictEqual(local.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.strictEqual(local.headers.get("Content-Security-Policy"), headers.ENFORCED_CSP);
   const www = await preview.dispatch(request("https://www.kutadgubilik.com/"), productionEnv, deps);
   assert.strictEqual(www.status, 200);
   assert.strictEqual(www.headers.get("Strict-Transport-Security"), headers.HSTS_VALUE);
@@ -1443,7 +1443,7 @@ jobs.push(test("a missing category serves the branded 404 without replacing othe
     assert.match(response.headers.get("Content-Type"), /^text\/html;\s*charset=utf-8$/i, url);
     assert.strictEqual(response.headers.get("Cache-Control"), "no-store", url);
     assert.strictEqual(response.headers.get("X-Content-Type-Options"), "nosniff", url);
-    assert.strictEqual(response.headers.get("Content-Security-Policy"), "frame-ancestors 'none'", url);
+    assert.strictEqual(response.headers.get("Content-Security-Policy"), headers.ENFORCED_CSP, url);
     assert.strictEqual(response.headers.get("Location"), null, url);
     const body = await response.text();
     if (method === "HEAD") {

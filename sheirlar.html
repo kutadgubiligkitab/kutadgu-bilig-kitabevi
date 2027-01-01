@@ -15,14 +15,7 @@
   p { margin: 0 0 14px; font-size: 16px; line-height: 1.9; color: #7A7268; }
   a { color: #1F3A5F; font-weight: 700; }
 </style>
-<script>
-(function () {
-  var h = location.hostname;
-  var preview = /\.pages\.dev$/i.test(h) || h === "localhost" || h === "127.0.0.1";
-  var target = preview ? "/books.html?category=sheirlar.html" : "/books/sheirlar";
-  location.replace(target);
-})();
-</script>
+<script src="/kt-hub-redirect.js?v=1" data-preview="/books.html?category=sheirlar.html" data-live="/books/sheirlar"></script>
 </head>
 <body>
 <main>

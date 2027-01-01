@@ -1,6 +1,7 @@
 "use strict";
 
 const headers = require("./security-headers.js");
+const cspReport = require("./csp-report.js");
 const upload = require("./r2-cover-upload.js");
 const coverRead = require("./r2-cover-read.js");
 const reading = require("./reading-api.js");
@@ -102,6 +103,7 @@ function classifyPath(pathname, search) {
   const posthog = posthogUpstream(path, query);
   if (posthog) return { kind: "posthog", upstream: posthog };
   if (path === "/api/ai-search") return { kind: "ai-search" };
+  if (path === headers.REPORT_PATH) return { kind: "csp-report" };
   if (path === "/api/reading" || path.startsWith("/api/reading/")) return { kind: "reading" };
   if (path === "/reading-preview-harness" || path.startsWith("/reading-preview-harness/")) return { kind: "reading-harness" };
   if (/^\/read\/[^/]+\/?$/.test(path)) return { kind: "reading-share" };
@@ -776,6 +778,23 @@ async function handlePosthog(request, env, deps, route) {
   });
 }
 
+/* The browser reports what the security policy blocked. Only the live site counts it, with the server's own key. */
+async function handleCspReport(request, env, deps) {
+  const key = env && env.SUPABASE_SECRET_KEY;
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const save = !key || images.hostMode(env) !== "production" ? null : async (found) => {
+    const response = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/csp_report_add", {
+      method: "POST",
+      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_directive: found.directive, p_blocked: found.blocked, p_page: found.page })
+    });
+    if (!response.ok) console.warn(JSON.stringify({ event: "csp_report_not_counted", status: response.status }));
+  };
+  const result = await cspReport.receive(request, save);
+  const out = applyHeaders(result.headers, env, "", hostOf(request));
+  return new Response(null, { status: result.status, headers: out });
+}
+
 function appLinkResponse(request, env, route) {
   const method = String(request.method || "GET").toUpperCase();
   const body = APP_LINK_BODIES[route.file] || "";
@@ -786,7 +805,7 @@ function appLinkResponse(request, env, route) {
 }
 
 function methodAllowed(kind, method) {
-  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count") {
+  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count" || kind === "csp-report") {
     return method === "POST";
   }
   if (kind === "visit-config") return method === "GET" || method === "HEAD";
@@ -857,6 +876,7 @@ async function dispatch(request, env, deps) {
   if (route.kind === "legacy-redirect") return handleLegacy(request, env, source);
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);
   if (route.kind === "ai-search") return handleAi(request, env, source);
+  if (route.kind === "csp-report") return handleCspReport(request, env, source);
   if (route.kind === "r2-upload" || route.kind === "r2-hero-delete" || route.kind === "r2-series-cover-delete") {
     const result = route.kind === "r2-hero-delete"
       ? await upload.handleR2HeroDelete(request, env, source)

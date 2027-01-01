@@ -34,7 +34,7 @@ jobs:
       - name: Check current asset pins
         run: node scripts/ci-asset-pin-preflight.js
       - name: Check Cloudflare Worker routes against vercel.json
-        run: node scripts/worker-route-table-tests.js
+        run: node scripts/worker-route-table-tests.js && node scripts/security-policy-tests.js
       - name: Check book-page related books selection
         run: node scripts/related-books-select-tests.js
 

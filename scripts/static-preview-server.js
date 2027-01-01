@@ -30,10 +30,20 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-  "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "frame-ancestors 'none'",
-  "Content-Security-Policy-Report-Only": "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://fxlojnqwyojqjskfggmh.supabase.co blob: data:; font-src 'self'; connect-src 'self' https://fxlojnqwyojqjskfggmh.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  "X-Frame-Options": "DENY"
 };
+
+// The live security policy, with every page blocking (the last rollout stage), so that a change the policy refuses
+// fails the browser tests. The made-up addresses that test data uses are allowed here only.
+const csp = require(path.join(root, "cloudflare", "security-headers.js"));
+const TEST_ORIGINS = "https://cdn.example https://example.invalid https://abcdefghijklmnopqrstuvwxyz.supabase.co";
+function policyHeaders(file) {
+  const name = file ? "/" + path.basename(String(file)) : "";
+  const enforced = csp.cspForStage({}, name, 3).enforced
+    .replace("img-src ", "img-src " + TEST_ORIGINS + " ")
+    .replace("connect-src ", "connect-src " + TEST_ORIGINS + " " + "https://www.kutadgubilik.com ");
+  return { "Content-Security-Policy": enforced };
+}
 
 // Same rule as cloudflare/security-headers.js: the camera is allowed only on the scan page and the new admin page.
 const CAMERA_POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
@@ -42,7 +52,7 @@ function cameraHeaders(file) {
 }
 
 function send(res, status, headers, body) {
-  res.writeHead(status, Object.assign({}, SECURITY_HEADERS, headers));
+  res.writeHead(status, Object.assign({}, SECURITY_HEADERS, policyHeaders(), headers));
   res.end(body);
 }
 
@@ -240,7 +250,7 @@ const server = http.createServer((req, res) => {
       send(res, 404, { "Content-Type": "text/plain; charset=utf-8" }, "not found");
       return;
     }
-    send(res, 200, Object.assign({ "Content-Type": TYPES[path.extname(abs)] || "application/octet-stream" }, cameraHeaders(abs)), data);
+    send(res, 200, Object.assign({ "Content-Type": TYPES[path.extname(abs)] || "application/octet-stream" }, cameraHeaders(abs), policyHeaders(abs)), data);
   });
 });
 
