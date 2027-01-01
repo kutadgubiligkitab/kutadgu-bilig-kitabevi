@@ -1316,8 +1316,27 @@ async function saveOrder(order){
   return {saved:true,order:row};
 }
 
+// An email link that was already used or has timed out comes back with an error in the address, and the sign-in
+// library answers any such error by dropping the stored session. Take it out before the library reads the address,
+// so that no link can sign a reader out.
+let linkExpired=false;
+function takeLinkError(){
+  try{
+    const url=new URL(location.href),hash=new URLSearchParams(url.hash.replace(/^#/,""));
+    const keys=["error","error_code","error_description"];
+    const inHash=keys.some(key=>hash.has(key)),inQuery=keys.some(key=>url.searchParams.has(key));
+    if(!inHash&&!inQuery)return;
+    linkExpired=hash.get("error_code")==="otp_expired"||url.searchParams.get("error_code")==="otp_expired";
+    keys.forEach(key=>{url.searchParams.delete(key);hash.delete(key)});
+    // "#signup" and other plain fragments stay as they are: rewrite the fragment only when the error was in it
+    if(inHash){hash.delete("sb");url.hash=hash.toString()}
+    history.replaceState(history.state,"",url.pathname+url.search+url.hash);
+  }catch(error){}
+}
+
 const api=window.KutadguMember={
   ready,
+  linkExpired:()=>linkExpired,
   configured,
   sessionBootDone:()=>sessionBootDone,
   getClient:()=>db,
@@ -1336,6 +1355,7 @@ const api=window.KutadguMember={
 };
 
 async function init(){
+  takeLinkError();
   enableSmartFieldDirections();ensureStyle();renderButton();refreshSafeCartCount();
   if(!configured()){initError=new Error("Supabase سەپلىمىسى يوق");sessionBootDone=true;readyResolve(api);emit();return}
   try{

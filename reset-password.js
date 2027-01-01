@@ -62,6 +62,15 @@ function status(msg,type=""){
   el.className=`admin-status ${type}`.trim();
 }
 
+// a used or timed-out link: say so in Uyghur, with the way to a new one under it
+function showExpiredLink(){
+  status("بۇ ئۇلانمىنىڭ ۋاقتى ئۆتۈپ كەتتى. ئېلخەت ۋە پارولىڭىز بىلەن كىرىڭ. پارولىڭىزنى ئۇنتۇغان بولسىڭىز، يېڭى ئۇلانما ئەۋەتىڭ.","warn");
+  const link=document.createElement("a");
+  link.href=returnTarget();
+  link.textContent="پارولنى ئۇنتۇپ قالدىڭىزمۇ؟";
+  $("#resetStatus")?.append(document.createElement("br"),link);
+}
+
 function configured(){
   return !!(String(cfg.url||"").trim() && String(cfg.anonKey||cfg.publishableKey||"").trim());
 }
@@ -175,7 +184,8 @@ async function init(){
       },3000);
     }
   }catch(err){
-    status("پارول يېڭىلاش ئۇلانمىسىنى ئېچىش مەغلۇپ بولدى: "+(err.message||err),"error");
+    if(err.code==="otp_expired"||/token has expired|link is invalid or has expired/i.test(err.message||""))showExpiredLink();
+    else status("پارول يېڭىلاش ئۇلانمىسىنى ئېچىش مەغلۇپ بولدى: "+(err.message||err),"error");
   }
 
   $("#resetPasswordForm").addEventListener("submit",async e=>{
