@@ -7,6 +7,9 @@ const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
+const security = require("../../cloudflare/security-headers.js");
+const dispatcher = require("../../cloudflare/preview-dispatch.js");
+const shared = require("../../scripts/share-page-fixtures.js");
 
 async function watch(page) {
   await page.addInitScript(() => {
@@ -131,6 +134,32 @@ test.describe("browser security policy", () => {
     }
     expect(found).toEqual([]);
   });
+
+  /* The local server does not build these two pages, so the Worker's own code builds them and the browser shows the
+     result with every rule blocking. */
+  for (const item of shared.pages.filter((p) => p.status === 200)) {
+    test(`a shared page keeps its look and pictures with every rule blocking: ${item.path.split("/")[1]}`, async ({ page, baseURL }) => {
+      const built = await dispatcher.dispatch(new Request("https://www.kutadgubilik.com" + item.path), { KUTADGU_HOST_MODE: "production" }, { fetchImpl: shared.fetchImpl });
+      const body = await built.text();
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==", "base64");
+      const asked = [];
+      await page.route(/test-cover\.png|\/storage\/v1\/object\/public\//, (route) => { asked.push(route.request().url()); return route.fulfill({ contentType: "image/png", body: png }); });
+      const headers = { "Content-Security-Policy": security.cspForStage({}, item.path, 3).enforced };
+      await page.route("https://www.kutadgubilik.com/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === item.path) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body });
+        if (path === "/test-cover.png") { asked.push(path); return route.fulfill({ contentType: "image/png", body: png }); }
+        const file = require("path").join(__dirname, "..", "..", path);
+        return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: "" });
+      });
+      await page.goto("https://www.kutadgubilik.com" + item.path, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      expect(asked.length).toBeGreaterThan(0);
+      expect(await page.evaluate(() => [...document.images].every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(250, 247, 242)");
+      expect(await blocked(page)).toEqual([]);
+    });
+  }
 
   test("other pages may not start WebAssembly", async ({ page }) => {
     await page.goto("/about.html");
