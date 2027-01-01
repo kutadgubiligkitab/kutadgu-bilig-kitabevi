@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { EXPO_RECEIPTS_URL, EXPO_SEND_URL, handlePush } from "../supabase/functions/send-push/core.js";
 
-function world({ messages = [], ids, due = [], send, receipts = {}, orphans, postOrphans, recheck }) {
+function world({ messages = [], ids, due = [], send, receipts = {}, orphans, postOrphans, moves, recheck }) {
   const calls = [];
   const posts = [];
   const rpc = async (name, args) => {
@@ -22,6 +22,11 @@ function world({ messages = [], ids, due = [], send, receipts = {}, orphans, pos
       return orphans ?? [];
     }
     if (name === "reading_sender_post_orphans") return postOrphans ?? [];
+    if (name === "reading_sender_picture_moves") {
+      if (moves instanceof Error) throw moves;
+      return moves ?? [];
+    }
+    if (name === "reading_sender_picture_moved") return "done";
     return { result: "ok" };
   };
   const fetchFn = async (url, init) => {
@@ -122,6 +127,27 @@ for (const broken of [() => { throw new Error("reading_sender_recheck: 57014"); 
 w = world({ messages: [msg(1, "a")], recheck: () => { throw new Error("reading_sender_recheck: PGRST202"); } });
 await w.run();
 assert.deepEqual(w.posts[0].body.map((m) => m.to), ["a"]);
+
+// a hidden post's picture is moved, then the database is told; this happens before files are removed
+const oneMove = [{ from: "p/old.jpg", to: "p/new.jpg" }];
+const done = [];
+w = world({ moves: oneMove, postOrphans: ["p/gone.jpg"] });
+const moveRun = await w.run({ movePostFile: async (from, to) => done.push([from, to]), removePostFiles: async (n) => done.push(n) });
+assert.deepEqual(done, [["p/old.jpg", "p/new.jpg"], ["p/gone.jpg"]]);
+assert.deepEqual(args(w, "reading_sender_picture_moved"), { p_from: "p/old.jpg" });
+assert.equal(moveRun.body.moved, 1);
+// a move that fails is still checked by the database, and stops nothing else
+w = world({ messages: [msg(1, "a")], moves: oneMove });
+const failedMove = await w.run({ movePostFile: async () => { throw new Error("storage move"); } });
+assert.equal(failedMove.status, 200);
+assert.deepEqual(args(w, "reading_sender_picture_moved"), { p_from: "p/old.jpg" });
+assert.equal(w.posts.length, 1);
+// a database without the moves yet: everything else goes on
+w = world({ messages: [msg(1, "a")], moves: new Error("reading_sender_picture_moves: PGRST202") });
+assert.equal((await w.run({ movePostFile: async () => assert.fail("nothing to move") })).status, 200);
+assert.equal(w.posts.length, 1);
+assert.match(fs.readFileSync(new URL("../supabase/functions/send-push/index.ts", import.meta.url), "utf8"),
+  /from\("reading-post-images"\)\.move\(from, to\)/);
 
 // the function folder is never served by the website
 assert.match(fs.readFileSync(new URL("../.assetsignore", import.meta.url), "utf8"), /^supabase$/m);

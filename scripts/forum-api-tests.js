@@ -67,6 +67,7 @@ const open = async (w, id = POST) => {
   assert.equal(JSON.parse(w.to("vision")[0].init.body).requests[0].features[0].type, "SAFE_SEARCH_DETECTION");
   assert.equal(w.to("/storage/")[0].init.headers.apikey, "service-key");
   assert.equal(w.to("/storage/")[0].init.headers["Content-Type"], "image/jpeg");
+  assert.equal(w.to("/storage/")[0].init.headers["Cache-Control"], "max-age=3600", "a removed picture does not stay in browsers for long");
   assert.deepEqual(JSON.parse(w.to("image_approve")[0].init.body), { p_path: PATH, p_width: 40, p_height: 30 });
 
   // ---- refused pictures are never stored ----
