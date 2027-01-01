@@ -45,7 +45,21 @@
   const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const fmtBytes=n=>{n=Number(n)||0;return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB"};
   const safeImg=u=>{const t=String(u||"").trim();return /^https:\/\//i.test(t)||(t.charAt(0)==="/"&&t.charAt(1)!=="/")?t:""};
-  const coverImg=(u,cls)=>{const s=safeImg(u);return s?'<img class="'+cls+'" src="'+esc(s)+'" alt="" loading="lazy">':'<span class="'+cls+' rf-nocover" aria-hidden="true"></span>'};
+  // One picture or a list to try, first choice first. An empty place is only for a book with none (or none that loads).
+  const coverImg=(u,cls)=>{const list=(Array.isArray(u)?u:[u]).map(safeImg).filter(Boolean);return list.length?'<img class="'+cls+'" src="'+esc(list[0])+'" alt="" loading="lazy" data-cover data-next="'+esc(JSON.stringify(list.slice(1)))+'">':'<span class="'+cls+' rf-nocover" aria-hidden="true"></span>'};
+  // A picture that does not load gives way to the book's next one. A signed link that ran out is signed again, once.
+  async function coverFailed(img){
+    let next=[];try{next=JSON.parse(img.getAttribute("data-next")||"[]")}catch(e){}
+    const src=img.getAttribute("src")||"";
+    if(!img.hasAttribute("data-resigned")&&/^\/api\/reading\/asset\/[^?]+\?/.test(src)){
+      img.setAttribute("data-resigned","");
+      const path=src.split("?")[0],signed=await signPaths([path]);
+      if(signed[path]&&signed[path]!==src){img.setAttribute("src",signed[path]);return}
+    }
+    if(next.length){img.setAttribute("data-next",JSON.stringify(next.slice(1)));img.removeAttribute("data-resigned");img.setAttribute("src",next[0]);return}
+    const blank=root.document.createElement("span");blank.className=img.className+" rf-nocover";blank.setAttribute("aria-hidden","true");(img.closest(".rf-zoom")||img).replaceWith(blank);
+  }
+  if(root.document&&root.document.addEventListener)root.document.addEventListener("error",ev=>{const img=ev.target;if(img&&img.tagName==="IMG"&&img.hasAttribute("data-cover"))coverFailed(img)},true);
   const sget=k=>{try{return root.sessionStorage.getItem(k)}catch(e){return null}};
   const sset=(k,v)=>{try{root.sessionStorage.setItem(k,v)}catch(e){}};
   const uuid=()=>{try{return root.crypto.randomUUID()}catch(e){return "k"+Date.now().toString(36)+Math.random().toString(36).slice(2,12)}};
@@ -790,7 +804,7 @@
     if(failed&&!d.canRetry&&handed.has(p.editionId))acts.push('<button type="button" class="admin-primary" data-row="editpages">'+TXT.editPages+'</button><button type="button" class="admin-secondary" data-row="newpdf">'+TXT.newPdf+'</button>');
     // every book can be deleted: last in the line, away from the others
     acts.push('<button type="button" class="admin-danger rf-del" data-row="delete">'+OPS_TXT.del+'</button>');
-    const thumb=safeImg(p.cover)?'<button type="button" class="rf-zoom" data-zoom="row" aria-label="'+esc(TXT.zoom)+'">'+coverImg(p.cover,"rf-thumb")+'</button>':coverImg("","rf-thumb");
+    const thumb=safeImg(p.cover)?'<button type="button" class="rf-zoom" data-zoom="row" aria-label="'+esc(TXT.zoom)+'">'+coverImg(p.covers||p.cover,"rf-thumb")+'</button>':coverImg("","rf-thumb");
     return '<li class="rf-item" data-edition="'+esc(p.editionId)+'" data-state="'+d.state+'">'+thumb+
       '<span class="rf-item-text"><strong>'+esc(p.title)+'</strong><small>'+esc(p.author||"")+'</small>'+
       (link&&p.bookId?'<small class="rf-shoplink">'+esc(link.TXT.shopBook+": "+(p.shopTitle||"№"+p.bookId))+'</small>':'')+
@@ -826,47 +840,51 @@
       kids=one(TXT.kidsBook,"kids",state.kids);pick=one(TXT.kidsPick,"kidspick",state.recommended);
       const gate=()=>{pick.disabled=!kids.checked;if(!kids.checked)pick.checked=false};
       kids.addEventListener("change",gate);gate();
-      ctl.body.appendChild(L.bookLine(p.cover,p.title,p.author));
+      ctl.body.appendChild(L.bookLine(p.covers||p.cover,p.title,p.author));
       ctl.body.appendChild(list);
       ctl.ready(true);
     }});
   }
 
-  // A shop book is shown with its shop cover, as in the reading section. The edition's own cover (which can be a page of
-  // the PDF) stays only when the book has no shop cover, and for editions that are not shop books.
-  async function useShopCovers(list){
-    const A=api();
-    const linked=(list||[]).filter(function(p){return p&&p.bookId});
-    if(!linked.length||!A||!A.db)return;
-    const ids=Array.from(new Set(linked.map(function(p){return String(p.bookId)})));
+  // A book's pictures are chosen by the one rule for reading covers (kutadgu-reading-cover.js), as everywhere: the shop
+  // picture, unless the book is set to show its PDF page (useOwnCover); the others stand behind it.
+  async function shopPictures(list){
+    const A=api(),byId={};
+    const ids=Array.from(new Set((list||[]).filter(function(p){return p&&p.bookId}).map(function(p){return String(p.bookId)})));
+    if(!ids.length||!A||!A.db)return byId;
     try{
       const r=await A.db.from("books").select("id,image_url,title").in("id",ids);
-      if(r.error||!Array.isArray(r.data))return;
-      const byId={};
-      r.data.forEach(function(b){if(b)byId[String(b.id)]=b});
-      linked.forEach(function(p){
-        const b=byId[String(p.bookId)];if(!b)return;
-        p.shopTitle=b.title;
-        if(b.image_url)p.cover=b.image_url;
-      });
+      if(!r.error&&Array.isArray(r.data))r.data.forEach(function(b){if(b)byId[String(b.id)]=b});
     }catch(e){}
+    return byId;
   }
   // The database gives each edition's cover as an unsigned asset path, which the image route refuses. The server signs those paths
   // for this admin list (the signing secret never reaches the browser). Unsigned or failed paths are left as they are.
-  async function signAdminCovers(list){
+  async function signPaths(paths){
     const A=api();
-    const paths=Array.from(new Set((list||[]).map(function(p){return p&&typeof p.cover==="string"?p.cover:""}).filter(function(u){return u.indexOf("/api/reading/asset/")===0})));
-    if(!paths.length||!A)return;
+    if(!paths.length||!A)return {};
     let token="";
     try{const s=await A.db.auth.getSession();token=s&&s.data&&s.data.session?s.data.session.access_token:""}catch(e){}
-    if(!token)return;
+    if(!token)return {};
     try{
       const res=await fetch("/api/reading/admin/sign-covers",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({urls:paths})});
-      if(!res.ok)return;
+      if(!res.ok)return {};
       const body=await res.json();
-      const signed=(body&&body.urls)||{};
-      (list||[]).forEach(function(p){if(p&&typeof p.cover==="string"&&signed[p.cover])p.cover=signed[p.cover]});
-    }catch(e){}
+      return (body&&body.urls)||{};
+    }catch(e){return {}}
+  }
+  // Sets p.covers (every picture to try) and p.cover (the first) on the rows of a reading list.
+  async function resolveCovers(list){
+    const Covers=root.KutadguReadingCover,books=await shopPictures(list);
+    (list||[]).forEach(function(p){
+      if(!p)return;
+      const b=p.bookId?books[String(p.bookId)]:null,v=p.version||{},served=!!v.isPublished;
+      if(b)p.shopTitle=b.title;
+      p.covers=Covers.coverSources({editionKey:p.editionKey,cover:p.cover,shop:b?b.image_url:"",
+        pdfCover:served&&!Covers.isPdfCover(p.cover)?Covers.pdfCoverPath(p.editionKey,v.version):"",ownCover:served?v.ownCover===true:undefined});
+    });
+    const signed=await signPaths(Array.from(new Set([].concat.apply([],(list||[]).map(function(p){return p?p.covers:[]})).filter(function(u){return u.indexOf("/api/reading/asset/")===0}))));
+    (list||[]).forEach(function(p){if(!p)return;p.covers=p.covers.map(function(u){return signed[u]||u});p.cover=p.covers[0]||""});
   }
   function createList(host,opts){
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
@@ -947,7 +965,7 @@
       });
       schedule();
     }
-    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.shopTitle=old.shopTitle;if(covered.has(old))covered.add(p)}});return next}
+    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.covers=old.covers;p.shopTitle=old.shopTitle;if(covered.has(old))covered.add(p)}});return next}
     // Text being typed (a lock note, the notice) and ticks survive a redraw of the list.
     const keyOf=el=>{const li=el.closest("li");return (li?li.getAttribute("data-edition"):"")+"/"+(el.getAttribute("data-row")||el.getAttribute("data-notice"))};
     function typed(){
@@ -994,7 +1012,7 @@
       // covers are fetched for the books on that page only
       const bare=shown.filter(p=>!covered.has(p));
       if(bare.length){
-        await showCovers(bare);
+        await resolveCovers(bare);
         if(mine!==drawSeq||!host.isConnected)return;
         bare.forEach(p=>covered.add(p));
       }
@@ -1105,11 +1123,6 @@
       message=left==="removed"?TXT.cancelledClean:(left==="kept"?TXT.cancelledKept:TXT.cancelled);
       return null;
     }
-    host.addEventListener("error",ev=>{
-      const img=ev.target;if(!img||!img.classList||!img.classList.contains("rf-thumb"))return;
-      const box=root.document.createElement("span");box.className="rf-thumb rf-nocover";box.setAttribute("aria-hidden","true");
-      (img.closest(".rf-zoom")||img).replaceWith(box);
-    },true);
     host.addEventListener("click",ev=>{
       const z=ev.target.closest&&ev.target.closest('[data-zoom="row"]');if(!z)return;
       const img=z.querySelector("img");if(img)zoomCover(img.getAttribute("src"));
@@ -1242,7 +1255,5 @@
     view.firstChild.focus();
   }
 
-  // the covers of rows from the reading list, as the list itself shows them
-  const showCovers=async list=>{await useShopCovers(list);await signAdminCovers(list)};
-  root.KutadguReadingFlow={createFlow,createList,TXT,coverImg,showCovers,zoomCover};
+  root.KutadguReadingFlow={createFlow,createList,TXT,coverImg,showCovers:resolveCovers,zoomCover};
 })(typeof self!=="undefined"?self:this);

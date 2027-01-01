@@ -428,6 +428,34 @@ const noSleep = { sleep: async () => {} };
       assert.ok(/esc\(/.test(around), "unescaped: " + around);
     }
   });
+  await test("reading covers follow one rule: own PDF cover first, then the shop picture, and a PDF-only book has its PDF page", () => {
+    const covers = require("../kutadgu-reading-cover.js");
+    const pdf = "/api/reading/asset/bk-1/3/cover/cover.webp", shop = "https://shop.example/a.webp", cut = "https://www.kutadgubilik.com/__r2/book-covers/reading-crop/x.jpg";
+    assert.strictEqual(covers.pdfCoverPath("bk-1", 3), pdf);
+    // useOwnCover: the PDF page over the shop picture, which stays behind it (said by the service, or a shop-book edition given its PDF page)
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "bk-1", cover: pdf, shop, ownCover: true }), [pdf, shop]);
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "bk-1", cover: pdf, shop }), [pdf, shop]);
+    // coverOnly with no shop link: the PDF page
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "dg-1", cover: pdf, shop: "", ownCover: false }), [pdf]);
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "dg-1", cover: pdf, shop }), [shop, pdf]);
+    // a shop or uploaded cover keeps the PDF page behind it for when it does not load
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "bk-1", cover: shop, shop, pdfCover: pdf, ownCover: false }), [shop, pdf]);
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "dg-2", cover: cut, pdfCover: pdf }), [cut, pdf]);
+    assert.deepStrictEqual(covers.coverSources({ editionKey: "dg-3" }), []);
+  });
+  await test("no website page decides a reading book's cover for itself", () => {
+    const own = "kutadgu-reading-cover.js";
+    const files = fs.readdirSync(root).filter((f) => f.endsWith(".js") && f !== own).concat(fs.readdirSync(path.join(root, "cloudflare")).filter((f) => f.endsWith(".js")).map((f) => "cloudflare/" + f));
+    for (const f of files) {
+      const src = read(f);
+      // the order of a book's pictures is only in the shared file; others may ask it, sign addresses or name the fields they pass on
+      assert.ok(!/\.cover\s*=\s*[\w.]*image_url/.test(src), f + " puts the shop picture over the reading cover itself");
+      assert.ok(!/cover\/cover\.webp/.test(src), f + " builds the address of a PDF cover");
+    }
+    const html = read("admin-new.html");
+    assert.ok(html.indexOf(own) > 0 && html.indexOf(own) < html.indexOf("admin-reading-link.js") && html.indexOf(own) < html.indexOf("admin-reading-flow.js"));
+    for (const f of ["admin-reading-flow.js", "cloudflare/reading-api.js"]) assert.match(read(f), /coverSources\(/, f);
+  });
   if (failed) process.exit(1);
   console.log("reading admin tests: PASS");
 })();
