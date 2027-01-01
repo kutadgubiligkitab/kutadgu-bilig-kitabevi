@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (357557e)'
+        description: 'Type the first 7 characters of the commit to deploy (5f1ba98)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 357557ec1a0065815710edcecf4e5e76a86894ff
+  EXPECTED_SHA: 5f1ba98400a8da3a474c8a14ae59dcb1b8944ad7
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 357557ec1a0065815710edcecf4e5e76a86894ff
+          ref: 5f1ba98400a8da3a474c8a14ae59dcb1b8944ad7
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Link checks and password field: PRs #635-#637 (357557e)"
+            --message "Reader counts through the website server: PR #640 (5f1ba98)"
 
       - name: Record the new production version
         env:
