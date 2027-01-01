@@ -3,6 +3,9 @@
 
 const COVER_FALLBACK="/sample-book-cover.png";
 const DANGEROUS_SCHEME=/^(?:javascript|data|vbscript|file|blob)\s*:/i;
+// Browsers drop tabs and newlines inside an address and control characters in front of it, and read "\" as "/", so
+// "java\nscript:" runs as javascript: and "/\host" leaves the site. No address with any of these is accepted.
+const UNSAFE_CHARS=/[\u0000-\u001F\u007F-\u009F\\]/;
 
 function escapeHtml(v){
   return String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -13,9 +16,16 @@ function hasDangerousScheme(raw){
   return DANGEROUS_SCHEME.test(String(raw||"").trim());
 }
 
+// the address as the browser will read it: only the web's own two schemes
+function hasWebProtocol(t){
+  try{const protocol=new URL(t,"https://relative.invalid/").protocol;return protocol==="https:"||protocol==="http:"}
+  catch(error){return false}
+}
+
 function isSafeCoverUrl(raw){
   const t=String(raw||"").trim();
   if(!t)return false;
+  if(UNSAFE_CHARS.test(t)||!hasWebProtocol(t))return false;
   if(hasDangerousScheme(t))return false;
   if(/[<>"'\s]/.test(t))return false;
   if(t.startsWith("//"))return false;
@@ -39,6 +49,7 @@ function safeCoverUrl(raw,opts){
 function isSafeHref(raw){
   const t=String(raw||"").trim();
   if(!t)return false;
+  if(UNSAFE_CHARS.test(t)||!hasWebProtocol(t))return false;
   if(hasDangerousScheme(t))return false;
   if(t.startsWith("//"))return false;
   if(/^https?:\/\//i.test(t))return true;
