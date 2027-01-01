@@ -30,11 +30,78 @@ function invalidateAccountRenders(){
 function showStatus(el,message,type=""){
   if(!el)return;el.hidden=false;el.textContent=message;el.className=`account-status ${type}`.trim();
 }
+// What a reader can act on. Supabase answers in English; anything not listed here is shown as before.
+const AUTH_TEXT={
+  weak:"بۇ پارول بەك ئاددىي، ئاسان تېپىۋالغىلى بولىدۇ. باشقا پارول تاللاڭ.",
+  short:"پارول كەم دېگەندە 8 ھەرپ ياكى بەلگە بولسۇن.",
+  soon:"بىر مىنۇتتىن كېيىن قايتا سىناڭ.",
+  unconfirmed:"ئېلخەت جەزملەنمىگەن. ساندۇقىڭىزدىكى ئۇلانمىنى بېسىڭ، ئاندىن كىرىڭ."
+};
+function authProblem(err){
+  const code=String(err&&err.code||"");
+  const message=String((err&&(err.message||err))||"");
+  if(code==="weak_password"||/password is known to be weak|password should be at least/i.test(message)){
+    const short=(err&&err.reasons||[]).includes("length")||/should be at least/i.test(message);
+    return short?"short":"weak";
+  }
+  if(code==="over_email_send_rate_limit"||/only request this after|email rate limit exceeded/i.test(message))return "soon";
+  if(code==="email_not_confirmed"||/email not confirmed/i.test(message))return "unconfirmed";
+  return "";
+}
+let resendEmail="",resendTimer=0;
+function offerResend(email){
+  resendEmail=email;
+  const box=$("#resendBox");if(box)box.hidden=!email;
+}
+// The page's own library would ask for a link that carries sign-in tokens, so a mail scanner that opens it
+// would receive them. Ask for a one-time code instead: only this browser holds the key that can use it.
+async function requestConfirmationEmail(email){
+  const cfg=window.KUTADGU_SUPABASE_CONFIG,key=cfg.anonKey||cfg.publishableKey;
+  const verifier=Array.from(crypto.getRandomValues(new Uint8Array(48)),b=>b.toString(16).padStart(2,"0")).join("");
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
+  const challenge=btoa(String.fromCharCode(...digest)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const redirect=new URL("account.html",location.href).href;
+  const response=await fetch(cfg.url+"/auth/v1/resend?redirect_to="+encodeURIComponent(redirect),{
+    method:"POST",
+    headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},
+    body:JSON.stringify({type:"signup",email,code_challenge:challenge,code_challenge_method:"s256"})
+  });
+  if(!response.ok){
+    const body=await response.json().catch(()=>({}));
+    const error=new Error(body.msg||body.message||String(response.status));
+    error.code=body.error_code||"";
+    throw error;
+  }
+  localStorage.setItem(window.kutadguMemberAuthStorageKey()+"-code-verifier",JSON.stringify(verifier));
+}
+async function resendConfirmation(){
+  const button=$("#resendConfirm"),email=resendEmail;
+  if(!email)return;
+  button.disabled=true;
+  try{
+    await requestConfirmationEmail(email);
+    showStatus($("#authStatus"),AUTH_TEXT.unconfirmed,"ok");
+  }catch(err){
+    const problem=authProblem(err);
+    showStatus($("#authStatus"),problem?AUTH_TEXT[problem]:"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error");
+  }
+  // one email a minute: the server refuses sooner requests anyway
+  clearTimeout(resendTimer);
+  resendTimer=setTimeout(()=>{button.disabled=false},60000);
+}
+// Should an email link still come back with tokens in the address, this client does not use them:
+// take them out of the address bar and the history.
+function dropUnusedEmailTokens(){
+  const hash=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+  if(hash.get("type")==="signup"&&hash.get("access_token"))history.replaceState(null,"",location.pathname+location.search);
+}
 function customerLoginErrorMessage(err){
   const message=String((err&&(err.message||err))||"").trim();
   if(/invalid login credentials|invalid_credentials|invalid_grant/i.test(message)){
     return "ئېلخەت ياكى پارول توغرا ئەمەس. قايتا تەكشۈرۈپ كىرىڭ.";
   }
+  const problem=authProblem(err);
+  if(problem==="unconfirmed"||problem==="soon")return AUTH_TEXT[problem];
   if(!message)return "كىرىش مەغلۇپ بولدى. قايتا سىناڭ.";
   return "كىرىش مەغلۇپ بولدى: "+message;
 }
@@ -85,6 +152,7 @@ function switchTab(tab){
   $("#authTitle").textContent=tab==="signup"?"يېڭى ئەزالىق ئېچىڭ":"ھېسابىڭىزغا كىرىڭ";
   $("#authSubtitle").textContent=tab==="signup"?"بىر مىنۇتتا ھېساب قۇرۇپ، كىتابلىرىڭىزنى ساقلاڭ.":"ياقتۇرغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.";
   clearStatus($("#authStatus"));
+  offerResend("");
 }
 function hideBookStaffEntry(){
   const entry=$("#bookStaffEntry");
@@ -218,19 +286,26 @@ async function init(){
   setupPasswordToggles();
   document.querySelectorAll("[data-auth-tab]").forEach(btn=>btn.onclick=()=>{authTabChosen=true;switchTab(btn.dataset.authTab)});
   document.addEventListener("kutadgu-member-change",onMemberChange);
+  $("#resendConfirm").addEventListener("click",resendConfirmation);
+  $("#resendCancel").addEventListener("click",()=>{offerResend("");clearStatus($("#authStatus"))});
   try{
     await api().ready;
+    dropUnusedEmailTokens();
     if(!api().configured()){showPanel("accountSetup");return}
     if(api().isBlocked()){showBlockedAccount();return}
     await renderMember();
   }catch(err){showPanel("accountSetup")}
 
   $("#loginForm").addEventListener("submit",async e=>{
-    e.preventDefault();const form=e.currentTarget;clearStatus($("#authStatus"));setBusy(form,true,"كىرىۋاتىدۇ...");
+    e.preventDefault();const form=e.currentTarget;clearStatus($("#authStatus"));offerResend("");setBusy(form,true,"كىرىۋاتىدۇ...");
+    const email=$("#loginEmail").value.trim();
     try{
-      await api().signIn({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
+      await api().signIn({email,password:$("#loginPassword").value});
       await renderMember();
-    }catch(err){showStatus($("#authStatus"),customerLoginErrorMessage(err),"error")}
+    }catch(err){
+      showStatus($("#authStatus"),customerLoginErrorMessage(err),"error");
+      if(authProblem(err)==="unconfirmed")offerResend(email);
+    }
     finally{setBusy(form,false)}
   });
 
@@ -253,14 +328,18 @@ async function init(){
 
   $("#signupForm").addEventListener("submit",async e=>{
     e.preventDefault();const form=e.currentTarget,p1=$("#signupPassword").value,p2=$("#signupConfirm").value;
-    clearStatus($("#authStatus"));
+    clearStatus($("#authStatus"));offerResend("");
     if(p1!==p2){showStatus($("#authStatus"),"ئىككى پارول بىر-بىرىگە ماس كەلمىدى.","warn");return}
     setBusy(form,true,"ھېساب ئېچىلىۋاتىدۇ...");
     try{
-      const data=await api().signUp({email:$("#signupEmail").value.trim(),password:p1,fullName:$("#signupName").value.trim()});
+      const email=$("#signupEmail").value.trim();
+      const data=await api().signUp({email,password:p1,fullName:$("#signupName").value.trim()});
       if(data.session)await renderMember();
-      else{authTabChosen=true;switchTab("login");$("#loginEmail").value=$("#signupEmail").value.trim();showStatus($("#authStatus"),"ئەزالىق قۇرۇلدى. ئېلخەتتىكى جەزملەشتۈرۈش ئۇلانمىسىنى بېسىپ ئاندىن كىرىڭ.","ok")}
-    }catch(err){showStatus($("#authStatus"),"ئەزالىق ئېچىش مەغلۇپ بولدى: "+(err.message||err),"error")}
+      else{authTabChosen=true;switchTab("login");$("#loginEmail").value=email;showStatus($("#authStatus"),"ئەزالىق قۇرۇلدى. ئېلخەتتىكى جەزملەشتۈرۈش ئۇلانمىسىنى بېسىپ ئاندىن كىرىڭ.","ok");offerResend(email)}
+    }catch(err){
+      const problem=authProblem(err);
+      showStatus($("#authStatus"),problem?AUTH_TEXT[problem]:"ئەزالىق ئېچىش مەغلۇپ بولدى: "+(err.message||err),"error");
+    }
     finally{setBusy(form,false)}
   });
 
@@ -268,7 +347,7 @@ async function init(){
     const email=$("#loginEmail").value.trim();
     if(!email){showStatus($("#authStatus"),"ئاۋۋال ئېلخەت ئادرېسىڭىزنى كىرگۈزۈڭ.","warn");$("#loginEmail").focus();return}
     try{await api().resetPassword(email,"account");showStatus($("#authStatus"),"پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى.","ok")}
-    catch(err){showStatus($("#authStatus"),"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error")}
+    catch(err){const problem=authProblem(err);showStatus($("#authStatus"),problem?AUTH_TEXT[problem]:"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error")}
   };
 
   $("#memberLogout").onclick=async()=>{

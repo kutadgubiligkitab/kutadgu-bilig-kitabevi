@@ -106,6 +106,10 @@
 
       <div class="auth-divider"><span>ياكى ئېلخەت بىلەن</span></div>
       <div id="authStatus" class="account-status" hidden></div>
+      <div id="resendBox" hidden>
+        <button id="resendConfirm" class="account-link-button" type="button">ئېلخەتنى قايتا ئەۋەتىش</button>
+        <button id="resendCancel" class="account-link-button" type="button">بىكار قىلىش</button>
+      </div>
 
       <form id="loginForm" class="account-form auth-view" data-auth-view="login">
         <label><span>ئېلخەت ئادرېسى</span><input id="loginEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
@@ -118,7 +122,7 @@
       <form id="signupForm" class="account-form auth-view" data-auth-view="signup" hidden>
         <label><span>ئىسمى-فامىلىسى</span><input id="signupName" dir="auto" type="text" autocomplete="name" required maxlength="100"></label>
         <label><span>ئېلخەت ئادرېسى</span><input id="signupEmail" dir="ltr" type="email" autocomplete="email" required placeholder="name@example.com"></label>
-        <label><span>پارول</span><div class="password-field"><input id="signupPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small>كەم دېگەندە 8 ھەرپ ياكى بەلگە</small></label>
+        <label><span>پارول</span><div class="password-field"><input id="signupPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupPassword" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small>پارول كەم دېگەندە 8 ھەرپ ياكى بەلگە بولسۇن.</small></label>
         <label><span>پارولنى قايتا يېزىڭ</span><div class="password-field"><input id="signupConfirm" dir="ltr" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" data-password-toggle="signupConfirm" aria-label="پارولنى كۆرسىتىش" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
         <p class="auth-privacy-note">ھېساب بىخەتەرلىكى ئۈچۈن تىزىملاتقان ۋاقىت ۋە زىيارەت ئۇچۇرى ساقلىنىدۇ. تەپسىلات: <a href="/privacy">مەخپىيەتلىك</a>.</p>
         <button class="account-primary" type="submit">ئەزالىق ئېچىش</button>
@@ -242,7 +246,7 @@
 <script defer src="app-config.js?v=6"></script>
 <script defer src="kutadgu-volume-groups.js?v=2"></script>
 <script defer src="member.js?v=38"></script>
-<script defer src="account.js?v=10"></script>
+<script defer src="account.js?v=11"></script>
 <script defer src="/kt-home.js?v=105"></script>
 <script defer src="/kt-header-badges.js?v=2"></script>
 <script defer src="/kt-theme.js?v=2"></script>

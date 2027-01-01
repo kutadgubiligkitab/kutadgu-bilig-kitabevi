@@ -206,7 +206,11 @@ async function init(){
     const {error}=await db.auth.updateUser({password:p1});
 
     if(error){
-      status("پارول ساقلاش مەغلۇپ بولدى: "+error.message,"error");
+      const weak=error.code==="weak_password"||/password is known to be weak|password should be at least/i.test(error.message);
+      const short=(error.reasons||[]).includes("length")||/should be at least/i.test(error.message);
+      status(!weak?"پارول ساقلاش مەغلۇپ بولدى: "+error.message
+        :short?"پارول كەم دېگەندە 8 ھەرپ ياكى بەلگە بولسۇن."
+        :"بۇ پارول بەك ئاددىي، ئاسان تېپىۋالغىلى بولىدۇ. باشقا پارول تاللاڭ.","error");
       btn.disabled=false;
       btn.textContent="يېڭى پارولنى ساقلاش";
       return;
