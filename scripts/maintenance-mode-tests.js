@@ -74,15 +74,16 @@ test("Admin UI is Uyghur with confirm, no English ON/OFF labels", () => {
   assert.match(adminJs, /from\("store_settings"\)\.update/);
   assert.doesNotMatch(adminHtml, />\s*ON\s*</);
   assert.doesNotMatch(adminHtml, />\s*OFF\s*</);
-  assert.match(adminHtml, /admin\.js\?v=86/);
-  assert.match(adminHtml, /admin\.css\?v=48/);
+  const { assetQuery } = require("./ci-asset-pins");
+  assert.ok(adminHtml.includes(assetQuery("admin.js")));
+  assert.ok(adminHtml.includes(assetQuery("admin.css")));
 });
 
 test("homepage title and root URL files were not rewritten by this feature", () => {
   const index = read("index.html");
   assert.match(index, /<title>قۇتادغۇبىلىك كىتابخانىسى<\/title>/);
   assert.match(index, /rel="canonical" href="https:\/\/www\.kutadgubilik\.com\/"/);
-  assert.match(index, /<a href="\/" class="logo">/);
+  assert.match(index, /<a class="kt-brand-link" href="\/"[ >]/);
   const shop = read("shop.js");
   assert.match(shop, /const HOMEPAGE_DOCUMENT_TITLE="قۇتادغۇبىلىك كىتابخانىسى"/);
   const v = JSON.parse(vercel);
