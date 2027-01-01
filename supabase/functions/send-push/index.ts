@@ -37,6 +37,10 @@ Deno.serve(async (req: Request) => {
         const { error } = await db.storage.from("reading-post-images").remove(names);
         if (error) throw new Error("storage remove");
       },
+      movePostFile: async (from: string, to: string) => {
+        const { error } = await db.storage.from("reading-post-images").move(from, to);
+        if (error) throw new Error("storage move");
+      },
       log: (event: unknown) => console.log(JSON.stringify(event)),
     });
     return Response.json(result.body, { status: result.status });

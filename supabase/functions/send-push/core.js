@@ -116,14 +116,36 @@ async function removeOrphans({ rpc, removeFiles, log }, listName = "reading_send
   }
 }
 
+// A hidden post's picture gets a new name, so the earlier address stops working. The database says which, and records a
+// move only once the old name is really gone, so one that failed is tried again. A failure here never stops a send.
+async function movePictures({ rpc, movePostFile, log }) {
+  if (!movePostFile) return 0;
+  try {
+    let moved = 0;
+    for (const { from, to } of (await rpc("reading_sender_picture_moves", {})) ?? []) {
+      try {
+        await movePostFile(from, to);
+      } catch (error) {
+        log({ fn: "send-push", move: error instanceof Error ? error.message : "failed" });
+      }
+      if ((await rpc("reading_sender_picture_moved", { p_from: from })) === "done") moved += 1;
+    }
+    return moved;
+  } catch (error) {
+    log({ fn: "send-push", move: error instanceof Error ? error.message : "failed" });
+    return 0;
+  }
+}
+
 /** `secret` is the x-push-secret header. Only the database knows it, so only its own minute job can start a send. */
-export async function handlePush({ method, secret, rpc, fetchFn, removeFiles, removePostFiles, log = () => {} }) {
+export async function handlePush({ method, secret, rpc, fetchFn, removeFiles, removePostFiles, movePostFile, log = () => {} }) {
   if (method !== "POST") return { status: 405, body: { ok: false } };
   if (!secret || (await rpc("reading_sender_check", { p_secret: secret })) !== true) return { status: 401, body: { ok: false } };
   const sent = await sendQueued({ rpc, fetchFn, log });
   const receipts = await checkReceipts({ rpc, fetchFn });
+  const moved = await movePictures({ rpc, movePostFile, log });
   const removed = await removeOrphans({ rpc, removeFiles, log })
     + await removeOrphans({ rpc, removeFiles: removePostFiles, log }, "reading_sender_post_orphans");
   if (sent.failed || sent.refused || Object.keys(receipts.errors ?? {}).length) log({ fn: "send-push", sent, receipts });
-  return { status: 200, body: { ok: true, sent, receipts, removed } };
+  return { status: 200, body: { ok: true, sent, receipts, moved, removed } };
 }

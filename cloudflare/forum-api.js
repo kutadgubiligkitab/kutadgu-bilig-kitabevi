@@ -128,7 +128,7 @@ async function handlePicture(request, env, deps, helpers, kind) {
   try {
     stored = await fetchImpl(images.SUPABASE_ORIGIN + "/storage/v1/object/" + BUCKET + "/" + path, {
       method: "POST",
-      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "image/jpeg", "x-upsert": "false", "Cache-Control": "max-age=31536000" },
+      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "image/jpeg", "x-upsert": "false", "Cache-Control": "max-age=3600" },
       body: bytes
     });
   } catch (err) {
