@@ -53,6 +53,23 @@ function offerResend(email){
   resendEmail=email;
   const box=$("#resendBox");if(box)box.hidden=!email;
 }
+// an email link that no longer works: say so, with the way to a new one right under it
+let expiredLink=false;
+function showExpiredLink(){
+  if(!expiredLink)return;
+  showStatus($("#authStatus"),"بۇ ئۇلانمىنىڭ ۋاقتى ئۆتۈپ كەتتى. ئېلخەت ۋە پارولىڭىز بىلەن كىرىڭ. پارولىڭىزنى ئۇنتۇغان بولسىڭىز، يېڭى ئۇلانما ئەۋەتىڭ.","warn");
+  $("#expiredLinkBox").hidden=false;
+}
+function dropExpiredLink(){
+  expiredLink=false;
+  $("#expiredLinkBox").hidden=true;
+}
+async function sendResetLink(){
+  const email=$("#loginEmail").value.trim();
+  if(!email){showStatus($("#authStatus"),"ئاۋۋال ئېلخەت ئادرېسىڭىزنى كىرگۈزۈڭ.","warn");$("#loginEmail").focus();return}
+  try{await api().resetPassword(email,"account");dropExpiredLink();showStatus($("#authStatus"),"پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى.","ok")}
+  catch(err){const problem=authProblem(err);showStatus($("#authStatus"),problem?AUTH_TEXT[problem]:"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error")}
+}
 // The page's own library would ask for a link that carries sign-in tokens, so a mail scanner that opens it
 // would receive them. Ask for a one-time code instead: only this browser holds the key that can use it.
 async function requestConfirmationEmail(email){
@@ -153,6 +170,7 @@ function switchTab(tab){
   $("#authSubtitle").textContent=tab==="signup"?"بىر مىنۇتتا ھېساب قۇرۇپ، كىتابلىرىڭىزنى ساقلاڭ.":"ياقتۇرغان كىتاب، سېۋەت ۋە زاكازلىرىڭىزنى كۆرۈڭ.";
   clearStatus($("#authStatus"));
   offerResend("");
+  $("#expiredLinkBox").hidden=true;
 }
 function hideBookStaffEntry(){
   const entry=$("#bookStaffEntry");
@@ -211,6 +229,7 @@ function showUnauthenticatedAccount(){
     switchTab("login");
   }
   showPanel("authPanel");
+  showExpiredLink();
 }
 function showBlockedAccount(){
   invalidateAccountRenders();
@@ -255,6 +274,7 @@ async function renderMember(){
   if(!token.uid||!user){showUnauthenticatedAccount();return}
   authTabChosen=true;
   if(!isCurrentAccountRender(token))return;
+  expiredLink=false;
   showPanel("memberPanel");
   $("#memberWelcome").textContent=profile?.full_name||"ھېسابىم";
   $("#memberEmail").textContent=user.email||profile?.email||"";
@@ -284,12 +304,15 @@ function onMemberChange(){
 }
 async function init(){
   setupPasswordToggles();
-  document.querySelectorAll("[data-auth-tab]").forEach(btn=>btn.onclick=()=>{authTabChosen=true;switchTab(btn.dataset.authTab)});
+  document.querySelectorAll("[data-auth-tab]").forEach(btn=>btn.onclick=()=>{authTabChosen=true;expiredLink=false;switchTab(btn.dataset.authTab)});
   document.addEventListener("kutadgu-member-change",onMemberChange);
   $("#resendConfirm").addEventListener("click",resendConfirmation);
   $("#resendCancel").addEventListener("click",()=>{offerResend("");clearStatus($("#authStatus"))});
+  $("#expiredLinkSend").addEventListener("click",sendResetLink);
+  $("#expiredLinkCancel").addEventListener("click",()=>{dropExpiredLink();clearStatus($("#authStatus"))});
   try{
     await api().ready;
+    expiredLink=!!api().linkExpired?.();
     dropUnusedEmailTokens();
     if(!api().configured()){showPanel("accountSetup");return}
     if(api().isBlocked()){showBlockedAccount();return}
@@ -297,7 +320,7 @@ async function init(){
   }catch(err){showPanel("accountSetup")}
 
   $("#loginForm").addEventListener("submit",async e=>{
-    e.preventDefault();const form=e.currentTarget;clearStatus($("#authStatus"));offerResend("");setBusy(form,true,"كىرىۋاتىدۇ...");
+    e.preventDefault();const form=e.currentTarget;clearStatus($("#authStatus"));offerResend("");dropExpiredLink();setBusy(form,true,"كىرىۋاتىدۇ...");
     const email=$("#loginEmail").value.trim();
     try{
       await api().signIn({email,password:$("#loginPassword").value});
@@ -343,12 +366,7 @@ async function init(){
     finally{setBusy(form,false)}
   });
 
-  $("#forgotPassword").onclick=async()=>{
-    const email=$("#loginEmail").value.trim();
-    if(!email){showStatus($("#authStatus"),"ئاۋۋال ئېلخەت ئادرېسىڭىزنى كىرگۈزۈڭ.","warn");$("#loginEmail").focus();return}
-    try{await api().resetPassword(email,"account");showStatus($("#authStatus"),"پارول يېڭىلاش ئۇلانمىسى ئېلخەتكە ئەۋەتىلدى.","ok")}
-    catch(err){const problem=authProblem(err);showStatus($("#authStatus"),problem?AUTH_TEXT[problem]:"ئۇلانما ئەۋەتىش مەغلۇپ بولدى: "+(err.message||err),"error")}
-  };
+  $("#forgotPassword").onclick=sendResetLink;
 
   $("#memberLogout").onclick=async()=>{
     await api().signOut();
