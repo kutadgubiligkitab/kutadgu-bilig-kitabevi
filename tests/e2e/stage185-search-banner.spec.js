@@ -60,7 +60,7 @@ test.describe("app bar on a phone", () => {
     await bar(page, { enabled: true, ios_url: IOS, android_url: "" });
     await open(page, "/about.html");
     const strip = page.locator(".kt-appbar");
-    await expect(strip).toContainText("ئەپنى چۈشۈرۈڭ");
+    await expect(strip).toContainText("دېتالنى چۈشۈرۈڭ");
     await expect(strip.locator("a")).toHaveCount(1);
     await expect(strip.locator("a")).toHaveAttribute("href", IOS);
     await expect(strip.locator("a")).toHaveText("App Store");

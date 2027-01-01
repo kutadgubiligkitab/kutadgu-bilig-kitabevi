@@ -1002,7 +1002,7 @@ async function storeLinks(fetchImpl) {
   } catch (err) { return { ios: "", android: "" }; }
 }
 
-const SHARE_READ_NOTE = "بۇ كىتابنى قۇتادغۇبىلىك ئەپىدە ھەقسىز ئوقۇغىلى بولىدۇ.";
+const SHARE_READ_NOTE = "بۇ كىتابنى قۇتادغۇبىلىك دېتالىدا ھەقسىز ئوقۇغىلى بولىدۇ.";
 
 // printedId: the store book whose printed copy is in stock (0: no line at all).
 function sharePage(title, author, cover, url, printedId, links) {

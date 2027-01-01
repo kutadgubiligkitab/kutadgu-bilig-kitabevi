@@ -24,7 +24,7 @@ assert.match(shop, /ياقتۇرغانلاردىن چىقىرىلدى/);
 assert.match(shop, /<strong>بۇ نامغا تەۋە ئاممىۋى كىتاب يوق\.<\/strong>/);
 assert.match(shop, /placeholder="كىتاب ياكى ئاپتور ئىزدەڭ…"/);
 assert.match(shop, /\[\.\.\.ADABIYAT_HUB_SOURCES\]/);
-assert.match(privacy, /2026-يىلى 27-دېكابىر/);
+assert.match(privacy, /2027-يىلى 1-يانۋار/);
 assert.match(privacy, /تور بېتى/);
 assert.match(privacy, /ئالاقىلاشسا/);
 assert.match(privacy, /زاكازنى كېيىن كۆرەلىشىڭىز ئۈچۈن/);

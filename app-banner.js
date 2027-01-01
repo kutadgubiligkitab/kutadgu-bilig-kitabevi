@@ -70,7 +70,7 @@
     var bar = doc.createElement("div");
     bar.className = "kt-appbar";
     bar.setAttribute("role", "region");
-    bar.setAttribute("aria-label", "ئەپنى چۈشۈرۈڭ");
+    bar.setAttribute("aria-label", "دېتالنى چۈشۈرۈڭ");
     var close = doc.createElement("button");
     close.type = "button";
     close.setAttribute("aria-label", "تاقاش");
@@ -80,7 +80,7 @@
       bar.remove();
     });
     var text = doc.createElement("span");
-    text.textContent = "ئەپنى چۈشۈرۈڭ";
+    text.textContent = "دېتالنى چۈشۈرۈڭ";
     bar.appendChild(close);
     bar.appendChild(text);
     list.forEach(function (link) {
