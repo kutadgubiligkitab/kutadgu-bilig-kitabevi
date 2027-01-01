@@ -201,8 +201,9 @@ test("static-preview-server mirrors catch-all security headers including CSP Rep
   assert.match(src,/"Referrer-Policy":\s*"strict-origin-when-cross-origin"/);
   assert.match(src,/"Permissions-Policy":\s*"camera=\(\), microphone=\(\), geolocation=\(\), payment=\(\), usb=\(\)"/);
   assert.match(src,/"X-Frame-Options":\s*"DENY"/);
-  assert.match(src,/"Content-Security-Policy":\s*"frame-ancestors 'none'"/);
-  assert.ok(src.includes(`"Content-Security-Policy-Report-Only": "${CSP_REPORT_ONLY}"`));
+  // The policy itself is not copied here: the server sends the live one with every page blocking.
+  assert.match(src,/require\(path\.join\(root, "cloudflare", "security-headers\.js"\)\)/);
+  assert.match(src,/cspForStage\(\{\}, name, 3\)\.enforced/);
   assert.doesNotMatch(src,/Strict-Transport-Security/);
   assert.doesNotMatch(src,/unsafe-eval/);
   assert.doesNotMatch(src,/\*\.supabase\.co/);

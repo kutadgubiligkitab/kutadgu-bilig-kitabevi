@@ -1,6 +1,7 @@
 "use strict";
 
 const headers = require("./security-headers.js");
+const cspReport = require("./csp-report.js");
 const upload = require("./r2-cover-upload.js");
 const coverRead = require("./r2-cover-read.js");
 const reading = require("./reading-api.js");
@@ -102,6 +103,7 @@ function classifyPath(pathname, search) {
   const posthog = posthogUpstream(path, query);
   if (posthog) return { kind: "posthog", upstream: posthog };
   if (path === "/api/ai-search") return { kind: "ai-search" };
+  if (path === headers.REPORT_PATH) return { kind: "csp-report" };
   if (path === "/api/reading" || path.startsWith("/api/reading/")) return { kind: "reading" };
   if (path === "/reading-preview-harness" || path.startsWith("/reading-preview-harness/")) return { kind: "reading-harness" };
   if (/^\/read\/[^/]+\/?$/.test(path)) return { kind: "reading-share" };
@@ -776,6 +778,18 @@ async function handlePosthog(request, env, deps, route) {
   });
 }
 
+/* The browser reports what the security policy blocked. Only the live site counts it, in Workers Analytics Engine
+ * (not in the database). scripts/csp-report-counts.sh reads the daily counts. */
+async function handleCspReport(request, env) {
+  const dataset = env && env.CSP_REPORTS;
+  const save = !dataset || images.hostMode(env) !== "production" ? null : (found) => {
+    dataset.writeDataPoint({ blobs: [found.directive, found.blocked, found.page], indexes: [found.directive] });
+  };
+  const result = await cspReport.receive(request, save);
+  const out = applyHeaders(result.headers, env, "", hostOf(request));
+  return new Response(null, { status: result.status, headers: out });
+}
+
 function appLinkResponse(request, env, route) {
   const method = String(request.method || "GET").toUpperCase();
   const body = APP_LINK_BODIES[route.file] || "";
@@ -786,7 +800,7 @@ function appLinkResponse(request, env, route) {
 }
 
 function methodAllowed(kind, method) {
-  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count") {
+  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count" || kind === "csp-report") {
     return method === "POST";
   }
   if (kind === "visit-config") return method === "GET" || method === "HEAD";
@@ -857,6 +871,7 @@ async function dispatch(request, env, deps) {
   if (route.kind === "legacy-redirect") return handleLegacy(request, env, source);
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);
   if (route.kind === "ai-search") return handleAi(request, env, source);
+  if (route.kind === "csp-report") return handleCspReport(request, env);
   if (route.kind === "r2-upload" || route.kind === "r2-hero-delete" || route.kind === "r2-series-cover-delete") {
     const result = route.kind === "r2-hero-delete"
       ? await upload.handleR2HeroDelete(request, env, source)

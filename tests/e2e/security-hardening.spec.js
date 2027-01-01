@@ -2,8 +2,6 @@ const { test, expect } = require("./playwright-test");
 const H = require("./helpers");
 
 const SUPABASE_HTTPS_ORIGIN = "https://fxlojnqwyojqjskfggmh.supabase.co";
-const CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://fxlojnqwyojqjskfggmh.supabase.co blob: data:; font-src 'self'; connect-src 'self' https://fxlojnqwyojqjskfggmh.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
-
 const XSS_BOOK = {
   id: "900001",
   title: `<img src=x onerror="window.__xssRan=true">`,
@@ -25,22 +23,22 @@ function normalizeCsp(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
-function assertReportOnlyCsp(value) {
+/* The local server sends the live policy with every page blocking (scripts/static-preview-server.js). */
+function assertBlockingCsp(value) {
   const csp = normalizeCsp(value);
-  expect(csp).toBe(CSP_REPORT_ONLY);
   expect(csp).toMatch(/default-src\s+'self'/);
   expect(csp).toContain(SUPABASE_HTTPS_ORIGIN);
   expect(csp).not.toMatch(/\*\.supabase\.co/);
   expect(csp).not.toMatch(/wss:/i);
-  expect(csp).not.toMatch(/unsafe-eval/);
-  expect(csp).toMatch(/script-src 'self' https:\/\/cdnjs\.cloudflare\.com/);
+  expect(csp).not.toMatch(/'unsafe-eval'/);
+  expect(csp).toMatch(/script-src 'self' https:\/\/static\.cloudflareinsights\.com https:\/\/challenges\.cloudflare\.com(;|$)/);
   expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
   expect(csp).toMatch(/style-src 'self' 'unsafe-inline'/);
   expect(csp).toMatch(/object-src\s+'none'/);
   expect(csp).toMatch(/frame-ancestors\s+'none'/);
   expect(csp).toMatch(/base-uri\s+'self'/);
   expect(csp).toMatch(/form-action\s+'self'/);
-  expect(csp).not.toMatch(/report-uri|report-to/i);
+  expect(csp).toMatch(/report-uri \/api\/csp-report/);
 }
 
 function formatCspViolation(v) {
@@ -154,11 +152,9 @@ test.describe("security hardening 2a", () => {
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(headers["x-frame-options"].toLowerCase()).toBe("deny");
     expect(headers["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
-    expect(headers["content-security-policy"]).toBe("frame-ancestors 'none'");
-    expect(headers["content-security-policy"] || "").not.toMatch(/script-src/);
+    assertBlockingCsp(headers["content-security-policy"]);
+    expect(headers["content-security-policy-report-only"]).toBeFalsy();
     expect(headers["strict-transport-security"]).toBeFalsy();
-    expect(headers["content-security-policy-report-only"]).toBeTruthy();
-    assertReportOnlyCsp(headers["content-security-policy-report-only"]);
   });
 
   test("stored XSS fixtures do not execute in mini, featured, or lightbox", async ({ page }) => {
