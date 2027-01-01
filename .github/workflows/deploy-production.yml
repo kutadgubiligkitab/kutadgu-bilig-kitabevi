@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (83cabbe)'
+        description: 'Type the first 7 characters of the commit to deploy (7deb936)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 83cabbe94a4aac2d6623986b34830a1e665d43ff
+  EXPECTED_SHA: 7deb936f9e90b79361924d7b7f0f6f8600fb69c2
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 83cabbe94a4aac2d6623986b34830a1e665d43ff
+          ref: 7deb936f9e90b79361924d7b7f0f6f8600fb69c2
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Security headers on shared pages: PR #648 (83cabbe)"
+            --message "One cover rule for reading books: PR #650 (7deb936)"
 
       - name: Record the new production version
         env:
