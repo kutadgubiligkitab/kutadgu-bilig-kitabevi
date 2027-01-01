@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type the first 7 characters of the commit to deploy (20ad5a9)'
+        description: 'Type the first 7 characters of the commit to deploy (5834679)'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXPECTED_SHA: 20ad5a9bf28c16e05ce28c892478ac5ed31be937
+  EXPECTED_SHA: 583467956ace29af26dbedd2fe6db954d6e3bc71
   WRANGLER_VERSION: 4.145.0
   WORKER_NAME: kutadgu-cloudflare-production
   SITE_URL: https://www.kutadgubilik.com
@@ -58,7 +58,7 @@ jobs:
       - name: Check out the reviewed commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 20ad5a9bf28c16e05ce28c892478ac5ed31be937
+          ref: 583467956ace29af26dbedd2fe6db954d6e3bc71
           persist-credentials: false
           fetch-depth: 1
 
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy --env production --keep-vars \
-            --message "Turn AI search off: PR #630 (20ad5a9)"
+            --message "Sign-up messages: PR #632 (5834679)"
 
       - name: Record the new production version
         env:
