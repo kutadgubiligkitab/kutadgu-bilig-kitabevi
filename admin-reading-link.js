@@ -144,7 +144,7 @@
         const item=el("label","rl-item"),radio=el("input");
         radio.type="radio";radio.name="rl-match";radio.value=e.editionId;radio.checked=picked===e;
         radio.addEventListener("change",()=>{picked=e;ctl.ready(true);ctl.status("")});
-        item.appendChild(radio);item.appendChild(bookLine(e.cover,e.title,e.author));
+        item.appendChild(radio);item.appendChild(bookLine(e.covers||e.cover,e.title,e.author));
         list.appendChild(item);
       });
       ctl.body.appendChild(shop);ctl.body.appendChild(list);
@@ -179,7 +179,7 @@
     return inTurn(()=>{
       let picked=null;
       return dialog({title:TXT.manual,ok:TXT.link,act:()=>save(edition.editionId,picked.id),async fill(ctl){
-        const mine=bookLine(edition.cover,edition.title,edition.author,TXT.readingBook);
+        const mine=bookLine(edition.covers||edition.cover,edition.title,edition.author,TXT.readingBook);
         const field=el("label","rl-search"),input=el("input"),list=el("div","rl-list rl-results");
         field.appendChild(el("span","",TXT.search));
         input.type="search";input.autocomplete="off";input.value=edition.title||"";
@@ -226,7 +226,7 @@
 
   function openUnlink(edition){
     return inTurn(()=>dialog({title:TXT.unlinkAsk,ok:TXT.unlink,danger:true,act:()=>save(edition.editionId,null),fill(ctl){
-      ctl.body.appendChild(bookLine(edition.cover,edition.title,edition.author,TXT.readingBook));
+      ctl.body.appendChild(bookLine(edition.covers||edition.cover,edition.title,edition.author,TXT.readingBook));
       ctl.body.appendChild(el("p","rl-shop",TXT.shopBook+": "+(edition.shopTitle||"№"+edition.bookId)));
       ctl.body.appendChild(el("p","rl-shop",TXT.unlinkNote));
       ctl.ready(true);
@@ -236,7 +236,7 @@
   // Deleting a reading book, whatever its state. work() returns a message to show, or null when the book is gone.
   function openDelete(edition,work){
     return inTurn(()=>dialog({title:TXT.deleteAsk,ok:TXT.del,danger:true,warn:true,busyText:TXT.deleting,act:work,fill(ctl){
-      ctl.body.appendChild(bookLine(edition.cover,edition.title,edition.author));
+      ctl.body.appendChild(bookLine(edition.covers||edition.cover,edition.title,edition.author));
       ctl.body.appendChild(el("p","rl-shop rl-warning",TXT.deleteNote));
       ctl.ready(true);
     }}));

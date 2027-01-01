@@ -12,6 +12,7 @@
 
 const images = require("../kutadgu-image-storage.js");
 const stockRules = require("../kutadgu-stock.js");
+const readingCover = require("../kutadgu-reading-cover.js");
 const forum = require("./forum-api.js");
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -303,6 +304,8 @@ function summaryOf(item, base) {
     title: item.title,
     authors: author ? [author] : [],
     cover: absoluteCover(item.cover, base) ? { uri: absoluteCover(item.cover, base) } : null,
+    // useOwnCover (Stage 201): the PDF's page is shown instead of the shop's picture. Absent before that stage is applied.
+    ...(typeof item.ownCover === "boolean" ? { ownCover: item.ownCover } : {}),
     bookId: item.bookId == null ? null : item.bookId,
     pageCount: item.pageCount,
     // When the edition was first published (Stage 147). Null until that stage is applied: the app then shows no 'new' label.
@@ -384,13 +387,26 @@ async function handleSignCovers(request, env, fetchImpl, token) {
   return json(200, { urls: signed });
 }
 
+/** A listed book whose cover is a shop or uploaded picture also names its PDF's page, for when that picture does not load. */
+function withPdfCover(summary, base) {
+  if (!summary.cover || readingCover.isPdfCover(summary.cover.uri)) return summary;
+  const path = readingCover.pdfCoverPath(summary.editionId, summary.version);
+  return path ? Object.assign({}, summary, { pdfCover: { uri: base + path } }) : summary;
+}
+
 /** Covers served by this Worker (generated covers and the first-page fallback) carry the same signature as the page images. */
-async function signedSummary(summary, editionId, version, base, secret, nowMs) {
-  if (!summary.cover || !secret || summary.cover.uri.indexOf(base + "/api/reading/asset/") !== 0) return summary;
+async function signedCover(cover, editionId, version, base, secret, nowMs) {
+  if (!cover || !secret || cover.uri.indexOf(base + "/api/reading/asset/") !== 0) return cover;
   // The cover is signed under the page id that is in its own URL, which is the id the asset route checks.
-  const coverPage = decodeURIComponent(summary.cover.uri.split("/").slice(-2)[0]);
+  const coverPage = decodeURIComponent(cover.uri.split("/").slice(-2)[0]);
   const q = await signAssets(secret, editionId, version, coverPage, nowMs);
-  return Object.assign({}, summary, { cover: { uri: summary.cover.uri + "?exp=" + q.exp + "&sig=" + q.sig } });
+  return { uri: cover.uri + "?exp=" + q.exp + "&sig=" + q.sig };
+}
+
+async function signedSummary(summary, editionId, version, base, secret, nowMs) {
+  const out = Object.assign({}, summary, { cover: await signedCover(summary.cover, editionId, version, base, secret, nowMs) });
+  if (summary.pdfCover) out.pdfCover = await signedCover(summary.pdfCover, editionId, version, base, secret, nowMs);
+  return out;
 }
 
 /** One page entry. `signed` pages carry their own signed URLs; the others carry `source: null` and are fetched by window. */
@@ -571,7 +587,7 @@ async function handlePublic(request, env, deps, parts, method) {
     if (!r.ok || !Array.isArray(r.body)) return fail(502, "backend_error");
     const secret = urlSecretOf(env);
     const items = r.body.filter(function (i) { return ID_RE.test(String(i.editionId || "")); });
-    const list = await Promise.all(items.map(function (i) { return signedSummary(summaryOf(i, base), i.editionId, i.version, base, secret, now); }));
+    const list = await Promise.all(items.map(function (i) { return signedSummary(withPdfCover(summaryOf(i, base), base), i.editionId, i.version, base, secret, now); }));
     // With signed covers the list is private, like the manifest: a shared cache must not hold a URL past its lifetime.
     return json(200, list, { "Cache-Control": secret ? "private, no-store" : shared });
   }
@@ -978,14 +994,30 @@ function handlePostShare(request, env, deps) {
 
 // ---- share page: /read/<editionId> --------------------------------------------------------------------------------------
 // The link someone sends. On a phone with the app installed, the universal link (apple-app-site-association, path /read/*) opens
-// the book in the app. Otherwise this page shows the title, the explicit cover and, while the app bar is on, the store badges. It never includes page
-// images, the PDF, or a generated cover (that one is made from a page), and it has no asset URLs at all.
-// Only an explicit cover (a shop or publisher image) may appear on the share page. Every reading asset URL, every page image
-// and every cover the service makes from a page is left out, whatever its path.
-const READING_ASSET_RE = /\/api\/reading\/|reading-pages\/|book-covers\/reading-crop\/|\/(?:fit|zoom|cover)\.webp(?:\?|$)|\/p\d+\/(?:fit|zoom)\.webp(?:\?|$)/i;
-function explicitShareCover(url) {
-  if (!url || !/^https:\/\//i.test(url)) return null;
-  return READING_ASSET_RE.test(url) ? null : url;
+// the book in the app. Otherwise this page shows the title, the cover and, while the app bar is on, the store badges. It never includes page
+// images or the PDF. The cover is the one the book has everywhere (kutadgu-reading-cover.js), the PDF's cover picture included: that
+// one picture is also in the public reading list, and here too it opens only with a signed link.
+const PAGE_IMAGE_RE = /\/(?:fit|zoom)\.webp(?:\?|$)/i;
+
+// The pictures the share page may show, first choice first; a PDF cover is signed here.
+async function shareCovers(body, book, id, base, secret, nowMs) {
+  const version = String(body.version || "");
+  const server = absoluteCover(body.cover, base);
+  const list = readingCover.coverSources({
+    editionKey: id,
+    cover: server,
+    pdfCover: server && !readingCover.isPdfCover(server) && readingCover.pdfCoverPath(id, version) ? base + readingCover.pdfCoverPath(id, version) : "",
+    ownCover: typeof body.ownCover === "boolean" ? body.ownCover : undefined,
+    shop: absoluteCover(book.cover, base)
+  }).filter(function (url) { return /^https:\/\//i.test(url) && !PAGE_IMAGE_RE.test(url); });
+  const out = [];
+  for (const url of list) {
+    if (url.indexOf(base + "/api/reading/asset/") !== 0) { out.push(url); continue; }
+    if (!secret) continue;
+    const signed = await signedCover({ uri: url.split("?")[0] }, id, version, base, secret, nowMs);
+    out.push(signed.uri);
+  }
+  return out;
 }
 
 function escapeHtml(value) {
@@ -1031,15 +1063,18 @@ async function storeLinks(fetchImpl) {
 const SHARE_READ_NOTE = "بۇ كىتابنى قۇتادغۇبىلىك دېتالىدا ھەقسىز ئوقۇغىلى بولىدۇ.";
 
 // printedId: the store book whose printed copy is in stock (0: no line at all).
-function sharePage(title, author, cover, url, printedId, links) {
+function sharePage(title, author, covers, url, printedId, links) {
   const safeTitle = escapeHtml(title);
-  const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340">' : "";
+  const cover = covers[0] || "";
+  // A picture that does not load leaves the next one showing behind it (no script needed).
+  const behind = covers.slice(1).map(function (c) { return "url(&quot;" + escapeHtml(c.replace(/["\\\r\n]/g, encodeURIComponent)) + "&quot;)"; }).join(",");
+  const coverHtml = cover ? '<img class="cover" src="' + escapeHtml(cover) + '" alt="" width="240" height="340"' + (behind ? ' style="background-image:' + behind + '"' : "") + '>' : "";
   return '<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + safeTitle + '</title>'
     + sharePreviewTags(title, cover, url)
     + '<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;background:#faf7f2;color:#222}'
-    + '.cover{max-width:200px;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
+    + '.cover{width:200px;height:283px;object-fit:fill;background-size:100% 100%;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
     + 'h1{font-size:22px;margin:16px 0 8px}.author{margin:0 0 4px;font-size:15px;color:#6b645a}.note{margin:14px 0 20px;font-size:14px;color:#24463a}'
     + 'a.badge{display:inline-block;margin:0 4px}a.badge img{height:40px;width:auto}'
     + 'a.store{display:inline-block;margin:0 4px;padding:9px 16px;border-radius:8px;background:#1f5a45;color:#fbf8f0;font-size:14px;text-decoration:none;vertical-align:top}'
@@ -1097,12 +1132,11 @@ async function handleShare(request, env, deps) {
   if (!r.ok) return htmlResult(502, "", "no-store");
   if (!r.body) return htmlResult(404, gonePage(), "no-store");
   const title = String(r.body.title || "").trim() || "قۇتادغۇبىلىك كىتابخانىسى";
-  // An edition may be set to show a page of its PDF, which is never shared: a shop book then shows its shop cover.
   const [book, links] = await Promise.all([shopBook(fetchImpl, r.body.bookId), storeLinks(fetchImpl)]);
-  const explicit = explicitShareCover(absoluteCover(r.body.cover, origin(request)))
-    || explicitShareCover(absoluteCover(book.cover, origin(request)));
+  const now = (deps && deps.now) ? deps.now() : Date.now();
+  const covers = await shareCovers(r.body, book, id, origin(request), urlSecretOf(env), now);
   const shareUrl = "https://www.kutadgubilik.com/read/" + encodeURIComponent(id);
-  return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), explicit, shareUrl, book.printedId, links), "public, max-age=60");
+  return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
 module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

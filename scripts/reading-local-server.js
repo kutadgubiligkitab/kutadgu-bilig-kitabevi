@@ -63,7 +63,7 @@ function harnessPage() {
   return `<!doctype html><html lang="ug" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>reading admin harness</title>
 <link rel="stylesheet" href="/admin.css"></head><body><main style="max-width:980px;margin:16px auto;padding:0 16px">${card.replace(' hidden>', '>')}
 <form class="admin-form"><div class="admin-book-form-scroll">${sec}</div></form></main>
-<script src="/kutadgu-safe-url.js"></script><script src="/kutadgu-reading-admin-core.js"></script><script src="/kutadgu-search-rank.js"></script><script src="/admin-reading-flow.js"></script><script src="/admin-reading.js"></script>
+<script src="/kutadgu-safe-url.js"></script><script src="/kutadgu-reading-admin-core.js"></script><script src="/kutadgu-search-rank.js"></script><script src="/kutadgu-reading-cover.js"></script><script src="/admin-reading-flow.js"></script><script src="/admin-reading.js"></script>
 <script>
 const params=new URLSearchParams(location.search);const tok=params.get("token")||"";
 const db={rpc:async(name,args)=>{const r=await fetch("/__pgrst/rpc/"+name,{method:"POST",headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify(args||{})});

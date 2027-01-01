@@ -111,6 +111,9 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   let r = await api.handleReading(req("/api/reading/editions"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
   let j = await r.json();
   assert.strictEqual(r.status, 200);
+  // a shop cover also names the PDF's page (signed), for when the shop picture does not load
+  assert.match(j[0].pdfCover.uri, /^https:\/\/www\.kutadgubilik\.com\/api\/reading\/asset\/bk-1\/v3\/cover\/cover\.webp\?exp=\d+&sig=[0-9a-f]{64}$/);
+  delete j[0].pdfCover;
   assert.deepStrictEqual(j[0], { editionId: "bk-1", version: "v3", title: "T", authors: ["A"], cover: { uri: "https://www.kutadgubilik.com/covers/1.webp" }, bookId: 1, pageCount: 2, firstPublishedAt: null, locked: false, lockedNote: null });
   assert.ok(b.calls.every((c) => c.auth.includes("sb_publishable")), "public routes must not use a user token");
   r = await api.handleReading(req("/api/reading/editions/bk-1"), cfg({ READING: bucket }), { fetchImpl: b.fetchImpl });
@@ -611,6 +614,16 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(firsts[1].firstPublishedAt, null, "absent before Stage 147 is applied");
   }
 
+  // useOwnCover: the list says so when the database does, and a PDF cover is not named twice
+  {
+    const own = { editionId: "bk-690", version: "v1", title: "T", bookId: 690, ownCover: true, cover: "/api/reading/asset/bk-690/v1/cover/cover.webp", pageCount: 1 };
+    const only = { editionId: "dg-1", version: "v1", title: "T", bookId: null, ownCover: false, cover: "/api/reading/asset/dg-1/v1/cover/cover.webp", pageCount: 1 };
+    api.__resetGateMemo();
+    const listed = await (await api.handleReading(req("/api/reading/editions"), { READING: fakeBucket({}), READING_URL_SECRET: "0123456789abcdef0123456789abcdef" }, { fetchImpl: backend({ editions: [own, only] }).fetchImpl })).json();
+    assert.deepStrictEqual(listed.map((i) => [i.ownCover, i.pdfCover]), [[true, undefined], [false, undefined]]);
+    for (const i of listed) assert.match(i.cover.uri, /\/cover\/cover\.webp\?exp=\d+&sig=[0-9a-f]{64}$/, i.editionId);
+  }
+
   // share page: /read/<editionId> is an HTML page for people without the app; it never carries page images or a PDF
   {
     const sb = backend({ editions: [], previewEditions: [], previewManifest: {}, previewAssets: {}, assets: {}, upload: {}, previewKey: null, manifest: {
@@ -644,28 +657,39 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.ok(!html.includes("/api/reading/"), "no page or asset URL in the page");
     assert.ok(!/\.pdf/i.test(html), "no PDF reference");
     assert.strictEqual(sr.headers.get("cache-control"), "public, max-age=60");
-    sr = await api.handleShare(req("/read/bk-2"), {}, { fetchImpl: sb.fetchImpl });
+    // a book whose only cover is its PDF's cover picture shows it, with a signed link; without the signing secret nothing unsigned appears
+    const signing = { READING_URL_SECRET: "0123456789abcdef0123456789abcdef" };
+    sr = await api.handleShare(req("/read/bk-2"), signing, { fetchImpl: sb.fetchImpl });
     assert.strictEqual(sr.status, 200);
-    assert.ok(!sr.body.includes('class="cover"'), "a generated cover is made from a page, so it is never shared");
-    for (const id of ["bk-3", "bk-4", "bk-5", "bk-6"]) {
+    assert.match(sr.body, /class="cover" src="https:\/\/www\.kutadgubilik\.com\/api\/reading\/asset\/bk-2\/v1\/cover\/cover\.webp\?exp=\d+&amp;sig=[0-9a-f]{64}"/);
+    sr = await api.handleShare(req("/read/bk-2"), {}, { fetchImpl: sb.fetchImpl });
+    assert.ok(!sr.body.includes('class="cover"') && !sr.body.includes("/api/reading/"), "unsigned is never shown");
+    sr = await api.handleShare(req("/read/bk-6"), signing, { fetchImpl: sb.fetchImpl });
+    assert.ok(sr.body.includes('class="cover" src="https://www.kutadgubilik.com/__r2/book-covers/reading-crop/p1s0-0123456789abcdef-aaaaaaaa.jpg"'), "a cover cut for the book is its cover");
+    for (const id of ["bk-3", "bk-4", "bk-5"]) {
       sr = await api.handleShare(req("/read/" + id), {}, { fetchImpl: sb.fetchImpl });
       assert.strictEqual(sr.status, 200, id);
       assert.ok(!sr.body.includes('class="cover"'), id + ": a page image is never shown as the share cover");
       assert.ok(!/\/p\d+\/(fit|zoom)\.webp|\/api\/reading\//.test(sr.body), id + ": no reading-asset URL in the page");
     }
-    // a shop book whose edition cover is a PDF page shares its shop cover instead; anything else keeps no cover
+    // a shop book: the same order as everywhere. Its own PDF cover was chosen (useOwnCover), so the shop picture stands behind it
     {
       const shop = (rows) => async (url, init) => String(url).includes("/rest/v1/books?")
         ? (assert.ok(String(url).endsWith("select=image_url,stock,stock_status&id=eq.690"), url), { ok: true, status: 200, json: async () => rows })
         : { ok: true, status: 200, json: async () => ({ editionId: "bk-690", version: "v1", title: "T", bookId: 690, cover: "/api/reading/asset/bk-690/v1/cover/cover.webp", pages: [] }) };
-      let shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop([{ image_url: "https://www.kutadgubilik.com/__r2/book-covers/x.webp" }]) });
-      assert.ok(shared.body.includes('class="cover" src="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'), "the shop cover is shared");
-      assert.ok(shared.body.includes('property="og:image" content="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'));
-      assert.ok(!shared.body.includes("/api/reading/"), "still no reading asset");
+      const pdf = /class="cover" src="https:\/\/www\.kutadgubilik\.com\/api\/reading\/asset\/bk-690\/v1\/cover\/cover\.webp\?exp=\d+&amp;sig=[0-9a-f]{64}"/;
+      let shared = await api.handleShare(req("/read/bk-690"), signing, { fetchImpl: shop([{ image_url: "https://www.kutadgubilik.com/__r2/book-covers/x.webp" }]) });
+      assert.match(shared.body, pdf, "the chosen PDF cover");
+      assert.ok(shared.body.includes('style="background-image:url(&quot;https://www.kutadgubilik.com/__r2/book-covers/x.webp&quot;)"'), "the shop picture shows if it does not load");
       for (const rows of [[], [{ image_url: "" }], [{ image_url: "/api/reading/asset/bk-690/v1/p0001/fit.webp" }]]) {
-        shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop(rows) });
-        assert.ok(!shared.body.includes('class="cover"'), "no shop cover, no cover: " + JSON.stringify(rows));
+        shared = await api.handleShare(req("/read/bk-690"), signing, { fetchImpl: shop(rows) });
+        assert.match(shared.body, pdf, "no shop cover: the PDF cover " + JSON.stringify(rows));
+        assert.ok(!shared.body.includes("fit.webp"), "never a page image");
       }
+      // without the signing secret the shop picture is what is left
+      shared = await api.handleShare(req("/read/bk-690"), {}, { fetchImpl: shop([{ image_url: "https://www.kutadgubilik.com/__r2/book-covers/x.webp" }]) });
+      assert.ok(shared.body.includes('class="cover" src="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'));
+      assert.ok(shared.body.includes('property="og:image" content="https://www.kutadgubilik.com/__r2/book-covers/x.webp"'));
       // the quiet line to the printed book: only when a copy can be bought, never with a price or a box
       for (const [row, shown] of [[{ stock: 5 }, true], [{ stock: 1, stock_status: "low_stock" }, true], [{ stock: null }, true],
         [{ stock: 0 }, false], [{ stock: 5, stock_status: "out_of_stock" }, false], [null, false]]) {
