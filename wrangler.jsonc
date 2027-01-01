@@ -184,7 +184,7 @@
         "READING_BUCKET_NAME": "kutadgu-reading-production",
         "READING_SOURCE_BUCKET_NAME": "kutadgu-reading-production",
         "READING_SAME_BUCKET": "true",
-        "AI_SEARCH_ENABLED": "true",
+        "AI_SEARCH_ENABLED": "false",
         "KUTADGU_R2_READ_ENABLED": "true",
         "KUTADGU_R2_UPLOAD_ENABLED": "true",
         "KUTADGU_R2_OVERWRITE": "false",

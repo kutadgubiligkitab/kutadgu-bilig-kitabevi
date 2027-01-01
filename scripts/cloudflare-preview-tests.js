@@ -217,7 +217,7 @@ jobs.push(test("preview config does not bind the production domain", () => {
   assert.ok(prod.routes.every((rule) => !String(rule.pattern).includes("*")));
   assert.ok(!Object.prototype.hasOwnProperty.call(prod, "route"));
   assert.strictEqual(prod.vars.KUTADGU_HOST_MODE, "production");
-  assert.strictEqual(prod.vars.AI_SEARCH_ENABLED, "true");
+  assert.strictEqual(prod.vars.AI_SEARCH_ENABLED, "false");
   assert.strictEqual(prod.vars.KUTADGU_R2_READ_ENABLED, "true");
   assert.strictEqual(prod.vars.KUTADGU_R2_UPLOAD_ENABLED, "true");
   assert.strictEqual(prod.vars.KUTADGU_R2_OVERWRITE, "false");
