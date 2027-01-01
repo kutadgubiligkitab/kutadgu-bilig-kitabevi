@@ -32,7 +32,8 @@ async function checkBrowser(config) {
     const page = await context.newPage();
     const answer = await page.goto("https://kutadgu-fake-check.supabase.co/health", { timeout: 15_000 });
     if (!answer || answer.headers()["x-kutadgu-fake-backend"] !== "1") throw new Error("another server answered");
-    const api = await context.request.get("https://kutadgu-fake-check.supabase.co/health", { ignoreHTTPSErrors: true });
+    // a dropped connection is tried again (Playwright retries only that); an answer must still come from the fake database
+    const api = await context.request.get("https://kutadgu-fake-check.supabase.co/health", { ignoreHTTPSErrors: true, maxRetries: 2 });
     if (api.headers()["x-kutadgu-fake-backend"] !== "1") throw new Error("another server answered page.request");
   } catch (err) {
     throw new Error(`[e2e] refusing to run: the test browser does not reach the fake database (${err.message.split("\n")[0]}).`);
