@@ -3,7 +3,7 @@
 const assert = require("assert");
 const api = require("../cloudflare/reading-api.js");
 const dispatch = require("../cloudflare/preview-dispatch.js");
-const { takePages, releasePages } = require("../cloudflare/page-meter.js");
+const { takePages, releasePages, takeDaily } = require("../cloudflare/page-meter.js");
 
 // An in-memory stand-in for the READING_METER Durable Object namespace: the same decision as the real object.
 function fakeMeter(now) {
@@ -14,6 +14,11 @@ function fakeMeter(now) {
     if (b.op === "release") {
       store.set(id, releasePages(store.get(id), b.counted));
       return new Response(JSON.stringify({ ok: true, scope: null }), { headers: { "content-type": "application/json" } });
+    }
+    if (b.op === "day") {
+      const d = takeDaily(store.get(id), b);
+      if (d.ok) store.set(id, d.state);
+      return new Response(JSON.stringify({ ok: d.ok, scope: d.ok ? null : "day" }), { headers: { "content-type": "application/json" } });
     }
     const r = takePages(store.get(id), { owner: b.owner, edition: b.edition, pages: b.pages, minuteLimit: b.minuteLimit, hourLimit: b.hourLimit, now: now() });
     if (r.ok) store.set(id, r.state);
@@ -742,6 +747,14 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.deepStrictEqual(Object.keys(mem.get("s")).sort(), ["editions", "hour", "hown", "minute", "mown", "mseen"], "only counters are stored");
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify({ ...base, pages: ["z"] }) }))).status, 400, "a request without an owner is refused");
     assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: "nope" }))).status, 400);
+    const day = (key, date) => call2({ op: "day", day: date || "2027-01-01", key, limit: 2 });
+    assert.deepStrictEqual(await day("k1"), { ok: true, scope: null });
+    assert.deepStrictEqual(await day("k2"), { ok: true, scope: null });
+    assert.deepStrictEqual(await day("k3"), { ok: false, scope: "day" });
+    assert.deepStrictEqual(await day("k1"), { ok: true, scope: null });
+    assert.deepStrictEqual(await day("k3", "2027-01-02"), { ok: true, scope: null });
+    assert.deepStrictEqual(mem.get("d"), { day: "2027-01-02", seen: ["k3"] }, "only the current day is kept");
+    assert.strictEqual((await obj.fetch(new Request("https://meter.internal/take", { method: "POST", body: JSON.stringify({ op: "day", day: "today", key: "k", limit: 2 }) }))).status, 400);
   }
 
   // --- kill switch: READING_DISABLED turns every reading route off before any reading logic (no meter, no R2)
@@ -905,8 +918,8 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
   {
     const T = 1700000000000;
     const calls = [];
-    const fetchImpl = async (url, init) => { calls.push({ name: String(url).split("/rpc/")[1], args: JSON.parse(init.body || "{}") }); return { ok: true, status: 200, json: async () => null }; };
-    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T) };
+    const fetchImpl = async (url, init) => { calls.push({ name: String(url).split("/rpc/")[1], args: JSON.parse(init.body || "{}"), headers: init.headers }); return { ok: true, status: 200, json: async () => null }; };
+    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T), SUPABASE_SECRET_KEY: "test-server-key" };
     const view = (device) => new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { method: "POST", headers: { "X-Reading-Device": device, "cf-connecting-ip": "198.51.100.20" } });
     const r = await api.handleReading(view("device-view0001"), env, { fetchImpl, now: () => T });
     assert.strictEqual(r.status, 204, "a view answers 204 with no body");
@@ -924,6 +937,48 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     assert.strictEqual(bad.status, 400, "a malformed device id is refused");
     const getView = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { headers: { "X-Reading-Device": "device-view0001" } }), env, { fetchImpl, now: () => T });
     assert.strictEqual(getView.status, 405, "a view is recorded only by POST");
+    assert.strictEqual(rec.headers.apikey, "test-server-key", "the view is recorded with the server key");
+    assert.strictEqual(rec.headers.Authorization, "Bearer test-server-key");
+    assert.ok(!(await r.text()) && !r.headers.get("apikey"), "the server key is not returned");
+  }
+
+  // --- one network has 20 counted devices per book per day; without the server key nothing is recorded
+  {
+    const T = 1700000000000;
+    const calls = [];
+    const fetchImpl = async (url, init) => { calls.push(JSON.parse(init.body).p_session_hash); return { ok: true, status: 200, json: async () => null }; };
+    let now = T;
+    const env = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => now), SUPABASE_SECRET_KEY: "test-server-key" };
+    const view = async (device, ip, book) => {
+      const r = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/" + (book || "bk-1") + "/view",
+        { method: "POST", headers: { "X-Reading-Device": device, "cf-connecting-ip": ip } }), env, { fetchImpl, now: () => now });
+      assert.strictEqual(r.status, 204);
+    };
+    const recorded = async (...args) => { const before = calls.length; await view(...args); return calls.length - before; };
+    for (let i = 0; i < 20; i++) assert.strictEqual(await recorded("device-cap-" + String(i).padStart(4, "0"), "198.51.100.30"), 1, "device " + i + " is counted");
+    assert.strictEqual(await recorded("device-cap-9999", "198.51.100.30"), 0, "the 21st device of a network is not counted");
+    assert.strictEqual(await recorded("device-cap-0000", "198.51.100.30"), 1, "a device already counted stays allowed (the database de-duplicates it)");
+    assert.strictEqual(await recorded("device-cap-9999", "198.51.100.31"), 1, "another network counts");
+    now = T + 3600000;
+    assert.strictEqual(await recorded("device-cap-9998", "198.51.100.30"), 0, "the cap lasts the whole day, not one hour");
+    assert.strictEqual(await recorded("device-cap-9999", "198.51.100.30", "bk-2"), 1, "another book counts");
+    now = T + 86400000;
+    assert.strictEqual(await recorded("device-cap-9999", "198.51.100.30"), 1, "the next day counts again");
+    // an IPv6 line has a whole /64 to change addresses in: it is one network
+    for (let i = 0; i < 20; i++) await view("device-six-" + String(i).padStart(4, "0"), "2001:db8:1:2::" + (i + 1).toString(16));
+    assert.strictEqual(await recorded("device-six-9999", "2001:0db8:0001:0002:ffff:eeee:dddd:cccc"), 0, "the same /64 shares one allowance");
+    assert.strictEqual(await recorded("device-six-9999", "2001:db8:1:3::1"), 1, "another /64 counts");
+    for (const missing of [undefined, ""]) {
+      const noKey = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T), SUPABASE_SECRET_KEY: missing };
+      const before = calls.length;
+      const r = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { method: "POST", headers: { "X-Reading-Device": "device-view0002" } }), noKey, { fetchImpl, now: () => T });
+      assert.strictEqual(r.status, 204);
+      assert.strictEqual(calls.length, before, "without the server key nothing is sent with the public key instead");
+    }
+    // a database that cannot be reached never breaks reading
+    const down = { READING_URL_SECRET: SIGN_KEY, READING_METER: fakeMeter(() => T), SUPABASE_SECRET_KEY: "test-server-key" };
+    const r = await api.handleReading(new Request("https://www.kutadgubilik.com/api/reading/editions/bk-1/view", { method: "POST", headers: { "X-Reading-Device": "device-view0003" } }), down, { fetchImpl: async () => { throw new Error("offline"); }, now: () => T });
+    assert.strictEqual(r.status, 204);
   }
 
   // --- Stage 149: admin lock and notice use the caller's own token, refuse invalid bodies, and are never served by the preview Worker

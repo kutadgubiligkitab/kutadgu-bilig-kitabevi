@@ -123,6 +123,17 @@ function releasePages(state, counted) {
   return out;
 }
 
+/**
+ * A day's distinct keys, at most `limit` of them. A key already counted that day stays allowed. Pure; `state` is what was
+ * stored last time, and a new day starts empty.
+ */
+function takeDaily(state, input) {
+  const s = state && state.day === input.day && Array.isArray(state.seen) ? state : { day: input.day, seen: [] };
+  if (s.seen.includes(input.key)) return { ok: true, state: s };
+  if (s.seen.length >= input.limit) return { ok: false, state: s };
+  return { ok: true, state: { day: input.day, seen: s.seen.concat([input.key]) } };
+}
+
 const isPageList = (v) => Array.isArray(v) && v.length <= 11 && v.every((p) => typeof p === "string" && p.length <= 200);
 const isOwner = (o) => typeof o === "string" && o.length >= 8 && o.length <= 100;
 const isCounted = (c) => !!c && typeof c === "object" && typeof c.edition === "string" && c.edition.length <= 200 && isOwner(c.owner) &&
@@ -146,6 +157,14 @@ class ReadingMeter {
       await this.ctx.storage.put("s", releasePages(await this.ctx.storage.get("s"), body.counted));
       return Response.json({ ok: true, scope: null }, { headers: { "cache-control": "no-store" } });
     }
+    if (body && body.op === "day") {
+      const ok = typeof body.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.day) && typeof body.key === "string" && body.key.length > 0 &&
+        body.key.length <= 100 && Number.isInteger(body.limit) && body.limit > 0 && body.limit <= 1000;
+      if (!ok) return Response.json({ ok: false, scope: "invalid" }, { status: 400, headers: { "cache-control": "no-store" } });
+      const d = takeDaily(await this.ctx.storage.get("d"), body);
+      if (d.ok) await this.ctx.storage.put("d", d.state);
+      return Response.json({ ok: d.ok, scope: d.ok ? null : "day" }, { headers: { "cache-control": "no-store" } });
+    }
     const valid = body && typeof body.edition === "string" && body.edition.length <= 200 && isPageList(body.pages) && isOwner(body.owner) &&
       Number.isInteger(body.minuteLimit) && Number.isInteger(body.hourLimit);
     if (!valid) return Response.json({ ok: false, scope: "invalid" }, { status: 400, headers: { "cache-control": "no-store" } });
@@ -155,4 +174,4 @@ class ReadingMeter {
   }
 }
 
-module.exports = { METER_LIMITS, takePages, releasePages, ReadingMeter };
+module.exports = { METER_LIMITS, takePages, releasePages, takeDaily, ReadingMeter };
