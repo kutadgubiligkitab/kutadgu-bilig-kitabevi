@@ -629,7 +629,7 @@ const PUB = { editionId: "bk-1", version: "v3", title: "T", author: "A", cover: 
     let sr = await api.handleShare(req("/read/bk-1"), {}, { fetchImpl: bar({ enabled: true, ios_url: "https://apps.apple.com/app/id6836555580", android_url: "" }) });
     assert.strictEqual(sr.status, 200);
     assert.match(sr.headers.get("content-type"), /text\/html/);
-    assert.ok(sr.body.includes("بۇ كىتابنى قۇتادغۇبىلىك ئەپىدە ھەقسىز ئوقۇغىلى بولىدۇ."), "the free-to-read note");
+    assert.ok(sr.body.includes("بۇ كىتابنى قۇتادغۇبىلىك دېتالىدا ھەقسىز ئوقۇغىلى بولىدۇ."), "the free-to-read note");
     const html = sr.body;
     assert.ok(html.includes("Q&lt;script&gt;&quot;x&quot;"), "the title is escaped");
     assert.ok(!html.includes("<script>"), "no raw script from the title");

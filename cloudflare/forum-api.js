@@ -222,7 +222,7 @@ function postPage(post, links) {
       ? '<p class="source">كىتاب: ' + escapeHtml(post.recommendation.title + (post.recommendation.author ? " — " + post.recommendation.author : "")) + "</p>"
       : post.book && post.book.title ? '<p class="source">كىتاب: ' + escapeHtml(post.book.title) + "</p>" : "")
     + "</article>"
-    + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">ئەپتە ئېچىش</a>'
+    + '<a class="open" href="kutadgubilig://reading-post/' + escapeHtml(post.id) + '">دېتالدا ئېچىش</a>'
     + (links.ios || links.android ? '<div class="stores">'
       + (links.ios ? '<a class="badge" href="' + escapeHtml(links.ios) + '"><img src="/assets/app/app-store-badge.svg" alt="Download on the App Store" width="120" height="40"></a>' : "")
       + (links.android ? '<a class="store" href="' + escapeHtml(links.android) + '">Google Play</a>' : "")
