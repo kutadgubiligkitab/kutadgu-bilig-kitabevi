@@ -180,7 +180,8 @@
 }
 
 .password-field { position: relative; }
-.password-field input { padding-inline-end: 44px; }
+/* the field is always left to right; the eye sits on the left of this right-to-left page, so the room is kept there */
+.password-field input { padding-left: 46px; }
 .password-toggle {
   position: absolute;
   inset-block: 0;
