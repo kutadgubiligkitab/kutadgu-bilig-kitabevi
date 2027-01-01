@@ -886,13 +886,13 @@ async function dispatch(request, env, deps) {
     const result = await reading.handleHarness(request, env);
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
-  if (route.kind === "reading-share") {
-    const result = await reading.handleShare(request, env);
-    return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
-  }
-  if (route.kind === "post-share") {
-    const result = await reading.handlePostShare(request, env, source);
-    return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
+  if (route.kind === "reading-share" || route.kind === "post-share") {
+    // Shared pages get the same security headers as every other page; their own caching and robot rules stay.
+    const result = route.kind === "reading-share"
+      ? await reading.handleShare(request, env, source)
+      : await reading.handlePostShare(request, env, source);
+    const out = applyHeaders(result.headers, env, "", hostOf(request));
+    return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: out });
   }
   if (route.kind === "reading") {
     const result = await reading.handleReading(request, env, source);

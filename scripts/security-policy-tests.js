@@ -116,6 +116,32 @@ test("only the live website counts a report, in Analytics Engine and never in th
   assert.ok(config.includes('"binding": "CSP_REPORTS", "dataset": "kutadgu_csp_reports"'));
 });
 
+test("shared post and book pages send the same headers and keep their preview and app links", async () => {
+  const shared = require("./share-page-fixtures.js");
+  const env = { KUTADGU_HOST_MODE: "production" };
+  for (const item of shared.pages) {
+    const answer = await dispatcher.dispatch(new Request("https://www.kutadgubilik.com" + item.path), env, { fetchImpl: shared.fetchImpl });
+    const html = await answer.text();
+    assert.strictEqual(answer.status, item.status, item.path);
+    assert.strictEqual(answer.headers.get("Content-Security-Policy"), H.ENFORCED_CSP, item.path);
+    assert.strictEqual(answer.headers.get("Content-Security-Policy-Report-Only"), H.PRODUCTION_CSP_REPORT_ONLY, item.path);
+    assert.strictEqual(answer.headers.get("X-Frame-Options"), "DENY");
+    assert.strictEqual(answer.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
+    assert.strictEqual(answer.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.ok(answer.headers.get("Strict-Transport-Security"), item.path);
+    assert.strictEqual(answer.headers.get("Cache-Control"), item.cache, item.path);
+    assert.strictEqual(answer.headers.get("Content-Type"), "text/html; charset=utf-8");
+    // Post pages stay out of search results.
+    assert.strictEqual(answer.headers.get("X-Robots-Tag"), item.path.startsWith("/post/") ? "noindex, nofollow" : null, item.path);
+    // No script and no form: nothing here that a blocking policy would take away.
+    assert.ok(!/<script|<form|<iframe|\son\w+=/i.test(html), item.path);
+    item.contains.forEach((part) => assert.ok(html.includes(part), item.path + " lacks " + part));
+    const head = await dispatcher.dispatch(new Request("https://www.kutadgubilik.com" + item.path, { method: "HEAD" }), env, { fetchImpl: shared.fetchImpl });
+    assert.strictEqual(head.status, item.status);
+    assert.strictEqual(await head.text(), "");
+  }
+});
+
 Promise.all(pending).then(() => {
   if (failed) { console.log(failed + " security policy test(s) failed"); process.exit(1); }
   console.log("security policy tests passed");
