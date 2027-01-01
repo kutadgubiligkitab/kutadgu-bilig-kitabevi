@@ -1,0 +1,185 @@
+(function(root,factory){
+  "use strict";
+  const api=factory(root);
+  if(typeof module==="object"&&module.exports)module.exports=api;
+  else root.KutadguReadingEdit=api;
+})(typeof self!=="undefined"?self:this,function(root){
+  "use strict";
+  // The details part of a reading book's «تەھرىرلەش» window (Stage 202). A book that is not linked to a shop book: its
+  // title, author and cover can be changed, and the last change taken back. A linked book: they are only shown, because
+  // they are changed on the shop's edit page. Nothing is uploaded or saved before the window's «ساقلاش».
+  const TXT={title:"كىتاب نامى",author:"ئاپتورى",linkedNote:"[linkedNote]",currentCover:"ھازىرقى مۇقاۋا",newCover:"يېڭى مۇقاۋا",
+    chooseImage:"رەسىم تاللاش",pickPage:"[pickPage]",pdfCover:"[pdfCover]",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",page:"بەت",
+    cancel:"بىكار قىلىش",previous:"ئالدىنقى",restore:"ئەسلىگە قايتۇرۇش",restored:"[restored]",
+    badType:"پەقەت JPEG / PNG / WebP رەسىم قوبۇل قىلىنىدۇ. SVG يوق.",tooBig:"[tooBig]",uploadFailed:"[uploadFailed]",titleRequired:"[titleRequired]",
+    stale:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ، قايتا سىناڭ."};
+  const TYPES=["image/jpeg","image/png","image/webp"],MAX_BYTES=10*1024*1024;
+  const api=()=>root.KutadguAdminReading&&root.KutadguAdminReading._api;
+
+  async function token(){const s=await api().db.auth.getSession();return (s&&s.data&&s.data.session&&s.data.session.access_token)||""}
+  const errorText=error=>/state_changed/.test(String(error&&error.message||""))?TXT.stale:root.KutadguReadingAdminCore.dbErrorText(error);
+
+  // What the window shows; null when it cannot be read, and then the window keeps to its switches.
+  async function read(p){
+    try{
+      const r=await api().rpc("reading_admin_details",{p_edition_id:p.editionId});
+      return r.error||!r.data||typeof r.data!=="object"?null:r.data;
+    }catch(e){return null}
+  }
+
+  function el(tag,cls,text){const node=root.document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node}
+  function button(cls,name,text){const b=el("button","re-btn "+cls,text);b.type="button";b.dataset.re=name;return b}
+
+  // Fills ctl.body. deps: coverImg(list, class), signPaths(paths), suggestAuthors(input).
+  // Returns {save, gate, restored}: save() resolves to an error text or null.
+  function build(ctl,p,details,deps){
+    const doc=root.document,linked=!!details.linked,part={restored:false};
+    const box=el("div","re");
+    const covers=el("div","re-covers");
+    const figure=(cls,caption)=>{const f=el("figure","re-figure "+cls),pic=el("span","re-pic");f.appendChild(pic);f.appendChild(el("figcaption","",caption));covers.appendChild(f);return {f,pic}};
+    const now=figure("re-now",TXT.currentCover);
+    now.pic.innerHTML=deps.coverImg(p.covers||p.cover,"re-cover");
+    box.appendChild(covers);
+    const line=(label,name,max,value)=>{
+      const wrap=el("div","re-field"),lab=el("label","",label),input=el("input");
+      input.type="text";input.maxLength=max;input.id="re-"+name;input.dataset.re=name;input.dir="rtl";input.value=value||"";
+      lab.htmlFor=input.id;wrap.appendChild(lab);wrap.appendChild(input);box.appendChild(wrap);
+      return input;
+    };
+
+    if(linked){
+      const shop=details.shop||{};
+      line(TXT.title,"title",300,shop.title||p.title).readOnly=true;
+      line(TXT.author,"author",200,shop.title?shop.author:p.author).readOnly=true;
+      box.appendChild(el("p","re-note",TXT.linkedNote));
+      ctl.body.appendChild(box);
+      part.gate=()=>ctl.ready(true);
+      part.save=async()=>null;
+      return part;
+    }
+
+    // ------------------------------------------------------------------ a new cover, chosen but not yet stored
+    const next=figure("re-next",TXT.newCover);next.f.hidden=true;
+    const drop=button("re-drop","drop",TXT.cancel);next.f.appendChild(drop);
+    const source=details.source||null;
+    let choice=null,shown="",pages=null,at=0,ask=0;
+    const release=()=>{if(shown){root.URL.revokeObjectURL(shown);shown=""}};
+    const preview=blob=>{release();next.pic.textContent="";if(!blob)return;shown=root.URL.createObjectURL(blob);const img=el("img","re-cover");img.alt="";img.src=shown;next.pic.appendChild(img)};
+    const clear=()=>{choice=null;ask++;release();next.pic.textContent="";next.f.hidden=true;stepper.hidden=true;file.value="";ctl.status("")};
+
+    const choose=el("div","re-choose");
+    const pickFile=button("","file",TXT.chooseImage),pickPage=button("","pdf",TXT.pickPage);
+    const file=el("input");file.type="file";file.accept=TYPES.join(",");file.hidden=true;file.dataset.re="input";
+    pickPage.hidden=!source;
+    choose.appendChild(pickFile);choose.appendChild(pickPage);choose.appendChild(file);
+    box.appendChild(choose);
+    const stepper=el("div","re-pages");stepper.hidden=true;
+    const prev=button("re-step","prev","\u2039"),nextPage=button("re-step","next","\u203a"),where=el("span","re-at");
+    prev.setAttribute("aria-label",TXT.prevPage);nextPage.setAttribute("aria-label",TXT.nextPage);
+    const own=button("","pdfcover",TXT.pdfCover);own.hidden=!(source&&source.hasCover);
+    stepper.appendChild(prev);stepper.appendChild(where);stepper.appendChild(nextPage);stepper.appendChild(own);
+    box.appendChild(stepper);
+
+    pickFile.addEventListener("click",()=>file.click());
+    file.addEventListener("change",()=>{
+      const f=file.files&&file.files[0];if(!f)return;
+      if(TYPES.indexOf(f.type)===-1){clear();ctl.status(TXT.badType);return}
+      if(f.size>MAX_BYTES){clear();ctl.status(TXT.tooBig);return}
+      ask++;stepper.hidden=true;ctl.status("");
+      choice={type:f.type,body:f,url:""};next.f.hidden=false;preview(f);
+    });
+
+    // The pictures of the PDF are private: they are read with the admin's sign-in and shown from memory.
+    const pdfPicture=async path=>{
+      const res=await root.fetch(path,{headers:{Authorization:"Bearer "+await token()}});
+      return res.ok?res.blob():null;
+    };
+    async function showPage(page){
+      const mine=++ask;
+      choice={type:"application/json",body:JSON.stringify({page:page?page.id:null}),url:""};
+      next.f.hidden=false;next.pic.textContent="";release();
+      where.textContent=page?(at+1)+" / "+pages.length+" "+TXT.page:TXT.pdfCover;
+      own.setAttribute("aria-pressed",String(!page));
+      let blob=null;
+      try{
+        if(page)blob=await pdfPicture("/api/reading/preview/"+source.versionId+"/"+encodeURIComponent(page.id)+"/fit.webp");
+        else{
+          const path=root.KutadguReadingCover.pdfCoverPath(p.editionKey,(p.version||{}).version);
+          const signed=path?await deps.signPaths([path]):{};
+          if(signed[path]){const res=await root.fetch(signed[path]);blob=res.ok?await res.blob():null}
+        }
+      }catch(e){blob=null}
+      if(mine===ask&&blob)preview(blob);
+    }
+    pickPage.addEventListener("click",async()=>{
+      file.value="";stepper.hidden=false;ctl.status("");
+      if(!pages){
+        const r=await api().rpc("reading_admin_preview_manifest",{p_version_id:source.versionId});
+        if(r.error||!r.data||!(r.data.pages||[]).length){stepper.hidden=true;ctl.status(errorText(r.error));return}
+        pages=r.data.pages;
+      }
+      await showPage(pages[at]);
+    });
+    const step=d=>{if(!pages)return;const to=Math.min(pages.length-1,Math.max(0,at+d));at=to;showPage(pages[to])};
+    prev.addEventListener("click",()=>step(-1));
+    nextPage.addEventListener("click",()=>step(1));
+    own.addEventListener("click",()=>showPage(null));
+    drop.addEventListener("click",clear);
+
+    // ------------------------------------------------------------------ title and author
+    const title=line(TXT.title,"title",300,details.title),author=line(TXT.author,"author",200,details.author);
+    if(deps.suggestAuthors)deps.suggestAuthors(author);
+
+    // ------------------------------------------------------------------ the previous version
+    const was=details.previous;
+    if(was){
+      const row=el("div","re-previous"),text=el("span","re-was");
+      text.appendChild(el("small","",TXT.previous));
+      text.appendChild(el("span","",[was.title,was.author].filter(Boolean).join(" — ")));
+      if(was.cover!==details.cover&&was.cover){const pic=el("span","re-was-pic");pic.innerHTML=deps.coverImg(was.cover,"rl-cover");row.appendChild(pic)}
+      row.appendChild(text);
+      const back=button("","restore",TXT.restore);
+      row.appendChild(back);box.appendChild(row);
+      back.addEventListener("click",async()=>{
+        if(ctl.busy)return;
+        back.disabled=true;ctl.status("");
+        let error=null;
+        try{error=(await api().rpc("reading_admin_restore_details",{p_edition_id:p.editionId,p_event_id:was.eventId})).error}catch(e){error=e}
+        if(!ctl.open)return;
+        if(error){back.disabled=false;ctl.status(errorText(error));return}
+        part.restored=true;release();ctl.close(false);
+      });
+    }
+
+    ctl.body.appendChild(box);
+    part.gate=()=>ctl.ready(!!title.value.trim());
+    title.addEventListener("input",()=>{part.gate();ctl.status(title.value.trim()?"":TXT.titleRequired)});
+
+    // The picture is stored only now; a second try after a failed save uses the one already stored.
+    async function store(){
+      if(choice.url)return null;
+      let res=null,body=null;
+      try{
+        res=await root.fetch("/api/reading/admin/cover/"+p.editionId,{method:"POST",
+          headers:{Authorization:"Bearer "+await token(),"Content-Type":choice.type},body:choice.body});
+        body=await res.json();
+      }catch(e){body=null}
+      if(res&&res.ok&&body&&body.url){choice.url=body.url;return null}
+      if(res&&res.status===413)return TXT.tooBig;
+      if(res&&res.status===415)return TXT.badType;
+      return TXT.uploadFailed;
+    }
+    part.save=async()=>{
+      const t=title.value.trim(),a=author.value.trim();
+      if(!t)return TXT.titleRequired;
+      if(choice){const error=await store();if(error)return error}
+      if(!choice&&t===String(details.title||"")&&a===String(details.author||""))return null;
+      const r=await api().rpc("reading_admin_save_details",{p_edition_id:p.editionId,p_title:t,p_author:a,p_cover_url:choice?choice.url:null,
+        p_seen:{title:details.title,author:details.author,cover:details.cover}});
+      return r.error?errorText(r.error):null;
+    };
+    return part;
+  }
+
+  return {TXT,MAX_BYTES,read,build};
+});

@@ -113,10 +113,12 @@
       const close=done=>{open=false;doc.removeEventListener("keydown",keys,true);box.remove();resolve(done)};
       const keys=e=>{
         if(e.key!=="Escape"||e.defaultPrevented)return;
+        // an open list of suggestions takes the first Escape
+        if(e.target&&e.target.getAttribute&&e.target.getAttribute("aria-expanded")==="true")return;
         e.preventDefault();e.stopPropagation();
         if(!busy)close(false);
       };
-      const ctl={body,status:text=>{status.textContent=text||""},ready:on=>{ready=!!on;ok.disabled=busy||!ready},get open(){return open}};
+      const ctl={body,status:text=>{status.textContent=text||""},ready:on=>{ready=!!on;ok.disabled=busy||!ready},close:done=>close(done),get open(){return open},get busy(){return busy}};
       ok.disabled=true;
       cancel.addEventListener("click",()=>close(false));
       ok.addEventListener("click",async()=>{

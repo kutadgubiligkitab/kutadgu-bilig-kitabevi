@@ -389,6 +389,29 @@
     const i=String(a&&a.editionId||""),j=String(b&&b.editionId||"");
     return i<j?-1:(i>j?1:0);
   }
+  // What is wrong with a reading book's details, for the admin's filter: "title", "author", "cover".
+  // A title is odd when it is empty, holds no letter, looks like a file name, carries broken or ready-shaped letters, or has
+  // «ئ» without the vowel that always follows it.
+  const NO_AUTHOR=["","نامەلۇم","يېزىلمىغان"];
+  function oddTitle(title){
+    const t=String(title||"").trim();
+    if(!t||!/\p{L}/u.test(t))return true;
+    if(/[\uFFFD\uFB50-\uFDEF\uFE70-\uFEFF]/.test(t))return true;
+    if(/_|\.(?:pdf|docx?|jpe?g|png)$/i.test(t))return true;
+    return /ئ(?![اەوۇۆۈېى])/.test(t);
+  }
+  // A cover is missing when no picture was chosen: nothing at all, or only a picture taken from the PDF by itself.
+  // rawCover is the database's answer, kept before the list swaps in signed addresses.
+  function attention(p){
+    const out=[];
+    if(oddTitle(p&&p.title))out.push("title");
+    if(NO_AUTHOR.includes(String(p&&p.author||"").trim()))out.push("author");
+    const cover=String(p&&(p.rawCover!==undefined?p.rawCover:p.cover)||""),v=(p&&p.version)||{};
+    const chosenPage=!!v.isPublished&&v.ownCover===true;
+    if(!String(p&&p.shopImage||"").trim()&&(!cover||(cover.indexOf("/api/reading/asset/")===0&&!chosenPage)))out.push("cover");
+    return out;
+  }
+
   // Which tabs a reading book belongs to. Every book is published, hidden or still being prepared; a lock comes on top.
   function listTabs(p){
     const published=!!p&&p.audience==="public"&&!!p.published,hidden=!!p&&p.status==="hidden";
@@ -405,5 +428,5 @@
     return first(a)-first(b)||at(b)-at(a)||compareBooks(a,b);
   }
 
-  return {compareUploaded,titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  return {compareUploaded,titleKey,compareBooks,listTabs,attention,oddTitle,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

@@ -22,7 +22,8 @@
     lock:"قۇلۇپلاش",unlock:"قۇلۇپنى ئېچىش",lockNote:"قۇلۇپ ئىزاھى (ئىختىيارىي)",readers:"ئوقۇرمەن",locked:"قۇلۇپلانغان",
     noticeTitle:"ئوقۇش بۆلۈمىنىڭ ئۈستىدىكى ئۇقتۇرۇش",noticeOn:"ئۇقتۇرۇشنى كۆرسىتىش",noticeSave:"ساقلاش",noticeSaved:"ساقلاندى",noticeFail:"ساقلىيالمىدۇق. قايتا سىناڭ.",
     listTitle:"ھەقسىز ئوقۇشتىكى كىتابلار",recommend:"تەۋسىيە",total:"جەمئىي N كىتاب",publishAll:"ھەممىسىنى ئېلان قىلىش",publishAllAsk:"N كىتاب ئېلان قىلىنامدۇ؟",publishing:"ئېلان قىلىنىۋاتىدۇ…",found:"تېپىلدى: N",noMatch:"ھېچقانداق كىتاب تېپىلمىدى",search:"كىتاب ياكى ئاپتور ئىزدەش",clearSearch:"ئىزدەشنى تازىلاش",tabsLabel:"ھالىتى",
-    tabs:{all:"ھەممىسى",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان",locked:"قۇلۇپلانغان",preparing:"تەييارلىنىۋاتقان"},pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
+    tabs:{all:"ھەممىسى",published:"ئېلان قىلىنغان",hidden:"يوشۇرۇلغان",locked:"قۇلۇپلانغان",preparing:"تەييارلىنىۋاتقان"},attention:"[attentionTab]",
+    reasons:{title:"[oddTitle]",author:"[noAuthor]",cover:"[noCover]"},pages:"بەتلەر",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",hide:"يوشۇرۇش",show:"كۆرسىتىش",noQueue:"تېخى يوق.",
     steps:["PDF","بەتلەر","ئۇچۇرلار","يوللاش"],next:"كېيىنكى",back:"ئالدىنقى",
     pickHelp:"كىتابنىڭ PDF ھۆججىتىنى تاللاڭ. ئاندىن بەتلەرنى كۆرۈپ، كېرەكسىزلىرىنى ئۆچۈرىسىز.",
     autoFilled:"نامى ۋە ئاپتورى ھۆججەتتىن ئاپتوماتىك تولدۇرۇلدى. تەكشۈرۈپ، خاتا بولسا تۈزىتىڭ.",
@@ -768,7 +769,7 @@
       (done<job.total?'<bdi dir="ltr">'+done+" / "+Number(job.total)+"</bdi> "+esc(TXT.rowPages):esc(TXT.saving));
     return '<span class="rf-progress"><progress max="100" value="'+(counted?Math.round(100*done/job.total):0)+'" aria-label="'+esc(p.title)+'"></progress><small>'+text+'</small></span>';
   }
-  function rowHtml(p,recommended,kids){
+  function rowHtml(p,recommended,kids,reasons){
     const d=Core.describe(p),v=p.version||{};
     const audience=AUDIENCE_LABELS[p.audience]?p.audience:"";
     const acts=[];
@@ -815,20 +816,24 @@
       '<span class="rf-chip">'+esc(TXT.readers)+': '+(Number(p.totalReaders)||0)+'</span>'+
       (isLocked?'<span class="rf-chip" data-tone="warn">'+esc(TXT.locked)+'</span>':'')+
       (kids&&kids.kids.has(p.editionId)?'<span class="rf-chip rf-kids">'+esc(TXT.kidsChip)+'</span>':'')+
+      (reasons||[]).map(r=>'<span class="rf-chip rf-reason" data-reason="'+r+'">'+esc(TXT.reasons[r])+'</span>').join("")+
       (audience?'<span class="rf-chip rf-audience" data-audience="'+audience+'">'+esc(AUDIENCE_LABELS[visible?"public":"preview"])+'</span>':'')+
       '</span>'+ask+'<span class="rf-item-actions">'+acts.join("")+'</span></li>';
   }
 
-  // «تەھرىرلەش» (Stage 176): the two switches of a reading book. «بالىڭىزغا تەۋسىيە» can be on only for a kids book.
-  // Resolves true when they were saved, false after «بىكار قىلىش».
-  function editKids(p,state){
+  // «تەھرىرلەش»: the book's details (Stage 202, admin-reading-edit.js) and the two kids switches (Stage 176).
+  // «بالىڭىزغا تەۋسىيە» can be on only for a kids book. Resolves "saved", "restored", or false after «بىكار قىلىش».
+  async function editKids(p,state){
+    const E=root.KutadguReadingEdit,details=E?await E.read(p):null;
+    let part=null;
     const L=root.KutadguReadingLink,doc=root.document;
     let kids,pick;
     const act=async()=>{
+      if(part){const error=await part.save();if(error)return error}
       const r=await api().rpc("reading_admin_kids_set",{p_edition_id:p.editionId,p_kids:kids.checked,p_recommended:kids.checked&&pick.checked});
       return r.error?L.errorText(r.error):null;
     };
-    return L.ask({title:TXT.editTitle,ok:TXT.saveEdit,act,fill(ctl){
+    const saved=await L.ask({title:TXT.editTitle,ok:TXT.saveEdit,act,fill(ctl){
       const list=doc.createElement("div");list.className="rl-switches";
       const one=(text,key,on)=>{
         const line=doc.createElement("label");line.className="kn-switch";
@@ -840,10 +845,12 @@
       kids=one(TXT.kidsBook,"kids",state.kids);pick=one(TXT.kidsPick,"kidspick",state.recommended);
       const gate=()=>{pick.disabled=!kids.checked;if(!kids.checked)pick.checked=false};
       kids.addEventListener("change",gate);gate();
-      ctl.body.appendChild(L.bookLine(p.covers||p.cover,p.title,p.author));
+      if(details)part=E.build(ctl,p,details,{coverImg,signPaths,suggestAuthors:input=>{suggestAuthors(input);loadAuthors()}});
+      else ctl.body.appendChild(L.bookLine(p.covers||p.cover,p.title,p.author));
       ctl.body.appendChild(list);
-      ctl.ready(true);
+      if(part)part.gate();else ctl.ready(true);
     }});
+    return saved?"saved":(part&&part.restored?"restored":false);
   }
 
   // A book's pictures are chosen by the one rule for reading covers (kutadgu-reading-cover.js), as everywhere: the shop
@@ -878,6 +885,7 @@
     const Covers=root.KutadguReadingCover,books=await shopPictures(list);
     (list||[]).forEach(function(p){
       if(!p)return;
+      if(p.rawCover===undefined)p.rawCover=p.cover||"";
       const b=p.bookId?books[String(p.bookId)]:null,v=p.version||{},served=!!v.isPublished;
       if(b)p.shopTitle=b.title;
       p.covers=Covers.coverSources({editionKey:p.editionKey,cover:p.cover,shop:b?b.image_url:"",
@@ -888,7 +896,7 @@
   }
   function createList(host,opts){
     const A=api(),one=opts&&opts.editionId;let timer=null,rows=[],seq=0,message="",page=1,scrollUp=false;
-    let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null,kids=null,kidsOnly="";
+    let query="",tab="all",typing=null,drawSeq=0,notice="",recommended=null,kids=null,kidsOnly="",attentionOnly=false;
     const covered=new WeakSet();   // rows whose picture and shop title have been fetched
     const bulk={busy:false,done:0,total:0,failed:[]};   // «ھەممىسىنى ئېلان قىلىش»
     // the button, and while it works how far it is; nothing when no book is ready and hidden
@@ -965,7 +973,7 @@
       });
       schedule();
     }
-    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.cover=old.cover;p.covers=old.covers;p.shopTitle=old.shopTitle;if(covered.has(old))covered.add(p)}});return next}
+    function keepCovers(next){next.forEach(p=>{const old=rows.find(x=>x.editionId===p.editionId);if(old){p.rawCover=p.cover||"";p.shopImage=old.shopImage;p.cover=old.cover;p.covers=old.covers;p.shopTitle=old.shopTitle;if(covered.has(old))covered.add(p)}});return next}
     // Text being typed (a lock note, the notice) and ticks survive a redraw of the list.
     const keyOf=el=>{const li=el.closest("li");return (li?li.getAttribute("data-edition"):"")+"/"+(el.getAttribute("data-row")||el.getAttribute("data-notice"))};
     function typed(){
@@ -984,7 +992,7 @@
     function matching(){
       const link=root.KutadguReadingLink,squeeze=t=>(link?link.normalizeTitle(t):String(t||"").toLowerCase()).replace(/ /g,"");
       const want=squeeze(query);
-      const chosen=rows.filter(p=>Core.listTabs(p)[tab]&&(!kids||!kidsOnly||kids.kids.has(p.editionId)===(kidsOnly==="yes")));
+      const chosen=rows.filter(p=>Core.listTabs(p)[tab]&&(!attentionOnly||Core.attention(p).length)&&(!kids||!kidsOnly||kids.kids.has(p.editionId)===(kidsOnly==="yes")));
       if(!want)return chosen;
       const rank=root.KutadguSearchRank,holds=p=>squeeze(p.title).includes(want)||squeeze(p.author).includes(want);
       return rank&&rank.searchList?rank.searchList(chosen,query,p=>p.title+" "+(p.author||""),holds).items:chosen.filter(holds);
@@ -995,7 +1003,8 @@
         '<button type="button" class="rf-clear" data-clear aria-label="'+esc(TXT.clearSearch)+'"'+(query?"":" hidden")+'>\u00d7</button></span>'+
         '<span class="rf-tabs" role="group" aria-label="'+esc(TXT.tabsLabel)+'">'+
         Object.keys(TXT.tabs).map(k=>'<button type="button" data-tab="'+k+'" aria-pressed="false">'+esc(TXT.tabs[k])+'</button>').join("")+'</span>'+
-        '<select class="rf-kidsfilter" data-kids aria-label="'+esc(TXT.kidsFilter)+'" hidden>'+[["",TXT.kidsAll],["yes",TXT.kidsYes],["no",TXT.kidsNo]].map(o=>'<option value="'+o[0]+'">'+esc(TXT.kidsFilter+": "+o[1])+'</option>').join("")+'</select></div>';
+        '<select class="rf-kidsfilter" data-kids aria-label="'+esc(TXT.kidsFilter)+'" hidden>'+[["",TXT.kidsAll],["yes",TXT.kidsYes],["no",TXT.kidsNo]].map(o=>'<option value="'+o[0]+'">'+esc(TXT.kidsFilter+": "+o[1])+'</option>').join("")+'</select>'+
+        '<button type="button" class="rf-attention" data-attention aria-pressed="false"></button></div>';
     }
     // The search box stays in place while the books under it are redrawn, so typing is never interrupted.
     function frame(){
@@ -1022,11 +1031,11 @@
       let total="",list;
       if(!one){
         // the count, and at the other end of its line the button for all ready books (whatever the tab or the search shows)
-        const count=found.length?'<p class="rf-total">'+esc((query.trim()||kids&&kidsOnly?TXT.found:TXT.total).replace("N",found.length))+'</p>':"",all=bulkHtml();
+        const count=found.length?'<p class="rf-total">'+esc((query.trim()||attentionOnly||kids&&kidsOnly?TXT.found:TXT.total).replace("N",found.length))+'</p>':"",all=bulkHtml();
         if(count||all)total='<div class="rf-totalrow">'+count+'<span class="rf-bulk">'+all+'</span></div>';
         total+=failedHtml();
       }
-      if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended,kids)).join("")+'</ul>';
+      if(found.length)list='<ul class="rf-queue">'+shown.map(p=>rowHtml(p,recommended,kids,attentionOnly?Core.attention(p):null)).join("")+'</ul>';
       else list='<p class="admin-help">'+(rows.length?TXT.noMatch:TXT.noQueue)+'</p>';
       if(!one){
         // the notice is rewritten only when it was read anew: typing in it and its «saved» line stay through a search
@@ -1039,6 +1048,10 @@
         });
         host.querySelector("[data-clear]").hidden=!query;
         const pick=host.querySelector("[data-kids]");pick.hidden=!kids;pick.value=kidsOnly;
+        // the books whose title, author or cover needs looking at, whatever tab is open
+        const look=host.querySelector("[data-attention]");
+        look.textContent=TXT.attention+" ("+rows.filter(p=>Core.attention(p).length).length+")";
+        look.setAttribute("aria-pressed",String(attentionOnly));
       }
       host.querySelector('[data-part="books"]').innerHTML=total+said+list+(one?"":pagerHtml(found));
       restore(kept);
@@ -1073,11 +1086,13 @@
       // the kids switches, the same way
       const k=await A.rpc("reading_admin_kids");
       const flags=!k.error&&k.data&&Array.isArray(k.data.kids)?{kids:new Set(k.data.kids),recommended:new Set(k.data.recommended||[])}:null;
+      const linked=next.filter(p=>p.bookId&&p.kind==="digital"),shop=await shopPictures(linked);
+      linked.forEach(p=>{p.shopImage=String((shop[String(p.bookId)]||{}).image_url||"")});
       if(mine!==seq)return;
       rows=next;notice=said;recommended=marked;kids=flags;
       // a book just sent is shown where it stands in the list, even if a tab or a search would leave it out
       if(follow&&!one&&rows.some(p=>p.editionId===follow)){
-        if(!matching().some(p=>p.editionId===follow)){tab="all";query="";kidsOnly="";const box=host.querySelector("[data-search]");if(box)box.value=""}
+        if(!matching().some(p=>p.editionId===follow)){tab="all";query="";kidsOnly="";attentionOnly=false;const box=host.querySelector("[data-search]");if(box)box.value=""}
         page=Math.floor(matching().findIndex(p=>p.editionId===follow)/PER_PAGE)+1;
         follow=null;
       }
@@ -1104,8 +1119,9 @@
       kidsOnly=pick.value;narrow();
     });
     host.addEventListener("click",ev=>{
-      const t=ev.target.closest&&ev.target.closest("[data-tab],[data-clear]");if(!t)return;
-      if(t.hasAttribute("data-clear")){
+      const t=ev.target.closest&&ev.target.closest("[data-tab],[data-clear],[data-attention]");if(!t)return;
+      if(t.hasAttribute("data-attention")){attentionOnly=!attentionOnly;narrow()}
+      else if(t.hasAttribute("data-clear")){
         const box=host.querySelector("[data-search]");
         clearTimeout(typing);box.value="";query="";narrow();box.focus();
       }else if(t.getAttribute("data-tab")!==tab){tab=t.getAttribute("data-tab");narrow()}
@@ -1158,7 +1174,10 @@
       }
       if(act==="edit"){
         if(!kids)return;
-        if(await editKids(p,{kids:kids.kids.has(id),recommended:kids.recommended.has(id)})){message=TXT.saved;await load(id)}
+        b.disabled=true;
+        let done=false;
+        try{done=await editKids(p,{kids:kids.kids.has(id),recommended:kids.recommended.has(id)})}finally{b.disabled=false}
+        if(done){message=done==="restored"?root.KutadguReadingEdit.TXT.restored:TXT.saved;await load(id)}
         return;
       }
       if(act==="notify"){b.disabled=true;try{await root.KutadguAdminCommunity.notifyNewBook(id)}finally{b.disabled=false}return}
