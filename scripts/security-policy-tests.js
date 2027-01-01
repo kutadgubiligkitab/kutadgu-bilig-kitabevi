@@ -97,20 +97,23 @@ test("too large or wrongly typed reports are dropped, and writes are limited eac
   assert.strictEqual(saved.length, report.WRITES_PER_MINUTE + 1);
 });
 
-test("the live website server stores a report with its own key; others store nothing", async () => {
+test("only the live website counts a report, in Analytics Engine and never in the database", async () => {
+  const points = [];
   const calls = [];
-  const fetchImpl = async (url, init) => { calls.push({ url, init }); return new Response("null", { status: 200 }); };
-  const env = { KUTADGU_HOST_MODE: "production", SUPABASE_SECRET_KEY: "test-key" };
+  const fetchImpl = async (url) => { calls.push(url); return new Response("null", { status: 200 }); };
+  const dataset = { writeDataPoint: (point) => points.push(point) };
+  const env = { KUTADGU_HOST_MODE: "production", SUPABASE_SECRET_KEY: "test-key", CSP_REPORTS: dataset };
   const answer = await dispatcher.dispatch(post(sent({})), env, { fetchImpl });
   assert.strictEqual(answer.status, 204);
-  assert.strictEqual(calls.length, 1);
-  assert.ok(calls[0].url.endsWith("/rest/v1/rpc/csp_report_add"));
-  assert.strictEqual(calls[0].init.headers.apikey, "test-key");
-  assert.deepStrictEqual(JSON.parse(calls[0].init.body), { p_directive: "script-src-elem", p_blocked: "https://bad.example", p_page: "/account" });
+  assert.deepStrictEqual(points, [{ blobs: ["script-src-elem", "https://bad.example", "/account"], indexes: ["script-src-elem"] }]);
+  assert.strictEqual(calls.length, 0, "nothing is sent to the database");
+  await dispatcher.dispatch(new Request("http://127.0.0.1:8787/api/csp-report", { method: "POST", headers: { "content-type": "application/csp-report" }, body: sent({ "document-uri": "http://127.0.0.1:8787/about" }) }), { CSP_REPORTS: dataset }, { fetchImpl });
   await dispatcher.dispatch(post(sent({})), { KUTADGU_HOST_MODE: "production" }, { fetchImpl });
-  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(points.length, 1);
   const get = await dispatcher.dispatch(new Request("https://www.kutadgubilik.com/api/csp-report"), env, { fetchImpl });
   assert.strictEqual(get.status, 405);
+  const config = require("fs").readFileSync(path.join(root, "wrangler.jsonc"), "utf8");
+  assert.ok(config.includes('"binding": "CSP_REPORTS", "dataset": "kutadgu_csp_reports"'));
 });
 
 Promise.all(pending).then(() => {

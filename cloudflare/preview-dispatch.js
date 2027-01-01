@@ -778,17 +778,12 @@ async function handlePosthog(request, env, deps, route) {
   });
 }
 
-/* The browser reports what the security policy blocked. Only the live site counts it, with the server's own key. */
-async function handleCspReport(request, env, deps) {
-  const key = env && env.SUPABASE_SECRET_KEY;
-  const fetchImpl = (deps && deps.fetchImpl) || fetch;
-  const save = !key || images.hostMode(env) !== "production" ? null : async (found) => {
-    const response = await fetchImpl(images.SUPABASE_ORIGIN + "/rest/v1/rpc/csp_report_add", {
-      method: "POST",
-      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_directive: found.directive, p_blocked: found.blocked, p_page: found.page })
-    });
-    if (!response.ok) console.warn(JSON.stringify({ event: "csp_report_not_counted", status: response.status }));
+/* The browser reports what the security policy blocked. Only the live site counts it, in Workers Analytics Engine
+ * (not in the database). scripts/csp-report-counts.sh reads the daily counts. */
+async function handleCspReport(request, env) {
+  const dataset = env && env.CSP_REPORTS;
+  const save = !dataset || images.hostMode(env) !== "production" ? null : (found) => {
+    dataset.writeDataPoint({ blobs: [found.directive, found.blocked, found.page], indexes: [found.directive] });
   };
   const result = await cspReport.receive(request, save);
   const out = applyHeaders(result.headers, env, "", hostOf(request));
@@ -876,7 +871,7 @@ async function dispatch(request, env, deps) {
   if (route.kind === "legacy-redirect") return handleLegacy(request, env, source);
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);
   if (route.kind === "ai-search") return handleAi(request, env, source);
-  if (route.kind === "csp-report") return handleCspReport(request, env, source);
+  if (route.kind === "csp-report") return handleCspReport(request, env);
   if (route.kind === "r2-upload" || route.kind === "r2-hero-delete" || route.kind === "r2-series-cover-delete") {
     const result = route.kind === "r2-hero-delete"
       ? await upload.handleR2HeroDelete(request, env, source)
