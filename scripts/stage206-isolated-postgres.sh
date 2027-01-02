@@ -69,10 +69,14 @@ if run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null 2>&1; then echo "FAIL a 
 [ "$(run -At -c "SELECT to_regclass('private.kutadgu_search_misses') IS NULL")" = t ] && echo "PASS a changed list function stops the file"
 { block STAGE162_ISBN_10_13.sql 'public.get_kutadgu_missing_searches('; } | run >/dev/null
 
+# an earlier form of the file left a function that readers could call with a source of their own: it must go
+run -c "CREATE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text, p_source text) RETURNS boolean LANGUAGE sql AS 'select true'" >/dev/null
 run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null
 run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null   # applying twice is safe
+[ "$(run -At -c "SELECT to_regprocedure('public.record_kutadgu_search_miss(text,text,text)') IS NULL")" = t ] \
+  && echo "PASS the earlier three-argument function is removed" || { echo "FAIL the earlier function is still there"; exit 1; }
 
-run <<'SQL'
+run -v vectors="$(cat "$root/scripts/fixtures/search-miss-privacy.json")" <<'SQL'
 -- ---- recording: only the Worker (service key) may call -------------------------------------------------------------
 SET ROLE anon;
 SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'shop')$q$) LIKE '42501%', 'a signed-out reader cannot call the record function');
@@ -126,6 +130,19 @@ SELECT test.ok((SELECT bool_and(source = 'app') FROM private.kutadgu_search_miss
 SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'App Word'), 'spaces are tidied');
 SELECT test.ok((SELECT max(char_length(query)) FROM private.kutadgu_search_misses) = 80, 'kept text is at most 80 letters');
 SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'Tazi'), 'zero-width marks are gone');
+
+-- ---- look-alike characters: the same list the Worker is tested with ---------------------------------------------
+SELECT set_config('test.vectors', :'vectors', false) IS NOT NULL AS loaded \gset
+DELETE FROM private.kutadgu_search_miss_limits;
+BEGIN;
+SET LOCAL ROLE service_role;
+SELECT test.ok(NOT public.record_kutadgu_search_miss(w, 'shop'), 'private after NFKC: ' || w)
+  FROM jsonb_array_elements_text(current_setting('test.vectors')::jsonb->'private') w;
+SELECT test.ok(public.record_kutadgu_search_miss(w, 'shop'), 'ordinary words are kept: ' || w)
+  FROM jsonb_array_elements_text(current_setting('test.vectors')::jsonb->'ordinary') w;
+RESET ROLE;
+SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'shop book'), 'full-width letters are kept in their ordinary form');
+ROLLBACK;
 
 -- ---- the list -------------------------------------------------------------------------------------------------------
 SET ROLE authenticated;
@@ -227,6 +244,10 @@ wait "$holder"
 run -c "CREATE OR REPLACE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text) RETURNS boolean LANGUAGE sql AS 'select false'" >/dev/null
 if run -f "$root/STAGE206_SEARCH_MISSES_ROLLBACK.sql" >/dev/null 2>&1; then echo "FAIL rollback removed a changed function"; exit 1; fi
 echo "PASS rollback stops if a function was changed since"
+run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null
+run -c "CREATE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text, p_source text) RETURNS boolean LANGUAGE sql AS 'select true'" >/dev/null
+if run -f "$root/STAGE206_SEARCH_MISSES_ROLLBACK.sql" >/dev/null 2>&1; then echo "FAIL rollback removed an unknown three-argument function"; exit 1; fi
+echo "PASS rollback stops on a three-argument function it does not know"
 run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null
 events="$(run -At -c "SELECT count(*) FROM public.analytics_events")"
 run -f "$root/STAGE206_SEARCH_MISSES_ROLLBACK.sql" >/dev/null

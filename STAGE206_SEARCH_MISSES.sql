@@ -9,8 +9,9 @@
 -- source and the day, and nothing about the reader: no account, e-mail, user id, device id or network address.
 --
 -- Who may record: only the website's Worker, with the service key (POST /api/search-miss). The app never calls the
--- database itself. The Worker checks the input and limits each caller by the network address Cloudflare reports; no
--- address reaches the database. The database keeps its own limit on everyone together as a second safety net:
+-- database itself. Before it calls, the Worker checks the input and applies its limits, among them a Durable Object that
+-- counts for the whole world (60 a minute, 3000 in 24 hours, 100 in 24 hours for one caller). No caller and no address
+-- reaches the database. The database keeps its own limit on everyone together as a last safety net:
 --   per minute    60 records in one clock minute (UTC, second 0 to 59); the count starts again at the next minute
 --   per 24 hours  3000 records in the 24 hours before the call, counted in whole minutes (it slides: not a calendar day)
 -- A refused or skipped call adds nothing to either count.
@@ -53,6 +54,9 @@ ALTER TABLE private.kutadgu_search_misses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.kutadgu_search_miss_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.kutadgu_search_misses, private.kutadgu_search_miss_limits FROM PUBLIC, anon, authenticated, service_role;
 
+-- An earlier form of this file took the source from the caller and was open to readers: it must not survive.
+DROP FUNCTION IF EXISTS public.record_kutadgu_search_miss(text, text, text);
+
 -- The one way to record a search with no results, for the Worker only. The source is always 'app'.
 -- Returns true when the search was kept. false: nothing searchable, private-looking text, over a limit, or busy.
 CREATE OR REPLACE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text)
@@ -73,10 +77,12 @@ BEGIN
     RAISE EXCEPTION 'Invalid search text' USING ERRCODE = '22023';
   END IF;
 
-  -- control characters become spaces; zero-width space and text-direction marks are dropped
-  v_query := translate(regexp_replace(p_query, '[[:cntrl:]]', ' ', 'g'),
-    chr(8203) || chr(8206) || chr(8207) || chr(8234) || chr(8235) || chr(8236) || chr(8237) || chr(8238)
-      || chr(8294) || chr(8295) || chr(8296) || chr(8297) || chr(65279), '');
+  -- full-width and other look-alike forms become the ordinary ones (NFKC), control characters become spaces, and
+  -- invisible characters (zero width, soft hyphen, text direction) are dropped. The Worker does the same.
+  v_query := translate(regexp_replace(normalize(p_query, NFKC), '[[:cntrl:]]', ' ', 'g'),
+    chr(173) || chr(8203) || chr(8204) || chr(8205) || chr(8206) || chr(8207) || chr(8234) || chr(8235) || chr(8236)
+      || chr(8237) || chr(8238) || chr(8288) || chr(8289) || chr(8290) || chr(8291) || chr(8292) || chr(8294)
+      || chr(8295) || chr(8296) || chr(8297) || chr(65279), '');
   v_query := btrim(regexp_replace(v_query, '[[:space:]]+', ' ', 'g'));
 
   -- never keep what looks like an e-mail address, a password or a telephone number (the website's rule, a little

@@ -134,6 +134,26 @@ function takeDaily(state, input) {
   return { ok: true, state: { day: input.day, seen: s.seen.concat([input.key]) } };
 }
 
+/* Searches with no results (search-miss.js). One object, named SEARCH_METER_NAME, counts everyone, so these limits hold
+ * across all of Cloudflare's locations. Only accepted searches are kept, as [time, caller]; the caller is a keyed hash. */
+const SEARCH_METER_NAME = "search-miss:all";
+const SEARCH_LIMITS = { perMinute: 60, perDay: 3000, callerPerDay: 100 };   // "day" is the 24 hours before the request
+const DAY_MS = 86400000;
+
+function recentSearches(state, now) {
+  return Array.isArray(state) ? state.filter((hit) => hit[0] > now - DAY_MS) : [];
+}
+
+/** Pure decision. A refused search is not counted. */
+function takeSearch(state, input) {
+  const hits = recentSearches(state, input.now);
+  const refused = (scope) => ({ ok: false, scope: scope, state: hits });
+  if (hits.filter((hit) => hit[1] === input.caller).length >= SEARCH_LIMITS.callerPerDay) return refused("caller_day");
+  if (hits.length >= SEARCH_LIMITS.perDay) return refused("day");
+  if (hits.filter((hit) => hit[0] > input.now - 60000).length >= SEARCH_LIMITS.perMinute) return refused("minute");
+  return { ok: true, scope: null, state: hits.concat([[input.now, input.caller]]) };
+}
+
 const isPageList = (v) => Array.isArray(v) && v.length <= 11 && v.every((p) => typeof p === "string" && p.length <= 200);
 const isOwner = (o) => typeof o === "string" && o.length >= 8 && o.length <= 100;
 const isCounted = (c) => !!c && typeof c === "object" && typeof c.edition === "string" && c.edition.length <= 200 && isOwner(c.owner) &&
@@ -157,6 +177,19 @@ class ReadingMeter {
       await this.ctx.storage.put("s", releasePages(await this.ctx.storage.get("s"), body.counted));
       return Response.json({ ok: true, scope: null }, { headers: { "cache-control": "no-store" } });
     }
+    if (body && body.op === "search") {
+      if (typeof body.caller !== "string" || !/^[0-9a-f]{32}$/.test(body.caller)) {
+        return Response.json({ ok: false, scope: "invalid" }, { status: 400, headers: { "cache-control": "no-store" } });
+      }
+      const t = takeSearch(await this.ctx.storage.get("m"), { caller: body.caller, now: Date.now() });
+      if (t.ok) await this.ctx.storage.put("m", t.state);
+      return Response.json({ ok: t.ok, scope: t.scope }, { headers: { "cache-control": "no-store" } });
+    }
+    if (body && body.op === "search-purge") {
+      const left = recentSearches(await this.ctx.storage.get("m"), Date.now());
+      if (left.length) await this.ctx.storage.put("m", left); else await this.ctx.storage.delete("m");
+      return Response.json({ ok: true, scope: null }, { headers: { "cache-control": "no-store" } });
+    }
     if (body && body.op === "day") {
       const ok = typeof body.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.day) && typeof body.key === "string" && body.key.length > 0 &&
         body.key.length <= 100 && Number.isInteger(body.limit) && body.limit > 0 && body.limit <= 1000;
@@ -174,4 +207,4 @@ class ReadingMeter {
   }
 }
 
-module.exports = { METER_LIMITS, takePages, releasePages, takeDaily, ReadingMeter };
+module.exports = { METER_LIMITS, SEARCH_LIMITS, SEARCH_METER_NAME, takePages, releasePages, takeDaily, takeSearch, ReadingMeter };

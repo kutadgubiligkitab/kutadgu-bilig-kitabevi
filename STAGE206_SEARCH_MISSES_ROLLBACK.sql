@@ -9,7 +9,8 @@ DO $guard$
 DECLARE r record; found text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-      ('public.record_kutadgu_search_miss(text,text)', '538043da414823eab263a4a99e8e6864'),
+      ('public.record_kutadgu_search_miss(text,text)', '1a60cad6725bdc79d47424a0d1e2c2ac'),
+      ('public.record_kutadgu_search_miss(text,text,text)', '0710a9979bd739a89b622c54ab84cde0'),  -- an earlier form
       ('public.purge_kutadgu_search_misses()', '04789ae6df19cd28fadfa7525491da5b'),
       ('public.get_kutadgu_missing_searches(integer,text)', '2475efa85e42a6d18aa5973e92e88d4a'),
       ('private.kutadgu_search_keys_match(text,text)', '4682f09f0ee7d2e1fb80a46e6eaa450c')
@@ -24,6 +25,7 @@ END
 $guard$;
 
 DROP FUNCTION IF EXISTS public.record_kutadgu_search_miss(text, text);
+DROP FUNCTION IF EXISTS public.record_kutadgu_search_miss(text, text, text);
 DROP FUNCTION IF EXISTS public.purge_kutadgu_search_misses();
 DROP FUNCTION IF EXISTS private.kutadgu_search_keys_match(text, text);
 DROP FUNCTION IF EXISTS public.get_kutadgu_missing_searches(integer, text);
