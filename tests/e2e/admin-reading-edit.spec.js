@@ -282,3 +282,37 @@ test("what counts as an odd title, a missing author or a missing cover", () => {
   expect(why({ cover: pdf, shopImage: "https://x/s.jpg" })).toEqual([]);
   expect(why({ cover: "https://x/signed", rawCover: pdf })).toEqual(["cover"]);
 });
+
+test("nothing can be chosen while a cover is being stored: what was on screen is what is saved", async ({ page }) => {
+  const sent = await open(page);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/reading/admin/cover/**", async (route) => {
+    const r = route.request();
+    if (r.headers()["content-type"] !== "image/png") return route.fallback();
+    await held;
+    return route.fallback();
+  });
+  await edit(page, 1);
+  await pick(page, "a.png", "image/png", PNG);
+  await ok(page).click();
+  for (const name of ["file", "pdf", "drop", "title", "author", "input"]) await expect(part(page, name)).toBeDisabled();
+  await expect(dialog(page).locator('[data-rl="cancel"]')).toBeDisabled();
+  release();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(sent.map((s) => s.type)).toEqual(["image/png"]);
+});
+
+test("a file the browser cannot draw cannot be saved", async ({ page }) => {
+  const sent = await open(page);
+  await edit(page, 1);
+  await pick(page, "broken.png", "image/png", Buffer.from("not a picture"));
+  await expect(dialog(page).locator(".rl-status")).toHaveText(await text(page, "badType"));
+  await expect(dialog(page).locator(".re-next")).toBeHidden();
+  await part(page, "title").fill("يېڭى نامى");
+  await expect(ok(page)).toBeEnabled();
+  await ok(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(sent).toHaveLength(0);
+  expect((await calls(page, "reading_admin_save_details"))[0].p_cover_url).toBeNull();
+});

@@ -69,7 +69,17 @@
     let title=null;
     // «ساقلاش» waits for a title and, when a new cover is chosen, for its picture to be on screen.
     part.gate=()=>ctl.ready(!!title&&!!title.value.trim()&&(!choice||choice.ready));
-    const preview=blob=>{release();next.pic.textContent="";if(!blob)return;shown=root.URL.createObjectURL(blob);const img=el("img","re-cover");img.alt="";img.src=shown;next.pic.appendChild(img)};
+    // Puts the chosen picture on screen. Resolves true only once the browser has really decoded it.
+    const preview=blob=>new Promise(resolve=>{
+      release();next.pic.textContent="";
+      shown=root.URL.createObjectURL(blob);
+      const img=el("img","re-cover");img.alt="";
+      img.onload=()=>resolve(img.naturalWidth>0);
+      img.onerror=()=>resolve(false);
+      img.src=shown;next.pic.appendChild(img);
+    });
+    // While a picture is being stored or saved nothing can be chosen, so what is saved is what was on screen.
+    const freeze=on=>box.querySelectorAll("button,input").forEach(n=>{n.disabled=on});
     const clear=()=>{choice=null;ask++;release();next.pic.textContent="";next.f.hidden=true;stepper.hidden=true;file.value="";ctl.status("");part.gate()};
 
     const choose=el("div","re-choose");
@@ -90,8 +100,13 @@
       const f=file.files&&file.files[0];if(!f)return;
       if(TYPES.indexOf(f.type)===-1){clear();ctl.status(TXT.badType);return}
       if(f.size>MAX_BYTES){clear();ctl.status(TXT.tooBig);return}
-      ask++;stepper.hidden=true;ctl.status("");
-      choice={type:f.type,body:f,url:"",ready:true};next.f.hidden=false;preview(f);part.gate();
+      const mine=++ask;stepper.hidden=true;ctl.status("");
+      const picked=choice={type:f.type,body:f,url:"",ready:false};next.f.hidden=false;part.gate();
+      preview(f).then(ok=>{
+        if(mine!==ask)return;
+        if(!ok){clear();ctl.status(TXT.badType);return}
+        picked.ready=true;part.gate();
+      });
     });
 
     // The pictures of the PDF are private: the server reads the one of the named version, for the preview here and again for
@@ -110,8 +125,10 @@
         blob=res.ok?await res.blob():null;
       }catch(e){blob=null}
       if(mine!==ask)return;
-      if(!blob){ctl.status(TXT.pageFailed);return}
-      preview(blob);picked.ready=true;part.gate();
+      const ok=!!blob&&await preview(blob);
+      if(mine!==ask)return;
+      if(!ok){release();next.pic.textContent="";ctl.status(TXT.pageFailed);return}
+      picked.ready=true;part.gate();
     }
     pickPage.addEventListener("click",async()=>{
       file.value="";stepper.hidden=false;ctl.status("");
@@ -145,11 +162,11 @@
       row.appendChild(back);box.appendChild(row);
       back.addEventListener("click",async()=>{
         if(ctl.busy)return;
-        back.disabled=true;ctl.status("");
+        freeze(true);ctl.ready(false);ctl.status("");
         let error=null;
         try{error=(await api().rpc("reading_admin_restore_details",{p_edition_id:p.editionId,p_event_id:was.eventId})).error}catch(e){error=e}
         if(!ctl.open)return;
-        if(error){back.disabled=false;ctl.status(errorText(error));return}
+        if(error){freeze(false);part.gate();ctl.status(errorText(error));return}
         part.restored=true;release();ctl.close(false);
       });
     }
@@ -158,32 +175,36 @@
     title.addEventListener("input",()=>{part.gate();ctl.status(title.value.trim()?"":TXT.titleRequired)});
 
     // The picture is stored only now; a second try after a failed save uses the one already stored.
-    async function store(){
-      if(choice.url)return null;
+    async function store(picked){
+      if(picked.url)return null;
       let res=null,body=null;
       try{
-        res=await sendCover(choice.type,choice.body);
+        res=await sendCover(picked.type,picked.body);
         body=await res.json();
       }catch(e){body=null}
-      if(res&&res.ok&&body&&body.url){choice.url=body.url;return null}
+      if(res&&res.ok&&body&&body.url){picked.url=body.url;return null}
       if(res&&res.status===413)return TXT.tooBig;
       if(res&&res.status===415)return TXT.badType;
       return TXT.uploadFailed;
     }
-    part.save=async(switches)=>{
+    const saveAll=async(switches,picked)=>{
       const stop=error=>({error,done:false});
       const t=title.value.trim(),a=author.value.trim();
       if(!t)return stop(TXT.titleRequired);
-      if(choice&&!choice.ready)return stop(TXT.pageFailed);
-      if(choice){const error=await store();if(error)return stop(error)}
-      if(!choice&&t===String(details.title||"")&&a===String(details.author||""))return stop(null);
-      const r=await api().rpc("reading_admin_save_details",{p_edition_id:p.editionId,p_title:t,p_author:a,p_cover_url:choice?choice.url:null,
+      if(picked&&!picked.ready)return stop(TXT.pageFailed);
+      if(picked){const error=await store(picked);if(error)return stop(error)}
+      if(!picked&&t===String(details.title||"")&&a===String(details.author||""))return stop(null);
+      const r=await api().rpc("reading_admin_save_details",{p_edition_id:p.editionId,p_title:t,p_author:a,p_cover_url:picked?picked.url:null,
         p_seen:{title:details.title,author:details.author,cover:details.cover,own:details.own||[]},
         p_kids:!!switches.kids,p_recommended:!!switches.recommended});
       if(!r.error)return {error:null,done:true};
       // the stored picture was removed as unused (left open too long): the next press stores it again
-      if(/cover_not_stored/.test(String(r.error.message||""))){choice.url="";return stop(TXT.uploadFailed)}
+      if(/cover_not_stored/.test(String(r.error.message||""))){picked.url="";return stop(TXT.uploadFailed)}
       return stop(errorText(r.error));
+    };
+    part.save=async switches=>{
+      freeze(true);
+      try{return await saveAll(switches,choice)}finally{freeze(false)}
     };
     return part;
   }

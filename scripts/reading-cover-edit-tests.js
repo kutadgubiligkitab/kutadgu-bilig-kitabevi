@@ -80,6 +80,8 @@ function world(over) {
     assert.strictEqual(r.body.url.slice(r.body.url.indexOf("book-covers/")), w.puts[0].key);
     assert.deepStrictEqual(w.puts[0].bytes, JPEG, "what is stored is the re-encoded picture, not what was sent");
     assert.strictEqual(w.puts[0].opts.httpMetadata.contentType, "image/jpeg");
+    // private until a save takes it: never cached, and marked
+    assert.deepStrictEqual([w.puts[0].opts.httpMetadata.cacheControl, w.puts[0].opts.customMetadata], ["no-store", { pending: "1" }]);
     assert.strictEqual(w.transforms[0].t.fit, "scale-down", "never cropped, never enlarged");
     assert.strictEqual(w.transforms[0].o.format, "image/jpeg");
     // recorded before the file is written and confirmed after it, with the service key and the admin's own id
@@ -225,6 +227,59 @@ function world(over) {
 
   assert.deepStrictEqual(parsed.env.production.triggers.crons, ["0 * * * *"]);
   assert.ok(/getUTCHours\(\) % 6 !== 0\) return;/.test(fs.readFileSync(path.join(__dirname, "..", "cloudflare", "worker.js"), "utf8")), "only every sixth hourly run does the older jobs");
+
+  // --- a stored picture is public only once a save has taken it
+  {
+    const coverRead = require("../cloudflare/r2-cover-read.js");
+    const dispatch = require("../cloudflare/preview-dispatch.js");
+    const key = "book-covers/reading-edit/" + ED + "/11111111-2222-3333-4444-555555555555.jpg";
+    const readEnv = Object.assign({}, w.env, { KUTADGU_R2_READ_ENABLED: "true" });
+    const bucket = (meta) => {
+      const store = new Map([[key, { bytes: JPEG, httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" }, customMetadata: meta }]]);
+      const as = (o) => o && { body: new Blob([o.bytes]).stream(), httpMetadata: o.httpMetadata, customMetadata: o.customMetadata, size: o.bytes.length };
+      return { store, async get(k) { return as(store.get(k)) || null; }, async head(k) { return as(store.get(k)) || null; },
+        async put(k, bytes, opts) { store.set(k, { bytes: Buffer.from(bytes), httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata }); } };
+    };
+    const get = async (covers, saved, method) => {
+      const asked = [];
+      const request = new Request("https://www.kutadgubilik.com/__r2/" + key, { method: method || "GET" });
+      const here = Object.assign({}, readEnv, { COVERS: covers });
+      const r = await coverRead.handleR2CoverRead(request, here, {
+        savedCover: async (k) => { asked.push(k); if (saved === "error") throw new Error("down"); return saved; },
+        publishCover: (k) => edit.publishCover(here, request, k) });
+      return { status: r.status, cache: r.headers.get("cache-control"), body: r.body ? Buffer.from(await new Response(r.body).arrayBuffer()) : null, asked };
+    };
+    for (const [saved, status] of [[false, 404], [null, 503], ["error", 503]]) {
+      const covers = bucket({ pending: "1" });
+      for (const method of ["GET", "HEAD"]) {
+        const r = await get(covers, saved, method);
+        assert.deepStrictEqual([r.status, r.cache], [status, "no-store"], String(saved));
+        assert.ok(!r.body || !r.body.equals(JPEG), "the picture is not sent");
+      }
+      assert.ok(covers.store.get(key).customMetadata, "still pending");
+    }
+    const covers = bucket({ pending: "1" });
+    let r = await get(covers, true);
+    assert.deepStrictEqual([r.status, r.cache, r.body, r.asked], [200, "public, max-age=31536000, immutable", JPEG, [key]]);
+    assert.deepStrictEqual([covers.store.get(key).customMetadata, covers.store.get(key).httpMetadata.cacheControl], [undefined, "public, max-age=31536000, immutable"]);
+    r = await get(covers, false);
+    assert.deepStrictEqual([r.status, r.body, r.asked], [200, JPEG, []], "once saved, the database is not asked again");
+
+    // only the shop's own site writes; elsewhere a saved picture is served and stays as it is
+    const elsewhere = bucket({ pending: "1" });
+    await edit.publishCover(Object.assign({}, readEnv, { COVERS: elsewhere }), new Request("https://example.workers.dev/__r2/" + key), key);
+    assert.ok(elsewhere.store.get(key).customMetadata, "not written from another host");
+
+    // the route asks the database with the service key; without the key it cannot tell
+    const asked = [];
+    const rpc = async (url, init) => { asked.push([String(url).split("/rpc/")[1], JSON.parse(init.body), init.headers.Authorization]); return { ok: true, status: 200, json: async () => [key] }; };
+    assert.strictEqual(await api.savedCover(w.env, key, { fetchImpl: rpc }), true);
+    assert.deepStrictEqual(asked, [["reading_cover_files_in_use", { p_keys: [key] }, "Bearer SERVICE"]]);
+    assert.strictEqual(await api.savedCover(Object.assign({}, w.env, { SUPABASE_SECRET_KEY: "" }), key, { fetchImpl: rpc }), null);
+    const through = await dispatch.dispatch(new Request("https://www.kutadgubilik.com/__r2/" + key),
+      Object.assign({}, readEnv, { COVERS: bucket({ pending: "1" }) }), { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [] }) });
+    assert.strictEqual(through.status, 404, "the route that serves covers applies the rule");
+  }
 
   console.log("reading cover edit tests: PASS");
 })().catch((e) => { console.error(e); process.exit(1); });

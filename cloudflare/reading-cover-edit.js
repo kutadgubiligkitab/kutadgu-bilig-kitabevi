@@ -10,7 +10,8 @@
 //
 // Authorisation: the caller's own token runs the admin reads, which require an admin with AAL2 and refuse a linked book.
 // The service key only keeps the record of stored pictures (Stage 205), so that a browser cannot write that record.
-// A stored picture that no book uses is removed after an hour (sweepCoverUploads).
+// A stored picture is marked pending: r2-cover-read.js serves it only once a save has taken it. One that no book uses is
+// removed after an hour (sweepCoverUploads).
 
 const { productionUpload, canonicalCoverUrl } = require("./r2-cover-upload.js");
 
@@ -34,6 +35,15 @@ function subjectOf(token) {
   } catch (err) {
     return "";
   }
+}
+
+/** Takes the pending mark off a picture a save has taken (the caller has checked that). Only the shop's own site writes. */
+async function publishCover(env, request, key) {
+  if (!productionUpload(request, env) || !KEY_RE.test(String(key || ""))) return;
+  const object = await env.COVERS.get(key);
+  if (!object || !(object.customMetadata && object.customMetadata.pending)) return;
+  await env.COVERS.put(key, await new Response(object.body).arrayBuffer(),
+    { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
 }
 
 /** Removes the stored pictures that no book came to use. service(name, args) calls the database with the service key. */
@@ -140,7 +150,8 @@ async function handleCoverEdit(request, env, h) {
   // recorded first, so that a file can never be stored without being tracked
   const begun = await service("reading_cover_upload_begin", { p_edition_id: id, p_key: key, p_actor: actor });
   if (!begun.ok) return rpcFailure(begun);
-  await env.COVERS.put(key, picture, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
+  // private until saved: the public cover address answers it only after a save (r2-cover-read.js)
+  await env.COVERS.put(key, picture, { httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" }, customMetadata: { pending: "1" } });
   const stored = await service("reading_cover_upload_stored", { p_key: key });
   if (!stored.ok) return rpcFailure(stored);
   console.log(JSON.stringify({ event: "reading_cover_stored", editionId: id, actor: actor, bytes: picture.byteLength }));
@@ -148,4 +159,4 @@ async function handleCoverEdit(request, env, h) {
   return json(201, { url: canonicalCoverUrl(key) });
 }
 
-module.exports = { handleCoverEdit, sweepCoverUploads, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX };
+module.exports = { handleCoverEdit, publishCover, sweepCoverUploads, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX };

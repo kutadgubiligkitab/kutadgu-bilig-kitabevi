@@ -222,7 +222,7 @@
     const A=api();
     const q=sel=>host.querySelector('[data-rf="'+sel+'"]');
     // queue: PDFs chosen together after the current one; each is prepared in turn, with its own title, author and store book.
-    const S={file:null,book:null,existing:null,seq:0,ctl:null,editionId:null,busy:false,confirmedAlready:false,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,hash:null,coverSeq:0,reupload:false,resumeWith:"resume",running:null,orphan:null,stopping:false,sent:false,away:null};
+    const S={file:null,book:null,existing:null,seq:0,ctl:null,editionId:null,busy:false,confirmedAlready:false,queue:[],queueTotal:0,queueDone:0,pages:null,pagesSeq:0,step:1,auto:{title:"",author:""},wake:null,uploading:false,uploadId:null,answer:null,runSeq:0,hash:null,coverSeq:0,reupload:false,resumeWith:"resume",running:null,orphan:null,stopping:false,sent:false,away:null,copies:null};
     host.innerHTML=formHtml();
     const form=host.querySelector("form");
     suggestAuthors(q("author"));
@@ -348,6 +348,11 @@
       if(S.book)return;
       tmr=setTimeout(search,300);
     }
+    // read once for each book being added; without the answer every book is offered and the database still refuses
+    function copiedElsewhere(){
+      if(!S.copies)S.copies=A.rpc("reading_admin_books",{p_limit:500}).then(r=>new Set(Core.formerCopies(r.data).map(c=>c.bookId))).catch(()=>new Set());
+      return S.copies;
+    }
     async function search(){
       const t=q("title").value.trim(),a=q("author").value.trim();
       const query=t||a;
@@ -370,7 +375,9 @@
         found.push(...part);
         if(part.length<1000)break;
       }
-      renderMatches(Core.sortPicks(Rank,found,query,t&&a?a:""));
+      const gone=await copiedElsewhere();
+      if(mine!==S.seq||S.book)return;
+      renderMatches(Core.sortPicks(Rank,found.filter(r=>!gone.has(String(r.id))),query,t&&a?a:""));
     }
     async function pick(row){
       S.book=row;S.seq++;renderMatches(null);renderPicked();q("coverfig").hidden=true;q("autonote").hidden=true;
@@ -391,7 +398,7 @@
     }
     // The next PDF of a multi-file selection: the form is cleared for it, the owner picks or types its title and author.
     function clearBook(){
-      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.uploadId=null;S.hash=null;S.auto={title:"",author:""};
+      S.book=null;S.existing=null;S.confirmedAlready=false;S.editionId=null;S.uploadId=null;S.hash=null;S.auto={title:"",author:""};S.copies=null;
       q("title").value="";q("author").value="";q("cover").value="";q("confirm").checked=false;q("owncover").checked=false;q("owncoverbox").hidden=true;q("autonote").hidden=true;q("coverfig").hidden=true;
       renderPicked();renderMatches(null);
     }

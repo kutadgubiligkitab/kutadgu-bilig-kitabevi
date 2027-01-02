@@ -3,11 +3,16 @@
 --  M2  a new cover can only be a picture the server itself recorded as stored (the Worker, with the service key).
 --  M3  the cover settings are part of the "has it changed since?" check; restore touches only the versions the change had
 --      touched; saving a cover no longer clears the choice made for an unfinished upload.
---  M4  one rule for every write of a reading book's cover, and a check for other uses before stored files are removed.
+--  M4  one rule for every write of a cover: a picture stored by the edit window can be the cover of its own reading book
+--      only, never of a shop book or a promotion, and every write that takes it claims its upload record in the same
+--      transaction, so the clean-up and a save can never both have it.
 --  L1  the PDF picture is read from the named version.  L2  unused stored pictures are tracked and removed.
 --  L3  the details and the two children's switches are saved in one transaction.
--- Adds one table in the private schema, closed to every role, and one trigger on reading_editions. No row is changed.
--- Needs STAGE202. Apply before deploying the matching website code. Undo with STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql.
+-- Adds one table in the private schema, closed to every role, and cover triggers on reading_editions, books and the two
+-- store_hero tables. No row is changed.
+-- Needs STAGE202. Apply right AFTER deploying the matching website and Worker, once every admin tab has been closed and
+-- opened again: the admin page deployed before can still send a linked book's cover, which this file refuses. Until it is
+-- applied, the new edit window cannot save, and changes nothing. Undo with STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -17,7 +22,7 @@ DECLARE r record; was text; now_is text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
       ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', 'b689e8429f811657ee93e44afe85ab57'),
-      ('public.reading_admin_save_details(uuid,text,text,text,jsonb)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', '9f837cfd13e0ed0593fac99771114861', 'c3d2a1c04399d936a4939feff1d3a694'),
+      ('public.reading_admin_save_details(uuid,text,text,text,jsonb)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', '9f837cfd13e0ed0593fac99771114861', '9e59bae721f191967f27af96700b1a96'),
       ('public.reading_admin_restore_details(uuid,bigint)', 'public.reading_admin_restore_details(uuid,bigint)', 'e3c4fbdc053ac061fc882776ff3b163b', 'c586d3b022344048766e64b18b1e20ab'),
       ('public.reading_admin_cover_source(uuid,text)', 'public.reading_admin_cover_source(uuid,text,uuid)', '93b40d473574b713b9c032224420679b', 'aff259e72136444996a33644aa201ec7'),
       ('public.reading_admin_update_digital(uuid,text,text,text)', 'public.reading_admin_update_digital(uuid,text,text,text)', '5914c5bfbe1133178171aa040ab64fc5', '4030277162bfcf91b1fd1910328db28a')
@@ -67,6 +72,11 @@ AS $function$
   FROM k
 $function$;
 
+-- Whether a text names a picture stored by the edit window, however the address is written. The one check every table uses.
+CREATE OR REPLACE FUNCTION private.reading_names_edit_cover(p_text text)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $function$ SELECT coalesce(p_text ~* 'book-covers(/|%2f)reading(-|%2d)edit(/|%2f)', false) $function$;
+
 -- M4: one rule for every write of a reading book's cover. A picture in our own storage is written in its one plain form,
 -- and a picture stored for one book by the edit window can be the cover of that book only.
 CREATE OR REPLACE FUNCTION private.reading_guard_cover()
@@ -82,16 +92,21 @@ BEGIN
   IF u ~* '__r2' AND u !~ '^https://www\.kutadgubilik\.com/__r2/book-covers(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$' THEN
     RAISE EXCEPTION 'The cover address is not valid' USING errcode = '22023';
   END IF;
-  IF u ~ '^https://www\.kutadgubilik\.com/__r2/book-covers/reading-edit/' THEN
+  IF private.reading_names_edit_cover(u) THEN
     IF u !~ ('^https://www\.kutadgubilik\.com/__r2/book-covers/reading-edit/' || NEW.id::text
              || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$') THEN
       RAISE EXCEPTION 'The cover must be a picture stored for this book' USING errcode = '22023';
     END IF;
     k := substring(u FROM '/__r2/(.*)$');
-    -- either the server has just stored it for this book, or this book showed it before (a restore)
-    IF NOT EXISTS (SELECT 1 FROM private.reading_cover_uploads p WHERE p.key = k AND p.edition_id = NEW.id AND p.stored_at IS NOT NULL AND p.expired_at IS NULL)
-       AND NOT EXISTS (SELECT 1 FROM public.reading_events ev WHERE ev.edition_id = NEW.id AND ev.action IN ('details_changed', 'details_restored')
-                       AND u IN (ev.detail#>>'{before,cover}', ev.detail#>>'{after,cover}')) THEN
+    -- a picture the server has just stored for this book is claimed here, by whatever writes it: taking the record locks it
+    -- against the clean-up, and a save that fails gives it back
+    DELETE FROM private.reading_cover_uploads p WHERE p.key = k AND p.edition_id = NEW.id AND p.stored_at IS NOT NULL AND p.expired_at IS NULL;
+    IF NOT FOUND AND (
+         -- a record that is left is not stored yet, or the clean-up has it
+         EXISTS (SELECT 1 FROM private.reading_cover_uploads p WHERE p.key = k)
+         -- without a record, only a picture this book showed before (a restore)
+         OR NOT EXISTS (SELECT 1 FROM public.reading_events ev WHERE ev.edition_id = NEW.id AND ev.action IN ('details_changed', 'details_restored')
+                        AND u IN (ev.detail#>>'{before,cover}', ev.detail#>>'{after,cover}'))) THEN
       RAISE EXCEPTION 'cover_not_stored' USING errcode = '55006';
     END IF;
   END IF;
@@ -99,10 +114,37 @@ BEGIN
 END
 $function$;
 
-REVOKE ALL ON FUNCTION private.reading_cover_referenced(text), private.reading_guard_cover() FROM PUBLIC, anon, authenticated, service_role;
+-- The same rule for the shop's books and the home page promotions: they never use a reading book's stored picture, so
+-- deleting that reading book, or the clean-up, can never take a picture from them.
+CREATE OR REPLACE FUNCTION private.reading_guard_shared_cover()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $function$
+DECLARE n jsonb := to_jsonb(NEW); o jsonb := CASE WHEN TG_OP = 'UPDATE' THEN to_jsonb(OLD) ELSE '{}'::jsonb END;
+  v_now text; v_was text;
+BEGIN
+  v_now := concat_ws(' ', n->>'image_url', n->>'gallery_images');
+  v_was := concat_ws(' ', o->>'image_url', o->>'gallery_images');
+  IF v_now IS DISTINCT FROM v_was AND private.reading_names_edit_cover(v_now) THEN
+    RAISE EXCEPTION 'A reading book''s stored cover cannot be used here' USING errcode = '22023';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION private.reading_cover_referenced(text), private.reading_names_edit_cover(text), private.reading_guard_cover(),
+  private.reading_guard_shared_cover() FROM PUBLIC, anon, authenticated, service_role;
 DROP TRIGGER IF EXISTS reading_editions_guard_cover ON public.reading_editions;
 CREATE TRIGGER reading_editions_guard_cover BEFORE INSERT OR UPDATE OF cover_url ON public.reading_editions
   FOR EACH ROW EXECUTE FUNCTION private.reading_guard_cover();
+DROP TRIGGER IF EXISTS books_guard_reading_cover ON public.books;
+CREATE TRIGGER books_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url, gallery_images ON public.books
+  FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover();
+DROP TRIGGER IF EXISTS store_hero_campaigns_guard_reading_cover ON public.store_hero_campaigns;
+CREATE TRIGGER store_hero_campaigns_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url ON public.store_hero_campaigns
+  FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover();
+DROP TRIGGER IF EXISTS store_hero_store_slides_guard_reading_cover ON public.store_hero_store_slides;
+CREATE TRIGGER store_hero_store_slides_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url ON public.store_hero_store_slides
+  FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover();
 
 -- For the Worker only (service key): record a picture before it is stored, confirm it, and clean up what is never used.
 CREATE OR REPLACE FUNCTION public.reading_cover_upload_begin(p_edition_id uuid, p_key text, p_actor uuid)
@@ -242,7 +284,6 @@ BEGIN
      SET title = v_title, author = v_author, cover_url = coalesce(p_cover_url, cover_url), updated_at = now()
    WHERE id = e.id AND (title IS DISTINCT FROM v_title OR author IS DISTINCT FROM v_author
                         OR (p_cover_url IS NOT NULL AND cover_url IS DISTINCT FROM p_cover_url));
-  IF v_key IS NOT NULL THEN DELETE FROM private.reading_cover_uploads WHERE key = v_key; END IF;
   IF p_cover_url IS NOT NULL THEN
     -- the chosen picture must be the one shown: a finished version set to show its own PDF page would hide it.
     -- An upload that is not finished keeps the choice made for it.

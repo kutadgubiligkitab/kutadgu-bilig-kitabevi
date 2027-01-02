@@ -19,7 +19,7 @@ SELECT public.t_check(NOT has_function_privilege('authenticated', f, 'execute') 
 FROM unnest(ARRAY['public.reading_cover_upload_begin(uuid,text,uuid)', 'public.reading_cover_upload_stored(text)',
   'public.reading_cover_uploads_expired(integer)', 'public.reading_cover_uploads_removed(text[])', 'public.reading_cover_files_in_use(text[])']) f;
 SELECT public.t_check(NOT has_function_privilege(r, f, 'execute'), 'helper closed ' || f || ' ' || r)
-FROM unnest(ARRAY['private.reading_cover_referenced(text)', 'private.reading_guard_cover()']) f, unnest(ARRAY['anon','authenticated','service_role']) r;
+FROM unnest(ARRAY['private.reading_cover_referenced(text)', 'private.reading_guard_cover()', 'private.reading_guard_shared_cover()', 'private.reading_names_edit_cover(text)']) f, unnest(ARRAY['anon','authenticated','service_role']) r;
 SELECT public.t_check(NOT has_table_privilege(r, 'private.reading_cover_uploads', 'SELECT, INSERT, UPDATE, DELETE')
   AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'private.reading_cover_uploads'::regclass), 'upload table closed ' || r)
 FROM unnest(ARRAY['anon','authenticated','service_role']) r;
@@ -140,13 +140,36 @@ SELECT public.reading_cover_uploads_removed(ARRAY[key2]) FROM public.t_ctx;
 RESET ROLE;
 SELECT public.t_check(NOT EXISTS (SELECT 1 FROM private.reading_cover_uploads), 'removed');
 
--- M4: pictures still named somewhere are reported as in use, also by a shop book and by an existing book's history
-SELECT public.t_check(public.reading_cover_files_in_use(ARRAY[key1, key2]) = jsonb_build_array(key1), 'in use: own cover') FROM public.t_ctx;
-UPDATE public.books SET image_url = public.t_url((SELECT key2 FROM public.t_ctx)) WHERE id = (SELECT min(id) FROM public.books);
+-- the older save (used when a PDF is uploaded again) claims the record too, so the clean-up cannot take the file after it
+SET ROLE service_role;
+SELECT public.reading_cover_upload_begin(book, key2, book) FROM public.t_ctx;
+SELECT public.reading_cover_upload_stored(key2) FROM public.t_ctx;
+RESET ROLE;
+SELECT public.reading_admin_update_digital(book, 'Old title', 'A', public.t_url(key2)) FROM public.t_ctx;
+SELECT public.t_check(NOT EXISTS (SELECT 1 FROM private.reading_cover_uploads), 'the older save claimed the upload');
+SELECT public.reading_admin_update_digital(book, 'Old title', 'A', public.t_url(key1)) FROM public.t_ctx;
+
+-- M4: a shop book and a promotion can never take a reading book's stored picture, however the address is written
+CREATE TABLE public.t_shop AS SELECT min(id) AS id FROM public.books;
+INSERT INTO public.store_hero_campaigns (image_url) VALUES ('https://example.com/h.jpg');
+INSERT INTO public.store_hero_store_slides (image_url) VALUES ('https://example.com/s.jpg');
+SELECT public.t_fails(format(q, u), '22023 A reading book', 'shared use: ' || q || ' ' || u)
+FROM public.t_ctx, unnest(ARRAY[public.t_url(key1), replace(public.t_url(key1), 'reading-edit', 'reading%2Dedit'),
+    replace(public.t_url(key1), 'book-covers/', 'book-covers%2F'), '/__r2/' || key1, upper(public.t_url(key1))]) u,
+  unnest(ARRAY['UPDATE public.books SET image_url = %L WHERE id = (SELECT id FROM public.t_shop)',
+    'UPDATE public.books SET gallery_images = jsonb_build_array(''https://example.com/a.jpg'', %L::text) WHERE id = (SELECT id FROM public.t_shop)',
+    'UPDATE public.store_hero_campaigns SET image_url = %L', 'UPDATE public.store_hero_store_slides SET image_url = %L',
+    'INSERT INTO public.store_hero_campaigns (image_url) VALUES (%L)']) q;
+UPDATE public.books SET image_url = public.t_url('book-covers/book/x.webp'), title = title WHERE id = (SELECT id FROM public.t_shop);
+-- a reference written before this rule still counts as use, and the row can still be edited otherwise
+ALTER TABLE public.books DISABLE TRIGGER books_guard_reading_cover;
+UPDATE public.books SET image_url = public.t_url((SELECT key2 FROM public.t_ctx)) WHERE id = (SELECT id FROM public.t_shop);
+ALTER TABLE public.books ENABLE TRIGGER books_guard_reading_cover;
+UPDATE public.books SET image_url = image_url, title = title WHERE id = (SELECT id FROM public.t_shop);
+UPDATE public.reading_events SET detail = '{}' WHERE detail::text LIKE '%22222222-2222-3333-4444-555555555555%';
 SELECT public.t_check(public.reading_cover_files_in_use(ARRAY[key2]) = jsonb_build_array(key2), 'in use: a shop book') FROM public.t_ctx;
-UPDATE public.books SET image_url = NULL, gallery_images = jsonb_build_array(public.t_url((SELECT key2 FROM public.t_ctx))) WHERE id = (SELECT min(id) FROM public.books);
-SELECT public.t_check(public.reading_cover_files_in_use(ARRAY[key2]) = jsonb_build_array(key2), 'in use: a shop gallery') FROM public.t_ctx;
-UPDATE public.books SET gallery_images = NULL WHERE id = (SELECT min(id) FROM public.books);
+UPDATE public.books SET image_url = NULL, gallery_images = NULL WHERE id = (SELECT id FROM public.t_shop);
+SELECT public.t_check(public.reading_cover_files_in_use(ARRAY[key2]) = '[]'::jsonb, 'no longer used') FROM public.t_ctx;
 UPDATE public.reading_editions SET cover_url = NULL WHERE id = (SELECT book FROM public.t_ctx);
 SELECT public.t_check(public.reading_cover_files_in_use(ARRAY[key1]) = jsonb_build_array(key1), 'in use: the history') FROM public.t_ctx;
 DELETE FROM public.reading_versions WHERE edition_id = (SELECT book FROM public.t_ctx);

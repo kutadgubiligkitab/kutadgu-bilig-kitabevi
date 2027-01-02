@@ -899,7 +899,10 @@ async function dispatch(request, env, deps) {
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
   if (route.kind === "r2-read") {
-    const result = await coverRead.handleR2CoverRead(request, env);
+    const result = await coverRead.handleR2CoverRead(request, env, {
+      savedCover: (key) => reading.savedCover(env, key, { fetchImpl: deps.fetchImpl }),
+      publishCover: (key) => reading.publishCover(env, request, key)
+    });
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }
   if (route.kind === "sitemap-index" || route.kind === "sitemap-books" || route.kind === "sitemap-pages") {

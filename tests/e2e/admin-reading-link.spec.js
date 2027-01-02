@@ -152,3 +152,22 @@ test("the dialog fits a phone", async ({ page }) => {
   expect(card.x + card.width).toBeLessThanOrEqual(375);
   for (const name of ["ok", "cancel"]) await expect(dialog(page).locator('[data-rl="' + name + '"]')).toBeInViewport();
 });
+
+test("a shop book whose reading copy was unlinked is not offered for another reading book", async ({ page }) => {
+  const former = edition("6", "كونا نۇسخا", { editionKey: "bk-9001" });
+  await start(page, [SAME, former]);
+  await saved(page, 9001);
+  await expect.poll(() => reads(page)).toBeGreaterThan(1);
+  await page.waitForTimeout(300);
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await links(page)).toEqual([]);
+});
+
+test("the shop book picker marks a book whose reading copy was unlinked as taken", async ({ page }) => {
+  await start(page, [OTHER, edition("6", "كونا نۇسخا", { editionKey: "bk-9001" })]);
+  await row(page, OTHER).locator('[data-row="link"]').click();
+  await dialog(page).locator("input").fill("انايۇرت");
+  await expect(dialog(page).locator('.rl-item[data-book="9001"]')).toBeDisabled();
+  await dialog(page).locator("input").fill("دۇكان ئەسىر");
+  await expect(dialog(page).locator('.rl-item[data-book="7"]')).toBeEnabled();
+});

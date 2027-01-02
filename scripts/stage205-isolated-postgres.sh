@@ -47,10 +47,55 @@ q -f - < "$ROOT/STAGE205_READING_EDIT_HARDENING.sql" >/dev/null
 q -f - < "$ROOT/STAGE205_READING_EDIT_HARDENING.sql" >/dev/null   # a second apply is harmless
 if q -f - < "$ROOT/STAGE202_READING_EDIT_DETAILS_ROLLBACK.sql" >/dev/null 2>&1; then echo "FAIL: 202 rolled back under 205" >&2; exit 1; fi
 q -f - < "$ROOT/scripts/stage205-isolated-cases.sql"
-q -f - < "$ROOT/STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql" >/dev/null
-[[ "$(shape)" == "$before" ]] || { echo "FAIL: the 205 rollback does not restore Stage 202" >&2; diff <(echo "$before") <(shape) >&2; exit 1; }
-left="$(q -tA -c "SELECT (to_regclass('private.reading_cover_uploads') IS NOT NULL)::int + (SELECT count(*) FROM pg_trigger WHERE tgname = 'reading_editions_guard_cover')")"
-[[ "$left" == "0" ]] || { echo "FAIL: the 205 rollback leaves its table or trigger" >&2; exit 1; }
+# a save and the clean-up at the same moment, in two sessions: exactly one of them gets the picture
+RB='aaaaaaaa-0000-0000-0000-000000000003'
+q >/dev/null <<SQL
+INSERT INTO public.reading_editions (id, edition_key, kind, title, status, audience) VALUES ('$RB', 'dg-race', 'digital', 'Race', 'draft', 'preview');
+SQL
+race_key() { echo "book-covers/reading-edit/$RB/$1-1111-2222-3333-444444444444.jpg"; }
+race_upload() { q -c "INSERT INTO private.reading_cover_uploads (key, edition_id, actor, created_at, stored_at) VALUES ('$(race_key "$1")', '$RB', '$RB', now() - interval '2 hours', now())" >/dev/null; }
+SAVE() { echo "SELECT public.reading_admin_update_digital('$RB', 'Race', 'A', 'https://www.kutadgubilik.com/__r2/$(race_key "$1")')"; }
+state() { q -tA -c "SELECT concat_ws('|', (cover_url IS NOT NULL)::text, (SELECT count(*) FROM private.reading_cover_uploads), (SELECT count(*) FROM private.reading_cover_uploads WHERE expired_at IS NOT NULL)) FROM public.reading_editions WHERE id = '$RB'"; }
+# the clean-up first, not yet committed: the save waits for it and is refused
+race_upload aaaaaaaa
+q -c "BEGIN" -c "SELECT public.reading_cover_uploads_expired(60)" -c "SELECT pg_sleep(3)" -c "COMMIT" >/dev/null & first=$!
+sleep 1
+if said="$(q -c "SET test.admin = 'yes'" -c "$(SAVE aaaaaaaa)" 2>&1)"; then echo "FAIL: saved a picture the clean-up had taken" >&2; exit 1; fi
+wait "$first"
+[[ "$said" == *cover_not_stored* && "$(state)" == "false|1|1" ]] || { echo "FAIL: clean-up first: $(state) $said" >&2; exit 1; }
+q -c "DELETE FROM private.reading_cover_uploads" >/dev/null
+# the save first, not yet committed: the clean-up passes it by, and afterwards there is no record left for it to take
+race_upload bbbbbbbb
+q -c "SET test.admin = 'yes'" -c "BEGIN" -c "$(SAVE bbbbbbbb)" -c "SELECT pg_sleep(3)" -c "COMMIT" >/dev/null & first=$!
+sleep 1
+taken="$(q -tA -c "SELECT public.reading_cover_uploads_expired(60)")"
+wait "$first"
+[[ "$taken" == "[]" && "$(state)" == "true|0|0" && "$(q -tA -c "SELECT public.reading_cover_uploads_expired(60)")" == "[]" ]] || { echo "FAIL: save first: $taken $(state)" >&2; exit 1; }
+q -c "DELETE FROM public.reading_events WHERE edition_id = '$RB'" -c "DELETE FROM public.reading_editions WHERE id = '$RB'" >/dev/null
+UNDO="$ROOT/STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql"
+after="$(shape)"
+guards() { q -tA -c "SELECT count(*) FROM pg_trigger WHERE tgname IN ('reading_editions_guard_cover','books_guard_reading_cover','store_hero_campaigns_guard_reading_cover','store_hero_store_slides_guard_reading_cover')"; }
+[[ "$(guards)" == "4" ]] || { echo "FAIL: not all cover triggers" >&2; exit 1; }
+# the 205 rollback stops whole when a function or a trigger it would remove has been changed
+q -c "CREATE TABLE public.t_keep AS SELECT pg_get_functiondef('public.reading_cover_files_in_use(text[])'::regprocedure) AS def" >/dev/null
+q -c "CREATE OR REPLACE FUNCTION public.reading_cover_files_in_use(p_keys text[]) RETURNS jsonb LANGUAGE sql STABLE AS 'select null::jsonb'" >/dev/null
+if q -f - < "$UNDO" >/dev/null 2>&1; then echo "FAIL: 205 rollback dropped a changed function" >&2; exit 1; fi
+q -c "DO \$\$ DECLARE d text; BEGIN SELECT def INTO d FROM public.t_keep; EXECUTE d; END \$\$; DROP TABLE public.t_keep" >/dev/null
+q -c "DROP TRIGGER books_guard_reading_cover ON public.books; CREATE TRIGGER books_guard_reading_cover BEFORE UPDATE ON public.books FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover()" >/dev/null
+if q -f - < "$UNDO" >/dev/null 2>&1; then echo "FAIL: 205 rollback dropped a changed trigger" >&2; exit 1; fi
+[[ "$(guards)" == "4" ]] || { echo "FAIL: a refused 205 rollback removed a trigger" >&2; exit 1; }
+q -f - < "$ROOT/STAGE205_READING_EDIT_HARDENING.sql" >/dev/null
+[[ "$(shape)" == "$after" ]] || { echo "FAIL: shape after re-apply" >&2; exit 1; }
+# an unused stored picture is not forgotten: its record outlives the rollback, and 205 uses it again
+q -c "INSERT INTO private.reading_cover_uploads (key, edition_id, actor, stored_at) VALUES ('book-covers/reading-edit/x/kept.jpg', gen_random_uuid(), gen_random_uuid(), now())" >/dev/null
+q -f - < "$UNDO" >/dev/null 2>&1
+[[ "$(shape)" == "$before" && "$(guards)" == "0" ]] || { echo "FAIL: the 205 rollback does not restore Stage 202" >&2; diff <(echo "$before") <(shape) >&2; exit 1; }
+[[ "$(q -tA -c "SELECT count(*) FROM private.reading_cover_uploads")" == "1" ]] || { echo "FAIL: the unused upload record was lost" >&2; exit 1; }
+q -f - < "$ROOT/STAGE205_READING_EDIT_HARDENING.sql" >/dev/null
+q -c "DELETE FROM private.reading_cover_uploads" >/dev/null
+q -f - < "$UNDO" >/dev/null
+q -f - < "$UNDO" >/dev/null   # a second rollback is harmless
+[[ "$(shape)" == "$before" && "$(q -tA -c "SELECT to_regclass('private.reading_cover_uploads') IS NULL")" == "t" ]] || { echo "FAIL: the empty upload table stays" >&2; exit 1; }
 # L4: the 202 rollback refuses when any one of its functions has been changed
 for fn in "private.reading_clean_line(p_text text) RETURNS text" "private.reading_details_source(p_edition_id uuid) RETURNS uuid"; do
   name="${fn%%(*}"

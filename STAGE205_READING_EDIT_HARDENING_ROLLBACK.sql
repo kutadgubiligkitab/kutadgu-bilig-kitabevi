@@ -1,6 +1,12 @@
--- Rollback of STAGE 205: the edit window's functions go back to STAGE 202's, and the upload record, the cover rule and
--- their functions are removed. Titles, authors, covers and history stay as they are. Stored pictures that were never used
--- stay in storage (their record goes with the table). Deploy the earlier website code together with it.
+-- Rollback of STAGE 205: the edit window's functions go back to STAGE 202's, and the cover rules and their functions are
+-- removed. Titles, authors, covers and history stay as they are.
+--
+-- ROLL BACK THE WORKER AND THE WEBSITE FIRST (redeploy the version before pull request 652), THEN run this file: the newer
+-- code calls functions that are removed here.
+--
+-- The record of stored pictures that no book came to use is not lost: while it has rows, the table stays (closed to every
+-- role, as before) and STAGE205 uses it again if it is applied again. To leave none, first wait two hours without a new
+-- cover, so that the Worker's hourly clean-up removes them, before rolling the Worker back.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -9,7 +15,7 @@ DECLARE r record; was text; now_is text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
       ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', 'b689e8429f811657ee93e44afe85ab57'),
-      ('public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb)', 'c3d2a1c04399d936a4939feff1d3a694', '9f837cfd13e0ed0593fac99771114861'),
+      ('public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb)', '9e59bae721f191967f27af96700b1a96', '9f837cfd13e0ed0593fac99771114861'),
       ('public.reading_admin_restore_details(uuid,bigint)', 'public.reading_admin_restore_details(uuid,bigint)', 'e3c4fbdc053ac061fc882776ff3b163b', 'c586d3b022344048766e64b18b1e20ab'),
       ('public.reading_admin_cover_source(uuid,text,uuid)', 'public.reading_admin_cover_source(uuid,text)', 'aff259e72136444996a33644aa201ec7', '93b40d473574b713b9c032224420679b'),
       ('public.reading_admin_update_digital(uuid,text,text,text)', 'public.reading_admin_update_digital(uuid,text,text,text)', '5914c5bfbe1133178171aa040ab64fc5', '4030277162bfcf91b1fd1910328db28a')
@@ -26,7 +32,42 @@ BEGIN
 END
 $guard$;
 
+-- every other function and trigger is checked too before anything is removed (one that is already gone is skipped)
+DO $objects$
+DECLARE r record; src text; def text;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+      ('private.reading_cover_referenced(text)', '5188bb6a083581a24c3fafa297cc6e4d'),
+      ('private.reading_names_edit_cover(text)', '73849acf0e7cd26ecbbd1836dabe3c32'),
+      ('private.reading_guard_cover()', 'e680afe6bc0229aa7bf09fcb6f25b7d2'),
+      ('private.reading_guard_shared_cover()', '7da265323d05b40f0ceb20fa32474bf5'),
+      ('public.reading_cover_upload_begin(uuid,text,uuid)', 'd50853dbbddc17ea69c005806b2c3113'),
+      ('public.reading_cover_upload_stored(text)', '1d0c600d33386e604f8fefa2efed24f3'),
+      ('public.reading_cover_uploads_expired(integer)', '54479678c0282c96d334ad423f1ca39f'),
+      ('public.reading_cover_uploads_removed(text[])', 'e84fd4ba0d8311c8112890b4b836afbc'),
+      ('public.reading_cover_files_in_use(text[])', '2b41efd72936fb6dc492ed1c19431779')
+  ) AS t(fn, md5)
+  LOOP
+    SELECT md5(p.prosrc) INTO src FROM pg_proc p WHERE p.oid = to_regprocedure(r.fn);
+    IF src IS NOT NULL AND src <> r.md5 THEN RAISE EXCEPTION 'STAGE205 rollback: % changed since; stop and compare first', r.fn; END IF;
+  END LOOP;
+  FOR r IN SELECT * FROM (VALUES
+      ('public.reading_editions', 'reading_editions_guard_cover', 'CREATE TRIGGER reading_editions_guard_cover BEFORE INSERT OR UPDATE OF cover_url ON public.reading_editions FOR EACH ROW EXECUTE FUNCTION private.reading_guard_cover()'),
+      ('public.books', 'books_guard_reading_cover', 'CREATE TRIGGER books_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url, gallery_images ON public.books FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover()'),
+      ('public.store_hero_campaigns', 'store_hero_campaigns_guard_reading_cover', 'CREATE TRIGGER store_hero_campaigns_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url ON public.store_hero_campaigns FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover()'),
+      ('public.store_hero_store_slides', 'store_hero_store_slides_guard_reading_cover', 'CREATE TRIGGER store_hero_store_slides_guard_reading_cover BEFORE INSERT OR UPDATE OF image_url ON public.store_hero_store_slides FOR EACH ROW EXECUTE FUNCTION private.reading_guard_shared_cover()')
+  ) AS t(tab, name, def)
+  LOOP
+    SELECT pg_get_triggerdef(g.oid) INTO def FROM pg_trigger g WHERE g.tgrelid = to_regclass(r.tab) AND g.tgname = r.name;
+    IF def IS NOT NULL AND def <> r.def THEN RAISE EXCEPTION 'STAGE205 rollback: trigger % changed since; stop and compare first', r.name; END IF;
+  END LOOP;
+END
+$objects$;
+
 DROP TRIGGER IF EXISTS reading_editions_guard_cover ON public.reading_editions;
+DROP TRIGGER IF EXISTS books_guard_reading_cover ON public.books;
+DROP TRIGGER IF EXISTS store_hero_campaigns_guard_reading_cover ON public.store_hero_campaigns;
+DROP TRIGGER IF EXISTS store_hero_store_slides_guard_reading_cover ON public.store_hero_store_slides;
 DROP FUNCTION IF EXISTS public.reading_admin_save_details(uuid, text, text, text, jsonb, boolean, boolean);
 DROP FUNCTION IF EXISTS public.reading_admin_cover_source(uuid, text, uuid);
 DROP FUNCTION IF EXISTS public.reading_cover_upload_begin(uuid, text, uuid);
@@ -35,8 +76,21 @@ DROP FUNCTION IF EXISTS public.reading_cover_uploads_expired(integer);
 DROP FUNCTION IF EXISTS public.reading_cover_uploads_removed(text[]);
 DROP FUNCTION IF EXISTS public.reading_cover_files_in_use(text[]);
 DROP FUNCTION IF EXISTS private.reading_guard_cover();
+DROP FUNCTION IF EXISTS private.reading_guard_shared_cover();
+DROP FUNCTION IF EXISTS private.reading_names_edit_cover(text);
 DROP FUNCTION IF EXISTS private.reading_cover_referenced(text);
-DROP TABLE IF EXISTS private.reading_cover_uploads;
+-- the record of unused stored pictures is kept while it has any
+DO $keep$
+BEGIN
+  IF to_regclass('private.reading_cover_uploads') IS NULL THEN RETURN; END IF;
+  LOCK TABLE private.reading_cover_uploads IN ACCESS EXCLUSIVE MODE;
+  IF EXISTS (SELECT 1 FROM private.reading_cover_uploads) THEN
+    RAISE NOTICE 'STAGE205 rollback: private.reading_cover_uploads is kept, with % unused stored pictures', (SELECT count(*) FROM private.reading_cover_uploads);
+  ELSE
+    DROP TABLE private.reading_cover_uploads;
+  END IF;
+END
+$keep$;
 
 CREATE OR REPLACE FUNCTION public.reading_admin_details(p_edition_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public

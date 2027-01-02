@@ -50,6 +50,7 @@
   const api=()=>root.KutadguAdminReading&&root.KutadguAdminReading._api;
   const errorText=error=>{
     const code=String(error&&error.code||"");
+    if(/reading_copy_exists/.test(String(error&&error.message||"")))return TXT.taken;
     if(code==="23505")return TXT.takenError;
     if(code==="55006")return TXT.already;
     if(code==="22023")return TXT.notApproved;
@@ -167,7 +168,10 @@
         if(r.error)throw r.error;
         books=(r.data||[]).filter(b=>want.includes(Number(b.id))&&(!b.submission_status||b.submission_status==="approved"));
         for(const book of books){
-          const matches=findMatches(book.title,await readingList());
+          const list=await readingList();
+          // a shop book that has, or once had, a reading copy cannot take a second one
+          if(list.some(p=>Number(p.bookId)===Number(book.id))||core.formerCopies(list).some(c=>c.bookId===String(book.id)))continue;
+          const matches=findMatches(book.title,list);
           if(!matches.length)continue;
           await root.KutadguReadingFlow.showCovers(matches);
           await askLink(book,matches);
@@ -194,7 +198,9 @@
         try{
           const [all,editions]=await Promise.all([shopBooks(),readingList()]);
           books=all;
-          taken=new Set(editions.filter(e=>e.bookId&&e.editionId!==edition.editionId).map(e=>String(e.bookId)));
+          // linked to another reading book, or made into one that has since lost its link
+          taken=new Set(editions.filter(e=>e.bookId&&e.editionId!==edition.editionId).map(e=>String(e.bookId))
+            .concat(core.formerCopies(editions).filter(c=>c.editionId!==edition.editionId).map(c=>c.bookId)));
         }catch(e){ctl.status(TXT.loadFailed);return}
         if(!ctl.open)return;
         const show=()=>{

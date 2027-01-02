@@ -227,6 +227,14 @@ async function handleAdmin(request, env, deps, parts, method) {
   return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
 }
 
+/** Whether a save has taken this stored reading cover: true, false, or null when the database cannot be asked. */
+async function savedCover(env, key, deps) {
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
+  if (!serviceKey) return null;
+  const used = await serviceRpc((deps && deps.fetchImpl) || fetch, "reading_cover_files_in_use", { p_keys: [key] }, serviceKey);
+  return used.ok && Array.isArray(used.body) ? used.body.indexOf(key) !== -1 : null;
+}
+
 /** Scheduled pass (production): removes the edit window's stored covers that no book came to use. */
 async function sweepUnusedCovers(env, deps) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
@@ -1153,4 +1161,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, publishCover: coverEdit.publishCover, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

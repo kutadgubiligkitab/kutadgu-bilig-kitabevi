@@ -63,6 +63,7 @@
     const code=String((error&&error.code)||""),message=String((error&&error.message)||"");
     if(code==="timeout"||(!code&&/network|fetch|load failed|timeout/i.test(message)))return ERRORS.network;
     for(const [pattern,text] of DB_MESSAGES)if(pattern.test(message))return text;
+    if(/reading_copy_exists/.test(message))return "ئوقۇش نۇسخىسى بار";
     if(code==="42501")return ERRORS.forbidden;
     if(code==="55P03")return "بۇ كىتاب ھازىر ئېلان قىلىنىۋاتىدۇ ياكى ئۆچۈرۈلۈۋاتىدۇ. بىر نەچچە مىنۇتتىن كېيىن قايتا سىناڭ.";
     if(code==="P0002")return ERRORS.not_found;
@@ -187,6 +188,14 @@
     return (rows||[]).filter(Boolean).map(r=>({r,g:group(r.title),t:orderKey(r.title),a:a&&key(r.author).indexOf(a)>=0?0:1}))
       .sort((x,y)=>x.g-y.g||natural.compare(x.t,y.t)||x.a-y.a||(Number(x.r.id)-Number(y.r.id))||0)
       .map(x=>x.r);
+  }
+
+  // Shop books whose reading copy lost its link: it keeps the name bk-<book id>, and the database refuses a second copy.
+  function formerCopies(editions){
+    return (Array.isArray(editions)?editions:[]).map(e=>{
+      const m=/^bk-([1-9]\d*)$/.exec(String(e&&e.editionKey||""));
+      return m&&String(e.bookId||"")!==m[1]?{bookId:m[1],editionId:e.editionId}:null;
+    }).filter(Boolean);
   }
 
   function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
@@ -428,5 +437,5 @@
     return first(a)-first(b)||at(b)-at(a)||compareBooks(a,b);
   }
 
-  return {compareUploaded,titleKey,compareBooks,listTabs,attention,oddTitle,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  return {compareUploaded,titleKey,compareBooks,listTabs,attention,oddTitle,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,formerCopies,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

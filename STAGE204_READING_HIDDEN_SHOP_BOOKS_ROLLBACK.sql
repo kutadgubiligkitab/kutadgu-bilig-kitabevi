@@ -1,6 +1,6 @@
--- Rollback of STAGE 204: puts the four functions back as STAGE 203 left them (hidden shop books show through them again),
--- and links bk-455 to shop book 455 again. bk-455 is left as it is, with its own details, if its title, author or cover
--- was changed since, or book 455 has another reading book by then.
+-- Rollback of STAGE 204: puts the nine functions back as they were before it (hidden shop books show through them again),
+-- removes the one-copy trigger, and links bk-455 to shop book 455 again. It stops, changing nothing at all, if bk-455 or
+-- shop book 455 is not exactly as Stage 204 left them. Roll STAGE205 back first if it is applied.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -11,7 +11,12 @@ BEGIN
       ('public._reading_meta(public.reading_editions)', 'd01b739bb7c32072fc5fdf92aeaad19c', '761a4ac196bea7a9a7884c9b1bbaee92'),
       ('public.reading_public_editions()', 'd538c2530bf2471e7e11820542d10119', '1ea3a69ce22214d0c82c2a85b248497e'),
       ('public.search_reading_books(text)', '5028cb2c7d2c285f9de82964c4bc72af', '476713e7caffbe5a8fca4dd416f2c121'),
-      ('private.reading_edition_authors(public.reading_editions)', '0c0fe84aae08fdd4daf3a3cfb33828ea', 'bfb3e29402071fd068738718e23681c5')
+      ('private.reading_edition_authors(public.reading_editions)', '0c0fe84aae08fdd4daf3a3cfb33828ea', 'bfb3e29402071fd068738718e23681c5'),
+      ('private.reading_note_visible(uuid,uuid,text,text,uuid)', '477f066dcd38a2d354d02e9443901ac8', 'f6ea880eb544de4a578d69bae374bc5d'),
+      ('public.reading_notes_books(uuid)', '81becdcb9901c6771301ef2cfe73df9c', '56571e88fe42ab882dfcd5be5dd2cb90'),
+      ('private.reading_shelf_refresh()', 'ae6cca9a5f17c79ad21fea4b613b1213', '0869a4b27bab7741ff2b6f0b29caec9c'),
+      ('public.reading_shelf_marks()', 'dba6ca5d184bff6130617ae8d187012c', '9626082710fe609cebc9d858d01322e6'),
+      ('public.reading_kids_shelf()', 'e2f8d20bdfd62e8fa9ccb097127a531a', 'a100110183cce8deaf9ed65c3cb1f309')
   ) AS t(fn, expected, already)
   LOOP
     IF (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = r.fn::regprocedure) NOT IN (r.expected, r.already) THEN
@@ -134,18 +139,160 @@ AS $function$
   ) x
 $function$;
 
+CREATE OR REPLACE FUNCTION private.reading_note_visible(p_viewer uuid, p_owner uuid, p_visibility text, p_status text, p_edition_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT coalesce(CASE
+    WHEN p_viewer IS NULL OR p_owner IS NULL OR p_status = 'removed' THEN false
+    WHEN NOT private.reading_feature('notes', p_viewer) THEN false
+    WHEN p_viewer = p_owner THEN true
+    ELSE p_status = 'visible' AND p_visibility IN ('mutual', 'all')
+      AND EXISTS (SELECT 1 FROM public.reading_editions e
+                  WHERE e.id = p_edition_id AND e.status = 'published' AND e.audience = 'public' AND NOT e.is_kids)
+      AND NOT private.reading_blocked(p_viewer, p_owner)
+      AND (p_visibility = 'all' OR (
+        EXISTS (SELECT 1 FROM public.reading_follows f WHERE f.follower_id = p_viewer AND f.followed_id = p_owner)
+        AND EXISTS (SELECT 1 FROM public.reading_follows f WHERE f.follower_id = p_owner AND f.followed_id = p_viewer)))
+    END, false)
+$$;
+
+CREATE OR REPLACE FUNCTION public.reading_notes_books(p_member_key uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE v_uid uuid := private.reading_member(); v_owner uuid; v_books jsonb;
+BEGIN
+  v_owner := CASE WHEN p_member_key IS NULL THEN v_uid ELSE private.reading_member_of(p_member_key) END;
+  IF v_owner IS NULL OR private.reading_blocked(v_uid, v_owner) THEN RETURN jsonb_build_object('found', false, 'books', '[]'::jsonb); END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('editionId', b.edition_key, 'title', coalesce(b.card->>'title', b.title),
+      'cover', b.card->>'cover', 'open', b.card IS NOT NULL, 'updatedAt', b.at) ORDER BY b.at DESC), '[]'::jsonb) INTO v_books
+  FROM (
+    SELECT n.edition_key, max(n.updated_at) AS at, (array_agg(n.book_title ORDER BY n.updated_at DESC))[1] AS title,
+           private.reading_book_card(n.edition_key) AS card
+    FROM public.reading_notes n
+    WHERE n.user_id = v_owner AND private.reading_note_visible(v_uid, n.user_id, n.visibility, n.status, n.edition_id)
+    GROUP BY n.edition_key
+  ) b;
+  RETURN jsonb_build_object('found', true, 'mine', v_owner = v_uid, 'person', private.reading_person(v_owner), 'books', v_books);
+END
+$$;
+
+CREATE OR REPLACE FUNCTION private.reading_shelf_refresh()
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+DECLARE v_reads text[]; v_popular text[]; v_likes text[];
+BEGIN
+  -- readers of the last 30 days; the hashes are only counted, never read
+  v_reads := ARRAY(
+    SELECT e.edition_key FROM public.reading_editions e
+    JOIN (SELECT s.edition_id, count(*) AS n FROM private.reading_view_sessions s
+          WHERE s.day > (now() AT TIME ZONE 'utc')::date - 30 GROUP BY s.edition_id) v ON v.edition_id = e.id
+    LEFT JOIN public.reading_view_stats t ON t.edition_id = e.id
+    WHERE e.status = 'published' AND e.audience = 'public'
+    ORDER BY v.n DESC, coalesce(t.total_readers, 0) DESC, e.edition_key);
+  -- the ribbon needs real readers: at least ten reads in the thirty days, and never more than ten books
+  v_popular := ARRAY(
+    SELECT e.edition_key FROM public.reading_editions e
+    JOIN (SELECT s.edition_id, count(*) AS n FROM private.reading_view_sessions s
+          WHERE s.day > (now() AT TIME ZONE 'utc')::date - 30 GROUP BY s.edition_id HAVING count(*) >= 10) v ON v.edition_id = e.id
+    LEFT JOIN public.reading_view_stats t ON t.edition_id = e.id
+    WHERE e.status = 'published' AND e.audience = 'public'
+    ORDER BY v.n DESC, coalesce(t.total_readers, 0) DESC, e.edition_key
+    LIMIT 10);
+  v_likes := ARRAY(
+    SELECT e.edition_key FROM public.reading_editions e
+    JOIN (SELECT l.edition_key, count(*) AS n FROM public.reading_likes l GROUP BY l.edition_key) v ON v.edition_key = e.edition_key
+    WHERE e.status = 'published' AND e.audience = 'public'
+    ORDER BY v.n DESC, e.edition_key);
+  INSERT INTO private.reading_shelf_cache (id, popular, read_order, like_order, computed_at)
+  VALUES (true, v_popular, v_reads, v_likes, now())
+  ON CONFLICT (id) DO UPDATE SET popular = excluded.popular, read_order = excluded.read_order, like_order = excluded.like_order,
+    computed_at = excluded.computed_at;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.reading_shelf_marks()
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+DECLARE v_day date := (now() AT TIME ZONE 'Europe/Istanbul')::date; v_today text; c private.reading_shelf_cache; v_recommended text[];
+  v_open text[];
+BEGIN
+  SELECT * INTO c FROM private.reading_shelf_cache;
+  IF NOT FOUND OR c.computed_at < now() - interval '2 hours' THEN
+    PERFORM private.reading_shelf_refresh();
+    SELECT * INTO c FROM private.reading_shelf_cache;
+  END IF;
+  -- newest recommendation first
+  v_recommended := ARRAY(SELECT e.edition_key FROM public.reading_recommended r JOIN public.reading_editions e ON e.id = r.edition_id
+    WHERE e.status = 'published' AND e.audience = 'public' ORDER BY r.created_at DESC, e.edition_key);
+  -- a locked book cannot be opened, so it is never the book of the day
+  v_open := ARRAY(SELECT e.edition_key FROM public.reading_recommended r JOIN public.reading_editions e ON e.id = r.edition_id
+    WHERE e.status = 'published' AND e.audience = 'public' AND NOT e.locked ORDER BY r.created_at, e.edition_key);
+  SELECT d.edition_key INTO v_today FROM private.reading_daily_pick d WHERE d.day = v_day;
+  IF v_today IS NULL OR NOT (v_today = ANY (v_open)) THEN
+    SELECT k.key INTO v_today FROM unnest(v_open) WITH ORDINALITY AS k(key, n)
+     ORDER BY (SELECT max(d.day) FROM private.reading_daily_pick d WHERE d.edition_key = k.key AND d.day < v_day) NULLS FIRST, k.n
+     LIMIT 1;
+    IF v_today IS NOT NULL THEN
+      INSERT INTO private.reading_daily_pick (day, edition_key) VALUES (v_day, v_today)
+      ON CONFLICT (day) DO UPDATE SET edition_key = excluded.edition_key;
+      DELETE FROM private.reading_daily_pick WHERE day < v_day - 400;
+    END IF;
+  END IF;
+  RETURN jsonb_build_object('recommended', to_jsonb(v_recommended), 'today', v_today, 'popular', to_jsonb(c.popular),
+    'reads', to_jsonb(c.read_order), 'likes', to_jsonb(c.like_order));
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.reading_kids_shelf()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+  WITH kids AS (
+    SELECT e.edition_key, e.first_published_at, e.kids_recommended_at FROM public.reading_editions e
+    WHERE e.is_kids AND e.status = 'published' AND e.audience = 'public'
+  )
+  SELECT jsonb_build_object(
+    'books', coalesce((SELECT jsonb_agg(k.edition_key ORDER BY k.first_published_at DESC NULLS LAST, k.edition_key) FROM kids k), '[]'::jsonb),
+    'recommended', coalesce((SELECT jsonb_agg(k.edition_key ORDER BY k.kids_recommended_at DESC, k.edition_key) FROM kids k
+      WHERE k.kids_recommended_at IS NOT NULL), '[]'::jsonb))
+$$;
+
+SELECT private.reading_shelf_refresh();
+
+DROP TRIGGER IF EXISTS reading_editions_one_copy ON public.reading_editions;
+DROP FUNCTION IF EXISTS private.reading_one_copy_per_book();
+
 NOTIFY pgrst, 'reload schema';
+
+-- bk-455 goes back to its shop book, but only from exactly what Stage 204 left, and only while shop book 455 is still the
+-- same hidden book. Anything else stops the whole rollback, and nothing changes.
 DO $own$
-DECLARE e public.reading_editions; d jsonb;
+DECLARE
+  -- bk-455 and shop book 455 as they were read from the live database when this was written
+  c_edition constant uuid := '899eaa3d-d9a0-445e-91cc-771959cdb7ca';
+  c_version constant uuid := '93ea8ad5-664d-450f-9607-e2d6aaa7db1a';
+  c_title constant text := 'ئانا يۇرت 3 قىسىم';
+  c_author constant text := 'زوردۇن سابىر';
+  c_cover constant text := 'https://www.kutadgubilik.com/__r2/book-covers/book-muqroccc/muqrvj3a-vx0lypib.webp';
+  c_record constant jsonb := jsonb_build_object('stage', 204, 'bookId', 455, 'title', c_title, 'author', c_author, 'cover', c_cover);
+  e public.reading_editions; b public.books%ROWTYPE; last_record jsonb;
 BEGIN
   SELECT * INTO e FROM public.reading_editions WHERE edition_key = 'bk-455' FOR UPDATE;
-  IF NOT FOUND OR e.book_id IS NOT NULL THEN RETURN; END IF;
-  SELECT detail INTO d FROM public.reading_events WHERE edition_id = e.id AND action = 'unlinked_from_shop' ORDER BY id DESC LIMIT 1;
-  IF d IS NULL THEN RETURN; END IF;
-  IF e.title IS DISTINCT FROM d->>'title' OR e.author IS DISTINCT FROM d->>'author' OR e.cover_url IS DISTINCT FROM d->>'cover'
-     OR EXISTS (SELECT 1 FROM public.reading_editions x WHERE x.book_id = 455) THEN
-    RAISE NOTICE 'STAGE204 rollback: bk-455 or book 455 changed since; bk-455 keeps its own title, author and cover';
-    RETURN;
+  IF NOT FOUND OR e.id <> c_edition OR e.status <> 'published' OR e.audience <> 'public' OR e.published_version_id IS DISTINCT FROM c_version THEN
+    RAISE EXCEPTION 'STAGE204 rollback: bk-455 is not the published reading book Stage 204 changed; stop and compare first';
+  END IF;
+  SELECT * INTO b FROM public.books WHERE id = 455 FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'STAGE204 rollback: shop book 455 is gone; stop and compare first';
+  END IF;
+  IF b.is_active IS DISTINCT FROM false OR b.submission_status IS DISTINCT FROM 'approved'
+     OR b.title IS DISTINCT FROM c_title OR b.author IS DISTINCT FROM c_author OR b.image_url IS DISTINCT FROM c_cover THEN
+    RAISE EXCEPTION 'STAGE204 rollback: shop book 455 changed since Stage 204; stop and compare first';
+  END IF;
+  -- already linked, as before Stage 204: nothing to do for this book
+  IF e.kind = 'book' AND e.book_id = 455 AND e.title IS NULL AND e.author IS NULL AND e.cover_url IS NULL THEN RETURN; END IF;
+  SELECT detail INTO last_record FROM public.reading_events
+   WHERE edition_id = e.id AND action IN ('unlinked_from_shop', 'linked_to_shop_again') ORDER BY id DESC LIMIT 1;
+  IF e.kind <> 'digital' OR e.book_id IS NOT NULL OR e.title IS DISTINCT FROM c_title OR e.author IS DISTINCT FROM c_author
+     OR e.cover_url IS DISTINCT FROM c_cover OR last_record IS DISTINCT FROM c_record THEN
+    RAISE EXCEPTION 'STAGE204 rollback: bk-455 changed since Stage 204; stop and compare first';
   END IF;
   UPDATE public.reading_editions
      SET kind = 'book', book_id = 455, title = NULL, author = NULL, cover_url = NULL, updated_at = now()

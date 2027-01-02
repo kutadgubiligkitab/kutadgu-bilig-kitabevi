@@ -1,8 +1,9 @@
 #!/bin/bash
 # Stage 204 (a hidden or unapproved shop book gives a linked reading book nothing) on a throwaway local database: the
-# list, the book read, search and the author links, for a linked reading book and a shop-book edition; a shown shop book
-# still answers as before; bk-455 gets its own details and stays readable and on its author's page; the rollback restores
-# Stage 203. Does not use production. Set PGHOST / PGPORT if needed.
+# list, the book read, search, the author links, the shelves and other readers' notes; a shown shop book still answers as
+# before; bk-455 gets its own details only from exactly the state it was read in, stays readable and on its author's page,
+# and can get no second reading copy; the rollback restores Stage 203, or stops whole if anything differs. Does not use
+# production. Set PGHOST / PGPORT if needed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DB="kutadgu_stage204_$$"
@@ -44,6 +45,23 @@ ALTER TABLE public.reading_editions ADD COLUMN IF NOT EXISTS previous_version_id
 ALTER TABLE public.reading_versions ADD COLUMN IF NOT EXISTS superseded_at timestamptz;
 ALTER TABLE public.reading_pages ADD COLUMN IF NOT EXISTS fit_key text;
 CREATE OR REPLACE FUNCTION private.reading_member() RETURNS uuid LANGUAGE sql STABLE AS $$ select auth.uid() $$;
+-- the shelves and the readers' notes: the tables they read, and stand-ins for the member helpers
+ALTER TABLE public.reading_editions ADD COLUMN IF NOT EXISTS is_kids boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS kids_recommended_at timestamptz;
+CREATE TABLE public.reading_recommended (edition_id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE public.reading_likes (user_id uuid NOT NULL DEFAULT gen_random_uuid(), edition_key text NOT NULL);
+CREATE TABLE public.reading_follows (follower_id uuid, followed_id uuid);
+CREATE TABLE public.reading_notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, edition_key text NOT NULL,
+  edition_id uuid NOT NULL, book_title text, visibility text NOT NULL, status text NOT NULL DEFAULT 'visible',
+  updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE private.reading_daily_pick (day date PRIMARY KEY, edition_key text NOT NULL);
+CREATE TABLE private.reading_shelf_cache (id boolean PRIMARY KEY DEFAULT true CHECK (id), popular text[] NOT NULL DEFAULT '{}',
+  read_order text[] NOT NULL DEFAULT '{}', like_order text[] NOT NULL DEFAULT '{}', computed_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE private.reading_view_sessions (edition_id uuid NOT NULL, day date NOT NULL);
+CREATE FUNCTION private.reading_feature(p text, u uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ select true $$;
+CREATE FUNCTION private.reading_blocked(a uuid, b uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ select false $$;
+CREATE FUNCTION private.reading_member_of(k uuid) RETURNS uuid LANGUAGE sql STABLE AS $$ select k $$;
+CREATE FUNCTION private.reading_person(u uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$ select '{}'::jsonb $$;
 SQL
 # one function, as the named stage file has it
 def() {
@@ -57,25 +75,33 @@ def 'public.reading_admin_ensure_edition_for_book(' STAGE141_FREE_READING.sql | 
 for fn in 'private.reading_author_placeholder(' 'private.reading_author_ids(' 'private.reading_book_card(' 'public.reading_author_page('; do
   def "$fn" STAGE169_READING_SOCIAL.sql | q -f - >/dev/null
 done
+def 'private.reading_note_visible(' STAGE194_READER_NOTES_FIXES.sql | q -f - >/dev/null
+def 'public.reading_notes_books(' STAGE194_READER_NOTES_FIXES.sql | q -f - >/dev/null
+def 'private.reading_shelf_refresh(' STAGE173_THREADS_AND_SHELF.sql | q -f - >/dev/null
+def 'public.reading_shelf_marks(' STAGE173_THREADS_AND_SHELF.sql | q -f - >/dev/null
+def 'public.reading_kids_shelf(' STAGE176_KIDS_READERS.sql | q -f - >/dev/null
 q >/dev/null <<'SQL'
 -- bk-455 as it is on the live site: a published, public shop-book edition of a hidden, approved book
 INSERT INTO public.books (id, title, author, price, created_at, source, is_active, is_new, is_recommended, is_bestseller, sales_count, is_featured, isbn, updated_at, stock, submission_status, image_url)
-VALUES (455, 'Mother Land 3', 'Zordun Writer', 1, now(), 'x', false, false, false, false, 0, false, '', now(), 1, 'approved', 'https://covers.example/455.webp');
-INSERT INTO public.catalog_identities VALUES
-  ('cccccccc-0000-0000-0000-000000000455', 'Zordun Writer', public.catalog_identity_key('Zordun Writer'), now(), 'zordun-writer');
-INSERT INTO public.book_credits VALUES (455, 'cccccccc-0000-0000-0000-000000000455', 'author', 1);
+VALUES (455, 'ئانا يۇرت 3 قىسىم', 'زوردۇن سابىر', 1, now(), 'x', false, false, false, false, 0, false, '', now(), 1, 'approved',
+  'https://www.kutadgubilik.com/__r2/book-covers/book-muqroccc/muqrvj3a-vx0lypib.webp');
+-- the author record of that name: the fixture may have one already
+INSERT INTO public.catalog_identities
+SELECT 'cccccccc-0000-0000-0000-000000000455', 'زوردۇن سابىر', public.catalog_identity_key('زوردۇن سابىر'), now(), 'zordun-writer'
+WHERE NOT EXISTS (SELECT 1 FROM public.catalog_identities WHERE name_key = public.catalog_identity_key('زوردۇن سابىر'));
+INSERT INTO public.book_credits SELECT 455, id, 'author', 1 FROM public.catalog_identities WHERE name_key = public.catalog_identity_key('زوردۇن سابىر');
 INSERT INTO public.reading_editions (id, edition_key, kind, book_id, status, audience, published_version_id, published_at)
-VALUES ('aaaaaaaa-0000-0000-0000-000000000455', 'bk-455', 'book', 455, 'published', 'public', 'bbbbbbbb-0000-0000-0000-000000000455', now());
+VALUES ('899eaa3d-d9a0-445e-91cc-771959cdb7ca', 'bk-455', 'book', 455, 'published', 'public', '93ea8ad5-664d-450f-9607-e2d6aaa7db1a', now());
 INSERT INTO public.reading_versions (id, edition_id, version, status, page_count, verified_at)
-VALUES ('bbbbbbbb-0000-0000-0000-000000000455', 'aaaaaaaa-0000-0000-0000-000000000455', 'v1', 'prepared', 1, now());
-INSERT INTO public.reading_pages (version_id, page_id, ord, fit_key) VALUES ('bbbbbbbb-0000-0000-0000-000000000455', 'p1', 1, 'fit/p1');
+VALUES ('93ea8ad5-664d-450f-9607-e2d6aaa7db1a', '899eaa3d-d9a0-445e-91cc-771959cdb7ca', 'v1', 'prepared', 1, now());
+INSERT INTO public.reading_pages (version_id, page_id, ord, fit_key) VALUES ('93ea8ad5-664d-450f-9607-e2d6aaa7db1a', 'p1', 1, 'fit/p1');
 SQL
 q >/dev/null <<'SQL'
 -- shop books: 9101 hidden, 9102 not approved, 9103 shown. Each has a linked reading book; 9104 (hidden) and 9105 (shown)
 -- have a shop-book edition, which by the table's rule has no title or author of its own.
 INSERT INTO public.books (id, title, author, price, created_at, source, is_active, is_new, is_recommended, is_bestseller, sales_count, is_featured, isbn, updated_at, stock, submission_status, image_url)
 SELECT n, 'Secret' || n || ' qqzv', 'Shop Writer', 1, now(), 'x', a, false, false, false, 0, false, '', now(), 1, s, 'https://shop.example/' || n || '.jpg'
-FROM (VALUES (9101, false, 'approved'), (9102, true, 'pending'), (9103, true, 'approved'), (9104, false, 'approved'), (9105, true, 'approved')) t(n, a, s);
+FROM (VALUES (9101, false, 'approved'), (9102, true, 'pending'), (9103, true, 'approved'), (9104, false, 'approved'), (9105, true, 'approved'), (9106, false, 'approved')) t(n, a, s);
 INSERT INTO public.catalog_identities VALUES
   ('cccccccc-0000-0000-0000-000000000001', 'Shop Writer', public.catalog_identity_key('Shop Writer'), now(), 'shop-writer'),
   ('cccccccc-0000-0000-0000-000000000002', 'Own Writer', public.catalog_identity_key('Own Writer'), now(), 'own-writer');
@@ -88,6 +114,20 @@ FROM (VALUES (1, 'dg-s204hidden', 'digital', 9101, 'Own title 1', 'Own Writer'),
 INSERT INTO public.reading_versions (id, edition_id, version, status, page_count, verified_at)
 SELECT ('bbbbbbbb-0000-0000-0000-00000000000' || n)::uuid, ('aaaaaaaa-0000-0000-0000-00000000000' || n)::uuid, 'v1', 'prepared', 1, now()
 FROM generate_series(1, 5) n;
+-- the hidden shop-book edition (bk-9104) and the shown one (bk-9105) are recommended, liked, much read and children's books
+INSERT INTO public.reading_recommended (edition_id) SELECT id FROM public.reading_editions WHERE edition_key IN ('bk-9104', 'bk-9105');
+INSERT INTO public.reading_likes (edition_key) VALUES ('bk-9104'), ('bk-9105');
+INSERT INTO private.reading_view_sessions SELECT e.id, (now() AT TIME ZONE 'utc')::date FROM public.reading_editions e, generate_series(1, 12)
+WHERE e.edition_key IN ('bk-9104', 'bk-9105');
+UPDATE public.reading_editions SET is_kids = true, kids_recommended_at = now() WHERE edition_key = 'bk-9105';
+-- children's shelf: the hidden one too, set apart from the notes (a children's book shows nobody else's notes)
+INSERT INTO public.reading_editions (id, edition_key, kind, book_id, status, audience, published_version_id, published_at, is_kids, kids_recommended_at)
+SELECT 'aaaaaaaa-0000-0000-0000-000000000006', 'bk-9106', 'book', 9106, 'published', 'public', NULL, now(), true, now();
+-- notes on a hidden book and on a shown one, by another reader (…002) and by the one signed in (…001)
+INSERT INTO public.reading_notes (user_id, edition_key, edition_id, book_title, visibility)
+SELECT u::uuid, e.edition_key, e.id, 'Saved ' || e.edition_key, 'all' FROM public.reading_editions e,
+  (VALUES ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002')) t(u)
+WHERE e.edition_key IN ('bk-9104', 'dg-s204shown');
 -- listed | title | author | shop link | has the shop picture | found by the shop title | author links
 CREATE FUNCTION public.t_row(k text, shop int) RETURNS text LANGUAGE sql STABLE AS $$
   WITH i AS (SELECT x FROM jsonb_array_elements(public.reading_public_editions()) x WHERE x->>'editionId' = k),
@@ -110,6 +150,14 @@ shape() { q -tA -c "SELECT string_agg(p.oid::regprocedure::text || ':' || md5(pr
 [[ "$(row dg-s204hidden 9101)" == "1|Secret9101 qqzv|Shop Writer|9101|false|true|Shop Writer|Secret9101 qqzv" ]] || { echo "FAIL: before: $(row dg-s204hidden 9101)" >&2; exit 1; }
 [[ "$(row bk-9104 9104)" == "1|Secret9104 qqzv|Shop Writer|9104|true|true|Shop Writer|Secret9104 qqzv" ]] || { echo "FAIL: before: $(row bk-9104 9104)" >&2; exit 1; }
 before="$(shape)"; shown="$(row dg-s204shown 9103)"; shown_book="$(row bk-9105 9105)"
+# the ids the shelf lists and the children's shelf name, and what another reader's and one's own notes list shows
+on_shelf() { q -tA -c "SELECT position('\"$1\"' in public.reading_shelf_marks()::text) > 0"; }
+on_kids() { q -tA -c "SELECT position('\"$1\"' in public.reading_kids_shelf()::text) > 0"; }
+notes_of() { q -tA -c "SELECT coalesce((SELECT string_agg((b->>'editionId') || '=' || coalesce(b->>'title', '-'), ', ' ORDER BY b->>'editionId') FROM jsonb_array_elements(public.reading_notes_books($1)->'books') b), 'none')"; }
+others_notes() { notes_of "'00000000-0000-0000-0000-000000000002'"; }
+q -c "SELECT private.reading_shelf_refresh()" >/dev/null
+[[ "$(on_shelf bk-9104)$(on_kids bk-9106)" == "tt" ]] || { echo "FAIL: the shelves before do not name the hidden books" >&2; exit 1; }
+[[ "$(others_notes)" == *"bk-9104="* ]] || { echo "FAIL: notes before: $(others_notes)" >&2; exit 1; }
 # every listed book whose shop book is shown, or that has none, must answer as before
 affected="SELECT e.edition_key FROM public.reading_editions e JOIN public.books b ON b.id = e.book_id WHERE NOT b.is_active OR b.submission_status <> 'approved'"
 others() { q -tA -c "SELECT jsonb_agg(x ORDER BY x->>'editionId') FROM jsonb_array_elements(public.reading_public_editions()) x WHERE x->>'editionId' NOT IN ($affected) AND x->>'editionId' <> 'bk-455'"; }
@@ -123,21 +171,69 @@ on_author_page() { q -tA -c "SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(p
 download() { q -tA -c "SELECT concat_ws('|', public.reading_download_status(ARRAY['bk-455'])->'items'->0->>'state', coalesce(public.reading_public_asset('bk-455', 'v1', 'p1', 'fit'), 'no page'))"; }
 shop_row() { q -tA -c "SELECT md5(b::text) FROM public.books b WHERE id = 455"; }
 shop_before="$(shop_row)"
-[[ "$(listed)" == "Mother Land 3|Zordun Writer|https://covers.example/455.webp|455" && "$(on_author_page)" == "t" ]] || { echo "FAIL: bk-455 before: $(listed)" >&2; exit 1; }
+[[ "$(listed)" == "ئانا يۇرت 3 قىسىم|زوردۇن سابىر|https://www.kutadgubilik.com/__r2/book-covers/book-muqroccc/muqrvj3a-vx0lypib.webp|455" && "$(on_author_page)" == "t" ]] || { echo "FAIL: bk-455 before: $(listed)" >&2; exit 1; }
 
-q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql" >/dev/null
-q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql" >/dev/null   # a second apply is harmless
-[[ "$(own_state)" == "digital|-|Mother Land 3|Zordun Writer|https://covers.example/455.webp" ]] || { echo "FAIL: bk-455 own details: $(own_state)" >&2; exit 1; }
-[[ "$(listed)" == "Mother Land 3|Zordun Writer|https://covers.example/455.webp|-" ]] || { echo "FAIL: bk-455 in the list: $(listed)" >&2; exit 1; }
-[[ "$(book_page)" == "Mother Land 3|Zordun Writer|-" ]] || { echo "FAIL: bk-455 page: $(book_page)" >&2; exit 1; }
-[[ "$(found 'Mother Land')" == "t" && "$(on_author_page)" == "t" ]] || { echo "FAIL: bk-455 search or author page" >&2; exit 1; }
+APPLY="$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql"
+UNDO="$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql"
+triggers() { q -tA -c "SELECT count(*) FROM pg_trigger WHERE tgname = 'reading_editions_one_copy'"; }
+# refused <file> <why> <setup> <undo>: the file stops, and no function, trigger or row of bk-455 is different afterwards
+refused() {
+  q -c "$3" >/dev/null
+  local was shape_was trg; was="$(own_state)"; shape_was="$(shape)"; trg="$(triggers)"
+  if q -f - < "$1" >/dev/null 2>&1; then echo "FAIL: $2: not refused" >&2; exit 1; fi
+  [[ "$(own_state)" == "$was" && "$(shape)" == "$shape_was" && "$(triggers)" == "$trg" ]] || { echo "FAIL: $2: something changed" >&2; exit 1; }
+  q -c "$4" >/dev/null
+}
+B="UPDATE public.books SET"; E="UPDATE public.reading_editions SET"; AT="WHERE edition_key = 'bk-455'"
+TITLE='ئانا يۇرت 3 قىسىم'; AUTHOR='زوردۇن سابىر'; COVER='https://www.kutadgubilik.com/__r2/book-covers/book-muqroccc/muqrvj3a-vx0lypib.webp'
+LINKED="book|455|-|-|-"; OWN="digital|-|$TITLE|$AUTHOR|$COVER"
+[[ "$(own_state)" == "$LINKED" ]] || { echo "FAIL: fixture: $(own_state)" >&2; exit 1; }
+refused "$APPLY" "pending shop book" "$B submission_status = 'pending' WHERE id = 455" "$B submission_status = 'approved' WHERE id = 455"
+refused "$APPLY" "rejected shop book" "$B submission_status = 'rejected' WHERE id = 455" "$B submission_status = 'approved' WHERE id = 455"
+refused "$APPLY" "shown shop book" "$B is_active = true WHERE id = 455" "$B is_active = false WHERE id = 455"
+refused "$APPLY" "active, unapproved shop book" "$B is_active = true, submission_status = 'pending' WHERE id = 455" "$B is_active = false, submission_status = 'approved' WHERE id = 455"
+refused "$APPLY" "another title" "$B title = 'x' WHERE id = 455" "$B title = '$TITLE' WHERE id = 455"
+refused "$APPLY" "another author" "$B author = 'x' WHERE id = 455" "$B author = '$AUTHOR' WHERE id = 455"
+refused "$APPLY" "another cover" "$B image_url = 'https://covers.example/x.webp' WHERE id = 455" "$B image_url = '$COVER' WHERE id = 455"
+refused "$APPLY" "hidden reading book" "$E status = 'hidden' $AT" "$E status = 'published' $AT"
+refused "$APPLY" "preview reading book" "$E audience = 'preview' $AT" "$E audience = 'public' $AT"
+refused "$APPLY" "another published version" "$E published_version_id = NULL $AT" "$E published_version_id = '93ea8ad5-664d-450f-9607-e2d6aaa7db1a' $AT"
+refused "$APPLY" "unlinked by hand, without the record" "$E kind = 'digital', book_id = NULL, title = '$TITLE', author = '$AUTHOR', cover_url = '$COVER' $AT" "$E kind = 'book', book_id = 455, title = NULL, author = NULL, cover_url = NULL $AT"
+
+q -f - < "$APPLY" >/dev/null
+q -f - < "$APPLY" >/dev/null   # a second apply is harmless
+after="$(shape)"
+[[ "$(own_state)" == "$OWN" ]] || { echo "FAIL: bk-455 own details: $(own_state)" >&2; exit 1; }
+[[ "$(listed)" == "$TITLE|$AUTHOR|$COVER|-" ]] || { echo "FAIL: bk-455 in the list: $(listed)" >&2; exit 1; }
+[[ "$(book_page)" == "$TITLE|$AUTHOR|-" ]] || { echo "FAIL: bk-455 page: $(book_page)" >&2; exit 1; }
+[[ "$(found 'ئانا يۇرت')" == "t" && "$(on_author_page)" == "t" ]] || { echo "FAIL: bk-455 search or author page" >&2; exit 1; }
 [[ "$(download)" == "ok|fit/p1" ]] || { echo "FAIL: bk-455 download or pages: $(download)" >&2; exit 1; }
 [[ "$(shop_row)" == "$shop_before" ]] || { echo "FAIL: the shop book was changed" >&2; exit 1; }
 [[ "$(q -tA -c "SELECT count(*) FROM public.reading_events WHERE action = 'unlinked_from_shop' AND detail->>'bookId' = '455'")" == "1" ]] || { echo "FAIL: one history record" >&2; exit 1; }
-# the shop page of book 455 cannot make a second reading book of it
-if refused="$(q -c "SELECT public.reading_admin_ensure_edition_for_book(455)" 2>&1)"; then echo "FAIL: a second reading book for 455" >&2; exit 1; fi
-[[ "$refused" == *"duplicate key"* ]] || { echo "FAIL: refused for another reason: $refused" >&2; exit 1; }
+# no second reading copy of book 455, by the shop page, a new row or a link; bk-455 itself can take the link back
+copy_refused() {
+  local said
+  if said="$(q -c "$1" 2>&1)"; then echo "FAIL: a second reading copy: $1" >&2; exit 1; fi
+  [[ "$said" == *"reading_copy_exists"* ]] || { echo "FAIL: refused for another reason: $said" >&2; exit 1; }
+}
+copy_refused "SELECT public.reading_admin_ensure_edition_for_book(455)"
+copy_refused "INSERT INTO public.reading_editions (edition_key, kind, book_id) VALUES ('bk-455', 'book', 455) ON CONFLICT (book_id) DO NOTHING"
+copy_refused "INSERT INTO public.reading_editions (edition_key, kind, book_id, title) VALUES ('dg-s204copy', 'digital', 455, 'x')"
+copy_refused "UPDATE public.reading_editions SET book_id = 455 WHERE edition_key = 'dg-s204shown'"
+q -c "BEGIN" -c "UPDATE public.reading_editions SET book_id = 455 WHERE edition_key = 'bk-455'" -c "ROLLBACK" >/dev/null
+# a shop book whose reading copy is linked still finds it
+q -c "INSERT INTO public.reading_editions (edition_key, kind, book_id) VALUES ('bk-9105', 'book', 9105) ON CONFLICT (book_id) DO NOTHING" >/dev/null
 [[ "$(q -tA -c "SELECT count(*) FROM public.reading_editions WHERE book_id = 455 OR edition_key = 'bk-455'")" == "1" ]] || { echo "FAIL: duplicate reading book" >&2; exit 1; }
+# the shelves name no hidden book, and another reader's notes show neither it nor the title saved with the note
+[[ "$(on_shelf bk-9104)$(on_kids bk-9106)" == "ff" ]] || { echo "FAIL: a hidden book is on a shelf" >&2; exit 1; }
+[[ "$(on_shelf bk-9105)$(on_kids bk-9105)" == "tt" ]] || { echo "FAIL: a shown book left the shelves" >&2; exit 1; }
+[[ "$(others_notes)" != *bk-9104* && "$(others_notes)" == "dg-s204shown=Secret9103 qqzv" ]] || { echo "FAIL: another reader's notes: $(others_notes)" >&2; exit 1; }
+[[ "$(notes_of NULL)" == *"bk-9104=Saved bk-9104"* ]] || { echo "FAIL: one's own notes: $(notes_of NULL)" >&2; exit 1; }
+[[ "$(q -tA -c "SELECT bool_or(private.reading_note_visible('00000000-0000-0000-0000-000000000001', n.user_id, n.visibility, n.status, n.edition_id)) FROM public.reading_notes n WHERE n.edition_key = 'bk-9104' AND n.user_id = '00000000-0000-0000-0000-000000000002'")" == "f" ]] || { echo "FAIL: another reader's note on a hidden book is readable" >&2; exit 1; }
+# a book hidden after the lists were kept is left out at once
+q -c "UPDATE public.books SET is_active = false WHERE id = 9105" >/dev/null
+[[ "$(on_shelf bk-9105)$(on_kids bk-9105)" == "ff" ]] || { echo "FAIL: the kept lists still name a hidden book" >&2; exit 1; }
+q -c "UPDATE public.books SET is_active = true WHERE id = 9105" >/dev/null
 want dg-s204hidden 9101 "1|Own title 1|Own Writer|-|false|false|Own Writer|Own title 1" "hidden shop book, linked reading book"
 want dg-s204waiting 9102 "1|Own title 2|Own Writer|-|false|false|Own Writer|Own title 2" "unapproved shop book, linked reading book"
 want bk-9104 9104 "0|-|-|-|false|false|-|-" "hidden shop book, shop-book edition"
@@ -154,22 +250,23 @@ leaks="$(q -tA -c "SELECT count(*) FROM public.reading_editions e JOIN public.bo
 [[ "$(q -tA -c "SELECT public.search_reading_books('Own title 1')->'editions' ? 'dg-s204hidden'")" == "t" ]] || { echo "FAIL: not found by its own title" >&2; exit 1; }
 [[ "$(q -tA -c "SELECT public.reading_public_edition('bk-9104') IS NULL")" == "t" ]] || { echo "FAIL: the hidden book still has a page" >&2; exit 1; }
 
-q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql" >/dev/null
-[[ "$(shape)" == "$before" ]] || { echo "FAIL: rollback does not restore Stage 203" >&2; exit 1; }
-[[ "$(own_state)" == "book|455|-|-|-" && "$(listed)" == "Mother Land 3|Zordun Writer|https://covers.example/455.webp|455" ]] || { echo "FAIL: rollback does not link bk-455 again: $(own_state)" >&2; exit 1; }
-# applied again, then edited: the rollback keeps the edit instead of linking over it
-q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql" >/dev/null
-q -c "UPDATE public.reading_editions SET title = 'Corrected title' WHERE edition_key = 'bk-455'" >/dev/null
-q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql" >/dev/null 2>&1
-[[ "$(own_state)" == "digital|-|Corrected title|Zordun Writer|https://covers.example/455.webp" && "$(shape)" == "$before" ]] || { echo "FAIL: rollback over an edit: $(own_state)" >&2; exit 1; }
-# shown in the shop again before applying: it stops and changes nothing at all
-q >/dev/null <<'SQL'
-UPDATE public.reading_editions SET kind = 'book', book_id = 455, title = NULL, author = NULL, cover_url = NULL WHERE edition_key = 'bk-455';
-UPDATE public.books SET is_active = true WHERE id = 455;
-SQL
-if q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql" >/dev/null 2>&1; then echo "FAIL: applied although book 455 is shown" >&2; exit 1; fi
-[[ "$(own_state)" == "book|455|-|-|-" && "$(shape)" == "$before" ]] || { echo "FAIL: a refused apply changed something" >&2; exit 1; }
-q -c "UPDATE public.books SET is_active = false WHERE id = 455" >/dev/null
+# the rollback stops whole unless bk-455 and shop book 455 are exactly as Stage 204 left them
+refused "$UNDO" "bk-455 edited" "$E title = 'Corrected title' $AT" "$E title = '$TITLE' $AT"
+refused "$UNDO" "bk-455 hidden" "$E status = 'hidden' $AT" "$E status = 'published' $AT"
+refused "$UNDO" "shop title changed" "$B title = 'x' WHERE id = 455" "$B title = '$TITLE' WHERE id = 455"
+refused "$UNDO" "shop cover changed" "$B image_url = NULL WHERE id = 455" "$B image_url = '$COVER' WHERE id = 455"
+refused "$UNDO" "shop book shown again" "$B is_active = true WHERE id = 455" "$B is_active = false WHERE id = 455"
+refused "$UNDO" "shop book gone" "CREATE TABLE public.t_455 AS SELECT * FROM public.books WHERE id = 455; DELETE FROM public.books WHERE id = 455" "INSERT INTO public.books SELECT * FROM public.t_455; DROP TABLE public.t_455"
+refused "$UNDO" "no Stage 204 record" "UPDATE public.reading_events SET action = 'x_unlinked' WHERE action = 'unlinked_from_shop'" "UPDATE public.reading_events SET action = 'unlinked_from_shop' WHERE action = 'x_unlinked'"
+[[ "$(shape)" == "$after" && "$(own_state)" == "$OWN" ]] || { echo "FAIL: a refused rollback left a change" >&2; exit 1; }
+q -f - < "$UNDO" >/dev/null
+q -f - < "$UNDO" >/dev/null   # a second rollback is harmless
+[[ "$(shape)" == "$before" && "$(triggers)" == "0" ]] || { echo "FAIL: rollback does not restore Stage 203" >&2; exit 1; }
+[[ "$(own_state)" == "$LINKED" && "$(listed)" == "$TITLE|$AUTHOR|$COVER|455" ]] || { echo "FAIL: rollback does not link bk-455 again: $(own_state)" >&2; exit 1; }
+# after a rollback it applies again
+q -f - < "$APPLY" >/dev/null
+[[ "$(own_state)" == "$OWN" ]] || { echo "FAIL: second forward apply: $(own_state)" >&2; exit 1; }
+q -f - < "$UNDO" >/dev/null
 q -c "CREATE OR REPLACE FUNCTION public.search_reading_books(p_q text) RETURNS jsonb LANGUAGE sql STABLE AS 'select null::jsonb'" >/dev/null
-if q -f - < "$ROOT/STAGE204_READING_HIDDEN_SHOP_BOOKS.sql" >/dev/null 2>&1; then echo "FAIL: overwrote a changed function" >&2; exit 1; fi
+if q -f - < "$APPLY" >/dev/null 2>&1; then echo "FAIL: overwrote a changed function" >&2; exit 1; fi
 echo "STAGE204 isolated checks passed"
