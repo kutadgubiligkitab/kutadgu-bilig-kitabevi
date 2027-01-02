@@ -1174,4 +1174,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, releaseCover, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, releaseCover, networkOf, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

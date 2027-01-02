@@ -2,6 +2,7 @@
 
 const headers = require("./security-headers.js");
 const cspReport = require("./csp-report.js");
+const searchMiss = require("./search-miss.js");
 const upload = require("./r2-cover-upload.js");
 const coverRead = require("./r2-cover-read.js");
 const reading = require("./reading-api.js");
@@ -104,6 +105,7 @@ function classifyPath(pathname, search) {
   if (posthog) return { kind: "posthog", upstream: posthog };
   if (path === "/api/ai-search") return { kind: "ai-search" };
   if (path === headers.REPORT_PATH) return { kind: "csp-report" };
+  if (path === "/api/search-miss") return { kind: "search-miss" };
   if (path === "/api/reading" || path.startsWith("/api/reading/")) return { kind: "reading" };
   if (path === "/reading-preview-harness" || path.startsWith("/reading-preview-harness/")) return { kind: "reading-harness" };
   if (/^\/read\/[^/]+\/?$/.test(path)) return { kind: "reading-share" };
@@ -800,7 +802,7 @@ function appLinkResponse(request, env, route) {
 }
 
 function methodAllowed(kind, method) {
-  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count" || kind === "csp-report") {
+  if (kind === "shared-cart-create" || kind === "analytics-event" || kind === "member-visit" || kind === "visit-proof" || kind === "visit-count" || kind === "csp-report" || kind === "search-miss") {
     return method === "POST";
   }
   if (kind === "visit-config") return method === "GET" || method === "HEAD";
@@ -872,6 +874,10 @@ async function dispatch(request, env, deps) {
   if (route.kind === "posthog") return handlePosthog(request, env, source, route);
   if (route.kind === "ai-search") return handleAi(request, env, source);
   if (route.kind === "csp-report") return handleCspReport(request, env);
+  if (route.kind === "search-miss") {
+    const result = await searchMiss.handle(request, env, source);
+    return new Response(null, { status: result.status, headers: applyHeaders(result.headers, env, "", hostOf(request)) });
+  }
   if (route.kind === "r2-upload" || route.kind === "r2-hero-delete" || route.kind === "r2-series-cover-delete") {
     const result = route.kind === "r2-hero-delete"
       ? await upload.handleR2HeroDelete(request, env, source)
