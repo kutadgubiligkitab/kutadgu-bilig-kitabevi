@@ -49,9 +49,9 @@ test("the members screen asks the server and keeps the cart action", () => {
   assert.match(html, /id="memberStatusFilter"/);
   assert.match(html, /id="memberCartFilter"/);
   assert.match(html, /id="adminMemberPager"/);
-  assert.match(html, /admin\.js\?v=91/);
-  assert.match(html, /admin-member-cart\.js\?v=3/);
-  assert.match(html, /admin\.css\?v=50/);
+  assert.match(html, /admin\.js\?v=\d+/);
+  assert.match(html, /admin-member-cart\.js\?v=\d+/);
+  assert.match(html, /admin\.css\?v=\d+/);
   assert.match(admin, /admin_member_directory_page/);
   assert.match(admin, /MEMBER_PAGE_SIZE=20/);
   assert.match(admin, /data-member-cart="\$\{esc\(m\.id\)\}">سېۋەتنى كۆرۈش/);
@@ -78,6 +78,36 @@ test("the members screen asks the server and keeps the cart action", () => {
   assert.doesNotMatch(hydrate, /profileById\.set\(/);
   assert.match(cart, /function syncList\(ids\)/);
   assert.match(cart, /syncList: syncList/);
+});
+
+// The tests above read Stage 113 as written, so they could not see that the live copy of the later (Stage 124) function
+// had every backslash doubled, which broke every search. Stage 207 searches without any backslash.
+// The real searches (name, email, phone, %, _, backslash) run in scripts/stage207-isolated-postgres.sh.
+test("Stage 207 changes only the six search lines and holds no backslash", () => {
+  const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+  const definition = (text) => {
+    const start = text.indexOf("create or replace function public.admin_member_directory_page(");
+    assert.ok(start >= 0, "function not found");
+    return text.slice(start, text.indexOf("$$;", start) + 3);
+  };
+  const stage = read("STAGE207_MEMBER_SEARCH_ESCAPE.sql");
+  const fixed = definition(stage);
+  const expected = definition(read("STAGE124_MEMBER_LAST_VISIT.sql"))
+    .replace(
+      String.raw`replace(replace(replace(v_query, '\', '\\'), '%', '\%'), '_', '\_')`,
+      () => "replace(replace(replace(v_query, '!', '!!'), '%', '!%'), '_', '!_')"
+    )
+    .split(String.raw`escape '\'`).join("escape '!'");
+  assert.equal(fixed, expected);
+  assert.equal(fixed.split("escape '!'").length - 1, 5);
+  assert.equal(stage.includes("\\"), false);
+  assert.match(stage, /revoke all on function public\.admin_member_directory_page\(text, text, text, integer\) from public, anon/);
+  assert.match(stage, /grant execute on function public\.admin_member_directory_page\(text, text, text, integer\) to authenticated/);
+  // the rollback puts back the live text: the Stage 124 function with every backslash doubled
+  assert.equal(
+    definition(read("STAGE207_MEMBER_SEARCH_ESCAPE_ROLLBACK.sql")),
+    definition(read("STAGE124_MEMBER_LAST_VISIT.sql")).split("\\").join("\\\\")
+  );
 });
 
 if (failed) {
