@@ -12,6 +12,7 @@
     chooseImage:"رەسىم تاللاش",pickPage:"PDF بېتىدىن تاللاش",pdfCover:"PDF مۇقاۋىسى",prevPage:"ئالدىنقى بەت",nextPage:"كېيىنكى بەت",page:"بەت",
     cancel:"بىكار قىلىش",previous:"ئالدىنقى",restore:"ئەسلىگە قايتۇرۇش",restored:"ئەسلىگە قايتۇرۇلدى.",
     badType:"پەقەت JPEG / PNG / WebP رەسىم قوبۇل قىلىنىدۇ. SVG يوق.",tooBig:"رەسىم بەك چوڭ، 10 MB دىن ئاشمىسۇن.",uploadFailed:"مۇقاۋا يوللانمىدى. قايتا سىناڭ.",titleRequired:"كىتاب نامىنى يېزىڭ.",
+    pageFailed:"بۇ بەتنى ئاچالمىدۇق. بەتنى يېڭىلاپ، قايتا سىناڭ.",
     stale:"ئەسەرنىڭ ھالىتى ئۆزگەرگەن. بەتنى يېڭىلاپ، قايتا سىناڭ."};
   const TYPES=["image/jpeg","image/png","image/webp"],MAX_BYTES=10*1024*1024;
   const api=()=>root.KutadguAdminReading&&root.KutadguAdminReading._api;
@@ -30,8 +31,9 @@
   function el(tag,cls,text){const node=root.document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node}
   function button(cls,name,text){const b=el("button","re-btn "+cls,text);b.type="button";b.dataset.re=name;return b}
 
-  // Fills ctl.body. deps: coverImg(list, class), signPaths(paths), suggestAuthors(input).
-  // Returns {save, gate, restored}: save() resolves to an error text or null.
+  // Fills ctl.body. deps: coverImg(list, class), suggestAuthors(input).
+  // Returns {save, gate, restored}: save({kids, recommended}) resolves to {error, done}. done: the two children's switches
+  // were saved in the same transaction as the details, so they must not be sent again.
   function build(ctl,p,details,deps){
     const doc=root.document,linked=!!details.linked,part={restored:false};
     const box=el("div","re");
@@ -54,7 +56,7 @@
       box.appendChild(el("p","re-note",TXT.linkedNote));
       ctl.body.appendChild(box);
       part.gate=()=>ctl.ready(true);
-      part.save=async()=>null;
+      part.save=async()=>({error:null,done:false});
       return part;
     }
 
@@ -64,8 +66,11 @@
     const source=details.source||null;
     let choice=null,shown="",pages=null,at=0,ask=0;
     const release=()=>{if(shown){root.URL.revokeObjectURL(shown);shown=""}};
+    let title=null;
+    // «ساقلاش» waits for a title and, when a new cover is chosen, for its picture to be on screen.
+    part.gate=()=>ctl.ready(!!title&&!!title.value.trim()&&(!choice||choice.ready));
     const preview=blob=>{release();next.pic.textContent="";if(!blob)return;shown=root.URL.createObjectURL(blob);const img=el("img","re-cover");img.alt="";img.src=shown;next.pic.appendChild(img)};
-    const clear=()=>{choice=null;ask++;release();next.pic.textContent="";next.f.hidden=true;stepper.hidden=true;file.value="";ctl.status("")};
+    const clear=()=>{choice=null;ask++;release();next.pic.textContent="";next.f.hidden=true;stepper.hidden=true;file.value="";ctl.status("");part.gate()};
 
     const choose=el("div","re-choose");
     const pickFile=button("","file",TXT.chooseImage),pickPage=button("","pdf",TXT.pickPage);
@@ -86,30 +91,27 @@
       if(TYPES.indexOf(f.type)===-1){clear();ctl.status(TXT.badType);return}
       if(f.size>MAX_BYTES){clear();ctl.status(TXT.tooBig);return}
       ask++;stepper.hidden=true;ctl.status("");
-      choice={type:f.type,body:f,url:""};next.f.hidden=false;preview(f);
+      choice={type:f.type,body:f,url:"",ready:true};next.f.hidden=false;preview(f);part.gate();
     });
 
-    // The pictures of the PDF are private: they are read with the admin's sign-in and shown from memory.
-    const pdfPicture=async path=>{
-      const res=await root.fetch(path,{headers:{Authorization:"Bearer "+await token()}});
-      return res.ok?res.blob():null;
-    };
+    // The pictures of the PDF are private: the server reads the one of the named version, for the preview here and again for
+    // the save, so that what is shown is what becomes the cover.
+    const sendCover=async(type,body)=>root.fetch("/api/reading/admin/cover/"+p.editionId,{method:"POST",
+      headers:{Authorization:"Bearer "+await token(),"Content-Type":type},body});
     async function showPage(page){
-      const mine=++ask;
-      choice={type:"application/json",body:JSON.stringify({page:page?page.id:null}),url:""};
-      next.f.hidden=false;next.pic.textContent="";release();
+      const mine=++ask,asked={versionId:source.versionId,page:page?page.id:null};
+      const picked=choice={type:"application/json",body:JSON.stringify(asked),url:"",ready:false};
+      next.f.hidden=false;next.pic.textContent="";release();ctl.status("");part.gate();
       where.textContent=page?(at+1)+" / "+pages.length+" "+TXT.page:TXT.pdfCover;
       own.setAttribute("aria-pressed",String(!page));
       let blob=null;
       try{
-        if(page)blob=await pdfPicture("/api/reading/preview/"+source.versionId+"/"+encodeURIComponent(page.id)+"/fit.webp");
-        else{
-          const path=root.KutadguReadingCover.pdfCoverPath(p.editionKey,(p.version||{}).version);
-          const signed=path?await deps.signPaths([path]):{};
-          if(signed[path]){const res=await root.fetch(signed[path]);blob=res.ok?await res.blob():null}
-        }
+        const res=await sendCover("application/json",JSON.stringify(Object.assign({preview:true},asked)));
+        blob=res.ok?await res.blob():null;
       }catch(e){blob=null}
-      if(mine===ask&&blob)preview(blob);
+      if(mine!==ask)return;
+      if(!blob){ctl.status(TXT.pageFailed);return}
+      preview(blob);picked.ready=true;part.gate();
     }
     pickPage.addEventListener("click",async()=>{
       file.value="";stepper.hidden=false;ctl.status("");
@@ -127,7 +129,8 @@
     drop.addEventListener("click",clear);
 
     // ------------------------------------------------------------------ title and author
-    const title=line(TXT.title,"title",300,details.title),author=line(TXT.author,"author",200,details.author);
+    title=line(TXT.title,"title",300,details.title);
+    const author=line(TXT.author,"author",200,details.author);
     if(deps.suggestAuthors)deps.suggestAuthors(author);
 
     // ------------------------------------------------------------------ the previous version
@@ -152,7 +155,6 @@
     }
 
     ctl.body.appendChild(box);
-    part.gate=()=>ctl.ready(!!title.value.trim());
     title.addEventListener("input",()=>{part.gate();ctl.status(title.value.trim()?"":TXT.titleRequired)});
 
     // The picture is stored only now; a second try after a failed save uses the one already stored.
@@ -160,8 +162,7 @@
       if(choice.url)return null;
       let res=null,body=null;
       try{
-        res=await root.fetch("/api/reading/admin/cover/"+p.editionId,{method:"POST",
-          headers:{Authorization:"Bearer "+await token(),"Content-Type":choice.type},body:choice.body});
+        res=await sendCover(choice.type,choice.body);
         body=await res.json();
       }catch(e){body=null}
       if(res&&res.ok&&body&&body.url){choice.url=body.url;return null}
@@ -169,14 +170,20 @@
       if(res&&res.status===415)return TXT.badType;
       return TXT.uploadFailed;
     }
-    part.save=async()=>{
+    part.save=async(switches)=>{
+      const stop=error=>({error,done:false});
       const t=title.value.trim(),a=author.value.trim();
-      if(!t)return TXT.titleRequired;
-      if(choice){const error=await store();if(error)return error}
-      if(!choice&&t===String(details.title||"")&&a===String(details.author||""))return null;
+      if(!t)return stop(TXT.titleRequired);
+      if(choice&&!choice.ready)return stop(TXT.pageFailed);
+      if(choice){const error=await store();if(error)return stop(error)}
+      if(!choice&&t===String(details.title||"")&&a===String(details.author||""))return stop(null);
       const r=await api().rpc("reading_admin_save_details",{p_edition_id:p.editionId,p_title:t,p_author:a,p_cover_url:choice?choice.url:null,
-        p_seen:{title:details.title,author:details.author,cover:details.cover}});
-      return r.error?errorText(r.error):null;
+        p_seen:{title:details.title,author:details.author,cover:details.cover,own:details.own||[]},
+        p_kids:!!switches.kids,p_recommended:!!switches.recommended});
+      if(!r.error)return {error:null,done:true};
+      // the stored picture was removed as unused (left open too long): the next press stores it again
+      if(/cover_not_stored/.test(String(r.error.message||""))){choice.url="";return stop(TXT.uploadFailed)}
+      return stop(errorText(r.error));
     };
     return part;
   }

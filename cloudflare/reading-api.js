@@ -170,7 +170,9 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (parts.length === 2 && parts[1] === "lock") return await handleAdminLock(request, env, fetchImpl, token);
   if (parts.length === 2 && parts[1] === "notice") return await handleAdminNotice(request, env, fetchImpl, token);
   if (parts.length === 3 && parts[1] === "cover") {
-    return await coverEdit.handleCoverEdit(request, env, { editionId: parts[2], token, fetchImpl, rpc, rpcFailure, json, fail, bucket: readingBucket(env) });
+    const coverKey = env.SUPABASE_SECRET_KEY;
+    return await coverEdit.handleCoverEdit(request, env, { editionId: parts[2], token, fetchImpl, rpc, rpcFailure, json, fail, bucket: readingBucket(env),
+      service: coverKey ? function (name, args) { return serviceRpc(fetchImpl, name, args, coverKey); } : null });
   }
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
@@ -223,6 +225,14 @@ async function handleAdmin(request, env, deps, parts, method) {
   }
   if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
   return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
+}
+
+/** Scheduled pass (production): removes the edit window's stored covers that no book came to use. */
+async function sweepUnusedCovers(env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
+  if (!serviceKey || isPreviewWorker(env) || !env.COVERS) return { ok: false, removed: 0 };
+  return coverEdit.sweepCoverUploads(function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); }, env.COVERS);
 }
 
 /** Scheduled pass (production): removes the files of deleted books that are still waiting. */
@@ -1143,4 +1153,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

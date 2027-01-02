@@ -442,7 +442,8 @@
     // Sending a book again keeps the same reading book, and the database keeps the cover it was first given: set the one
     // that belongs now. A public book is left alone, because uploading must not change what customers see.
     async function keepCover(p,o){
-      if(p.audience==="public")return;
+      // a linked book is shown with the shop's picture and is not written from here
+      if(p.audience==="public"||p.bookId)return;
       const have=p.cover||"",old=/\/book-covers\/reading-crop\/p(\d+)s([01])-([0-9a-f]{16})-/.exec(have);
       let want;
       if(o.cutUrl){if(have&&have!==o.cutUrl)want=o.cutUrl}
@@ -829,8 +830,10 @@
     const L=root.KutadguReadingLink,doc=root.document;
     let kids,pick;
     const act=async()=>{
-      if(part){const error=await part.save();if(error)return error}
-      const r=await api().rpc("reading_admin_kids_set",{p_edition_id:p.editionId,p_kids:kids.checked,p_recommended:kids.checked&&pick.checked});
+      // changed details and the switches are saved together (one transaction): both, or neither
+      const sw={kids:kids.checked,recommended:kids.checked&&pick.checked};
+      if(part){const saved=await part.save(sw);if(saved.error)return saved.error;if(saved.done)return null}
+      const r=await api().rpc("reading_admin_kids_set",{p_edition_id:p.editionId,p_kids:sw.kids,p_recommended:sw.recommended});
       return r.error?L.errorText(r.error):null;
     };
     const saved=await L.ask({title:TXT.editTitle,ok:TXT.saveEdit,act,fill(ctl){
@@ -845,7 +848,7 @@
       kids=one(TXT.kidsBook,"kids",state.kids);pick=one(TXT.kidsPick,"kidspick",state.recommended);
       const gate=()=>{pick.disabled=!kids.checked;if(!kids.checked)pick.checked=false};
       kids.addEventListener("change",gate);gate();
-      if(details)part=E.build(ctl,p,details,{coverImg,signPaths,suggestAuthors:input=>{suggestAuthors(input);loadAuthors()}});
+      if(details)part=E.build(ctl,p,details,{coverImg,suggestAuthors:input=>{suggestAuthors(input);loadAuthors()}});
       else ctl.body.appendChild(L.bookLine(p.covers||p.cover,p.title,p.author));
       ctl.body.appendChild(list);
       if(part)part.gate();else ctl.ready(true);

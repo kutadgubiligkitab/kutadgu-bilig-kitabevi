@@ -3,7 +3,7 @@ const { installAdmin, BOOKS } = require("./admin-reading-mock");
 
 // The «تەھرىرلەش» window of a reading book (Stage 202): the details of a book that is not linked to a shop book, the
 // previous version, who is refused, linked books, and the list of books that need attention. The database and the Worker
-// are stand-ins; scripts/stage202-isolated-postgres.sh and scripts/reading-cover-edit-tests.js test the real rules.
+// are stand-ins; scripts/stage202- and stage205-isolated-postgres.sh and scripts/reading-cover-edit-tests.js test the real rules.
 const id = (n) => n + "4444444-4444-4444-8444-444444444444";
 const V = BOOKS[0].version;
 const GOOD = "https://www.kutadgubilik.com/__r2/book-covers/good.jpg";
@@ -36,19 +36,25 @@ const core = require("../../kutadgu-reading-admin-core");
 const text = (page, key) => page.evaluate((k) => window.KutadguReadingEdit.TXT[k], key);
 
 async function open(page, o = {}) {
-  const sent = [];
+  const sent = [], shown = [];
   await page.setViewportSize({ width: o.width || 1280, height: 900 });
   await installAdmin(page, { books: BOOKS_HERE, answers: { ...ANSWERS, ...o.answers }, catalog: [{ id: 7, title: "دۇكاندىكى نامى", image_url: GOOD }] });
   await page.route("**/api/reading/admin/cover/**", (route) => {
     const r = route.request();
-    sent.push({ url: r.url(), auth: r.headers().authorization, type: r.headers()["content-type"], body: r.postDataBuffer() });
+    const entry = { url: r.url(), auth: r.headers().authorization, type: r.headers()["content-type"], body: r.postDataBuffer() };
+    // a preview of a PDF picture stores nothing; anything else is an upload
+    if (entry.type === "application/json" && JSON.parse(entry.body.toString()).preview) {
+      shown.push(entry);
+      return o.previewStatus ? route.fulfill({ status: o.previewStatus, contentType: "application/json", body: '{"error":"not_found"}' })
+        : route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    }
+    sent.push(entry);
     return route.fulfill({ status: o.coverStatus || 201, contentType: "application/json", body: JSON.stringify(o.coverStatus ? { error: "forbidden" } : { url: STORED }) });
   });
-  await page.route("**/api/reading/preview/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
   await page.route("**/api/reading/admin/sign-covers", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"urls":{}}' }));
   await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#readingQueue .rf-item")).toHaveCount(BOOKS_HERE.length);
-  return sent;
+  return Object.defineProperty(sent, "shown", { value: shown });
 }
 const edit = async (page, n) => { await row(page, id(n)).locator('[data-row="edit"]').click(); await expect(dialog(page)).toBeVisible(); };
 const pick = (page, name, mimeType, buffer) => part(page, "input").setInputFiles({ name, mimeType, buffer });
@@ -81,24 +87,77 @@ test("an unlinked book: nothing is uploaded or saved before «ساقلاش», an
   expect(sent[0].type).toBe("image/png");
   expect(sent[0].body.equals(PNG)).toBe(true);
   expect(await calls(page, "reading_admin_save_details")).toEqual([{ p_edition_id: id(1), p_title: "يېڭى نامى", p_author: "ئاپتور بىر",
-    p_cover_url: STORED, p_seen: { title: "ياخشى كىتاب", author: "ئاپتور بىر", cover: GOOD } }]);
+    p_cover_url: STORED, p_seen: { title: "ياخشى كىتاب", author: "ئاپتور بىر", cover: GOOD, own: [] }, p_kids: false, p_recommended: false }]);
+  // one transaction: the switches are not sent a second time
+  expect(await calls(page, "reading_admin_kids_set")).toEqual([]);
 });
 
-test("a cover can be a page of the book's PDF; the preview is read with the admin's sign-in", async ({ page }) => {
+test("a cover can be a page of the book's PDF: the preview and the save name the same version", async ({ page }) => {
   const sent = await open(page);
-  const pictures = [];
-  page.on("request", (r) => { if (r.url().includes("/api/reading/preview/")) pictures.push({ path: new URL(r.url()).pathname, auth: r.headers().authorization }); });
   await edit(page, 1);
   await part(page, "pdf").click();
   await expect(dialog(page).locator(".re-at")).toContainText("1 / 2");
   await part(page, "next").click();
   await expect(dialog(page).locator(".re-at")).toContainText("2 / 2");
   await expect(dialog(page).locator(".re-next img")).toBeVisible();
-  expect(pictures.at(-1)).toEqual({ path: "/api/reading/preview/" + V.id + "/p2/fit.webp", auth: "Bearer a" });
+  expect(sent.shown.at(-1).auth).toBe("Bearer a");
+  expect(JSON.parse(sent.shown.at(-1).body.toString())).toEqual({ preview: true, versionId: V.id, page: "p2" });
+  await part(page, "pdfcover").click();
+  await expect(dialog(page).locator(".re-next img")).toBeVisible();
+  expect(JSON.parse(sent.shown.at(-1).body.toString())).toEqual({ preview: true, versionId: V.id, page: null });
+  await part(page, "next").click();
+  await expect(ok(page)).toBeEnabled();
+  expect(sent).toHaveLength(0);
   await ok(page).click();
   await expect(dialog(page)).toHaveCount(0);
   expect(sent[0].type).toBe("application/json");
-  expect(JSON.parse(sent[0].body.toString())).toEqual({ page: "p2" });
+  expect(JSON.parse(sent[0].body.toString())).toEqual({ versionId: V.id, page: "p2" });
+});
+
+test("a PDF picture that cannot be shown cannot be saved", async ({ page }) => {
+  const sent = await open(page, { previewStatus: 404 });
+  await edit(page, 1);
+  await part(page, "pdf").click();
+  await expect(dialog(page).locator(".rl-status")).toHaveText(await text(page, "pageFailed"));
+  await expect(ok(page)).toBeDisabled();
+  await part(page, "title").fill("يېڭى نامى");
+  await expect(ok(page)).toBeDisabled();
+  await part(page, "drop").click();
+  await expect(ok(page)).toBeEnabled();
+  expect(sent).toHaveLength(0);
+  expect(await calls(page, "reading_admin_save_details")).toEqual([]);
+});
+
+test("a stored picture the server no longer holds is sent again on the next press", async ({ page }) => {
+  const sent = await open(page);
+  await page.evaluate(() => { window.__reading.errors = { reading_admin_save_details: { code: "55006", message: "cover_not_stored" } }; });
+  await edit(page, 1);
+  await pick(page, "a.png", "image/png", PNG);
+  await ok(page).click();
+  await expect(dialog(page).locator(".rl-status")).toHaveText(await text(page, "uploadFailed"));
+  await page.evaluate(() => { window.__reading.errors = {}; });
+  await ok(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+});
+
+test("only the switches changed: they are saved alone; a refused details save leaves them unsaved too", async ({ page }) => {
+  await open(page);
+  await edit(page, 1);
+  await dialog(page).locator('[data-rl="kids"]').check();
+  await ok(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await calls(page, "reading_admin_kids_set")).toEqual([{ p_edition_id: id(1), p_kids: true, p_recommended: false }]);
+  expect(await calls(page, "reading_admin_save_details")).toEqual([]);
+
+  await page.evaluate(() => { window.__calls.length = 0; window.__reading.errors = { reading_admin_save_details: { code: "55006", message: "state_changed" } }; });
+  await edit(page, 1);
+  await part(page, "title").fill("باشقا نامى");
+  await dialog(page).locator('[data-rl="kids"]').check();
+  await ok(page).click();
+  await expect(dialog(page).locator(".rl-status")).toHaveText(await text(page, "stale"));
+  expect((await calls(page, "reading_admin_save_details"))[0].p_kids).toBe(true);
+  expect(await calls(page, "reading_admin_kids_set")).toEqual([]);
 });
 
 test("only JPEG, PNG and WebP of a sensible size can be chosen", async ({ page }) => {

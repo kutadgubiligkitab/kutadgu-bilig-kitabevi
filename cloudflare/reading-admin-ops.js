@@ -576,6 +576,22 @@ async function emptyPrefix(store, prefix) {
   return list.length;
 }
 
+/**
+ * The deleted book's edit-window covers. The database is asked which of them a book or shop page still names (Stage 205);
+ * those stay. If it cannot be asked, nothing is removed and the cleanup is tried again later.
+ */
+async function removeEditCovers(deps, editionId) {
+  const keys = (await listAll(deps.covers, "book-covers/reading-edit/" + editionId + "/")).map(function (o) { return o.key; });
+  if (!keys.length) return 0;
+  const used = await deps.rpc("reading_cover_files_in_use", { p_keys: keys });
+  if (!used.ok || !Array.isArray(used.body)) throw new Error("use unknown");
+  const gone = keys.filter(function (key) { return used.body.indexOf(key) === -1; });
+  if (gone.length) await deleteKeys(deps.covers, gone);
+  const left = (await listAll(deps.covers, "book-covers/reading-edit/" + editionId + "/")).filter(function (o) { return used.body.indexOf(o.key) === -1; });
+  if (left.length) throw new Error("files left");
+  return gone.length;
+}
+
 /** Every crop of the deleted book's PDF that no other reading book and no shop book shows. */
 async function removeCropCovers(covers, coverUrl, kept) {
   const m = CROP_KEY_RE.exec(String(coverUrl || ""));
@@ -606,9 +622,9 @@ async function cleanupDeleted(deps, cleanupId, c, options) {
     }
   }
   try { files += await removeCropCovers(deps.covers, c.coverUrl, c.keptCovers); } catch (err) { incomplete = true; }
-  // covers an admin chose for this book; the address of each one names the book, so no other book shows them
+  // covers an admin chose for this book, except any that something else still shows
   if (deps.covers && typeof deps.covers.list === "function" && UUID_RE.test(String(c.editionId || ""))) {
-    try { files += await emptyPrefix(deps.covers, "book-covers/reading-edit/" + String(c.editionId).toLowerCase() + "/"); } catch (err) { incomplete = true; }
+    try { files += await removeEditCovers(deps, String(c.editionId).toLowerCase()); } catch (err) { incomplete = true; }
   }
   const editionId = c.editionId || null;
   if (incomplete) {

@@ -2,13 +2,15 @@
 
 // POST /api/reading/admin/cover/:editionId  -> stores a new cover for a reading book that is NOT linked to a shop book.
 //
-// The body is either a picture (JPEG, PNG or WebP bytes) or {"page": "<page id>" | null} to use a page of the book's own
-// PDF (null: its PDF cover). Either way the picture is decoded and written again as a JPEG, never stored as sent, and never
-// cropped. The answer is the public address of the stored picture; the admin then saves it with reading_admin_save_details,
-// which accepts only an address under this book's own folder.
+// The body is either a picture (JPEG, PNG or WebP bytes) or {"versionId": "<version>", "page": "<page id>" | null} to use a
+// page of that version of the book's own PDF (null: its PDF cover). Either way the picture is decoded and written again as a
+// JPEG, never stored as sent, and never cropped. The answer is the public address of the stored picture; the admin then
+// saves it with reading_admin_save_details, which accepts only a picture recorded here as stored, for this book.
+// With "preview": true nothing is stored: the PDF picture itself is returned, from the same version the save will use.
 //
-// Authorisation: the caller's own token runs the Stage 202 reads, which require an admin with AAL2 and refuse a linked
-// book. No service key is used here.
+// Authorisation: the caller's own token runs the admin reads, which require an admin with AAL2 and refuse a linked book.
+// The service key only keeps the record of stored pictures (Stage 205), so that a browser cannot write that record.
+// A stored picture that no book uses is removed after an hour (sweepCoverUploads).
 
 const { productionUpload, canonicalCoverUrl } = require("./r2-cover-upload.js");
 
@@ -20,6 +22,33 @@ const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PAGE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREFIX = "book-covers/reading-edit/";
+const KEY_RE = /^book-covers\/reading-edit\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
+const UNUSED_MINUTES = 60;
+
+/** The signed-in person's id. Read only after the database has accepted the same token as an admin's. */
+function subjectOf(token) {
+  try {
+    const part = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sub = JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4))).sub;
+    return UUID_RE.test(String(sub || "")) ? String(sub) : "";
+  } catch (err) {
+    return "";
+  }
+}
+
+/** Removes the stored pictures that no book came to use. service(name, args) calls the database with the service key. */
+async function sweepCoverUploads(service, covers) {
+  if (!covers || typeof covers.delete !== "function") return { ok: false, removed: 0 };
+  const due = await service("reading_cover_uploads_expired", { p_minutes: UNUSED_MINUTES });
+  if (!due.ok || !Array.isArray(due.body)) return { ok: false, removed: 0 };
+  const gone = [];
+  for (const key of due.body) {
+    if (!KEY_RE.test(String(key))) continue;
+    try { await covers.delete(key); gone.push(key); } catch (err) { /* returned again by the next pass */ }
+  }
+  if (gone.length) await service("reading_cover_uploads_removed", { p_keys: gone });
+  return { ok: true, removed: gone.length };
+}
 
 /** The picture type the first bytes say this is; "" for anything else (an SVG or other text never matches). */
 function sniff(buffer) {
@@ -49,31 +78,53 @@ async function reencode(images, bytes) {
   }
 }
 
-/** h: { editionId, token, fetchImpl, rpc, rpcFailure, json, fail, bucket } from reading-api.js */
+/** h: { editionId, token, fetchImpl, rpc, rpcFailure, json, fail, bucket, service } from reading-api.js */
 async function handleCoverEdit(request, env, h) {
-  const { editionId, token, fetchImpl, rpc, rpcFailure, json, fail, bucket } = h;
+  const { editionId, token, fetchImpl, rpc, rpcFailure, json, fail, bucket, service } = h;
   if (!UUID_RE.test(editionId)) return fail(404, "not_found");
   const id = editionId.toLowerCase();
   const gate = await rpc(fetchImpl, "reading_admin_details", { p_edition_id: id }, token);
   if (!gate.ok) return rpcFailure(gate);
   if (!gate.body || gate.body.linked !== false) return fail(409, "invalid_state");
-  // The covers bucket is the live one: only the production Worker on the shop's own address writes it.
-  if (!productionUpload(request, env) || !env.IMAGES || !env.COVERS) return fail(503, "cover_upload_unconfigured");
 
   const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  let bytes;
+  let pick = null;
   if (type === "application/json") {
     let body = null;
     try { body = await request.json(); } catch (err) { body = null; }
     const page = body ? body.page : undefined;
     if (page !== null && !(typeof page === "string" && PAGE_ID_RE.test(page))) return fail(400, "invalid_request");
-    const source = await rpc(fetchImpl, "reading_admin_cover_source", { p_edition_id: id, p_page_id: page }, token);
-    if (!source.ok) return rpcFailure(source);
-    if (!source.body) return fail(404, "not_found");
-    if (!bucket) return fail(503, "reading_storage_unconfigured");
+    if (!UUID_RE.test(String(body.versionId || ""))) return fail(400, "invalid_request");
+    pick = { page: page, versionId: String(body.versionId).toLowerCase(), preview: body.preview === true };
+  }
+  // the named picture of the named version, from the private bucket
+  const pdfPicture = async () => {
+    const source = await rpc(fetchImpl, "reading_admin_cover_source", { p_edition_id: id, p_page_id: pick.page, p_version_id: pick.versionId }, token);
+    if (!source.ok) return { refused: rpcFailure(source) };
+    if (!source.body) return { refused: fail(404, "not_found") };
+    if (!bucket) return { refused: fail(503, "reading_storage_unconfigured") };
     const object = await bucket.get(String(source.body));
-    if (!object) return fail(404, "not_found");
-    bytes = await new Response(object.body).arrayBuffer();
+    if (!object) return { refused: fail(404, "not_found") };
+    return { bytes: await new Response(object.body).arrayBuffer() };
+  };
+  if (pick && pick.preview) {
+    const found = await pdfPicture();
+    if (found.refused) return found.refused;
+    const kind = sniff(found.bytes);
+    if (!kind) return fail(415, "unsupported_type");
+    return new Response(found.bytes, { status: 200, headers: { "Content-Type": kind, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+
+  // The covers bucket is the live one: only the production Worker on the shop's own address writes it.
+  if (!productionUpload(request, env) || !env.IMAGES || !env.COVERS || !service) return fail(503, "cover_upload_unconfigured");
+  const actor = subjectOf(token);
+  if (!actor) return fail(403, "forbidden");
+
+  let bytes;
+  if (pick) {
+    const found = await pdfPicture();
+    if (found.refused) return found.refused;
+    bytes = found.bytes;
   } else {
     if (UPLOAD_TYPES.indexOf(type) === -1) return fail(415, "unsupported_type");
     if (Number(request.headers.get("content-length") || 0) > MAX_BYTES) return fail(413, "too_large");
@@ -86,9 +137,15 @@ async function handleCoverEdit(request, env, h) {
   const picture = await reencode(env.IMAGES, bytes);
   if (!picture) return fail(415, "unsupported_type");
   const key = PREFIX + id + "/" + crypto.randomUUID() + ".jpg";
+  // recorded first, so that a file can never be stored without being tracked
+  const begun = await service("reading_cover_upload_begin", { p_edition_id: id, p_key: key, p_actor: actor });
+  if (!begun.ok) return rpcFailure(begun);
   await env.COVERS.put(key, picture, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
-  console.log(JSON.stringify({ event: "reading_cover_stored", editionId: id, bytes: picture.byteLength }));
+  const stored = await service("reading_cover_upload_stored", { p_key: key });
+  if (!stored.ok) return rpcFailure(stored);
+  console.log(JSON.stringify({ event: "reading_cover_stored", editionId: id, actor: actor, bytes: picture.byteLength }));
+  try { await sweepCoverUploads(service, env.COVERS); } catch (err) { /* the scheduled pass does it too */ }
   return json(201, { url: canonicalCoverUrl(key) });
 }
 
-module.exports = { handleCoverEdit, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX };
+module.exports = { handleCoverEdit, sweepCoverUploads, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX };
