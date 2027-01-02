@@ -81,7 +81,7 @@ test("the shop and free-reading buttons filter one list, and each row says where
   await expect(rows.nth(0).locator(".kn-miss-src")).toHaveText(["تور بېكەت", "دېتال"]);
   await expect(rows.nth(1).locator(".kn-miss-src")).toHaveText(["تور بېكەت"]);
   await expect(rows.nth(2).locator(".kn-miss-src")).toHaveText(["دېتال"]);
-  await expect(box.locator(".admin-help")).toContainText("كىتابخانىدا يوق");
+  await expect(box.locator(".admin-help")).toHaveText("ئىزدەلگەن، لېكىن كىتابخانىدا يوق كىتابلار. ئوخشاش يېزىلىشتىكىلەر بىرلا قۇر بولۇپ ساناقلىنىدۇ.");
   // a Latin word stays on the same side as the Uyghur ones
   expect(await rows.nth(1).locator(".kn-miss-word").evaluate((w) => getComputedStyle(w).textAlign)).toBe("right");
 
@@ -90,7 +90,7 @@ test("the shop and free-reading buttons filter one list, and each row says where
   await expect(rows.first()).toContainText("ئوقۇشتا يوق سۆز");
   await expect(rows.first().locator(".kn-miss-src")).toHaveText(["دېتال"]);
   await expect(box.locator('[data-kn-miss="reading"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(box.locator(".admin-help")).not.toContainText("كىتابخانىدا");
+  await expect(box.locator(".admin-help")).toHaveText("ئىزدەلگەن، لېكىن ھەقسىز ئوقۇشتا يوق كىتابلار. ئوخشاش يېزىلىشتىكىلەر بىرلا قۇر بولۇپ ساناقلىنىدۇ.");
   await expect(box).not.toContainText("سوراش كۇنۇپكىسى");
   expect(await page.evaluate(() => window.__missAreas)).toEqual(["shop", "reading"]);
   await page.screenshot({ path: "test-results/missing-reading-390.png" });

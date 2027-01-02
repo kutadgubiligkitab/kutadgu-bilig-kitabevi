@@ -43,8 +43,7 @@ function render(){
   host.innerHTML=
     '<h2>تېپىلمىغانلار</h2>'+
     '<div class="kn-tabs" role="group">'+tab("shop","دۇكان",S.area==="shop")+tab("reading","ئوقۇش",S.area==="reading")+'</div>'+
-    /* the first sentence speaks of the bookshop, so the free-reading list leaves it out */
-    '<p class="admin-help">'+(S.area==="shop"?'ئىزدەلگەن، لېكىن كىتابخانىدا يوق كىتابلار. ':'')+'ئوخشاش يېزىلىشتىكىلەر بىرلا قۇر بولۇپ ساناقلىنىدۇ.</p>'+
+    '<p class="admin-help">ئىزدەلگەن، لېكىن '+(S.area==="shop"?'كىتابخانىدا':'ھەقسىز ئوقۇشتا')+' يوق كىتابلار. ئوخشاش يېزىلىشتىكىلەر بىرلا قۇر بولۇپ ساناقلىنىدۇ.</p>'+
     '<div class="kn-tabs" role="group" aria-label="ۋاقىت">'+tab("7","7 كۈن",S.days===7)+tab("30","30 كۈن",S.days===30)+
     '</div>'+summary+body+
     (items.length?'<button type="button" class="kn-tab" data-kn-miss="copy">تىزىملىكنى كۆچۈرۈش</button><span class="kn-hint" data-kn-miss-note></span>':"");
