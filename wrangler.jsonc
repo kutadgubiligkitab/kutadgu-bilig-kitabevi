@@ -214,6 +214,10 @@
       "kv_namespaces": [{ "binding": "RATES" }],
       "images": { "binding": "IMAGES" },
       "analytics_engine_datasets": [{ "binding": "CSP_REPORTS", "dataset": "kutadgu_csp_reports" }],
+      "ratelimits": [
+        { "name": "SEARCH_MISS_CALLER", "namespace_id": "20601", "simple": { "limit": 10, "period": 60 } },
+        { "name": "SEARCH_MISS_ALL", "namespace_id": "20602", "simple": { "limit": 60, "period": 60 } }
+      ],
       "triggers": { "crons": ["0 * * * *"] },
       "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
       "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }]

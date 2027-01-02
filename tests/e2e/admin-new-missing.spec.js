@@ -119,10 +119,11 @@ test("the list asks the database with the days and the area", async () => {
   expect(js).toContain('rpc("get_kutadgu_missing_searches",{p_days:days,p_area:area})');
 });
 
-test("recording is open to readers, reading the list is for admins with two-step sign-in, and no reader is stored", async () => {
+test("only the Worker records, the list is for admins with two-step sign-in, and no reader is stored", async () => {
   const sql = require("fs").readFileSync("STAGE206_SEARCH_MISSES.sql", "utf8");
-  expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.record_kutadgu_search_miss(text, text, text) TO anon, authenticated;");
+  expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.record_kutadgu_search_miss(text, text), public.purge_kutadgu_search_misses() TO service_role;");
   expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.get_kutadgu_missing_searches(integer, text) TO authenticated;");
+  expect(sql).not.toMatch(/GRANT[^;]*(record|purge)_kutadgu_search[^;]*\b(anon|authenticated)\b/);
   expect(sql).toMatch(/is_kutadgu_admin\(\)[\s\S]*aal2/);
   const table = sql.slice(sql.indexOf("CREATE TABLE IF NOT EXISTS private.kutadgu_search_misses"), sql.indexOf("CREATE INDEX"));
   expect(table).not.toMatch(/user|email|account|visitor|session|\bip\b/i);

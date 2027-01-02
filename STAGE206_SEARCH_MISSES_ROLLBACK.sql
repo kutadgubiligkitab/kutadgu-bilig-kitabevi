@@ -1,16 +1,18 @@
--- Rollback for Stage 206. Roll the website back first: the newer admin page asks for an area, which the older function
--- does not take. This removes the app's way to record searches and DELETES the searches recorded through it (words, area,
+-- Rollback for Stage 206. Roll the website and its Worker back first: the newer admin page asks for an area, which the
+-- older function does not take. This removes the app's way to record searches and DELETES the searches recorded through it (words, area,
 -- source and day only). The website's own searches are untouched.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
--- Stop if either function has been changed since Stage 206, so that a newer change is never removed.
+-- Stop if a function has been changed since Stage 206, so that a newer change is never removed.
 DO $guard$
 DECLARE r record; found text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-      ('public.record_kutadgu_search_miss(text,text,text)', '0710a9979bd739a89b622c54ab84cde0'),
-      ('public.get_kutadgu_missing_searches(integer,text)', '76fa04fd03ded97fcf1983783c8eb3ee')
+      ('public.record_kutadgu_search_miss(text,text)', '538043da414823eab263a4a99e8e6864'),
+      ('public.purge_kutadgu_search_misses()', '04789ae6df19cd28fadfa7525491da5b'),
+      ('public.get_kutadgu_missing_searches(integer,text)', '2475efa85e42a6d18aa5973e92e88d4a'),
+      ('private.kutadgu_search_keys_match(text,text)', '4682f09f0ee7d2e1fb80a46e6eaa450c')
   ) AS t(fn, md5)
   LOOP
     SELECT md5(p.prosrc) INTO found FROM pg_proc p WHERE p.oid = to_regprocedure(r.fn);
@@ -21,7 +23,9 @@ BEGIN
 END
 $guard$;
 
-DROP FUNCTION IF EXISTS public.record_kutadgu_search_miss(text, text, text);
+DROP FUNCTION IF EXISTS public.record_kutadgu_search_miss(text, text);
+DROP FUNCTION IF EXISTS public.purge_kutadgu_search_misses();
+DROP FUNCTION IF EXISTS private.kutadgu_search_keys_match(text, text);
 DROP FUNCTION IF EXISTS public.get_kutadgu_missing_searches(integer, text);
 
 -- the list function exactly as Stage 162 left it
@@ -131,7 +135,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_kutadgu_missing_searches(integer) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_kutadgu_missing_searches(integer) TO authenticated;
 
-DROP TABLE IF EXISTS private.kutadgu_search_misses, private.kutadgu_search_miss_limits, private.kutadgu_search_miss_salt;
+DROP TABLE IF EXISTS private.kutadgu_search_misses, private.kutadgu_search_miss_limits;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

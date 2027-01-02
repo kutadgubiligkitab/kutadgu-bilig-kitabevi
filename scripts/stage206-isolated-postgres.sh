@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage 206 (searches with no results: shop or free reading, website or app) on a throwaway local PostgreSQL cluster.
-# Uses the real search-matching functions from Stage 152 and 162 and the list function as Stage 162 left it. Never production.
+# Uses the real search-matching functions as they are live (Stage 185 and 162) and the list function as Stage 162 left it.
+# Never production.
 # Needs the PostgreSQL server binaries (PG_BIN, default: newest /usr/lib/postgresql).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,11 +41,9 @@ CREATE FUNCTION test.refused(stmt text) RETURNS text LANGUAGE plpgsql AS
   $$ begin execute stmt; return null; exception when others then return sqlstate || ' ' || sqlerrm; end $$;
 CREATE FUNCTION test.admin(aal text DEFAULT 'aal2') RETURNS void LANGUAGE sql AS
   $$ select set_config('request.jwt.claims', json_build_object('role_in_shop', 'admin', 'aal', aal)::text, false) $$;
-CREATE FUNCTION test.caller(ip text) RETURNS void LANGUAGE sql AS
-  $$ select set_config('request.headers', json_build_object('cf-connecting-ip', ip)::text, false) $$;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA test TO anon, authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA test TO anon, authenticated, service_role;
 SQL
-{ block STAGE152_SEARCH_VARIANTS.sql 'private.kutadgu_search_key('; block STAGE152_SEARCH_VARIANTS.sql 'private.kutadgu_search_match(';
+{ block STAGE185_SEARCH_BANNER.sql 'private.kutadgu_search_key('; block STAGE185_SEARCH_BANNER.sql 'private.kutadgu_search_match(';
   block STAGE162_ISBN_10_13.sql 'private.kutadgu_isbn_forms('; block STAGE162_ISBN_10_13.sql 'public.get_kutadgu_missing_searches('; } | run >/dev/null
 run >/dev/null <<'SQL'
 REVOKE ALL ON FUNCTION public.get_kutadgu_missing_searches(integer) FROM PUBLIC, anon, authenticated, service_role;
@@ -74,47 +73,59 @@ run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null
 run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null   # applying twice is safe
 
 run <<'SQL'
--- ---- recording: who may call, what is accepted, what is kept --------------------------------------------------------
+-- ---- recording: only the Worker (service key) may call -------------------------------------------------------------
 SET ROLE anon;
-BEGIN;
-SELECT test.caller('203.0.113.1');
-SELECT test.ok(public.record_kutadgu_search_miss(E'  App   Word\t\n ', 'shop', 'app'), 'a reader without an account records');
-SELECT test.ok(public.record_kutadgu_search_miss('Shared Word', 'shop', 'app'), 'a word the website also missed');
-SELECT test.ok(public.record_kutadgu_search_miss('Shared Word', 'reading', 'app'), 'the same word in free reading');
-SELECT test.ok(public.record_kutadgu_search_miss('Gamma', 'reading', 'app') AND public.record_kutadgu_search_miss('Zeta', 'reading', 'app')
-  AND public.record_kutadgu_search_miss('Delta', 'reading', 'app') AND public.record_kutadgu_search_miss('Epsilon', 'reading', 'app'), 'reading words');
-COMMIT;
-SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'forum', 'app')$q$) LIKE '22023 Unknown area%', 'only the two areas');
-SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', NULL, 'app')$q$) LIKE '22023%', 'an area is required');
-SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'shop', 'ios')$q$) LIKE '22023 Unknown source%', 'only web or app');
-SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss(NULL, 'shop', 'app')$q$) LIKE '22023%', 'no text is refused');
-SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss(repeat('a', 201), 'shop', 'app')$q$) LIKE '22023%', 'an over-long text is refused');
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'shop')$q$) LIKE '42501%', 'a signed-out reader cannot call the record function');
+SELECT test.ok(test.refused($q$SELECT public.purge_kutadgu_search_misses()$q$) LIKE '42501%', 'a signed-out reader cannot clear anything');
 SELECT test.ok(test.refused($q$SELECT * FROM private.kutadgu_search_misses$q$) LIKE '42501%', 'nobody reads the table directly (anon)');
 SELECT test.ok(test.refused($q$SELECT public.get_kutadgu_missing_searches(7)$q$) LIKE '42501%', 'a signed-out reader cannot read the list');
-SELECT test.ok(NOT public.record_kutadgu_search_miss('   ', 'shop', 'app'), 'blank text is not kept');
-SELECT test.ok(NOT public.record_kutadgu_search_miss('...', 'shop', 'app'), 'nothing searchable is not kept');
-SELECT test.ok(NOT public.record_kutadgu_search_miss(w, 'shop', 'app'), 'private-looking text is not kept: ' || w)
-FROM unnest(ARRAY['reader@example.com', '@reader', '+90 532 123 45 67', '5321234567', '٠٥٣٢١٢٣٤٥٦٧', 'my password 1', 'تېلېفون نومۇرى']) w;
 RESET ROLE;
 SET ROLE authenticated;
-BEGIN;
-SELECT test.caller('203.0.113.2');
-SELECT test.ok(public.record_kutadgu_search_miss('978-975-08-0000-1', 'shop', 'app'), 'a book number (ISBN) is kept');
-SELECT test.ok(public.record_kutadgu_search_miss(repeat('b', 150), 'shop', 'web'), 'a long text is cut');
-SELECT test.ok(public.record_kutadgu_search_miss(chr(8207) || 'Ta' || chr(8203) || 'zi', 'shop', 'app'), 'direction marks are dropped');
-COMMIT;
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'shop')$q$) LIKE '42501%', 'a signed-in reader cannot call the record function');
+SELECT test.ok(test.refused($q$SELECT public.purge_kutadgu_search_misses()$q$) LIKE '42501%', 'a signed-in reader cannot clear anything');
+SELECT test.admin();
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'shop')$q$) LIKE '42501%', 'not even an admin: only the Worker records');
 SELECT test.ok(test.refused($q$SELECT * FROM private.kutadgu_search_misses$q$) LIKE '42501%', 'nobody reads the table directly (signed in)');
 SELECT test.ok(test.refused($q$DELETE FROM private.kutadgu_search_miss_limits$q$) LIKE '42501%', 'nobody clears the limits');
+SELECT set_config('request.jwt.claims', '{}', false);
 SELECT test.ok(test.refused($q$SELECT public.get_kutadgu_missing_searches(7, 'shop')$q$) LIKE '%admin only%', 'a signed-in non-admin is refused');
 SELECT test.admin('aal1');
 SELECT test.ok(test.refused($q$SELECT public.get_kutadgu_missing_searches(7, 'shop')$q$) LIKE '42501 AAL2%', 'an admin without two-step sign-in is refused');
 RESET ROLE;
+SELECT test.ok(to_regprocedure('public.record_kutadgu_search_miss(text,text,text)') IS NULL, 'the caller cannot choose the source');
+
+-- ---- what is accepted and what is kept ------------------------------------------------------------------------------
+SET ROLE service_role;
+SELECT test.ok(public.record_kutadgu_search_miss(E'  App   Word\t\n ', 'shop'), 'the Worker records');
+SELECT test.ok(public.record_kutadgu_search_miss('Shared Word', 'shop'), 'a word the website also missed');
+SELECT test.ok(public.record_kutadgu_search_miss('Shared Word', 'reading'), 'the same word in free reading');
+SELECT test.ok(public.record_kutadgu_search_miss('Gamma', 'reading') AND public.record_kutadgu_search_miss('Zeta', 'reading')
+  AND public.record_kutadgu_search_miss('Delta', 'reading') AND public.record_kutadgu_search_miss('Epsilon', 'reading'), 'reading words');
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', 'forum')$q$) LIKE '22023 Unknown area%', 'only the two areas');
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss('x y', NULL)$q$) LIKE '22023%', 'an area is required');
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss(NULL, 'shop')$q$) LIKE '22023%', 'no text is refused');
+SELECT test.ok(test.refused($q$SELECT public.record_kutadgu_search_miss(repeat('a', 201), 'shop')$q$) LIKE '22023%', 'an over-long text is refused');
+SELECT test.ok(NOT public.record_kutadgu_search_miss('   ', 'shop'), 'blank text is not kept');
+SELECT test.ok(NOT public.record_kutadgu_search_miss('...', 'shop'), 'nothing searchable is not kept');
+SELECT test.ok(NOT public.record_kutadgu_search_miss(w, 'shop'), 'private-looking text is not kept: ' || w)
+FROM unnest(ARRAY['reader@example.com', '@reader', '+90 532 123 45 67', '5321234567', '٠٥٣٢١٢٣٤٥٦٧', 'my password 1', 'تېلېفون نومۇرى']) w;
+SELECT test.ok(NOT public.record_kutadgu_search_miss(w, 'shop'), 'private text beyond the 80th letter still counts: ' || right(w, 24))
+FROM unnest(ARRAY[repeat('c ', 45) || 'reader@example.com', repeat('c ', 45) || '0532 123 45 67', repeat('c ', 45) || 'my password 1',
+  repeat('d', 70) || ' 5321234567', repeat('d', 76) || ' @x']) w;
+SELECT test.ok(public.record_kutadgu_search_miss('978-975-08-0000-1', 'shop'), 'a book number (ISBN) is kept');
+SELECT test.ok(public.record_kutadgu_search_miss(repeat('b', 150), 'shop'), 'a long text is cut');
+SELECT test.ok(public.record_kutadgu_search_miss(chr(8207) || 'Ta' || chr(8203) || 'zi', 'shop'), 'direction marks are dropped');
+RESET ROLE;
 SELECT test.ok((SELECT string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns
   WHERE table_schema = 'private' AND table_name = 'kutadgu_search_misses') = 'id,area,source,query,day', 'the record holds nothing about the reader');
+SELECT test.ok((SELECT string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, ordinal_position) FROM information_schema.columns
+  WHERE table_schema = 'private' AND table_name LIKE 'kutadgu\_search\_miss%' AND table_name <> 'kutadgu_search_misses')
+  = 'kutadgu_search_miss_limits.minute,kutadgu_search_miss_limits.n',
+  'the limit keeps counts only: no caller and no address anywhere');
+SELECT test.ok((SELECT bool_and(source = 'app') FROM private.kutadgu_search_misses), 'every record is marked as from the app');
 SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'App Word'), 'spaces are tidied');
 SELECT test.ok((SELECT max(char_length(query)) FROM private.kutadgu_search_misses) = 80, 'kept text is at most 80 letters');
 SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'Tazi'), 'zero-width marks are gone');
-SELECT test.ok(NOT EXISTS (SELECT 1 FROM private.kutadgu_search_miss_limits WHERE caller LIKE '%203.0.113%'), 'no address is stored in clear');
 
 -- ---- the list -------------------------------------------------------------------------------------------------------
 SET ROLE authenticated;
@@ -135,48 +146,68 @@ SELECT test.ok((SELECT string_agg(q, ',' ORDER BY q) FROM reading_items) = 'Delt
 SELECT test.ok((SELECT (j->>'words_found_now')::int = 2 AND (j->>'ask_taps')::int = 0 FROM reading), 'found again is counted; no shop button count');
 SELECT test.ok((SELECT (j->>'ask_taps')::int = 1 FROM shop), 'the shop keeps the button count');
 SELECT test.ok(test.refused($q$SELECT public.get_kutadgu_missing_searches(7, 'forum')$q$) LIKE '22023%', 'only the two areas can be asked for');
-SELECT test.ok((SELECT j::text !~ '203\.0\.113' AND NOT (j->'items'->0 ? 'id') FROM shop), 'the list carries words and counts only');
+SELECT test.ok((SELECT NOT (j->'items'->0 ? 'id') FROM shop), 'the list carries words and counts only');
 RESET ROLE;
 
--- ---- the limits against spam ----------------------------------------------------------------------------------------
-DELETE FROM private.kutadgu_search_miss_limits;
-SET ROLE anon;
+-- ---- many different words: only the 200 most searched are compared with the catalog again ---------------------------
 BEGIN;
-SELECT test.caller('198.51.100.7');
-SELECT test.ok(bool_and(public.record_kutadgu_search_miss('spam ' || i, 'shop', 'app')), 'ten a minute are kept') FROM generate_series(1, 10) i;
-SELECT test.ok(NOT public.record_kutadgu_search_miss('spam 11', 'shop', 'app'), 'the eleventh is not');
-SELECT set_config('request.headers', '{"cf-connecting-ip":"198.51.100.7","x-forwarded-for":"10.0.0.99"}', true);
-SELECT test.ok(NOT public.record_kutadgu_search_miss('spam 12', 'shop', 'app'), 'a made-up forwarded address does not get round it');
-SELECT test.caller('198.51.100.8');
-SELECT test.ok(public.record_kutadgu_search_miss('another reader', 'shop', 'app'), 'another reader is not held back');
+DELETE FROM public.analytics_events;
+DELETE FROM private.kutadgu_search_misses;
+INSERT INTO public.analytics_events (event_name, search_query, result_count)
+  SELECT 'search', 'absent' || i, 0 FROM generate_series(1, 250) i, generate_series(1, 2) twice;
+INSERT INTO public.analytics_events (event_name, search_query, result_count) VALUES ('search', 'Alpha', 0);
+SELECT test.admin();
+CREATE TEMP TABLE many AS SELECT public.get_kutadgu_missing_searches(7, 'shop') j;
+SELECT test.ok((SELECT jsonb_array_length(j->'items') = 100 AND (j->>'total_words')::int = 251 AND (j->>'total_searches')::int = 501
+  AND (j->>'words_found_now')::int = 0 FROM many), 'the totals cover every word; a rare word beyond the 200 is not compared');
+INSERT INTO public.analytics_events (event_name, search_query, result_count) SELECT 'search', 'Alpha', 0 FROM generate_series(1, 5);
+SELECT test.ok((SELECT (j->>'words_found_now')::int = 1 AND (j->>'total_words')::int = 250 AND (j->>'total_searches')::int = 500
+  AND j::text NOT LIKE '%Alpha%' FROM (SELECT public.get_kutadgu_missing_searches(7, 'shop') j) x), 'a much searched word is compared and left out once found');
 ROLLBACK;
+
+-- ---- the report's prepared comparison answers exactly as the search function does -----------------------------------
+WITH t(t) AS (VALUES ('Shop Book Alpha Writer One'), ('كىتاب نامى: «ئانا يۇرت»، زوردۇن سابىر'), ('ھېكايىلەر توپلىمى ۋە شېئىرلار'),
+    ('سېرىق ئېزىتقۇ'), ('سەرىق ئەزىتقۇ'), ('978-975-08-0000-1 9789750800001'), ('ab cd'), ('')),
+  q(q) AS (VALUES ('alpha'), ('Alpha  One'), ('al'), ('ha'), ('shopbook'), ('ئانايۇرت'), ('ئانا يۇرت'), ('يۇرت سابىر'), ('ھېكايە'), ('ھەكاية'),
+    ('سېرىق'), ('سەرىق'), ('ئېزىتقۇ'), ('9789750800001'), ('ab'), ('b c'), ('abcd'), ('...'), (''), ('zzz')),
+  r AS (SELECT private.kutadgu_search_match(t.t, q.q) AS live,
+    private.kutadgu_search_keys_match(private.kutadgu_search_key(t.t), private.kutadgu_search_key(q.q))
+    OR private.kutadgu_search_keys_match(private.kutadgu_search_key(translate(t.t, U&'\06D0', U&'\06D5')),
+                                         private.kutadgu_search_key(translate(q.q, U&'\06D0', U&'\06D5'))) AS report
+    FROM t CROSS JOIN q)
+SELECT test.ok(bool_and(live = report) AND count(*) FILTER (WHERE live) > 15 AND count(*) FILTER (WHERE NOT live) > 15,
+  'the report compares exactly as search does (' || count(*) || ' pairs)') FROM r;
+
+-- ---- the database's own limit on everyone together ------------------------------------------------------------------
+DELETE FROM private.kutadgu_search_miss_limits;
 BEGIN;
-SELECT test.ok(count(*) FILTER (WHERE kept) = 60, 'everyone together: 60 a minute') FROM (
-  SELECT test.caller('198.51.100.' || i), public.record_kutadgu_search_miss('flood ' || i, 'shop', 'app') AS kept FROM generate_series(1, 70) i
+SET LOCAL ROLE service_role;
+SELECT test.ok(count(*) FILTER (WHERE kept) = 60, 'everyone together: 60 in one clock minute') FROM (
+  SELECT public.record_kutadgu_search_miss('flood ' || i, 'shop') AS kept FROM generate_series(1, 70) i
 ) x;
 ROLLBACK;
-RESET ROLE;
 BEGIN;
-SELECT test.caller('198.51.100.9');
-SELECT test.ok(public.record_kutadgu_search_miss('first of the day', 'shop', 'app'), 'one record');
-UPDATE private.kutadgu_search_miss_limits SET n = 200, minute = date_trunc('minute', now()) - interval '2 hours' WHERE caller <> '*';
-SELECT test.ok(NOT public.record_kutadgu_search_miss('after two hundred', 'shop', 'app'), 'per reader: 200 a day');
-DELETE FROM private.kutadgu_search_miss_limits;
-INSERT INTO private.kutadgu_search_miss_limits VALUES ('*', date_trunc('minute', now()) - interval '2 hours', 3000);
-SELECT test.ok(NOT public.record_kutadgu_search_miss('over the total', 'shop', 'app'), 'everyone together: 3000 a day');
+INSERT INTO private.kutadgu_search_miss_limits VALUES (date_trunc('minute', now()) - interval '2 hours', 3000);
+SELECT test.ok(NOT public.record_kutadgu_search_miss('over the total', 'shop'), 'everyone together: 3000 in 24 hours');
+UPDATE private.kutadgu_search_miss_limits SET minute = date_trunc('minute', now()) - interval '25 hours';
+SELECT test.ok(public.record_kutadgu_search_miss('the next day', 'shop'), 'counts older than 24 hours no longer count, even before they are cleared');
 ROLLBACK;
 
--- ---- what is thrown away --------------------------------------------------------------------------------------------
+-- ---- what is thrown away, and when ----------------------------------------------------------------------------------
 BEGIN;
+DELETE FROM private.kutadgu_search_miss_limits;
 INSERT INTO private.kutadgu_search_misses (area, source, query, day) VALUES ('shop', 'app', 'very old', (timezone('Europe/Istanbul', now()))::date - 120),
   ('shop', 'app', 'last month', (timezone('Europe/Istanbul', now()))::date - 20);
-UPDATE private.kutadgu_search_miss_salt SET day = day - 1, salt = 'yesterday';
-INSERT INTO private.kutadgu_search_miss_limits VALUES ('stale', now() - interval '2 days', 1);
-SELECT test.caller('198.51.100.10');
-SELECT test.ok(public.record_kutadgu_search_miss('a new day', 'shop', 'app'), 'a record on a new day');
-SELECT test.ok(NOT EXISTS (SELECT 1 FROM private.kutadgu_search_miss_salt WHERE salt = 'yesterday'), 'yesterday''s key is thrown away');
-SELECT test.ok(NOT EXISTS (SELECT 1 FROM private.kutadgu_search_miss_limits WHERE caller = 'stale'), 'old counters are thrown away');
-SELECT test.ok(NOT EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'very old'), 'searches older than 90 days are removed');
+INSERT INTO private.kutadgu_search_miss_limits VALUES (date_trunc('minute', now()) - interval '2 days', 1);
+SELECT test.ok(public.record_kutadgu_search_miss('a new day', 'shop'), 'a record');
+SELECT test.ok(EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'very old')
+  AND (SELECT count(*) FROM private.kutadgu_search_miss_limits) = 2, 'recording clears nothing');
+SET LOCAL ROLE service_role;
+SELECT test.ok(public.purge_kutadgu_search_misses() = 1, 'the hourly job removes searches older than 90 days');
+RESET ROLE;
+SELECT test.ok(NOT EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'very old')
+  AND EXISTS (SELECT 1 FROM private.kutadgu_search_misses WHERE query = 'last month'), 'newer searches stay');
+SELECT test.ok((SELECT count(*) FROM private.kutadgu_search_miss_limits) = 1, 'counts older than 24 hours are removed');
 SELECT test.admin();
 SELECT test.ok(NOT public.get_kutadgu_missing_searches(7, 'shop')::text LIKE '%last month%'
   AND public.get_kutadgu_missing_searches(30, 'shop')::text LIKE '%last month%', 'the 7 and 30 day choices apply to app searches too');
@@ -188,19 +219,19 @@ SQL
 holder=$!
 sleep 1
 started=$SECONDS
-[ "$(run -At -c "SELECT public.record_kutadgu_search_miss('while busy', 'shop', 'app')")" = f ] && [ $((SECONDS - started)) -le 1 ] \
+[ "$(run -At -c "SELECT public.record_kutadgu_search_miss('while busy', 'shop')")" = f ] && [ $((SECONDS - started)) -le 1 ] \
   && echo "PASS a call during another record is skipped, not queued" || { echo "FAIL a busy call waited or was kept"; exit 1; }
 wait "$holder"
 
 # ---- rollback -----------------------------------------------------------------------------------------------------------
-run -c "CREATE TEMP TABLE x(); CREATE OR REPLACE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text, p_source text) RETURNS boolean LANGUAGE sql AS 'select false'" >/dev/null
+run -c "CREATE OR REPLACE FUNCTION public.record_kutadgu_search_miss(p_query text, p_area text) RETURNS boolean LANGUAGE sql AS 'select false'" >/dev/null
 if run -f "$root/STAGE206_SEARCH_MISSES_ROLLBACK.sql" >/dev/null 2>&1; then echo "FAIL rollback removed a changed function"; exit 1; fi
 echo "PASS rollback stops if a function was changed since"
 run -f "$root/STAGE206_SEARCH_MISSES.sql" >/dev/null
 events="$(run -At -c "SELECT count(*) FROM public.analytics_events")"
 run -f "$root/STAGE206_SEARCH_MISSES_ROLLBACK.sql" >/dev/null
 [ "$(run -At -c "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'get_kutadgu_missing_searches'")" = "$old_md5" ] || { echo "FAIL rollback definition differs"; exit 1; }
-[ "$(run -At -c "SELECT count(*) FROM pg_proc WHERE proname = 'record_kutadgu_search_miss'")" = 0 ]
+[ "$(run -At -c "SELECT count(*) FROM pg_proc WHERE proname IN ('record_kutadgu_search_miss', 'purge_kutadgu_search_misses')")" = 0 ]
 [ "$(run -At -c "SELECT count(*) FROM pg_tables WHERE tablename LIKE 'kutadgu_search_miss%'")" = 0 ]
 [ "$(run -At -c "SELECT has_function_privilege('anon','public.get_kutadgu_missing_searches(integer)','execute'), has_function_privilege('authenticated','public.get_kutadgu_missing_searches(integer)','execute')")" = "f|t" ]
 [ "$(run -At -c "SELECT count(*) FROM public.analytics_events")" = "$events" ]
