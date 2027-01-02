@@ -46,4 +46,13 @@ Do not add `-y` until that id has been checked. Rollback immediately creates a n
 
 After the command, run `npx wrangler deployments status --env production --json` again and confirm the verified version is at 100% before the smoke checks above.
 
+## After rolling back past "searches with no results" (PR #654)
+
+This applies when the version you roll back to is older than the release of PR #654 (merge commit `abf5d28`). The version that was live just before that release is `47f4ccd7-03a3-4974-b33f-05a42fa030c0`.
+
+- Clear only the storage of the Durable Object named `search-miss:all`. **Never clear the reading-meter instances** (every other object of the `ReadingMeter` class), and never delete or rename the class: that would reset or break the free-reading limits.
+- There is no command for this today. The Worker code has no "clear" operation, the older version does not use this object at all, and Cloudflare's Data Studio cannot read or change data stored with `storage.put()` ([Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/), [storage API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)). Clearing it means releasing a small Worker change that calls `deleteAll()` on that one object. Until then it is unused and harmless: it holds only times and keyed hashes of callers, no search words and no addresses. When the newer Worker is released again, its hourly job removes entries older than 24 hours.
+- The hourly database clean-up (`purge_kutadgu_search_misses`) also stops while the older version is live.
+- The database does not have to be rolled back: the older admin page works with Stage 206 and shows the shop list. `STAGE206_SEARCH_MISSES_ROLLBACK.sql` deletes the searches recorded from the app.
+
 Full database and Storage playbook: `STAGE11_RECOVERY.md`
