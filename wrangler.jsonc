@@ -98,6 +98,7 @@
   ],
   "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
   "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }],
+  "images": { "binding": "IMAGES" },
   "env": {
     "production": {
       "assets": {
@@ -211,8 +212,9 @@
         }
       ],
       "kv_namespaces": [{ "binding": "RATES" }],
+      "images": { "binding": "IMAGES" },
       "analytics_engine_datasets": [{ "binding": "CSP_REPORTS", "dataset": "kutadgu_csp_reports" }],
-      "triggers": { "crons": ["0 */6 * * *"] },
+      "triggers": { "crons": ["0 * * * *"] },
       "durable_objects": { "bindings": [{ "name": "READING_METER", "class_name": "ReadingMeter" }] },
       "migrations": [{ "tag": "reading-meter-v1", "new_sqlite_classes": ["ReadingMeter"] }]
     }

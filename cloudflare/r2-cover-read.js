@@ -27,7 +27,9 @@ function storedImageHeaders(object) {
   return out;
 }
 
-async function handleR2CoverRead(request, env) {
+// deps.releaseCover(key): for a key that is not in the bucket, a reading cover may still be waiting for its first view
+// (reading-cover-edit.js). It moves a saved one to this key. true: look again; false: nothing to show; null: cannot be told.
+async function handleR2CoverRead(request, env, deps) {
   const sourceEnv = env || {};
   const method = String(request.method || "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") return textResult(405, "method not allowed");
@@ -38,9 +40,15 @@ async function handleR2CoverRead(request, env) {
   if (!key) return textResult(400, "not found");
   const bucket = sourceEnv.COVERS;
   if (!bucket || typeof bucket.get !== "function") return textResult(404, "not found");
-  const object = method === "HEAD" && typeof bucket.head === "function"
-    ? await bucket.head(key)
-    : await bucket.get(key);
+  const read = () => method === "HEAD" && typeof bucket.head === "function" ? bucket.head(key) : bucket.get(key);
+  let object = await read();
+  if (!object && deps && deps.releaseCover) {
+    // this module writes nothing: the module that owns the waiting pictures moves them
+    let released = null;
+    try { released = await deps.releaseCover(key); } catch (err) { released = null; }
+    if (released === null) return textResult(503, "not found");
+    if (released) object = await read();
+  }
   if (!object) return textResult(404, "not found");
   const out = storedImageHeaders(object);
   headers.applySecurity(out, sourceEnv, url.hostname);

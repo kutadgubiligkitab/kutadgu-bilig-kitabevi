@@ -63,6 +63,7 @@
     const code=String((error&&error.code)||""),message=String((error&&error.message)||"");
     if(code==="timeout"||(!code&&/network|fetch|load failed|timeout/i.test(message)))return ERRORS.network;
     for(const [pattern,text] of DB_MESSAGES)if(pattern.test(message))return text;
+    if(/reading_copy_exists/.test(message))return "ئوقۇش نۇسخىسى بار";
     if(code==="42501")return ERRORS.forbidden;
     if(code==="55P03")return "بۇ كىتاب ھازىر ئېلان قىلىنىۋاتىدۇ ياكى ئۆچۈرۈلۈۋاتىدۇ. بىر نەچچە مىنۇتتىن كېيىن قايتا سىناڭ.";
     if(code==="P0002")return ERRORS.not_found;
@@ -187,6 +188,14 @@
     return (rows||[]).filter(Boolean).map(r=>({r,g:group(r.title),t:orderKey(r.title),a:a&&key(r.author).indexOf(a)>=0?0:1}))
       .sort((x,y)=>x.g-y.g||natural.compare(x.t,y.t)||x.a-y.a||(Number(x.r.id)-Number(y.r.id))||0)
       .map(x=>x.r);
+  }
+
+  // Shop books whose reading copy lost its link: it keeps the name bk-<book id>, and the database refuses a second copy.
+  function formerCopies(editions){
+    return (Array.isArray(editions)?editions:[]).map(e=>{
+      const m=/^bk-([1-9]\d*)$/.exec(String(e&&e.editionKey||""));
+      return m&&String(e.bookId||"")!==m[1]?{bookId:m[1],editionId:e.editionId}:null;
+    }).filter(Boolean);
   }
 
   function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
@@ -389,6 +398,29 @@
     const i=String(a&&a.editionId||""),j=String(b&&b.editionId||"");
     return i<j?-1:(i>j?1:0);
   }
+  // What is wrong with a reading book's details, for the admin's filter: "title", "author", "cover".
+  // A title is odd when it is empty, holds no letter, looks like a file name, carries broken or ready-shaped letters, or has
+  // «ئ» without the vowel that always follows it.
+  const NO_AUTHOR=["","نامەلۇم","يېزىلمىغان"];
+  function oddTitle(title){
+    const t=String(title||"").trim();
+    if(!t||!/\p{L}/u.test(t))return true;
+    if(/[\uFFFD\uFB50-\uFDEF\uFE70-\uFEFF]/.test(t))return true;
+    if(/_|\.(?:pdf|docx?|jpe?g|png)$/i.test(t))return true;
+    return /ئ(?![اەوۇۆۈېى])/.test(t);
+  }
+  // A cover is missing when no picture was chosen: nothing at all, or only a picture taken from the PDF by itself.
+  // rawCover is the database's answer, kept before the list swaps in signed addresses.
+  function attention(p){
+    const out=[];
+    if(oddTitle(p&&p.title))out.push("title");
+    if(NO_AUTHOR.includes(String(p&&p.author||"").trim()))out.push("author");
+    const cover=String(p&&(p.rawCover!==undefined?p.rawCover:p.cover)||""),v=(p&&p.version)||{};
+    const chosenPage=!!v.isPublished&&v.ownCover===true;
+    if(!String(p&&p.shopImage||"").trim()&&(!cover||(cover.indexOf("/api/reading/asset/")===0&&!chosenPage)))out.push("cover");
+    return out;
+  }
+
   // Which tabs a reading book belongs to. Every book is published, hidden or still being prepared; a lock comes on top.
   function listTabs(p){
     const published=!!p&&p.audience==="public"&&!!p.published,hidden=!!p&&p.status==="hidden";
@@ -405,5 +437,5 @@
     return first(a)-first(b)||at(b)-at(a)||compareBooks(a,b);
   }
 
-  return {compareUploaded,titleKey,compareBooks,listTabs,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
+  return {compareUploaded,titleKey,compareBooks,listTabs,attention,oddTitle,PART_SIZE,PARALLEL_PARTS,MAX_PARALLEL_PARTS,MAX_PDF_BYTES,VERSION_STATUS,EDITION_STATUS,AUDIENCE,BASIS,errorText,dbErrorText,failureText,validatePdfFile,publishBlockers,nextStep,describe,fingerprint,matchFilter,sortPicks,formerCopies,withRetry,uploadPdf,fileIdentity,selectionOf,sameUpload};
 });

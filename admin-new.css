@@ -804,7 +804,7 @@ body.kn .rl-item:disabled{opacity:.55;cursor:default}
 body.kn .rl-item input{flex:none;width:22px;height:22px;margin:0}
 body.kn .rl-book{display:flex;align-items:center;gap:10px;min-width:0}
 body.kn .rl-pic{flex:none;display:block}
-body.kn .rl-cover{display:block;width:40px;height:56px;object-fit:cover;border-radius:5px;background:var(--kn-line)}
+body.kn .rl-cover{display:block;width:40px;height:56px;object-fit:fill;border-radius:5px;background:var(--kn-line)}
 body.kn .rl-text{display:flex;flex-direction:column;min-width:0;line-height:1.7;overflow-wrap:anywhere}
 body.kn .rl-text small{color:var(--kn-muted)}
 body.kn .rl-search{display:flex;flex-direction:column;gap:6px;font-weight:700}
@@ -971,3 +971,30 @@ body.kn #knSetPickList{max-height:min(440px,55vh);overflow-y:auto;overscroll-beh
 body.kn #knSetPickList:empty{display:none}
 body.kn .rq-panel .pick-count{margin:0 0 6px}
 body.kn .rq-choices{overscroll-behavior:contain}
+
+/* A reading book's details in its «تەھرىرلەش» window (Stage 202). Covers fill their frame, never cut. */
+body.kn .rl-card:has(.re){max-height:92vh;overflow:auto}
+body.kn .re{display:flex;flex-direction:column;gap:10px}
+body.kn .re-covers{display:flex;justify-content:center;gap:16px}
+body.kn .re-figure{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;font-size:12.5px;color:var(--kn-muted)}
+body.kn .re-figure[hidden],body.kn .re-pages[hidden]{display:none}
+body.kn .re-pic{display:block;width:88px;height:123px;border-radius:7px;background:var(--kn-line);overflow:hidden}
+body.kn .re-cover{display:block;width:100%;height:100%;object-fit:fill}
+body.kn .re-choose,body.kn .re-pages{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
+body.kn .re-btn{min-height:36px;padding:0 14px;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);font:inherit;font-size:13px;cursor:pointer}
+body.kn .re-btn[hidden]{display:none}
+body.kn .re-btn[aria-pressed="true"]{border-color:var(--kn-brand);box-shadow:0 0 0 1px var(--kn-brand)}
+body.kn .re-btn:disabled{opacity:.55;cursor:default}
+body.kn .re-step{min-width:40px;font-size:18px}
+body.kn .re-at{font-size:13px;min-width:80px;text-align:center}
+body.kn .re-field{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13.5px}
+body.kn .re-field input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--kn-line);border-radius:12px;background:var(--kn-card);color:var(--kn-text);font:inherit;font-weight:400}
+body.kn .re-field input[readonly]{background:transparent;color:var(--kn-muted)}
+body.kn .re-note{margin:0;font-size:13px;color:var(--kn-muted)}
+body.kn .re-previous{display:flex;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--kn-line)}
+body.kn .re-was{display:flex;flex:1;flex-direction:column;min-width:0;font-size:13px;overflow-wrap:anywhere}
+body.kn .re-was small{color:var(--kn-muted)}
+body.kn .re-previous .re-btn{flex:none}
+body.kn .rf-item-chips .rf-reason{background:#fbe9e6;color:#8a2f26}
+body.kn #readingQueue .rf-tools button.rf-attention{flex:none;min-height:36px;padding-inline:var(--kn-inset);font-size:12.5px;line-height:1.3;white-space:nowrap;border:1px solid var(--kn-line);border-radius:999px;background:var(--kn-card);color:var(--kn-text);cursor:pointer}
+body.kn #readingQueue .rf-tools button.rf-attention[aria-pressed="true"]{background:var(--kn-brand);border-color:var(--kn-brand);color:var(--kn-brand-text)}

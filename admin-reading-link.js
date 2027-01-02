@@ -50,16 +50,20 @@
   const api=()=>root.KutadguAdminReading&&root.KutadguAdminReading._api;
   const errorText=error=>{
     const code=String(error&&error.code||"");
+    if(/reading_copy_exists/.test(String(error&&error.message||"")))return TXT.taken;
     if(code==="23505")return TXT.takenError;
     if(code==="55006")return TXT.already;
     if(code==="22023")return TXT.notApproved;
     return root.KutadguReadingAdminCore.dbErrorText(error);
   };
-  async function readingList(){
-    const r=await api().rpc("reading_admin_books",{p_limit:500});
+  async function rows(asked){
+    const r=await asked;
     if(r.error)throw r.error;
     return Array.isArray(r.data)?r.data:[];
   }
+  const readingList=()=>rows(api().rpc("reading_admin_books",{p_limit:500}));
+  // every reading book linked to a shop book or named after one, however long the list above is (Stage 204)
+  const reservedBooks=()=>rows(api().rpc("reading_admin_reserved_books"));
   async function shopBooks(){
     const all=[];
     for(let from=0;;from+=1000){
@@ -113,10 +117,12 @@
       const close=done=>{open=false;doc.removeEventListener("keydown",keys,true);box.remove();resolve(done)};
       const keys=e=>{
         if(e.key!=="Escape"||e.defaultPrevented)return;
+        // an open list of suggestions takes the first Escape
+        if(e.target&&e.target.getAttribute&&e.target.getAttribute("aria-expanded")==="true")return;
         e.preventDefault();e.stopPropagation();
         if(!busy)close(false);
       };
-      const ctl={body,status:text=>{status.textContent=text||""},ready:on=>{ready=!!on;ok.disabled=busy||!ready},get open(){return open}};
+      const ctl={body,status:text=>{status.textContent=text||""},ready:on=>{ready=!!on;ok.disabled=busy||!ready},close:done=>close(done),get open(){return open},get busy(){return busy}};
       ok.disabled=true;
       cancel.addEventListener("click",()=>close(false));
       ok.addEventListener("click",async()=>{
@@ -165,7 +171,10 @@
         if(r.error)throw r.error;
         books=(r.data||[]).filter(b=>want.includes(Number(b.id))&&(!b.submission_status||b.submission_status==="approved"));
         for(const book of books){
-          const matches=findMatches(book.title,await readingList());
+          const [list,reserved]=await Promise.all([readingList(),reservedBooks()]);
+          // a shop book that has, or once had, a reading copy cannot take a second one
+          if(reserved.some(p=>Number(p.bookId)===Number(book.id))||core.formerCopies(reserved).some(c=>c.bookId===String(book.id)))continue;
+          const matches=findMatches(book.title,list);
           if(!matches.length)continue;
           await root.KutadguReadingFlow.showCovers(matches);
           await askLink(book,matches);
@@ -190,9 +199,11 @@
         ctl.status(TXT.loading);
         let books,taken;
         try{
-          const [all,editions]=await Promise.all([shopBooks(),readingList()]);
+          const [all,editions]=await Promise.all([shopBooks(),reservedBooks()]);
           books=all;
-          taken=new Set(editions.filter(e=>e.bookId&&e.editionId!==edition.editionId).map(e=>String(e.bookId)));
+          // linked to another reading book, or made into one that has since lost its link
+          taken=new Set(editions.filter(e=>e.bookId&&e.editionId!==edition.editionId).map(e=>String(e.bookId))
+            .concat(core.formerCopies(editions).filter(c=>c.editionId!==edition.editionId).map(c=>c.bookId)));
         }catch(e){ctl.status(TXT.loadFailed);return}
         if(!ctl.open)return;
         const show=()=>{

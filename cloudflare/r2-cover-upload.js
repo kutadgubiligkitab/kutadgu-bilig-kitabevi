@@ -14,6 +14,9 @@ const IMAGE_TYPES = Object.freeze({
 });
 
 const CANONICAL_COVER_ORIGIN = "https://www.kutadgubilik.com";
+// The reading edit window's covers (reading-cover-edit.js) are decoded, written again and recorded by that endpoint alone.
+// Nothing sent here may write in such a folder, whether as the file itself or as a rendition of it.
+const RESERVED_KEY_RE = /(?:^|\/)reading-edit(?:\/|$)/i;
 
 function uploadEnabled(env) {
   return String((env && env.KUTADGU_R2_UPLOAD_ENABLED) || "") === "true";
@@ -91,6 +94,7 @@ function safeObjectKey(raw, contentType) {
   if (!key || key.length > 512) return "";
   if (key.indexOf("..") !== -1 || key.indexOf("\\") !== -1) return "";
   if (!/^book-covers\/[A-Za-z0-9._/-]+$/.test(key)) return "";
+  if (RESERVED_KEY_RE.test(key)) return "";
   const expected = IMAGE_TYPES[String(contentType || "").toLowerCase()];
   if (!expected) return "";
   const lower = key.toLowerCase();
@@ -175,6 +179,9 @@ async function handleR2CoverUpload(request, env, deps) {
   const contentType = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   const key = safeObjectKey(request.headers.get("x-kutadgu-object-key"), contentType);
   if (!key) return jsonResponse(400, { ok: false, error: "invalid_object" });
+  if (RESERVED_KEY_RE.test(String(request.headers.get("x-kutadgu-source-key") || "").trim())) {
+    return jsonResponse(400, { ok: false, error: "invalid_object" });
+  }
   if (key.indexOf("book-covers/hero/") === 0 && !isHeroObjectKey(key)) {
     return jsonResponse(400, { ok: false, error: "invalid_object" });
   }

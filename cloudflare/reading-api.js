@@ -14,6 +14,7 @@ const images = require("../kutadgu-image-storage.js");
 const stockRules = require("../kutadgu-stock.js");
 const readingCover = require("../kutadgu-reading-cover.js");
 const forum = require("./forum-api.js");
+const coverEdit = require("./reading-cover-edit.js");
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -168,6 +169,11 @@ async function handleAdmin(request, env, deps, parts, method) {
   if (parts.length === 2 && parts[1] === "sign-covers") return await handleSignCovers(request, env, fetchImpl, token);
   if (parts.length === 2 && parts[1] === "lock") return await handleAdminLock(request, env, fetchImpl, token);
   if (parts.length === 2 && parts[1] === "notice") return await handleAdminNotice(request, env, fetchImpl, token);
+  if (parts.length === 3 && parts[1] === "cover") {
+    const coverKey = env.SUPABASE_SECRET_KEY;
+    return await coverEdit.handleCoverEdit(request, env, { editionId: parts[2], token, fetchImpl, rpc, rpcFailure, json, fail, bucket: readingBucket(env),
+      service: coverKey ? function (name, args) { return serviceRpc(fetchImpl, name, args, coverKey); } : null });
+  }
   if (parts.length !== 3 || !ADMIN_ACTIONS[parts[1]]) return fail(404, "not_found");
   const target = readingBucket(env);
   const serviceKey = env.SUPABASE_SECRET_KEY;
@@ -219,6 +225,35 @@ async function handleAdmin(request, env, deps, parts, method) {
   }
   if (result.ok) return json(200, Object.assign({}, result, { dryRun: dryRun }));
   return json(result.status || 502, { code: result.code, stage: result.stage || "", jobId: result.jobId || "", cleanupId: result.cleanupId || "", rolledBack: !!result.rolledBack });
+}
+
+/** Whether a save has taken this stored reading cover: true, false, or null when the database cannot be asked. */
+async function savedCover(env, key, deps) {
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
+  if (!serviceKey) return null;
+  const used = await serviceRpc((deps && deps.fetchImpl) || fetch, "reading_cover_files_in_use", { p_keys: [key] }, serviceKey);
+  return used.ok && Array.isArray(used.body) ? used.body.indexOf(key) !== -1 : null;
+}
+
+/**
+ * A cover address whose file is not there yet: a picture the edit window stored moves there once a save has taken it.
+ * true: look again; false: nothing to show; null: the database cannot be asked.
+ */
+async function releaseCover(env, request, key, deps) {
+  if (!coverEdit.KEY_RE.test(String(key || "")) || !env || !env.COVERS || typeof env.COVERS.head !== "function") return false;
+  // not waiting: it does not exist, or another view has just moved it
+  if (!(await env.COVERS.head(coverEdit.pendingKey(key)))) return true;
+  const saved = await savedCover(env, key, deps);
+  if (saved !== true) return saved;
+  return coverEdit.publishCover(env, request, key);
+}
+
+/** Scheduled pass (production): removes the edit window's stored covers that no book came to use. */
+async function sweepUnusedCovers(env, deps) {
+  const fetchImpl = (deps && deps.fetchImpl) || fetch;
+  const serviceKey = env && env.SUPABASE_SECRET_KEY;
+  if (!serviceKey || isPreviewWorker(env) || !env.COVERS) return { ok: false, removed: 0 };
+  return coverEdit.sweepCoverUploads(function (name, args) { return serviceRpc(fetchImpl, name, args, serviceKey); }, env.COVERS);
 }
 
 /** Scheduled pass (production): removes the files of deleted books that are still waiting. */
@@ -1139,4 +1174,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, releaseCover, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

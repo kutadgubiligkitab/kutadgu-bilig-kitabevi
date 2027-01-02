@@ -12,9 +12,11 @@ import { ReadingMeter } from "./page-meter.js";
 export { ReadingMeter };
 
 export default {
-  // Every 6 hours: refresh the exchange rates kept in KV (used only to show an estimate next to the lira price), and finish
-  // removing the files of deleted reading books.
+  // Every hour: remove uploaded reading covers that no book came to use. Every 6 hours: also refresh the exchange rates kept
+  // in KV (used only to show an estimate next to the lira price), and finish removing the files of deleted reading books.
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(reading.sweepUnusedCovers(env, { fetchImpl: globalThis.fetch.bind(globalThis) }).catch(() => null));
+    if (new Date((event && event.scheduledTime) || Date.now()).getUTCHours() % 6 !== 0) return;
     ctx.waitUntil(currency.refresh(env, globalThis.fetch.bind(globalThis), Date.now()).catch(() => null));
     ctx.waitUntil(reading.sweepDeletedBooks(env, { fetchImpl: globalThis.fetch.bind(globalThis) }).catch(() => null));
   },

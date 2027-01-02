@@ -576,6 +576,29 @@ async function emptyPrefix(store, prefix) {
   return list.length;
 }
 
+/**
+ * The deleted book's edit-window covers, saved or still waiting. The database is asked which of them a book or shop page
+ * still names (Stage 205); those stay. If it cannot be asked, nothing is removed and the cleanup is tried again later.
+ */
+async function removeEditCovers(deps, editionId) {
+  const own = "book-covers/reading-edit/" + editionId + "/";
+  const waiting = "reading-pending/" + editionId + "/";
+  // every file of this book, named as the database knows it
+  const files = async function () {
+    return (await listAll(deps.covers, own)).map(function (o) { return { key: o.key, name: o.key }; })
+      .concat((await listAll(deps.covers, waiting)).map(function (o) { return { key: o.key, name: own + o.key.slice(waiting.length) }; }));
+  };
+  const found = await files();
+  if (!found.length) return 0;
+  const used = await deps.rpc("reading_cover_files_in_use", { p_keys: found.map(function (f) { return f.name; }) });
+  if (!used.ok || !Array.isArray(used.body)) throw new Error("use unknown");
+  const unused = function (f) { return used.body.indexOf(f.name) === -1; };
+  const gone = found.filter(unused).map(function (f) { return f.key; });
+  if (gone.length) await deleteKeys(deps.covers, gone);
+  if ((await files()).filter(unused).length) throw new Error("files left");
+  return gone.length;
+}
+
 /** Every crop of the deleted book's PDF that no other reading book and no shop book shows. */
 async function removeCropCovers(covers, coverUrl, kept) {
   const m = CROP_KEY_RE.exec(String(coverUrl || ""));
@@ -590,7 +613,7 @@ async function removeCropCovers(covers, coverUrl, kept) {
 
 /**
  * Removes every stored file of a deleted edition: page images and covers of all its versions, its PDFs, from every bucket the
- * Worker has, and its cropped cover. Safe to repeat. keepOpen leaves the record unfinished for a later pass (a preparation was
+ * Worker has, its cropped cover and the covers chosen for it. Safe to repeat. keepOpen leaves the record unfinished for a later pass (a preparation was
  * still running and may write once more).
  */
 async function cleanupDeleted(deps, cleanupId, c, options) {
@@ -606,6 +629,10 @@ async function cleanupDeleted(deps, cleanupId, c, options) {
     }
   }
   try { files += await removeCropCovers(deps.covers, c.coverUrl, c.keptCovers); } catch (err) { incomplete = true; }
+  // covers an admin chose for this book, except any that something else still shows
+  if (deps.covers && typeof deps.covers.list === "function" && UUID_RE.test(String(c.editionId || ""))) {
+    try { files += await removeEditCovers(deps, String(c.editionId).toLowerCase()); } catch (err) { incomplete = true; }
+  }
   const editionId = c.editionId || null;
   if (incomplete) {
     await deps.rpc("reading_storage_cleanup_failed", { p_cleanup_id: cleanupId, p_error: "files_left" });
