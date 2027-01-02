@@ -1,8 +1,9 @@
 -- STAGE 204: a shop book that is hidden (is_active = false) or not approved gives a linked reading book nothing: no title,
 -- author, picture, shop link, search words or author page. A linked reading book with its own title and author then shows
 -- those. A shop-book edition has none of its own (the table forbids it), so it is not shown while its shop book is hidden.
--- The same rule as the shop's list (STAGE195). Only these four functions change; no table, data, grant or policy.
--- Needs STAGE203 first. Undo with STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql.
+-- The same rule as the shop's list (STAGE195). Four functions change, and one reading book (bk-455, below) gets its own
+-- title, author and cover in the same transaction, so it stays readable. No table, grant or policy changes, and the shop's
+-- books are only read. Needs STAGE203 first. Undo with STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -140,4 +141,31 @@ AS $function$
 $function$;
 
 NOTIFY pgrst, 'reload schema';
+-- One reading book. The owner keeps the single shop book 455 «ئانا يۇرت 3 قىسىم» hidden on purpose (the shop sells the
+-- series set) and wants it to stay readable. Its reading copy bk-455 gets its own title, author and cover, copied as the
+-- shop book has them now, and loses the link; it is then an unlinked reading book like any other. It stops if either book
+-- is not what this was written for.
+DO $own$
+DECLARE e public.reading_editions; b public.books%ROWTYPE;
+BEGIN
+  SELECT * INTO e FROM public.reading_editions WHERE edition_key = 'bk-455' FOR UPDATE;
+  IF NOT FOUND OR e.book_id IS NULL THEN RETURN; END IF;  -- no such reading book here, or it has its own details already
+  IF e.book_id <> 455 OR e.kind <> 'book' THEN
+    RAISE EXCEPTION 'STAGE204: bk-455 is not the shop-book edition of book 455; stop and compare first';
+  END IF;
+  SELECT * INTO b FROM public.books WHERE id = 455 FOR SHARE;
+  IF b.is_active AND b.submission_status = 'approved' THEN
+    RAISE EXCEPTION 'STAGE204: shop book 455 is shown in the shop again; decide about bk-455 first';
+  END IF;
+  IF nullif(btrim(b.title), '') IS NULL OR nullif(btrim(b.author), '') IS NULL OR coalesce(b.image_url, '') !~ '^https://[^[:space:]]+$' THEN
+    RAISE EXCEPTION 'STAGE204: shop book 455 lacks a title, author or cover to copy; stop and compare first';
+  END IF;
+  UPDATE public.reading_editions
+     SET kind = 'digital', book_id = NULL, title = b.title, author = b.author, cover_url = b.image_url, updated_at = now()
+   WHERE id = e.id;
+  PERFORM public._reading_event(e.id, NULL, 'unlinked_from_shop',
+    jsonb_build_object('stage', 204, 'bookId', 455, 'title', b.title, 'author', b.author, 'cover', b.image_url));
+END
+$own$;
+
 COMMIT;

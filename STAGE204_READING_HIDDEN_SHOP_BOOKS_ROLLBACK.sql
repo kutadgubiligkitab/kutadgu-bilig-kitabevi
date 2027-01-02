@@ -1,4 +1,6 @@
--- Rollback of STAGE 204: puts the four functions back as STAGE 203 left them. Hidden shop books show through them again.
+-- Rollback of STAGE 204: puts the four functions back as STAGE 203 left them (hidden shop books show through them again),
+-- and links bk-455 to shop book 455 again. bk-455 is left as it is, with its own details, if its title, author or cover
+-- was changed since, or book 455 has another reading book by then.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -133,4 +135,23 @@ AS $function$
 $function$;
 
 NOTIFY pgrst, 'reload schema';
+DO $own$
+DECLARE e public.reading_editions; d jsonb;
+BEGIN
+  SELECT * INTO e FROM public.reading_editions WHERE edition_key = 'bk-455' FOR UPDATE;
+  IF NOT FOUND OR e.book_id IS NOT NULL THEN RETURN; END IF;
+  SELECT detail INTO d FROM public.reading_events WHERE edition_id = e.id AND action = 'unlinked_from_shop' ORDER BY id DESC LIMIT 1;
+  IF d IS NULL THEN RETURN; END IF;
+  IF e.title IS DISTINCT FROM d->>'title' OR e.author IS DISTINCT FROM d->>'author' OR e.cover_url IS DISTINCT FROM d->>'cover'
+     OR EXISTS (SELECT 1 FROM public.reading_editions x WHERE x.book_id = 455) THEN
+    RAISE NOTICE 'STAGE204 rollback: bk-455 or book 455 changed since; bk-455 keeps its own title, author and cover';
+    RETURN;
+  END IF;
+  UPDATE public.reading_editions
+     SET kind = 'book', book_id = 455, title = NULL, author = NULL, cover_url = NULL, updated_at = now()
+   WHERE id = e.id;
+  PERFORM public._reading_event(e.id, NULL, 'linked_to_shop_again', jsonb_build_object('stage', 204, 'bookId', 455));
+END
+$own$;
+
 COMMIT;
