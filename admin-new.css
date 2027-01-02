@@ -442,6 +442,9 @@ body.kn .kn-miss-row{display:flex;justify-content:space-between;align-items:cent
 body.kn .kn-miss-word{min-width:0;overflow-wrap:anywhere;font-weight:600}
 body.kn .kn-miss-n{flex:none;min-width:30px;text-align:center;border:1px solid var(--kn-line);border-radius:999px;padding:0 10px}
 body.kn .kn-missing .kn-tabs{margin:8px 0}
+body.kn .kn-miss-word{flex:1;text-align:right}
+body.kn .kn-miss-srcs{flex:none;display:flex;gap:4px}
+body.kn .kn-miss-src{border:1px solid var(--kn-line-soft);border-radius:999px;padding:0 7px;color:var(--kn-muted);font-size:11px;line-height:1.7;white-space:nowrap}
 
 /* Free reading: page thumbnails before upload. Light ivory, lapis and gold, as on the public site. */
 body.kn .rf,body.kn #readingCard{--rp-ivory:#F6F2E9;--rp-ink:#1E1B18;--rp-lapis:#1F3A5F;--rp-gold:#B08D3C}
