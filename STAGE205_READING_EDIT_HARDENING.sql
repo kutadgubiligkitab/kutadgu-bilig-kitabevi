@@ -12,7 +12,8 @@
 -- store_hero tables. No row is changed.
 -- Needs STAGE202. Apply right AFTER deploying the matching website and Worker, once every admin tab has been closed and
 -- opened again: the admin page deployed before can still send a linked book's cover, which this file refuses. Until it is
--- applied, the new edit window cannot save, and changes nothing. Undo with STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql.
+-- applied, the new edit window shows an error and leaves the title, author, cover and restore switched off; the two
+-- children's switches still work. Undo with STAGE205_READING_EDIT_HARDENING_ROLLBACK.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -21,7 +22,7 @@ DO $guard$
 DECLARE r record; was text; now_is text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-      ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', 'b689e8429f811657ee93e44afe85ab57'),
+      ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', '753d27087651650246c84f51b142c49e'),
       ('public.reading_admin_save_details(uuid,text,text,text,jsonb)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', '9f837cfd13e0ed0593fac99771114861', '9e59bae721f191967f27af96700b1a96'),
       ('public.reading_admin_restore_details(uuid,bigint)', 'public.reading_admin_restore_details(uuid,bigint)', 'e3c4fbdc053ac061fc882776ff3b163b', 'c586d3b022344048766e64b18b1e20ab'),
       ('public.reading_admin_cover_source(uuid,text)', 'public.reading_admin_cover_source(uuid,text,uuid)', '93b40d473574b713b9c032224420679b', 'aff259e72136444996a33644aa201ec7'),
@@ -234,6 +235,8 @@ BEGIN
   RETURN jsonb_build_object(
     'id', e.id, 'editionKey', e.edition_key, 'bookId', e.book_id, 'linked', e.book_id IS NOT NULL, 'shop', shop,
     'title', e.title, 'author', e.author, 'cover', e.cover_url, 'own', now_is->'own',
+    -- the edit window opens its controls only when it reads this
+    'stage205', true,
     'source', CASE WHEN v.id IS NULL THEN NULL ELSE jsonb_build_object('versionId', v.id, 'hasCover', v.cover_key IS NOT NULL) END,
     'previous', prev);
 END

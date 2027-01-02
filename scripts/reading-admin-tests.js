@@ -351,10 +351,10 @@ const noSleep = { sleep: async () => {} };
     const books = [{ id: 1, title: "ئانا يۇرتۇم" }, { id: 2, title: "ئانا يۇرت" }, { id: 3, title: "باشقا" }];
     assert.deepStrictEqual(link.searchBooks("انايۇرت", books).map((b) => b.id), [2, 1]);
     assert.deepStrictEqual(link.searchBooks(" ", books), []);
-    // linking goes through the one admin function and nothing else writes
+    // linking goes through the one admin function and nothing else writes; the other two calls only read
     const src = fs.readFileSync(path.join(root, "admin-reading-link.js"), "utf8");
     assert.ok(!/\.(insert|update|upsert|delete)\(/.test(src));
-    assert.deepStrictEqual([...new Set([...src.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]))].sort(), ["reading_admin_books", "reading_admin_link_book"]);
+    assert.deepStrictEqual([...new Set([...src.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]))].sort(), ["reading_admin_books", "reading_admin_link_book", "reading_admin_reserved_books"]);
   });
   await test("cover crop: the frame finds white and grey strips, leaves a cover with text whole, and is dragged by corner, side or inside", () => {
     const crop = require("../admin-reading-crop.js");

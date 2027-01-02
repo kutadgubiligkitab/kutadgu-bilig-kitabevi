@@ -577,18 +577,25 @@ async function emptyPrefix(store, prefix) {
 }
 
 /**
- * The deleted book's edit-window covers. The database is asked which of them a book or shop page still names (Stage 205);
- * those stay. If it cannot be asked, nothing is removed and the cleanup is tried again later.
+ * The deleted book's edit-window covers, saved or still waiting. The database is asked which of them a book or shop page
+ * still names (Stage 205); those stay. If it cannot be asked, nothing is removed and the cleanup is tried again later.
  */
 async function removeEditCovers(deps, editionId) {
-  const keys = (await listAll(deps.covers, "book-covers/reading-edit/" + editionId + "/")).map(function (o) { return o.key; });
-  if (!keys.length) return 0;
-  const used = await deps.rpc("reading_cover_files_in_use", { p_keys: keys });
+  const own = "book-covers/reading-edit/" + editionId + "/";
+  const waiting = "reading-pending/" + editionId + "/";
+  // every file of this book, named as the database knows it
+  const files = async function () {
+    return (await listAll(deps.covers, own)).map(function (o) { return { key: o.key, name: o.key }; })
+      .concat((await listAll(deps.covers, waiting)).map(function (o) { return { key: o.key, name: own + o.key.slice(waiting.length) }; }));
+  };
+  const found = await files();
+  if (!found.length) return 0;
+  const used = await deps.rpc("reading_cover_files_in_use", { p_keys: found.map(function (f) { return f.name; }) });
   if (!used.ok || !Array.isArray(used.body)) throw new Error("use unknown");
-  const gone = keys.filter(function (key) { return used.body.indexOf(key) === -1; });
+  const unused = function (f) { return used.body.indexOf(f.name) === -1; };
+  const gone = found.filter(unused).map(function (f) { return f.key; });
   if (gone.length) await deleteKeys(deps.covers, gone);
-  const left = (await listAll(deps.covers, "book-covers/reading-edit/" + editionId + "/")).filter(function (o) { return used.body.indexOf(o.key) === -1; });
-  if (left.length) throw new Error("files left");
+  if ((await files()).filter(unused).length) throw new Error("files left");
   return gone.length;
 }
 

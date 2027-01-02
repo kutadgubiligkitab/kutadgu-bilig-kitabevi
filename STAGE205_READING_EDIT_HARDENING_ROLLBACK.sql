@@ -1,20 +1,45 @@
 -- Rollback of STAGE 205: the edit window's functions go back to STAGE 202's, and the cover rules and their functions are
 -- removed. Titles, authors, covers and history stay as they are.
 --
--- ROLL BACK THE WORKER AND THE WEBSITE FIRST (redeploy the version before pull request 652), THEN run this file: the newer
--- code calls functions that are removed here.
---
--- The record of stored pictures that no book came to use is not lost: while it has rows, the table stays (closed to every
--- role, as before) and STAGE205 uses it again if it is applied again. To leave none, first wait two hours without a new
--- cover, so that the Worker's hourly clean-up removes them, before rolling the Worker back.
+-- BEFORE THE OLDER WORKER IS RESTORED, NO NEW COVER MAY STILL BE WAITING IN STORAGE. A version from before pull request 652
+-- looks for covers under book-covers/ only and has no clean-up for the waiting folder (reading-pending/): a saved cover that
+-- has not moved yet would go missing there, and unsaved files would stay. In this order:
+--   1. Upload no cover for two hours, with the current Worker still running: its hourly pass removes unsaved pictures and
+--      moves saved ones.
+--   2. Confirm it (both only read):
+--        SELECT count(*) FROM private.reading_cover_uploads;          -- 0
+--        python3 scripts/reading-pending-covers-check.py             -- "0 waiting"
+--      Or, for the second, open the bucket kutadgu-covers-preview in the Cloudflare dashboard: there is no reading-pending
+--      folder.
+--   3. Redeploy the website and Worker from before pull request 652.
+--   4. Write 'yes' in the line marked CONFIRM below and run this file. Without it, or while an upload record is left, it
+--      changes nothing.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+
+-- CONFIRM: write 'yes' only after steps 1 and 2 above showed that nothing is waiting.
+SET LOCAL kutadgu.no_waiting_covers = 'no';
+
+DO $waiting$
+BEGIN
+  IF current_setting('kutadgu.no_waiting_covers', true) IS DISTINCT FROM 'yes' THEN
+    RAISE EXCEPTION 'STAGE205 rollback: confirm first that no cover is waiting in storage (see the top of this file)';
+  END IF;
+  IF to_regclass('private.reading_cover_uploads') IS NULL THEN RETURN; END IF;
+  -- no upload can be recorded while the rest of this file runs
+  LOCK TABLE private.reading_cover_uploads IN ACCESS EXCLUSIVE MODE;
+  IF EXISTS (SELECT 1 FROM private.reading_cover_uploads) THEN
+    RAISE EXCEPTION 'STAGE205 rollback: % upload records are left, so pictures may still be waiting; see the top of this file',
+      (SELECT count(*) FROM private.reading_cover_uploads);
+  END IF;
+END
+$waiting$;
 
 DO $guard$
 DECLARE r record; was text; now_is text;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-      ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', 'b689e8429f811657ee93e44afe85ab57'),
+      ('public.reading_admin_details(uuid)', 'public.reading_admin_details(uuid)', 'd30ca5fcdf0adb9305bff68487173e7a', '753d27087651650246c84f51b142c49e'),
       ('public.reading_admin_save_details(uuid,text,text,text,jsonb,boolean,boolean)', 'public.reading_admin_save_details(uuid,text,text,text,jsonb)', '9e59bae721f191967f27af96700b1a96', '9f837cfd13e0ed0593fac99771114861'),
       ('public.reading_admin_restore_details(uuid,bigint)', 'public.reading_admin_restore_details(uuid,bigint)', 'e3c4fbdc053ac061fc882776ff3b163b', 'c586d3b022344048766e64b18b1e20ab'),
       ('public.reading_admin_cover_source(uuid,text,uuid)', 'public.reading_admin_cover_source(uuid,text)', 'aff259e72136444996a33644aa201ec7', '93b40d473574b713b9c032224420679b'),
@@ -79,18 +104,8 @@ DROP FUNCTION IF EXISTS private.reading_guard_cover();
 DROP FUNCTION IF EXISTS private.reading_guard_shared_cover();
 DROP FUNCTION IF EXISTS private.reading_names_edit_cover(text);
 DROP FUNCTION IF EXISTS private.reading_cover_referenced(text);
--- the record of unused stored pictures is kept while it has any
-DO $keep$
-BEGIN
-  IF to_regclass('private.reading_cover_uploads') IS NULL THEN RETURN; END IF;
-  LOCK TABLE private.reading_cover_uploads IN ACCESS EXCLUSIVE MODE;
-  IF EXISTS (SELECT 1 FROM private.reading_cover_uploads) THEN
-    RAISE NOTICE 'STAGE205 rollback: private.reading_cover_uploads is kept, with % unused stored pictures', (SELECT count(*) FROM private.reading_cover_uploads);
-  ELSE
-    DROP TABLE private.reading_cover_uploads;
-  END IF;
-END
-$keep$;
+-- empty and locked since the confirmation above
+DROP TABLE IF EXISTS private.reading_cover_uploads;
 
 CREATE OR REPLACE FUNCTION public.reading_admin_details(p_edition_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public

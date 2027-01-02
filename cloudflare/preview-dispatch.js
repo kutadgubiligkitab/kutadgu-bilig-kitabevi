@@ -900,8 +900,7 @@ async function dispatch(request, env, deps) {
   }
   if (route.kind === "r2-read") {
     const result = await coverRead.handleR2CoverRead(request, env, {
-      savedCover: (key) => reading.savedCover(env, key, { fetchImpl: deps.fetchImpl }),
-      publishCover: (key) => reading.publishCover(env, request, key)
+      releaseCover: (key) => reading.releaseCover(env, request, key, { fetchImpl: deps.fetchImpl })
     });
     return new Response(method === "HEAD" ? null : result.body, { status: result.status, headers: result.headers });
   }

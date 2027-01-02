@@ -17,7 +17,7 @@ const BOOKS_HERE = [
   book(5, { title: "دۇكانغا باغلانغان", author: "ئاپتور بىر", cover: null, bookId: 7 })
 ];
 const SOURCE = { versionId: V.id, hasCover: true };
-const DETAILS = { id: id(1), linked: false, title: "ياخشى كىتاب", author: "ئاپتور بىر", cover: GOOD, own: [], source: SOURCE, previous: null };
+const DETAILS = { id: id(1), stage205: true, linked: false, title: "ياخشى كىتاب", author: "ئاپتور بىر", cover: GOOD, own: [], source: SOURCE, previous: null };
 const LINKED = { ...DETAILS, id: id(5), linked: true, bookId: 7, shop: { title: "دۇكاندىكى نامى", author: "دۇكاندىكى ئاپتور" }, title: "كونا نامى", author: "" };
 const ANSWERS = {
   reading_admin_kids: { kids: [], recommended: [] }, reading_admin_recommended: [],
@@ -170,6 +170,23 @@ test("only JPEG, PNG and WebP of a sensible size can be chosen", async ({ page }
   await expect(dialog(page).locator(".re-next")).toBeHidden();
   await part(page, "title").fill("  ");
   await expect(ok(page)).toBeDisabled();
+  expect(sent).toEqual([]);
+});
+
+test("before Stage 205 is in the database the window changes and restores nothing, and the switches still save", async ({ page }) => {
+  const previous = { eventId: 41, title: "ئالدىنقى نامى", author: "x", cover: null };
+  const { stage205, ...older } = DETAILS;
+  const sent = await open(page, { answers: { reading_admin_details: { ...older, previous } } });
+  await edit(page, 1);
+  const shown = await page.evaluate(() => window.KutadguReadingAdminCore.dbErrorText({ code: "55006" }));
+  await expect(dialog(page).locator(".rl-status")).toHaveText(shown);
+  for (const name of ["title", "author", "file", "pdf", "restore"]) await expect(part(page, name)).toBeDisabled();
+  await dialog(page).locator('[data-rl="kids"]').check();
+  await ok(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await calls(page, "reading_admin_kids_set")).toEqual([{ p_edition_id: id(1), p_kids: true, p_recommended: false }]);
+  expect(await calls(page, "reading_admin_save_details")).toEqual([]);
+  expect(await calls(page, "reading_admin_restore_details")).toEqual([]);
   expect(sent).toEqual([]);
 });
 

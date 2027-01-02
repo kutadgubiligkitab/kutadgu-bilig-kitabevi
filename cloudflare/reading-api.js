@@ -235,6 +235,19 @@ async function savedCover(env, key, deps) {
   return used.ok && Array.isArray(used.body) ? used.body.indexOf(key) !== -1 : null;
 }
 
+/**
+ * A cover address whose file is not there yet: a picture the edit window stored moves there once a save has taken it.
+ * true: look again; false: nothing to show; null: the database cannot be asked.
+ */
+async function releaseCover(env, request, key, deps) {
+  if (!coverEdit.KEY_RE.test(String(key || "")) || !env || !env.COVERS || typeof env.COVERS.head !== "function") return false;
+  // not waiting: it does not exist, or another view has just moved it
+  if (!(await env.COVERS.head(coverEdit.pendingKey(key)))) return true;
+  const saved = await savedCover(env, key, deps);
+  if (saved !== true) return saved;
+  return coverEdit.publishCover(env, request, key);
+}
+
 /** Scheduled pass (production): removes the edit window's stored covers that no book came to use. */
 async function sweepUnusedCovers(env, deps) {
   const fetchImpl = (deps && deps.fetchImpl) || fetch;
@@ -1161,4 +1174,4 @@ async function handleShare(request, env, deps) {
   return htmlResult(200, sharePage(title, String(r.body.author || "").trim(), covers, shareUrl, book.printedId, links), "public, max-age=60");
 }
 
-module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, publishCover: coverEdit.publishCover, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };
+module.exports = { handleReading, handleHarness, handleShare, handlePostShare, sweepDeletedBooks, sweepUnusedCovers, savedCover, releaseCover, __resetGateMemo: function () { gateMemo.clear(); lastDispatchAt = 0; }, __signAssets: signAssets, GATE_MEMO_MS, PAGE_CACHE_SECONDS };

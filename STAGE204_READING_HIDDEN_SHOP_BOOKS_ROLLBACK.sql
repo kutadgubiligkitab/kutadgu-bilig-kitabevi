@@ -1,6 +1,7 @@
 -- Rollback of STAGE 204: puts the nine functions back as they were before it (hidden shop books show through them again),
--- removes the one-copy trigger, and links bk-455 to shop book 455 again. It stops, changing nothing at all, if bk-455 or
--- shop book 455 is not exactly as Stage 204 left them. Roll STAGE205 back first if it is applied.
+-- removes the one-copy trigger and the admin's list of reserved shop books, and links bk-455 to shop book 455 again. It
+-- stops, changing nothing at all, if bk-455 or shop book 455 is not exactly as Stage 204 left them. Roll STAGE205 and the
+-- website back first if they are out.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -256,8 +257,29 @@ $$;
 
 SELECT private.reading_shelf_refresh();
 
+-- what Stage 204 added is checked before it is removed (what is already gone is skipped)
+DO $objects$
+DECLARE r record; src text; def text;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+      ('private.reading_one_copy_per_book()', 'fdf6bfe8b10f1b64cd8fcbd9e690b8b9'),
+      ('public.reading_admin_reserved_books()', '9667556853f5994545276af7b1ecacd8')
+  ) AS t(fn, md5)
+  LOOP
+    SELECT md5(p.prosrc) INTO src FROM pg_proc p WHERE p.oid = to_regprocedure(r.fn);
+    IF src IS NOT NULL AND src <> r.md5 THEN RAISE EXCEPTION 'STAGE204 rollback: % changed since; stop and compare first', r.fn; END IF;
+  END LOOP;
+  SELECT pg_get_triggerdef(g.oid) INTO def FROM pg_trigger g
+   WHERE g.tgrelid = 'public.reading_editions'::regclass AND g.tgname = 'reading_editions_one_copy';
+  IF def IS NOT NULL AND def <> 'CREATE TRIGGER reading_editions_one_copy BEFORE INSERT OR UPDATE OF book_id ON public.reading_editions FOR EACH ROW EXECUTE FUNCTION private.reading_one_copy_per_book()' THEN
+    RAISE EXCEPTION 'STAGE204 rollback: trigger reading_editions_one_copy changed since; stop and compare first';
+  END IF;
+END
+$objects$;
+
 DROP TRIGGER IF EXISTS reading_editions_one_copy ON public.reading_editions;
 DROP FUNCTION IF EXISTS private.reading_one_copy_per_book();
+DROP FUNCTION IF EXISTS public.reading_admin_reserved_books();
 
 NOTIFY pgrst, 'reload schema';
 

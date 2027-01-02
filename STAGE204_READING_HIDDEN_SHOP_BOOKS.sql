@@ -3,8 +3,9 @@
 -- those. A shop-book edition has none of its own (the table forbids it), so it is not shown while its shop book is hidden,
 -- in the shelf lists, the children's shelf and other readers' notes either. The same rule as the shop's list (STAGE195).
 -- Nine functions change, one trigger stops a second reading copy of a shop book, and one reading book (bk-455, below) gets
--- its own title, author and cover in the same transaction, so it stays readable. No table, grant or policy changes, and the
--- shop's books are only read. Needs STAGE203 first. Undo with STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql.
+-- its own title, author and cover in the same transaction, so it stays readable. One new read for admins (with AAL2) lists
+-- which shop books have or had a reading copy. No table or policy changes, and the shop's books are only read. Needs
+-- STAGE203 first. Undo with STAGE204_READING_HIDDEN_SHOP_BOOKS_ROLLBACK.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -301,6 +302,20 @@ REVOKE ALL ON FUNCTION private.reading_one_copy_per_book() FROM PUBLIC, anon, au
 DROP TRIGGER IF EXISTS reading_editions_one_copy ON public.reading_editions;
 CREATE TRIGGER reading_editions_one_copy BEFORE INSERT OR UPDATE OF book_id ON public.reading_editions
   FOR EACH ROW EXECUTE FUNCTION private.reading_one_copy_per_book();
+
+-- The admin pages leave these shop books out before one is chosen: every reading book that is linked to a shop book or
+-- named after one (bk-N), however many there are.
+CREATE OR REPLACE FUNCTION public.reading_admin_reserved_books()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $function$
+BEGIN
+  PERFORM public._reading_require_admin();
+  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('editionId', e.id, 'editionKey', e.edition_key, 'bookId', e.book_id))
+                   FROM public.reading_editions e WHERE e.book_id IS NOT NULL OR e.edition_key ~ '^bk-[1-9][0-9]*$'), '[]'::jsonb);
+END
+$function$;
+REVOKE ALL ON FUNCTION public.reading_admin_reserved_books() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.reading_admin_reserved_books() TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 

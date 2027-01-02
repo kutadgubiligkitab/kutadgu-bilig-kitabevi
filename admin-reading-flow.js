@@ -350,7 +350,7 @@
     }
     // read once for each book being added; without the answer every book is offered and the database still refuses
     function copiedElsewhere(){
-      if(!S.copies)S.copies=A.rpc("reading_admin_books",{p_limit:500}).then(r=>new Set(Core.formerCopies(r.data).map(c=>c.bookId))).catch(()=>new Set());
+      if(!S.copies)S.copies=A.rpc("reading_admin_reserved_books").then(r=>new Set(Core.formerCopies(r.data).map(c=>c.bookId))).catch(()=>new Set());
       return S.copies;
     }
     async function search(){

@@ -173,6 +173,15 @@
 
     ctl.body.appendChild(box);
     title.addEventListener("input",()=>{part.gate();ctl.status(title.value.trim()?"":TXT.titleRequired)});
+    // The database rules this window relies on come with Stage 205. Until they are in, nothing here can be changed or
+    // restored, and «ساقلاش» saves the two switches alone.
+    if(details.stage205!==true){
+      freeze(true);
+      ctl.status(root.KutadguReadingAdminCore.dbErrorText({code:"55006"}));
+      part.gate=()=>ctl.ready(true);
+      part.save=async()=>({error:null,done:false});
+      return part;
+    }
 
     // The picture is stored only now; a second try after a failed save uses the one already stored.
     async function store(picked){

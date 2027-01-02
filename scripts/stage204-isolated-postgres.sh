@@ -250,6 +250,37 @@ leaks="$(q -tA -c "SELECT count(*) FROM public.reading_editions e JOIN public.bo
 [[ "$(q -tA -c "SELECT public.search_reading_books('Own title 1')->'editions' ? 'dg-s204hidden'")" == "t" ]] || { echo "FAIL: not found by its own title" >&2; exit 1; }
 [[ "$(q -tA -c "SELECT public.reading_public_edition('bk-9104') IS NULL")" == "t" ]] || { echo "FAIL: the hidden book still has a page" >&2; exit 1; }
 
+# the admin pages are told every shop book that has or had a reading copy, and only admins with AAL2 may ask
+reserved() { q -tA -c "SELECT coalesce((SELECT string_agg((x->>'editionKey') || '=' || coalesce(x->>'bookId', '-'), ' ' ORDER BY x->>'editionKey') FROM jsonb_array_elements(public.reading_admin_reserved_books()) x), 'none')"; }
+want_reserved="$(q -tA -c "SELECT string_agg(edition_key || '=' || coalesce(book_id::text, '-'), ' ' ORDER BY edition_key) FROM public.reading_editions WHERE book_id IS NOT NULL OR edition_key ~ '^bk-[1-9][0-9]*$'")"
+[[ "$(reserved)" == "$want_reserved" && " $(reserved) " == *" bk-455=- "* && " $(reserved) " == *" bk-9105=9105 "* ]] || { echo "FAIL: reserved shop books: $(reserved)" >&2; exit 1; }
+[[ "$(q -tA -c "SELECT concat_ws('|', has_function_privilege('anon', f, 'EXECUTE'), has_function_privilege('authenticated', f, 'EXECUTE')) FROM (SELECT 'public.reading_admin_reserved_books()'::regprocedure::oid AS f) s")" == "f|t" ]] || { echo "FAIL: who may ask for the reserved books" >&2; exit 1; }
+q -c "CREATE TABLE public.t_keep AS SELECT pg_get_functiondef(f::regprocedure) AS def FROM unnest(ARRAY['public.is_kutadgu_admin()', 'auth.jwt()']) f" >/dev/null
+restore_defs() { q -c "DO \$\$ DECLARE d text; BEGIN FOR d IN SELECT def FROM public.t_keep LOOP EXECUTE d; END LOOP; END \$\$; DROP TABLE public.t_keep" >/dev/null; }
+q -c "CREATE OR REPLACE FUNCTION public.is_kutadgu_admin() RETURNS boolean LANGUAGE sql STABLE AS 'select false'" >/dev/null
+if reserved >/dev/null 2>&1; then echo "FAIL: a non-admin was told the reserved books" >&2; exit 1; fi
+q -c "CREATE OR REPLACE FUNCTION public.is_kutadgu_admin() RETURNS boolean LANGUAGE sql STABLE AS 'select true'" \
+  -c "CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS \$\$ select '{\"aal\":\"aal1\"}'::jsonb \$\$" >/dev/null
+if reserved >/dev/null 2>&1; then echo "FAIL: told without two-step sign-in" >&2; exit 1; fi
+restore_defs
+
+# the rollback stops whole unless what it removes is what Stage 204 added
+keep() { q -c "CREATE TABLE public.t_keep AS SELECT pg_get_functiondef('$1'::regprocedure) AS def" >/dev/null; }
+for fn in 'private.reading_one_copy_per_book()' 'public.reading_admin_reserved_books()'; do
+  keep "$fn"
+  back="$(q -tA -c "SELECT def FROM public.t_keep")"
+  q -c "${back/BEGIN/BEGIN
+  -- changed since}" >/dev/null
+  if q -f - < "$UNDO" >/dev/null 2>&1; then echo "FAIL: 204 rollback dropped a changed $fn" >&2; exit 1; fi
+  [[ "$(triggers)" == "1" && "$(own_state)" == "$OWN" ]] || { echo "FAIL: a refused rollback changed something ($fn)" >&2; exit 1; }
+  restore_defs
+done
+q -c "DROP TRIGGER reading_editions_one_copy ON public.reading_editions; CREATE TRIGGER reading_editions_one_copy BEFORE UPDATE OF book_id ON public.reading_editions FOR EACH ROW EXECUTE FUNCTION private.reading_one_copy_per_book()" >/dev/null
+if q -f - < "$UNDO" >/dev/null 2>&1; then echo "FAIL: 204 rollback dropped a changed trigger" >&2; exit 1; fi
+[[ "$(triggers)" == "1" && "$(own_state)" == "$OWN" ]] || { echo "FAIL: a refused rollback changed something (trigger)" >&2; exit 1; }
+q -f - < "$APPLY" >/dev/null
+[[ "$(shape)" == "$after" ]] || { echo "FAIL: shape after re-apply" >&2; exit 1; }
+
 # the rollback stops whole unless bk-455 and shop book 455 are exactly as Stage 204 left them
 refused "$UNDO" "bk-455 edited" "$E title = 'Corrected title' $AT" "$E title = '$TITLE' $AT"
 refused "$UNDO" "bk-455 hidden" "$E status = 'hidden' $AT" "$E status = 'published' $AT"

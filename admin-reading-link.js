@@ -56,11 +56,14 @@
     if(code==="22023")return TXT.notApproved;
     return root.KutadguReadingAdminCore.dbErrorText(error);
   };
-  async function readingList(){
-    const r=await api().rpc("reading_admin_books",{p_limit:500});
+  async function rows(asked){
+    const r=await asked;
     if(r.error)throw r.error;
     return Array.isArray(r.data)?r.data:[];
   }
+  const readingList=()=>rows(api().rpc("reading_admin_books",{p_limit:500}));
+  // every reading book linked to a shop book or named after one, however long the list above is (Stage 204)
+  const reservedBooks=()=>rows(api().rpc("reading_admin_reserved_books"));
   async function shopBooks(){
     const all=[];
     for(let from=0;;from+=1000){
@@ -168,9 +171,9 @@
         if(r.error)throw r.error;
         books=(r.data||[]).filter(b=>want.includes(Number(b.id))&&(!b.submission_status||b.submission_status==="approved"));
         for(const book of books){
-          const list=await readingList();
+          const [list,reserved]=await Promise.all([readingList(),reservedBooks()]);
           // a shop book that has, or once had, a reading copy cannot take a second one
-          if(list.some(p=>Number(p.bookId)===Number(book.id))||core.formerCopies(list).some(c=>c.bookId===String(book.id)))continue;
+          if(reserved.some(p=>Number(p.bookId)===Number(book.id))||core.formerCopies(reserved).some(c=>c.bookId===String(book.id)))continue;
           const matches=findMatches(book.title,list);
           if(!matches.length)continue;
           await root.KutadguReadingFlow.showCovers(matches);
@@ -196,7 +199,7 @@
         ctl.status(TXT.loading);
         let books,taken;
         try{
-          const [all,editions]=await Promise.all([shopBooks(),readingList()]);
+          const [all,editions]=await Promise.all([shopBooks(),reservedBooks()]);
           books=all;
           // linked to another reading book, or made into one that has since lost its link
           taken=new Set(editions.filter(e=>e.bookId&&e.editionId!==edition.editionId).map(e=>String(e.bookId))

@@ -69,7 +69,8 @@ test("the link dialog of a reading book lists every match too", async ({ page })
 
 // A shop book whose reading copy was once unlinked still owns that copy's key, so it cannot have a second one.
 test("a shop book that already has a reading copy of its own is not offered for another", async ({ page }) => {
-  await installAdmin(page, { catalog: BOOKS, books: [{ editionId: "99999999-9999-4999-8999-999999999999", editionKey: "bk-500", bookId: null, kind: "digital", title: "x", status: "published", audience: "public" }] });
+  // the database names it among the taken ones, although the (capped) list of reading books does not hold it
+  await installAdmin(page, { catalog: BOOKS, books: [], answers: { reading_admin_reserved_books: [{ editionId: "99999999-9999-4999-8999-999999999999", editionKey: "bk-500", bookId: null }] } });
   await page.goto("/admin-new.html#reading", { waitUntil: "domcontentloaded" });
   const f = (name) => page.locator('#readingFlow [data-rf-form] > div:not([hidden]) [data-rf="' + name + '"]');
   await f("file").setInputFiles({ name: "book.pdf", mimeType: "application/pdf", buffer: makePdf(3) });

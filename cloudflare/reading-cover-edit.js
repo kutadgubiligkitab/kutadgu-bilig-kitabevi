@@ -10,8 +10,10 @@
 //
 // Authorisation: the caller's own token runs the admin reads, which require an admin with AAL2 and refuse a linked book.
 // The service key only keeps the record of stored pictures (Stage 205), so that a browser cannot write that record.
-// A stored picture is marked pending: r2-cover-read.js serves it only once a save has taken it. One that no book uses is
-// removed after an hour (sweepCoverUploads).
+// A new picture is stored under reading-pending/, a folder no cover address can name: every version of the cover reader,
+// including those of old preview Workers on the same bucket, serves book-covers/ keys only. It is moved to its own
+// book-covers/reading-edit/ key once a save has taken it (at the first view, or by the scheduled pass). One that no book
+// uses is removed after an hour (sweepCoverUploads).
 
 const { productionUpload, canonicalCoverUrl } = require("./r2-cover-upload.js");
 
@@ -24,7 +26,11 @@ const PAGE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREFIX = "book-covers/reading-edit/";
 const KEY_RE = /^book-covers\/reading-edit\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
+const PENDING_PREFIX = "reading-pending/";
 const UNUSED_MINUTES = 60;
+
+/** Where a picture waits for its save: the same name, outside book-covers/. */
+const pendingKey = (key) => PENDING_PREFIX + String(key).slice(PREFIX.length);
 
 /** The signed-in person's id. Read only after the database has accepted the same token as an admin's. */
 function subjectOf(token) {
@@ -37,16 +43,26 @@ function subjectOf(token) {
   }
 }
 
-/** Takes the pending mark off a picture a save has taken (the caller has checked that). Only the shop's own site writes. */
-async function publishCover(env, request, key) {
-  if (!productionUpload(request, env) || !KEY_RE.test(String(key || ""))) return;
-  const object = await env.COVERS.get(key);
-  if (!object || !(object.customMetadata && object.customMetadata.pending)) return;
-  await env.COVERS.put(key, await new Response(object.body).arrayBuffer(),
+/** Moves a picture a save has taken from the waiting folder to its public key. Nothing to do when it is not waiting. */
+async function moveToPublic(covers, key) {
+  const object = await covers.get(pendingKey(key));
+  if (!object) return;
+  await covers.put(key, await new Response(object.body).arrayBuffer(),
     { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
+  await covers.delete(pendingKey(key));
 }
 
-/** Removes the stored pictures that no book came to use. service(name, args) calls the database with the service key. */
+/** The same, for a viewer's request (the caller has checked that a save took it). Only the shop's own site writes. */
+async function publishCover(env, request, key) {
+  if (!productionUpload(request, env) || !KEY_RE.test(String(key || ""))) return false;
+  await moveToPublic(env.COVERS, key);
+  return true;
+}
+
+/**
+ * Removes the stored pictures that no book came to use, and moves to their public key the saved ones nobody has viewed yet.
+ * service(name, args) calls the database with the service key.
+ */
 async function sweepCoverUploads(service, covers) {
   if (!covers || typeof covers.delete !== "function") return { ok: false, removed: 0 };
   const due = await service("reading_cover_uploads_expired", { p_minutes: UNUSED_MINUTES });
@@ -54,9 +70,20 @@ async function sweepCoverUploads(service, covers) {
   const gone = [];
   for (const key of due.body) {
     if (!KEY_RE.test(String(key))) continue;
-    try { await covers.delete(key); gone.push(key); } catch (err) { /* returned again by the next pass */ }
+    try { await covers.delete([pendingKey(key), key]); gone.push(key); } catch (err) { /* returned again by the next pass */ }
   }
   if (gone.length) await service("reading_cover_uploads_removed", { p_keys: gone });
+  if (typeof covers.list === "function") {
+    const page = await covers.list({ prefix: PENDING_PREFIX, limit: 100 });
+    const waiting = (page.objects || []).map((o) => PREFIX + o.key.slice(PENDING_PREFIX.length)).filter((k) => KEY_RE.test(k));
+    const used = waiting.length ? await service("reading_cover_files_in_use", { p_keys: waiting }) : null;
+    if (used && used.ok && Array.isArray(used.body)) {
+      for (const key of waiting) {
+        if (used.body.indexOf(key) === -1) continue;
+        try { await moveToPublic(covers, key); } catch (err) { /* the next pass tries again */ }
+      }
+    }
+  }
   return { ok: true, removed: gone.length };
 }
 
@@ -150,8 +177,8 @@ async function handleCoverEdit(request, env, h) {
   // recorded first, so that a file can never be stored without being tracked
   const begun = await service("reading_cover_upload_begin", { p_edition_id: id, p_key: key, p_actor: actor });
   if (!begun.ok) return rpcFailure(begun);
-  // private until saved: the public cover address answers it only after a save (r2-cover-read.js)
-  await env.COVERS.put(key, picture, { httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" }, customMetadata: { pending: "1" } });
+  // private until saved: it waits where no cover address reaches it
+  await env.COVERS.put(pendingKey(key), picture, { httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" } });
   const stored = await service("reading_cover_upload_stored", { p_key: key });
   if (!stored.ok) return rpcFailure(stored);
   console.log(JSON.stringify({ event: "reading_cover_stored", editionId: id, actor: actor, bytes: picture.byteLength }));
@@ -159,4 +186,4 @@ async function handleCoverEdit(request, env, h) {
   return json(201, { url: canonicalCoverUrl(key) });
 }
 
-module.exports = { handleCoverEdit, publishCover, sweepCoverUploads, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX };
+module.exports = { handleCoverEdit, publishCover, sweepCoverUploads, pendingKey, sniff, reencode, MAX_BYTES, MAX_SIDE, MAX_PIXELS, OUTPUT, PREFIX, PENDING_PREFIX, KEY_RE };

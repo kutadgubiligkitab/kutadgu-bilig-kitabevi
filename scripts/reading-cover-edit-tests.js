@@ -51,7 +51,7 @@ function world(over) {
     KUTADGU_HOST_MODE: "production", KUTADGU_R2_UPLOAD_ENABLED: "true", IMAGES, SUPABASE_SECRET_KEY: "SERVICE",
     COVERS: {
       async put(key, bytes, opts) { puts.push({ key, bytes: Buffer.from(bytes), opts }); },
-      async delete(key) { deleted.push(key); }
+      async delete(keys) { deleted.push(...[].concat(keys)); }
     },
     READING: { async get(key) { return key === state.source ? { body: WEBP } : null; } }
   };
@@ -77,17 +77,18 @@ function world(over) {
     assert.strictEqual(r.status, 201, type);
     assert.match(r.body.url, new RegExp("^https://www\\.kutadgubilik\\.com/__r2/book-covers/reading-edit/" + ED + "/[0-9a-f-]{36}\\.jpg$"));
     assert.strictEqual(w.puts.length, 1);
-    assert.strictEqual(r.body.url.slice(r.body.url.indexOf("book-covers/")), w.puts[0].key);
+    // it waits outside book-covers/, which no cover address can name, until a save takes it
+    const key = r.body.url.slice(r.body.url.indexOf("book-covers/"));
+    assert.strictEqual(w.puts[0].key, "reading-pending/" + key.slice("book-covers/reading-edit/".length));
     assert.deepStrictEqual(w.puts[0].bytes, JPEG, "what is stored is the re-encoded picture, not what was sent");
     assert.strictEqual(w.puts[0].opts.httpMetadata.contentType, "image/jpeg");
-    // private until a save takes it: never cached, and marked
-    assert.deepStrictEqual([w.puts[0].opts.httpMetadata.cacheControl, w.puts[0].opts.customMetadata], ["no-store", { pending: "1" }]);
+    assert.strictEqual(w.puts[0].opts.httpMetadata.cacheControl, "no-store");
     assert.strictEqual(w.transforms[0].t.fit, "scale-down", "never cropped, never enlarged");
     assert.strictEqual(w.transforms[0].o.format, "image/jpeg");
     // recorded before the file is written and confirmed after it, with the service key and the admin's own id
     const begun = w.calls.find((c) => c.name === "reading_cover_upload_begin"), done = w.calls.find((c) => c.name === "reading_cover_upload_stored");
-    assert.deepStrictEqual([begun.args, begun.stored, begun.auth], [{ p_edition_id: ED, p_key: w.puts[0].key, p_actor: ACTOR }, 0, "Bearer SERVICE"]);
-    assert.deepStrictEqual([done.args, done.stored], [{ p_key: w.puts[0].key }, 1]);
+    assert.deepStrictEqual([begun.args, begun.stored, begun.auth], [{ p_edition_id: ED, p_key: key, p_actor: ACTOR }, 0, "Bearer SERVICE"]);
+    assert.deepStrictEqual([done.args, done.stored], [{ p_key: key }, 1]);
   }
 
   // --- or picks a page of the book's PDF, or the PDF's cover
@@ -167,10 +168,30 @@ function world(over) {
   const due = "book-covers/reading-edit/" + ED + "/11111111-2222-4333-8444-555555555555.jpg";
   w = world({ due: [due, "book-covers/hero/other.jpg", "reading-source/x.pdf"] });
   assert.deepStrictEqual(await api.sweepUnusedCovers(w.env, { fetchImpl: w.fetchImpl }), { ok: true, removed: 1 });
-  assert.deepStrictEqual(w.deleted, [due]);
+  assert.deepStrictEqual(w.deleted, [edit.pendingKey(due), due]);
   assert.deepStrictEqual(w.calls.map((c) => [c.name, c.auth]), [["reading_cover_uploads_expired", "Bearer SERVICE"], ["reading_cover_uploads_removed", "Bearer SERVICE"]]);
   assert.deepStrictEqual(w.calls[1].args, { p_keys: [due] });
   assert.strictEqual((await api.sweepUnusedCovers(Object.assign({}, w.env, { KUTADGU_HOST_MODE: "preview" }), {})).ok, false);
+
+  // --- the pass also moves a saved picture that nobody has viewed yet; one still unsaved stays where no address reaches it
+  {
+    const saved = due, unsaved = due.replace("11111111", "33333333");
+    const store = new Map([[edit.pendingKey(saved), JPEG], [edit.pendingKey(unsaved), PNG]]);
+    const covers = {
+      async get(k) { return store.has(k) ? { body: new Blob([store.get(k)]).stream() } : null; },
+      async put(k, bytes) { store.set(k, Buffer.from(bytes)); },
+      async delete(keys) { [].concat(keys).forEach((k) => store.delete(k)); },
+      async list(o) { return { objects: [...store.keys()].filter((k) => k.startsWith(o.prefix)).map((key) => ({ key })) }; }
+    };
+    const asked = [];
+    await edit.sweepCoverUploads(async (name, args) => {
+      asked.push([name, args]);
+      return { ok: true, body: name === "reading_cover_files_in_use" ? [saved] : [] };
+    }, covers);
+    assert.deepStrictEqual([...store.keys()].sort(), [saved, edit.pendingKey(unsaved)].sort());
+    assert.deepStrictEqual(store.get(saved), JPEG);
+    assert.deepStrictEqual(asked[1], ["reading_cover_files_in_use", { p_keys: [saved, unsaved] }]);
+  }
 
   // --- the general cover upload cannot write in the edit window's folder, as a file or as a rendition of one
   for (const key of [due, "book-covers/Reading-Edit/x.jpg", "book-covers/variants/v1/w400/reading-edit/" + ED + "/a.jpg.webp", "book-covers/x/reading-edit/a.jpg"]) {
@@ -189,10 +210,10 @@ function world(over) {
   assert.deepStrictEqual(await uploadAs({ "x-kutadgu-object-key": due }), [400, 0]);
   assert.deepStrictEqual(await uploadAs({ "x-kutadgu-object-key": "book-covers/a.jpg", "x-kutadgu-source-key": due }), [400, 0]);
 
-  // --- deleting a reading book keeps any of its edit covers that something else still shows
-  const other = due.replace("11111111", "22222222");
-  for (const [inUse, removed] of [[[other], [due]], [[], [due, other]], [null, []]]) {
-    const files = new Set([due, other]);
+  // --- deleting a reading book removes its edit covers, saved or waiting, and keeps any that something else still shows
+  const other = due.replace("11111111", "22222222"), waiting = edit.pendingKey(due.replace("11111111", "44444444"));
+  for (const [inUse, removed] of [[[other], [due, waiting]], [[], [due, other, waiting]], [null, []]]) {
+    const files = new Set([due, other, waiting]);
     const covers = { async list(o) { return { objects: [...files].filter((k) => k.startsWith(o.prefix)).map((key) => ({ key })), truncated: false }; },
       async delete(keys) { [].concat(keys).forEach((k) => files.delete(k)); } };
     const empty = { async list() { return { objects: [], truncated: false }; }, async delete() {} };
@@ -204,7 +225,7 @@ function world(over) {
         if (name === "reading_cover_files_in_use") return inUse ? { ok: true, body: inUse } : { ok: false, body: null };
         return { ok: true, body: null };
       } });
-    assert.deepStrictEqual([...files].sort(), [due, other].filter((k) => removed.indexOf(k) === -1), JSON.stringify(inUse));
+    assert.deepStrictEqual([...files].sort(), [due, other, waiting].filter((k) => removed.indexOf(k) === -1).sort(), JSON.stringify(inUse));
     assert.strictEqual(result.ok, !!inUse);
     assert.ok(asked.includes(inUse ? "reading_storage_cleanup_done" : "reading_storage_cleanup_failed"));
   }
@@ -233,52 +254,67 @@ function world(over) {
     const coverRead = require("../cloudflare/r2-cover-read.js");
     const dispatch = require("../cloudflare/preview-dispatch.js");
     const key = "book-covers/reading-edit/" + ED + "/11111111-2222-3333-4444-555555555555.jpg";
+    const waits = edit.pendingKey(key);
     const readEnv = Object.assign({}, w.env, { KUTADGU_R2_READ_ENABLED: "true" });
-    const bucket = (meta) => {
-      const store = new Map([[key, { bytes: JPEG, httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" }, customMetadata: meta }]]);
-      const as = (o) => o && { body: new Blob([o.bytes]).stream(), httpMetadata: o.httpMetadata, customMetadata: o.customMetadata, size: o.bytes.length };
+    const bucket = () => {
+      const store = new Map([[waits, { bytes: JPEG, httpMetadata: { contentType: "image/jpeg", cacheControl: "no-store" } }]]);
+      const as = (o) => o && { body: new Blob([o.bytes]).stream(), httpMetadata: o.httpMetadata, size: o.bytes.length };
       return { store, async get(k) { return as(store.get(k)) || null; }, async head(k) { return as(store.get(k)) || null; },
-        async put(k, bytes, opts) { store.set(k, { bytes: Buffer.from(bytes), httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata }); } };
+        async put(k, bytes, opts) { store.set(k, { bytes: Buffer.from(bytes), httpMetadata: opts.httpMetadata }); },
+        async delete(k) { store.delete(k); } };
     };
-    const get = async (covers, saved, method) => {
-      const asked = [];
-      const request = new Request("https://www.kutadgubilik.com/__r2/" + key, { method: method || "GET" });
-      const here = Object.assign({}, readEnv, { COVERS: covers });
-      const r = await coverRead.handleR2CoverRead(request, here, {
-        savedCover: async (k) => { asked.push(k); if (saved === "error") throw new Error("down"); return saved; },
-        publishCover: (k) => edit.publishCover(here, request, k) });
-      return { status: r.status, cache: r.headers.get("cache-control"), body: r.body ? Buffer.from(await new Response(r.body).arrayBuffer()) : null, asked };
+    const asked = [];
+    const rpcSaying = (answer) => async (url, init) => {
+      asked.push([String(url).split("/rpc/")[1], JSON.parse(init.body), init.headers.Authorization]);
+      if (answer === "error") throw new Error("down");
+      return { ok: answer !== null, status: answer === null ? 500 : 200, json: async () => (answer ? [key] : []) };
     };
-    for (const [saved, status] of [[false, 404], [null, 503], ["error", 503]]) {
-      const covers = bucket({ pending: "1" });
+    const get = async (covers, answer, method, path, env) => {
+      const here = Object.assign({}, env || readEnv, { COVERS: covers });
+      const request = new Request("https://www.kutadgubilik.com/__r2/" + (path || key), { method: method || "GET" });
+      const r = await coverRead.handleR2CoverRead(request, here, { releaseCover: (k) => api.releaseCover(here, request, k, { fetchImpl: rpcSaying(answer) }) });
+      return { status: r.status, cache: r.headers.get("cache-control"), body: r.body ? Buffer.from(await new Response(r.body).arrayBuffer()) : null };
+    };
+    // not saved, or the database cannot say: nothing is sent, and nothing moves
+    for (const [answer, status] of [[false, 404], [null, 503], ["error", 503]]) {
+      const covers = bucket();
       for (const method of ["GET", "HEAD"]) {
-        const r = await get(covers, saved, method);
-        assert.deepStrictEqual([r.status, r.cache], [status, "no-store"], String(saved));
+        const r = await get(covers, answer, method);
+        assert.deepStrictEqual([r.status, r.cache], [status, "no-store"], String(answer));
         assert.ok(!r.body || !r.body.equals(JPEG), "the picture is not sent");
       }
-      assert.ok(covers.store.get(key).customMetadata, "still pending");
+      assert.deepStrictEqual([...covers.store.keys()], [waits], "still waiting");
     }
-    const covers = bucket({ pending: "1" });
+    // the waiting place itself is no cover address, and a reader without the release (every earlier Worker) finds nothing
+    assert.strictEqual((await get(bucket(), true, "GET", waits)).status, 400);
+    const old = await coverRead.handleR2CoverRead(new Request("https://www.kutadgubilik.com/__r2/" + key), Object.assign({}, readEnv, { COVERS: bucket() }));
+    assert.strictEqual(old.status, 404);
+
+    const covers = bucket();
+    asked.length = 0;
     let r = await get(covers, true);
-    assert.deepStrictEqual([r.status, r.cache, r.body, r.asked], [200, "public, max-age=31536000, immutable", JPEG, [key]]);
-    assert.deepStrictEqual([covers.store.get(key).customMetadata, covers.store.get(key).httpMetadata.cacheControl], [undefined, "public, max-age=31536000, immutable"]);
-    r = await get(covers, false);
-    assert.deepStrictEqual([r.status, r.body, r.asked], [200, JPEG, []], "once saved, the database is not asked again");
-
-    // only the shop's own site writes; elsewhere a saved picture is served and stays as it is
-    const elsewhere = bucket({ pending: "1" });
-    await edit.publishCover(Object.assign({}, readEnv, { COVERS: elsewhere }), new Request("https://example.workers.dev/__r2/" + key), key);
-    assert.ok(elsewhere.store.get(key).customMetadata, "not written from another host");
-
-    // the route asks the database with the service key; without the key it cannot tell
-    const asked = [];
-    const rpc = async (url, init) => { asked.push([String(url).split("/rpc/")[1], JSON.parse(init.body), init.headers.Authorization]); return { ok: true, status: 200, json: async () => [key] }; };
-    assert.strictEqual(await api.savedCover(w.env, key, { fetchImpl: rpc }), true);
+    assert.deepStrictEqual([r.status, r.cache, r.body], [200, "public, max-age=31536000, immutable", JPEG]);
     assert.deepStrictEqual(asked, [["reading_cover_files_in_use", { p_keys: [key] }, "Bearer SERVICE"]]);
-    assert.strictEqual(await api.savedCover(Object.assign({}, w.env, { SUPABASE_SECRET_KEY: "" }), key, { fetchImpl: rpc }), null);
+    assert.deepStrictEqual([...covers.store.keys()], [key], "moved to its own address");
+    r = await get(covers, false);
+    assert.deepStrictEqual([r.status, r.body, asked.length], [200, JPEG, 1], "once moved, the database is not asked again");
+
+    // only the shop's own site moves it
+    const elsewhere = bucket();
+    assert.strictEqual(await edit.publishCover(Object.assign({}, readEnv, { COVERS: elsewhere }), new Request("https://example.workers.dev/__r2/" + key), key), false);
+    assert.deepStrictEqual([...elsewhere.store.keys()], [waits]);
+    // without the service key it cannot tell
+    assert.strictEqual(await api.savedCover(Object.assign({}, w.env, { SUPABASE_SECRET_KEY: "" }), key, { fetchImpl: rpcSaying(true) }), null);
+    // an address that is no edit cover never asks
+    asked.length = 0;
+    assert.strictEqual(await api.releaseCover(Object.assign({}, readEnv, { COVERS: bucket() }), new Request("https://www.kutadgubilik.com/"), "book-covers/a.jpg", { fetchImpl: rpcSaying(true) }), false);
+    assert.strictEqual(asked.length, 0);
     const through = await dispatch.dispatch(new Request("https://www.kutadgubilik.com/__r2/" + key),
-      Object.assign({}, readEnv, { COVERS: bucket({ pending: "1" }) }), { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [] }) });
+      Object.assign({}, readEnv, { COVERS: bucket() }), { fetchImpl: rpcSaying(false) });
     assert.strictEqual(through.status, 404, "the route that serves covers applies the rule");
+    const served = await dispatch.dispatch(new Request("https://www.kutadgubilik.com/__r2/" + key),
+      Object.assign({}, readEnv, { COVERS: bucket() }), { fetchImpl: rpcSaying(true) });
+    assert.strictEqual(served.status, 200);
   }
 
   console.log("reading cover edit tests: PASS");

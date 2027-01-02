@@ -163,6 +163,19 @@ test("a shop book whose reading copy was unlinked is not offered for another rea
   expect(await links(page)).toEqual([]);
 });
 
+// The list of reading books holds at most 500; which shop books are taken is asked of the database itself.
+test("a shop book taken by a reading book that is not in the list is neither offered nor selectable", async ({ page }) => {
+  await start(page, [SAME, OTHER]);
+  await page.evaluate(() => { window.__reading.answers.reading_admin_reserved_books = [{ editionId: "99999999-9999-4999-8999-999999999999", editionKey: "bk-9001", bookId: null }]; });
+  await saved(page, 9001);
+  await expect.poll(() => page.evaluate(() => window.__calls.filter((c) => c.name === "reading_admin_reserved_books").length)).toBe(1);
+  await page.waitForTimeout(300);
+  await expect(dialog(page)).toHaveCount(0);
+  await row(page, OTHER).locator('[data-row="link"]').click();
+  await dialog(page).locator("input").fill("انايۇرت");
+  await expect(dialog(page).locator('.rl-item[data-book="9001"]')).toBeDisabled();
+});
+
 test("the shop book picker marks a book whose reading copy was unlinked as taken", async ({ page }) => {
   await start(page, [OTHER, edition("6", "كونا نۇسخا", { editionKey: "bk-9001" })]);
   await row(page, OTHER).locator('[data-row="link"]').click();
